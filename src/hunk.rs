@@ -134,11 +134,12 @@ fn untracked_added_text(lines: &[crate::models::DiffLine]) -> Vec<String> {
     lines
         .iter()
         .filter_map(|line| {
-            if line.text == "Untracked file" {
+            if line.kind == crate::models::DiffLineKind::Header && line.text == "Untracked file" {
                 untracked = true;
-            } else if line.text.starts_with("Staged changes")
-                || line.text.starts_with("Working tree changes")
-                || line.text.starts_with("Conflict:")
+            } else if line.kind == crate::models::DiffLineKind::Header
+                && (line.text.starts_with("Staged changes")
+                    || line.text.starts_with("Working tree changes")
+                    || line.text.starts_with("Conflict:"))
             {
                 untracked = false;
             }

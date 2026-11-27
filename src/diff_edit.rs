@@ -104,8 +104,8 @@ pub fn hunk_changes(lines: &[DiffLine], hunk: usize) -> BTreeSet<usize> {
     }
     for (index, line) in lines.iter().enumerate().skip(hunk + 1) {
         if line.kind == DiffLineKind::Hunk
-            || is_banner(&line.text).is_some()
-            || line.text.starts_with("diff --git ")
+            || is_banner(line).is_some()
+            || (line.kind == DiffLineKind::Header && line.text.starts_with("diff --git "))
         {
             break;
         }
@@ -134,7 +134,7 @@ fn areas(lines: &[DiffLine]) -> Vec<Area> {
     lines
         .iter()
         .map(|line| {
-            if let Some(next) = is_banner(&line.text) {
+            if let Some(next) = is_banner(line) {
                 area = next;
             }
             area
@@ -142,7 +142,11 @@ fn areas(lines: &[DiffLine]) -> Vec<Area> {
         .collect()
 }
 
-fn is_banner(text: &str) -> Option<Area> {
+fn is_banner(line: &DiffLine) -> Option<Area> {
+    if line.kind != DiffLineKind::Header {
+        return None;
+    }
+    let text = &line.text;
     if text.starts_with("Staged changes") {
         Some(Area::Staged)
     } else if text.starts_with("Working tree changes") {
@@ -170,14 +174,14 @@ fn git_patch(
     let mut index = 0;
     while index < lines.len() {
         let line = &lines[index];
-        if let Some(next) = is_banner(&line.text) {
+        if let Some(next) = is_banner(line) {
             current = next;
             header.clear();
             header_written = false;
             index += 1;
             continue;
         }
-        if line.text.starts_with("diff --git ") {
+        if line.kind == DiffLineKind::Header && line.text.starts_with("diff --git ") {
             header.clear();
             header.push(&line.text);
             header_written = false;
@@ -245,8 +249,8 @@ fn emit_hunk(
     while *index < lines.len() {
         let line = &lines[*index];
         if line.kind == DiffLineKind::Hunk
-            || is_banner(&line.text).is_some()
-            || line.text.starts_with("diff --git ")
+            || is_banner(line).is_some()
+            || (line.kind == DiffLineKind::Header && line.text.starts_with("diff --git "))
         {
             break;
         }
@@ -461,6 +465,7 @@ fn untracked_rewrite(lines: &[DiffLine], selected: &BTreeSet<usize>) -> Result<P
 fn untracked_path(lines: &[DiffLine]) -> Result<String, String> {
     lines
         .iter()
+        .filter(|line| line.kind == DiffLineKind::Header)
         .find_map(|line| line.text.strip_prefix("+++ ").map(str::trim))
         .filter(|path| !path.is_empty() && *path != "/dev/null")
         .map(str::to_owned)
@@ -473,7 +478,7 @@ fn untracked_added(lines: &[DiffLine]) -> Vec<(usize, &str)> {
         .iter()
         .enumerate()
         .filter_map(|(index, line)| {
-            if let Some(next) = is_banner(&line.text) {
+            if let Some(next) = is_banner(line) {
                 area = next;
             }
             (area == Area::Untracked && line.kind == DiffLineKind::Added)
@@ -544,6 +549,46 @@ index 1111111..2222222 100644
 +TWO
  three
 ";
+
+    #[test]
+    fn content_markers_do_not_split_hunks_or_change_areas() {
+        for text in [
+            "diff --git a/other b/other",
+            "Staged changes",
+            "Working tree changes",
+            "Conflict:",
+            "Untracked file",
+        ] {
+            let input = format!("Working tree changes\ndiff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-{text}\n+replacement\n");
+            let lines = lines(&input);
+            let selected = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, line)| line.kind == DiffLineKind::Removed)
+                .map(|(index, _)| index)
+                .collect();
+            assert_eq!(hunk_changes(&lines, 4).len(), 2);
+            let PatchPlan::Apply(patch) =
+                partial_patch(&lines, &selected, DiffEdit::Stage).unwrap()
+            else {
+                panic!("expected a patch");
+            };
+            assert!(patch.contains(&format!("-{text}\n")), "{patch}");
+        }
+    }
+
+    #[test]
+    fn untracked_content_markers_remain_file_contents() {
+        let input = "Untracked file\n+++ file\n+Staged changes\n+Conflict:\n+diff --git a/file b/file\n+Untracked file\n";
+        let lines = lines(input);
+        assert_eq!(untracked_added(&lines).len(), 4);
+        let PatchPlan::Apply(patch) =
+            partial_patch(&lines, &indexes(&lines, "Conflict:"), DiffEdit::Stage).unwrap()
+        else {
+            panic!("expected a patch");
+        };
+        assert!(patch.ends_with("+Conflict:\n"));
+    }
 
     #[test]
     fn partial_edits_preserve_function_context_in_hunk_headers() {
