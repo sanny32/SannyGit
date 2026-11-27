@@ -5,6 +5,7 @@
 //! build the reverse patch, omitting every unselected change so the patch matches
 //! the side Git will edit.
 
+use crate::diff::hunk_ranges;
 use crate::models::{DiffLine, DiffLineKind};
 use std::collections::BTreeSet;
 
@@ -495,31 +496,6 @@ fn quote_git_path(path: &str) -> String {
     }
 }
 
-fn hunk_ranges(header: &str) -> Option<((u32, u32), (u32, u32))> {
-    let mut old = None;
-    let mut new = None;
-    for token in header.split_whitespace() {
-        if let Some(rest) = token.strip_prefix('-') {
-            if !rest.starts_with('-') {
-                old = parse_range(rest);
-            }
-        } else if let Some(rest) = token.strip_prefix('+') {
-            new = parse_range(rest);
-        }
-    }
-    Some((old?, new?))
-}
-
-fn parse_range(token: &str) -> Option<(u32, u32)> {
-    let mut parts = token.split(',');
-    let start = parts.next()?.parse().ok()?;
-    let count = match parts.next() {
-        Some(value) => value.parse().ok()?,
-        None => 1,
-    };
-    Some((start, count))
-}
-
 fn cursor(start: u32, count: u32) -> u32 {
     if count == 0 {
         start + 1
@@ -568,6 +544,34 @@ index 1111111..2222222 100644
 +TWO
  three
 ";
+
+    #[test]
+    fn partial_edits_preserve_function_context_in_hunk_headers() {
+        for suffix in [" fn f() -> i32", " +99 -88", " @@ -77 +66 @@"] {
+            for edit in [DiffEdit::Stage, DiffEdit::Unstage, DiffEdit::Discard] {
+                let banner = if edit == DiffEdit::Unstage {
+                    "Staged changes"
+                } else {
+                    "Working tree changes"
+                };
+                let input = format!("{banner}\ndiff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1 @@{suffix}\n-old\n+new\n");
+                let lines = lines(&input);
+                let selected = indexes(&lines, "old")
+                    .union(&indexes(&lines, "new"))
+                    .copied()
+                    .collect();
+                let PatchPlan::Apply(patch) = partial_patch(&lines, &selected, edit).unwrap()
+                else {
+                    panic!("expected a patch");
+                };
+                assert!(
+                    patch.contains(&format!("@@ -1,1 +1,1 @@{suffix}\n")),
+                    "{patch}"
+                );
+                assert!(patch.contains("-old\n+new\n"), "{patch}");
+            }
+        }
+    }
 
     #[test]
     fn staging_one_side_of_a_replacement_keeps_the_other_line() {

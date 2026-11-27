@@ -151,27 +151,63 @@ fn header_line(line: &str) -> DiffLine {
 }
 
 fn parse_hunk_header(line: &str) -> Option<(u32, u32)> {
-    let mut old = None;
-    let mut new = None;
-
-    for token in line.split_whitespace() {
-        if token.starts_with('-') {
-            old = parse_start_line(token);
-        } else if token.starts_with('+') {
-            new = parse_start_line(token);
-        }
-    }
-
-    old.zip(new)
+    let (old, new) = hunk_ranges(line)?;
+    Some((old.0, new.0))
 }
 
-fn parse_start_line(token: &str) -> Option<u32> {
-    token.get(1..)?.split(',').next()?.parse::<u32>().ok()
+/// Parse only the range fields between the opening and closing hunk markers.
+pub(crate) fn hunk_ranges(header: &str) -> Option<((u32, u32), (u32, u32))> {
+    let mut tokens = header.split_whitespace();
+    if tokens.next()? != "@@" {
+        return None;
+    }
+    let old = parse_range(tokens.next()?.strip_prefix('-')?)?;
+    let new = parse_range(tokens.next()?.strip_prefix('+')?)?;
+    (tokens.next()? == "@@").then_some((old, new))
+}
+
+fn parse_range(token: &str) -> Option<(u32, u32)> {
+    let mut parts = token.split(',');
+    let start = parts.next()?.parse().ok()?;
+    let count = match parts.next() {
+        Some(value) => value.parse().ok()?,
+        None => 1,
+    };
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((start, count))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hunk_context_cannot_override_ranges() {
+        for suffix in ["", " fn f() -> i32", " +99 -88", " @@ -77 +66 @@"] {
+            let header = format!("@@ -10,2 +12,3 @@{suffix}");
+            assert_eq!(hunk_ranges(&header), Some(((10, 2), (12, 3))));
+            let lines = parse_unified_diff(&format!("{header}\n context"));
+            assert_eq!((lines[1].old_line, lines[1].new_line), (Some(10), Some(12)));
+        }
+        assert_eq!(hunk_ranges("@@ -0,0 +1 @@"), Some(((0, 0), (1, 1))));
+    }
+
+    #[test]
+    fn rejects_malformed_hunk_ranges() {
+        for header in [
+            "",
+            "@@",
+            "@@ -1 +2",
+            "@@ +1 -2 @@",
+            "@@ -1,2,3 +2 @@",
+            "@@ -x +2 @@",
+            "@@@ -1 +2 @@@",
+        ] {
+            assert_eq!(hunk_ranges(header), None, "{header}");
+        }
+    }
 
     #[test]
     fn parses_line_numbers_for_all_line_kinds() {
