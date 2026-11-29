@@ -175,6 +175,7 @@ pub enum SettingsPage {
     Logging,
     Git,
     Remote,
+    ExternalTools,
     Llm,
     CommitMessages,
     CommitContext,
@@ -395,6 +396,8 @@ pub struct SannyGitApp {
     generation_worker: Option<Receiver<WorkerResult>>,
     /// Open and reveal requests started while a commit message is generating.
     external_reader: Option<Receiver<WorkerResult>>,
+    /// Active external merge tool processes that trigger a repository refresh on exit.
+    external_merge_watchers: Vec<(String, Receiver<()>)>,
     index_repaint: Option<eframe::egui::Context>,
     diff_worker: Option<Receiver<WorkerResult>>,
     diff_refresh_pending: bool,
@@ -581,6 +584,7 @@ impl SannyGitApp {
             worker: None,
             generation_worker: None,
             external_reader: None,
+            external_merge_watchers: Vec::new(),
             index_repaint: None,
             diff_worker: None,
             diff_refresh_pending: false,
@@ -778,6 +782,24 @@ impl SannyGitApp {
                 Ok(result) => self.apply_worker_result(result),
                 Err(error) => self.error = Some(error),
             }
+        }
+        let mut refresh_after_merge = false;
+        let current_repo = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|repository| repository.path.clone());
+        self.external_merge_watchers
+            .retain(|(repo_path, receiver)| match receiver.try_recv() {
+                Ok(()) | Err(mpsc::TryRecvError::Disconnected) => {
+                    if current_repo.as_deref() == Some(repo_path.as_str()) {
+                        refresh_after_merge = true;
+                    }
+                    false
+                }
+                Err(mpsc::TryRecvError::Empty) => true,
+            });
+        if refresh_after_merge && !self.busy() {
+            self.refresh();
         }
     }
 

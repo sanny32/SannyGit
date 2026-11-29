@@ -483,6 +483,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             }),
             FileAction::Open(path) => app.run_repository_job(RepositoryJob::OpenFile(path)),
             FileAction::Reveal(path) => app.run_repository_job(RepositoryJob::RevealFile(path)),
+            FileAction::ExternalDiff => app.open_external_diff(index),
+            FileAction::ExternalMerge(path) => app.open_external_merge(path),
             FileAction::Ignore => app.open_ignore_dialog(),
             FileAction::SelectDirectory | FileAction::SelectRepository => {
                 let change = &app.changes[index];
@@ -571,6 +573,8 @@ fn keyboard_selection(
 enum FileAction {
     Open(PathBuf),
     Reveal(PathBuf),
+    ExternalDiff,
+    ExternalMerge(String),
     Ignore,
     SelectDirectory,
     SelectRepository,
@@ -617,8 +621,19 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
             ],
         ));
     }
+    let diff_configured = app.preferences.external_diff_tool.is_configured();
     entries.extend([
         E::item("Show Changes", true, FileAction::ShowChanges),
+        E::item(
+            "Open in External Diff Tool",
+            repository.is_some() && !app.blocks_reads() && diff_configured,
+            FileAction::ExternalDiff,
+        )
+        .help(if diff_configured {
+            "Compare this file using the configured external diff tool"
+        } else {
+            "Configure an external diff tool in Preferences"
+        }),
         E::item(
             "Log",
             !app.blocks_reads() && repository.is_some(),
@@ -659,11 +674,24 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
     ]);
     use crate::conflict::Action;
     if change.kind == ChangeKind::Conflicted {
+        let merge_configured = app.preferences.external_merge_tool.is_configured();
         entries.push(E::item(
             Action::Edit.label(),
             app.can_open_conflict(index, Action::Edit),
             FileAction::Conflict(Action::Edit),
         ));
+        entries.push(
+            E::item(
+                "Open in External Merge Tool",
+                repository.is_some() && !app.busy() && merge_configured,
+                FileAction::ExternalMerge(change.path.clone()),
+            )
+            .help(if merge_configured {
+                "Resolve this conflict using the configured external merge tool"
+            } else {
+                "Configure an external merge tool in Preferences"
+            }),
+        );
     }
     if change.kind == ChangeKind::Conflicted || change.staged {
         let actions = if change.kind == ChangeKind::Conflicted {
@@ -1990,5 +2018,89 @@ mod tests {
         assert!(app.selection.paths.contains(file));
         assert!(app.selection.paths.contains("crates/sannygit/src/app.rs"));
         assert!(!app.selection.paths.contains(nested));
+    }
+
+    #[test]
+    fn file_context_menu_exposes_external_diff_and_merge_tools() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.repositories = vec![crate::models::Repository {
+            name: "Demo".into(),
+            path: "/tmp/demo".into(),
+        }];
+        app.selected_repository = 0;
+        app.changes = vec![
+            crate::models::ChangeFile {
+                path: "src/lib.rs".into(),
+                original_path: None,
+                kind: ChangeKind::Modified,
+                conflict_status: None,
+                staged: false,
+                unstaged: true,
+                diff: String::new(),
+            },
+            crate::models::ChangeFile {
+                path: "src/conflict.rs".into(),
+                original_path: None,
+                kind: ChangeKind::Conflicted,
+                conflict_status: Some("both modified"),
+                staged: false,
+                unstaged: true,
+                diff: String::new(),
+            },
+        ];
+
+        let find_item = |entries: &[popup_menu::Entry<FileAction>], label: &str| {
+            entries.iter().find_map(|entry| match entry {
+                popup_menu::Entry::Item {
+                    label: item_label,
+                    enabled,
+                    ..
+                } if item_label == label => Some(*enabled),
+                _ => None,
+            })
+        };
+
+        let modified_menu = file_context_menu(&app, 0);
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Diff Tool"),
+            Some(false)
+        );
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Merge Tool"),
+            None
+        );
+
+        let conflict_menu = file_context_menu(&app, 1);
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Diff Tool"),
+            Some(false)
+        );
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Merge Tool"),
+            Some(false)
+        );
+
+        app.preferences.external_diff_tool.command = "/usr/bin/meld".into();
+        app.preferences.external_merge_tool.command = "/usr/bin/kdiff3".into();
+
+        let modified_menu = file_context_menu(&app, 0);
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Diff Tool"),
+            Some(true)
+        );
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Merge Tool"),
+            None
+        );
+
+        let conflict_menu = file_context_menu(&app, 1);
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Diff Tool"),
+            Some(true)
+        );
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Merge Tool"),
+            Some(true)
+        );
     }
 }

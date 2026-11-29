@@ -119,7 +119,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Conflict Solver during a merge | Present for text conflicts, including ours, theirs, and recreate |
 | Conflict Solver layouts, inner-line apply, whitespace modes, save and find | Absent |
 | Continue the same solver through rebase, cherry-pick, and revert | Partial for cherry-pick and revert, same as merge. Rebase conflicts still have no in-app solver |
-| External compare and merge tools | Absent |
+| External compare and merge tools | Present. Configured in Preferences → External Tools (command + placeholder arguments) and launched from Changes context menu, diff header, and Conflict Solver |
 | Configurable toolbar and accelerators | Fixed toolbar. The Log toolbar button focuses Journal on HEAD; branch and tag Log still open the history window |
 | AI commit message | Present for an OpenAI-compatible server |
 | AI reword, explain commit, explain diff, stash description, Git Notes | Absent |

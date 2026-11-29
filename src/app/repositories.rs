@@ -1,5 +1,6 @@
 use super::{SannyGitApp, WorkerResult};
 use crate::{
+    external_tools::{self, DiffTarget},
     git,
     repository::{self, Preferences, SearchResult, Settings, Worktree},
 };
@@ -153,6 +154,8 @@ pub enum Job {
     OpenInTerminal(String),
     OpenFile(PathBuf),
     RevealFile(PathBuf),
+    ExternalDiff(DiffTarget),
+    ExternalMerge(String),
     AddOrCreate(String),
     InspectClone(String),
     Clone {
@@ -199,6 +202,10 @@ pub enum ResultMessage {
         saved: bool,
     },
     Editor(Result<(), String>),
+    ExternalMerge {
+        repository: String,
+        result: Result<Receiver<()>, String>,
+    },
 }
 
 impl SannyGitApp {
@@ -518,6 +525,22 @@ impl SannyGitApp {
         }
     }
 
+    pub fn open_external_diff(&mut self, index: usize) {
+        let Some(change) = self.changes.get(index) else {
+            return;
+        };
+        let target = DiffTarget {
+            path: change.path.clone(),
+            original_path: change.original_path.clone(),
+            kind: change.kind,
+        };
+        self.run_repository_job(Job::ExternalDiff(target));
+    }
+
+    pub fn open_external_merge(&mut self, path: String) {
+        self.run_repository_job(Job::ExternalMerge(path));
+    }
+
     pub fn run_repository_job(&mut self, job: Job) {
         if self.view_job_during_generation(&job) {
             self.start_view_job(job);
@@ -532,7 +555,9 @@ impl SannyGitApp {
             .map(|r| PathBuf::from(&r.path));
         let needs_root = matches!(
             job,
-            Job::ListWorktrees
+            Job::ExternalDiff(_)
+                | Job::ExternalMerge(_)
+                | Job::ListWorktrees
                 | Job::PrepareAddWorktree
                 | Job::AddWorktree { .. }
                 | Job::RemoveWorktree(_)
@@ -545,6 +570,14 @@ impl SannyGitApp {
         if needs_root && root.is_none() {
             return;
         }
+        let diff_tool = self.preferences.external_diff_tool.clone();
+        let merge_tool = self.preferences.external_merge_tool.clone();
+        let repaint = self.index_repaint.clone();
+        let repository_path = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|r| r.path.clone())
+            .unwrap_or_default();
         self.error = None;
         self.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
@@ -552,6 +585,8 @@ impl SannyGitApp {
             Job::OpenInTerminal(_) => "Opening terminal…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
+            Job::ExternalDiff(_) => "Opening external diff tool…",
+            Job::ExternalMerge(_) => "Opening external merge tool…",
             Job::AddOrCreate(_) => "Opening repository…",
             Job::InspectClone(_) => "Inspecting repository…",
             Job::Clone { .. } => "Cloning repository…",
@@ -622,6 +657,24 @@ impl SannyGitApp {
                 other => {
                     let root = root.unwrap_or_default();
                     match other {
+                        Job::ExternalDiff(target) => ResultMessage::Editor(
+                            external_tools::launch_diff(git, &root, &target, &diff_tool),
+                        ),
+                        Job::ExternalMerge(path) => {
+                            let on_exit = repaint.map(|ctx| {
+                                Box::new(move || ctx.request_repaint()) as Box<dyn FnOnce() + Send>
+                            });
+                            ResultMessage::ExternalMerge {
+                                repository: repository_path,
+                                result: external_tools::launch_merge(
+                                    git,
+                                    &root,
+                                    &path,
+                                    &merge_tool,
+                                    on_exit,
+                                ),
+                            }
+                        }
                         Job::PrepareAddWorktree => ResultMessage::WorktreeBranches(
                             repository::available_worktree_branches(git, &root),
                         ),
@@ -708,10 +761,19 @@ impl SannyGitApp {
                     | Job::OpenInTerminal(_)
                     | Job::OpenFile(_)
                     | Job::RevealFile(_)
+                    | Job::ExternalDiff(_)
             )
     }
 
     fn start_view_job(&mut self, job: Job) {
+        let root = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|r| PathBuf::from(&r.path));
+        if matches!(job, Job::ExternalDiff(_)) && root.is_none() {
+            return;
+        }
+        let diff_tool = self.preferences.external_diff_tool.clone();
         self.error = None;
         self.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
@@ -719,10 +781,11 @@ impl SannyGitApp {
             Job::OpenInTerminal(_) => "Opening terminal…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
+            Job::ExternalDiff(_) => "Opening external diff tool…",
             _ => return,
         }
         .into();
-        match self.spawn_reader(None, move |_git| {
+        match self.spawn_reader(None, move |git| {
             let result = match job {
                 Job::NewWindow => ResultMessage::Window(repository::new_window()),
                 Job::NewRepositoryWindow(path) => {
@@ -736,6 +799,12 @@ impl SannyGitApp {
                 }
                 Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
                 Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
+                Job::ExternalDiff(target) => ResultMessage::Editor(external_tools::launch_diff(
+                    git,
+                    &root.unwrap_or_default(),
+                    &target,
+                    &diff_tool,
+                )),
                 _ => unreachable!("only read-only external jobs use this path"),
             };
             WorkerResult::RepositoryTask(Box::new(result))
@@ -788,6 +857,9 @@ impl SannyGitApp {
                 }
             }),
             ResultMessage::Window(result) | ResultMessage::Editor(result) => result,
+            ResultMessage::ExternalMerge { repository, result } => result.map(|receiver| {
+                self.external_merge_watchers.push((repository, receiver));
+            }),
             ResultMessage::Open(result) => result.map(|snapshot| {
                 crate::logging::record(
                     crate::logging::Level::Info,
@@ -2245,6 +2317,49 @@ mod tests {
             .as_deref()
             .expect("missing repository folder should surface a modal error");
         assert!(error.contains("Cannot open terminal"), "{error}");
+        assert!(app.modal_dialog_open());
+        assert_eq!(app.status, "Generating commit message…");
+    }
+
+    #[test]
+    fn external_diff_runs_during_generation_and_reports_unconfigured_error() {
+        let repo = crate::test_support::TempRepo::new();
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.repositories = vec![crate::models::Repository {
+            name: "Temp".into(),
+            path: repo.0.to_string_lossy().into_owned(),
+        }];
+        app.selected_repository = 0;
+        app.commit.generating_message = true;
+
+        let target = DiffTarget {
+            path: "file.txt".into(),
+            original_path: None,
+            kind: crate::models::ChangeKind::Modified,
+        };
+        assert!(app.view_job_during_generation(&Job::ExternalDiff(target.clone())));
+        app.run_repository_job(Job::ExternalDiff(target));
+        assert_eq!(app.status, "Opening external diff tool…");
+        assert!(app.worker.is_none());
+
+        let receiver = app
+            .external_reader
+            .take()
+            .expect("ExternalDiff during generation should use the external reader");
+        let WorkerResult::RepositoryTask(message) =
+            receiver.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected repository task result");
+        };
+        app.apply_repository_result(*message);
+        let error = app
+            .error
+            .as_deref()
+            .expect("unconfigured external diff tool should surface a modal error");
+        assert!(
+            error.contains("External diff tool is not configured"),
+            "{error}"
+        );
         assert!(app.modal_dialog_open());
         assert_eq!(app.status, "Generating commit message…");
     }

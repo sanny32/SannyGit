@@ -480,6 +480,12 @@ fn navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                                         SettingsPage::Remote,
                                         &crate::i18n::tr_msg("Remote"),
                                     );
+                                    entry(
+                                        ui,
+                                        app,
+                                        SettingsPage::ExternalTools,
+                                        &crate::i18n::tr_msg("External Tools"),
+                                    );
                                 },
                             );
                             section(
@@ -869,6 +875,28 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 );
             });
         }
+        SettingsPage::ExternalTools => {
+            heading(ui, &crate::i18n::tr_msg("External Tools"));
+            external_tool_group(
+                ui,
+                palette,
+                "External diff tool",
+                &mut app.settings_window.preferences.external_diff_tool,
+                "Choose external diff tool",
+                "Placeholders: ${leftFile}, ${rightFile}",
+                crate::preferences::ExternalTool::DEFAULT_DIFF_ARGUMENTS,
+            );
+            ui.add_space(6.0);
+            external_tool_group(
+                ui,
+                palette,
+                "External merge tool",
+                &mut app.settings_window.preferences.external_merge_tool,
+                "Choose external merge tool",
+                "Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}",
+                crate::preferences::ExternalTool::DEFAULT_MERGE_ARGUMENTS,
+            );
+        }
         SettingsPage::Llm => {
             ai_page(ui, app, palette, true, None);
         }
@@ -897,6 +925,54 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             );
         }
     }
+}
+
+fn external_tool_group(
+    ui: &mut Ui,
+    palette: Palette,
+    title: &str,
+    tool: &mut crate::preferences::ExternalTool,
+    picker_title: &str,
+    placeholders: &str,
+    default_arguments: &str,
+) {
+    group(ui, palette, &crate::i18n::tr_msg(title), |ui| {
+        ui.horizontal(|ui| {
+            form_label(ui, "Command:");
+            ui.add_sized(
+                [
+                    (ui.available_width() - 34.0).max(80.0),
+                    ui.spacing().interact_size.y,
+                ],
+                singleline(&mut tool.command),
+            );
+            if icons::button(ui, Icon::Folder, picker_title).clicked() {
+                let mut picker =
+                    rfd::FileDialog::new().set_title(crate::i18n::tr_msg(picker_title));
+                if let Some(parent) = std::path::Path::new(&tool.command)
+                    .parent()
+                    .filter(|parent| parent.is_dir())
+                {
+                    picker = picker.set_directory(parent);
+                }
+                if let Some(path) = picker.pick_file() {
+                    tool.command = path.to_string_lossy().into_owned();
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            form_label(ui, "Arguments:");
+            ui.add_sized(
+                [ui.available_width().max(80.0), ui.spacing().interact_size.y],
+                singleline(&mut tool.arguments).hint_text(default_arguments),
+            );
+        });
+        ui.label(
+            RichText::new(crate::i18n::tr_msg(placeholders))
+                .small()
+                .color(palette.muted),
+        );
+    });
 }
 
 const COMMAND_COLUMN_MIN: f32 = 80.0;

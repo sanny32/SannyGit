@@ -70,6 +70,7 @@ Apply: Apply
 Apply and then remove this entry. Conflicts or apply errors retain the entry.: Apply and then remove this entry. Conflicts or apply errors retain the entry.
 Apply keeps the stash. Pop removes it after a successful apply.: Apply keeps the stash. Pop removes it after a successful apply.
 Applying conflict resolution…: Applying conflict resolution…
+'Arguments:': 'Arguments:'
 Attention required: Attention required
 Automatic (system): Automatic (system)
 Automatic fetch: Automatic fetch
@@ -115,6 +116,8 @@ Choose GPG program: Choose GPG program
 Choose Git executable: Choose Git executable
 Choose New Remote to add an entry: Choose New Remote to add an entry
 Choose a new local name. The remote branch keeps its name.: Choose a new local name. The remote branch keeps its name.
+Choose external diff tool: Choose external diff tool
+Choose external merge tool: Choose external merge tool
 Choose how to merge the selected commit into the current branch.: Choose how to merge the selected commit into the current branch.
 Choose how to merge the selected tag into the current branch.: Choose how to merge the selected tag into the current branch.
 Choose the language used throughout the application: Choose the language used throughout the application
@@ -135,6 +138,7 @@ Close diff: Close diff
 Close this repository and discard its commit message drafts?: Close this repository and discard its commit message drafts?
 'Color theme:': 'Color theme:'
 Command: Command
+'Command:': 'Command:'
 Commit: Commit
 Commit all changes, including new files: Commit all changes, including new files
 Commit dates: Commit dates
@@ -148,11 +152,15 @@ Commit…: Commit…
 Common Base: Common Base
 Compare Left and Right with their common base. Click again to return to the merge.: Compare Left and Right with their common base. Click again to return to the merge.
 Compare the selected commit with the remembered comparison commit: Compare the selected commit with the remembered comparison commit
+Compare this file using the configured external diff tool: Compare this file using the configured external diff tool
 Compare with Comparison Commit: Compare with Comparison Commit
 Compare with HEAD: Compare with HEAD
 Comparison: Comparison
 Comparison commit set: Comparison commit set
 Configure SannyGit as credential helper: Configure SannyGit as credential helper
+Configure an external diff tool in Preferences: Configure an external diff tool in Preferences
+Configure an external merge tool in Preferences: Configure an external merge tool in Preferences
+Configure an external merge tool in Preferences.: Configure an external merge tool in Preferences.
 Configured remotes: Configured remotes
 Confirm deleting this unmerged local branch: Confirm deleting this unmerged local branch
 Confirm pushing only this tag to the displayed address: Confirm pushing only this tag to the displayed address
@@ -238,6 +246,12 @@ Example: Example
 'Example:': 'Example:'
 'Excluded paths:': 'Excluded paths:'
 Exporting patch…: Exporting patch…
+External: External
+External Diff: External Diff
+External Merge: External Merge
+External Tools: External Tools
+External diff tool: External diff tool
+External merge tool: External merge tool
 Fast-Forward: Fast-Forward
 Fast-Forward Merge: Fast-Forward Merge
 Fast-forward can move the current branch to the selected commit.: Fast-forward can move the current branch to the selected commit.
@@ -415,13 +429,18 @@ Open a repository and wait until its history is loaded: Open a repository and wa
 Open and refresh a repository with commits; wait for the current operation: Open and refresh a repository with commits; wait for the current operation
 Open and refresh a repository; wait for the current operation: Open and refresh a repository; wait for the current operation
 Open directory chooser: Open directory chooser
+Open in External Diff Tool: Open in External Diff Tool
+Open in External Merge Tool: Open in External Merge Tool
 Open in New Window: Open in New Window
 Open in Terminal: Open in Terminal
 Open repository: Open repository
 Open the history of the current branch: Open the history of the current branch
 Open the history of this file: Open the history of this file
+Open this conflict in the configured external merge tool.: Open this conflict in the configured external merge tool.
 OpenAI API: OpenAI API
 OpenAI-compatible API or local server: OpenAI-compatible API or local server
+Opening external diff tool…: Opening external diff tool…
+Opening external merge tool…: Opening external merge tool…
 Opening terminal…: Opening terminal…
 Opening will add and open this worktree in the repository list.: Opening will add and open this worktree in the repository list.
 Opening will switch the active repository to this worktree.: Opening will switch the active repository to this worktree.
@@ -443,6 +462,8 @@ Patch exported to %{path}: Patch exported to %{path}
 'Patch size:': 'Patch size:'
 Path: Path
 'Path to Git executable:': 'Path to Git executable:'
+'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}': 'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}'
+'Placeholders: ${leftFile}, ${rightFile}': 'Placeholders: ${leftFile}, ${rightFile}'
 Plain child: Plain child
 Pop: Pop
 Preview changes: Preview changes
@@ -552,6 +573,7 @@ Reset…: Reset…
 Resolve: Resolve
 Resolve all conflicts before saving and staging the file.: Resolve all conflicts before saving and staging the file.
 Resolve conflicts and refresh the working tree: Resolve conflicts and refresh the working tree
+Resolve this conflict using the configured external merge tool: Resolve this conflict using the configured external merge tool
 Restore all confirmation dialogs: Restore all confirmation dialogs
 Restore staged state: Restore staged state
 Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.: Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.
@@ -574,6 +596,7 @@ Save URLs: Save URLs
 Save and stage the resolved file.: Save and stage the resolved file.
 Save local changes for later: Save local changes for later
 Save new stash…: Save new stash…
+Save or discard Conflict Solver edits before opening an external merge tool.: Save or discard Conflict Solver edits before opening an external merge tool.
 Save staged and unstaged changes for later.: Save staged and unstaged changes for later.
 Save the API key and model in the OS credential manager: Save the API key and model in the OS credential manager
 Save the result or undo manual edits to return to block selection.: Save the result or undo manual edits to return to block selection.
@@ -666,6 +689,7 @@ Stop Tracking…: Stop Tracking…
 Store API key and model securely: Store API key and model securely
 Store this message on the selected stash: Store this message on the selected stash
 'Submodule handling*:': 'Submodule handling*:'
+Switch back to this file's repository to open an external merge tool.: Switch back to this file's repository to open an external merge tool.
 Switch back to this file's repository to save and stage it.: Switch back to this file's repository to save and stage it.
 Switch to a local branch, create a tracking branch, or check out without creating a branch.: Switch to a local branch, create a tracking branch, or check out without creating a branch.
 Switch to the new branch: Switch to the new branch

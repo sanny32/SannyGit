@@ -9,6 +9,7 @@ mod conflict;
 mod diff;
 mod diff_edit;
 mod discard;
+mod external_tools;
 mod git;
 mod history;
 mod hunk;

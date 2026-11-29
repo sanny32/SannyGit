@@ -677,6 +677,7 @@ fn clicking_tree_labels_and_row_backgrounds_selects_the_page() {
                 (SettingsPage::Appearance, "Appearance"),
                 (SettingsPage::Git, "Git"),
                 (SettingsPage::Remote, "Remote"),
+                (SettingsPage::ExternalTools, "External Tools"),
                 (SettingsPage::DateTime, "Date & Time"),
                 (SettingsPage::Logging, "Logging"),
                 (SettingsPage::KeyboardShortcuts, "Keyboard Shortcuts"),
@@ -1158,6 +1159,7 @@ fn settings_pages_share_shell_geometry_and_background() {
                 (false, SettingsPage::Logging, "Logging"),
                 (false, SettingsPage::Git, "Git executable"),
                 (false, SettingsPage::Remote, "Remote"),
+                (false, SettingsPage::ExternalTools, "External Tools"),
                 (false, SettingsPage::Llm, "AI"),
                 (false, SettingsPage::CommitMessages, "Commit messages"),
                 (false, SettingsPage::CommitContext, "Context"),
@@ -1258,6 +1260,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::Logging, "Log level:"),
             (SettingsPage::Git, "Path to Git executable:"),
             (SettingsPage::Remote, "Automatic fetch"),
+            (SettingsPage::ExternalTools, "External diff tool"),
             (SettingsPage::Llm, "Endpoint:"),
             (SettingsPage::CommitMessages, "Generation instructions:"),
             (SettingsPage::CommitContext, "Patch size:"),
@@ -1295,6 +1298,22 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             }
             if page == SettingsPage::DateTime {
                 for label in ["Date format:", "Time format:"] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1));
+                }
+            }
+            if page == SettingsPage::ExternalTools {
+                for label in [
+                    "External diff tool",
+                    "External merge tool",
+                    "Command:",
+                    "Arguments:",
+                ] {
+                    assert!(
+                        visible_text(&output.shapes, label),
+                        "Missing {label} on External Tools page"
+                    );
+                }
+                for label in ["Command:", "Arguments:"] {
                     assert_eq!(text_rows(&output.shapes, label), Some(1));
                 }
             }
