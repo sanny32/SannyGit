@@ -1355,10 +1355,8 @@ fn paint_repository_drag_image(
                         repository_icon(ui, icon, icon_color);
                         ui.add_sized(
                             [text_width, 16.0],
-                            eframe::egui::Label::new(
-                                eframe::egui::RichText::new(label).color(palette.text),
-                            )
-                            .truncate(),
+                            eframe::egui::Label::new(RichText::new(label).color(palette.text))
+                                .truncate(),
                         );
                     });
                 });

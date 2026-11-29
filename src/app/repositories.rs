@@ -249,7 +249,7 @@ impl SannyGitApp {
             return;
         };
         let path = repository.path.clone();
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         let context = context.clone();
         let (sender, receiver) = mpsc::channel();
         self.manager.availability_checked = Some(Instant::now());
@@ -309,7 +309,7 @@ impl SannyGitApp {
         self.manager
             .hosting_checked
             .insert(path.clone(), Instant::now());
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         if std::thread::Builder::new()
             .name("sannygit-hosting".into())
             .spawn(move || {
@@ -370,7 +370,7 @@ impl SannyGitApp {
         }
         let context = context.clone();
         let (sender, receiver) = mpsc::channel();
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         if std::thread::Builder::new()
             .name("sannygit-repository-branches".into())
             .spawn(move || {
@@ -378,7 +378,7 @@ impl SannyGitApp {
                 let updates = stale
                     .into_iter()
                     .map(|(path, generation)| BranchRead {
-                        branch: crate::git::head_branch(git, std::path::Path::new(&path)),
+                        branch: git::head_branch(git, std::path::Path::new(&path)),
                         path,
                         generation,
                     })
@@ -508,7 +508,7 @@ impl SannyGitApp {
                 self.manager.hosting.remove(path);
             }
         }
-        match provider.and_then(crate::repository::RepositoryIcon::from_provider) {
+        match provider.and_then(repository::RepositoryIcon::from_provider) {
             Some(icon) => {
                 self.manager.preferences.icons.insert(path.to_owned(), icon);
             }
@@ -1280,7 +1280,7 @@ impl SannyGitApp {
         self.commit.message.clear();
         self.commit.merge_default_message = None;
         self.merging = false;
-        self.sequencing = crate::git::Sequencing::None;
+        self.sequencing = git::Sequencing::None;
         self.history.journal_filter.clear();
         self.manager.dialog = None;
         self.manager.worktrees.clear();
@@ -1348,7 +1348,7 @@ mod tests {
         );
         assert_eq!(
             app.manager.preferences.icons.get(&path).copied(),
-            Some(crate::repository::RepositoryIcon::GitHub)
+            Some(repository::RepositoryIcon::GitHub)
         );
         for (provider, expected) in [
             (
@@ -1373,7 +1373,7 @@ mod tests {
             assert_eq!(app.manager.hosting.get(&path).copied(), expected);
             assert_eq!(
                 app.manager.preferences.icons.get(&path).copied(),
-                expected.and_then(crate::repository::RepositoryIcon::from_provider)
+                expected.and_then(repository::RepositoryIcon::from_provider)
             );
         }
         assert_eq!(app.selected_repository, usize::MAX);
@@ -1474,11 +1474,11 @@ mod tests {
         app.manager
             .preferences
             .icons
-            .insert("/repo".into(), crate::repository::RepositoryIcon::GitHub);
+            .insert("/repo".into(), repository::RepositoryIcon::GitHub);
         app.manager
             .preferences
             .icons
-            .insert("/missing".into(), crate::repository::RepositoryIcon::GitLab);
+            .insert("/missing".into(), repository::RepositoryIcon::GitLab);
         app.restore_repository_icons();
         assert_eq!(
             app.manager.hosting.get("/repo").copied(),
@@ -1492,7 +1492,7 @@ mod tests {
             crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
         assert_eq!(
             prefs.icons.get("/repo").copied(),
-            Some(crate::repository::RepositoryIcon::GitHub)
+            Some(repository::RepositoryIcon::GitHub)
         );
         let legacy: Preferences = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
         assert!(legacy.icons.is_empty());
@@ -1503,7 +1503,7 @@ mod tests {
         assert!(!app.manager.hosting.contains_key("/repo"));
         assert_eq!(
             app.manager.preferences.icons.get("/missing").copied(),
-            Some(crate::repository::RepositoryIcon::GitLab)
+            Some(repository::RepositoryIcon::GitLab)
         );
     }
 
@@ -1588,9 +1588,9 @@ mod tests {
     fn finish_restore(app: &mut SannyGitApp) {
         // Parallel integration tests can delay Git process startup on Windows CI.
         // Return as soon as the worker finishes, but allow for a loaded runner.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while app.busy() && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while app.busy() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
             app.poll_worker();
         }
         assert!(!app.busy(), "Repository restore did not finish");
@@ -1638,7 +1638,7 @@ mod tests {
 
     #[test]
     fn repository_llm_settings_persist_without_secrets_and_inherit_global_defaults() {
-        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.llm_config.instructions = "Global instructions".into();
         let custom = crate::llm::Config {
             endpoint: "http://localhost:1234/v1".into(),
@@ -1669,7 +1669,7 @@ mod tests {
             crate::persistence::get_value(&storage, "sannygit.repository_llm_instructions")
                 .unwrap();
         assert_eq!(saved_instructions["/second"], "Independent prompt");
-        let mut restored = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        let mut restored = SannyGitApp::with_theme(ThemeChoice::Light);
         restored.repository_llm_instructions = saved_instructions;
         assert_eq!(
             restored.effective_generation_config("/second").instructions,
@@ -1766,7 +1766,7 @@ mod tests {
         app.manager
             .preferences
             .groups
-            .push(crate::repository::RepositoryGroup {
+            .push(repository::RepositoryGroup {
                 name: "Saved group".into(),
                 paths: vec![stored_path.clone()],
             });
@@ -1974,31 +1974,25 @@ mod tests {
     fn drafts_survive_repository_switch_restart_amend_and_failed_open() {
         let first = crate::test_support::TempRepo::new();
         first.write("file", "base\n");
-        crate::git::commit(
-            &SYSTEM_GIT,
-            &first.0,
-            "Base",
-            crate::git::CommitContents::All,
-        )
-        .unwrap();
+        git::commit(&SYSTEM_GIT, &first.0, "Base", git::CommitContents::All).unwrap();
         let second = crate::test_support::TempRepo::new();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         app.commit.message = "Normal draft\n\nBody".into();
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         assert!(app.commit.message.is_empty());
         app.commit.message = "Other repository".into();
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         assert_eq!(app.commit.message, "Normal draft\n\nBody");
-        let (head, _) = crate::git::amend_message(&SYSTEM_GIT, &first.0).unwrap();
+        let (head, _) = git::amend_message(&SYSTEM_GIT, &first.0).unwrap();
         app.commit.amend = true;
         app.commit.amend_head = Some(head.clone());
         app.commit.amend_draft = Some(std::mem::replace(
             &mut app.commit.message,
             "Edited amend".into(),
         ));
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         assert!(app.commit.amend);
         assert_eq!(app.commit.message, "Edited amend");
         let mut storage = Storage::default();
@@ -2020,13 +2014,13 @@ mod tests {
         assert_eq!(restored.commit.message, "Edited amend");
         restored.set_amend(false);
         assert_eq!(restored.commit.message, "Normal draft\n\nBody");
-        restored.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+        restored.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         assert_eq!(restored.commit.message, "Other repository");
         restored.close_repository(true);
-        restored.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+        restored.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         assert!(restored.commit.message.is_empty());
         assert!(!restored.commit.amend);
-        restored.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        restored.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         assert_eq!(restored.commit.message, "Normal draft\n\nBody");
     }
 
@@ -2034,29 +2028,17 @@ mod tests {
     fn restored_amend_rejects_changed_head_and_keeps_drafts_until_success() {
         let repo = crate::test_support::TempRepo::new();
         repo.write("file", "base\n");
-        crate::git::commit(
-            &SYSTEM_GIT,
-            &repo.0,
-            "Base",
-            crate::git::CommitContents::All,
-        )
-        .unwrap();
+        git::commit(&SYSTEM_GIT, &repo.0, "Base", git::CommitContents::All).unwrap();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.commit.message = "Amend draft".into();
         app.commit.amend = true;
-        app.commit.amend_head = Some(crate::git::amend_message(&SYSTEM_GIT, &repo.0).unwrap().0);
+        app.commit.amend_head = Some(git::amend_message(&SYSTEM_GIT, &repo.0).unwrap().0);
         app.commit.amend_draft = Some("Normal draft".into());
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
         repo.write("file", "external commit\n");
-        crate::git::commit(
-            &SYSTEM_GIT,
-            &repo.0,
-            "External",
-            crate::git::CommitContents::All,
-        )
-        .unwrap();
+        git::commit(&SYSTEM_GIT, &repo.0, "External", git::CommitContents::All).unwrap();
         repo.write("file", "keep unstaged\n");
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Dark);
         restored.repositories = app.repositories;
@@ -2252,9 +2234,8 @@ mod tests {
             .external_reader
             .take()
             .expect("OpenInTerminal during generation should use the external reader");
-        let WorkerResult::RepositoryTask(message) = receiver
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap()
+        let WorkerResult::RepositoryTask(message) =
+            receiver.recv_timeout(Duration::from_secs(5)).unwrap()
         else {
             panic!("expected repository task result");
         };
