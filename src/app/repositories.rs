@@ -2,6 +2,7 @@ use super::{SannyGitApp, WorkerResult};
 use crate::{
     external_tools::{self, DiffTarget},
     git,
+    gitflow::{self, FinishOptions, FinishOutcome, FlowKind, GitFlowConfig, GitFlowState},
     lfs::{self, InstallOptions, LfsAvailability, LfsOverview, PruneOptions, TrackOptions},
     repository::{self, Preferences, SearchResult, Settings, Worktree},
     submodules::{self, Submodule},
@@ -36,6 +37,11 @@ struct WorktreeAvailability {
     result: Result<(bool, bool), String>,
 }
 
+struct GitFlowAvailability {
+    path: String,
+    result: Result<GitFlowState, String>,
+}
+
 struct LfsAvailabilityUpdate {
     path: String,
     result: Result<LfsAvailability, String>,
@@ -57,6 +63,15 @@ pub enum LfsTrackMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GitFlowDialogKind {
+    Overview,
+    Configure,
+    Start(FlowKind),
+    IntegrateDevelop,
+    Finish(FlowKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
     Group,
     RenameGroup,
@@ -69,6 +84,7 @@ pub enum Dialog {
     Prune,
     Submodules,
     Lfs(LfsDialogKind),
+    GitFlow(GitFlowDialogKind),
     Settings,
     CloseRepository,
     RemoveRepository,
@@ -81,6 +97,9 @@ pub struct RepositoryManager {
     lfs_availability_receiver: Option<Receiver<LfsAvailabilityUpdate>>,
     lfs_availability_checked: Option<Instant>,
     pub lfs_availability: Option<(String, LfsAvailability)>,
+    gitflow_availability_receiver: Option<Receiver<GitFlowAvailability>>,
+    gitflow_availability_checked: Option<Instant>,
+    pub gitflow_availability: Option<(String, GitFlowState)>,
     pub hosting: HashMap<String, crate::clone_source::Provider>,
     hosting_checked: HashMap<String, Instant>,
     hosting_receiver: Option<Receiver<HostingUpdate>>,
@@ -138,6 +157,15 @@ pub struct RepositoryManager {
     pub lfs_prune_verify_remote: bool,
     pub lfs_prune_preview: Option<String>,
     pub lfs_prune_loaded: bool,
+    pub gitflow_state: Option<GitFlowState>,
+    pub gitflow_loaded: bool,
+    pub gitflow_config_draft: GitFlowConfig,
+    pub gitflow_start_name: String,
+    pub gitflow_support_base: String,
+    pub gitflow_selected_branch: Option<String>,
+    pub gitflow_finish_delete: bool,
+    pub gitflow_finish_create_tag: bool,
+    pub gitflow_finish_tag_name: String,
     pub settings: Option<Settings>,
     pub cancel: Option<Arc<AtomicBool>>,
 }
@@ -150,6 +178,9 @@ impl Default for RepositoryManager {
             lfs_availability_receiver: None,
             lfs_availability_checked: None,
             lfs_availability: None,
+            gitflow_availability_receiver: None,
+            gitflow_availability_checked: None,
+            gitflow_availability: None,
             hosting: HashMap::new(),
             hosting_checked: HashMap::new(),
             hosting_receiver: None,
@@ -206,6 +237,15 @@ impl Default for RepositoryManager {
             lfs_prune_verify_remote: false,
             lfs_prune_preview: None,
             lfs_prune_loaded: false,
+            gitflow_state: None,
+            gitflow_loaded: false,
+            gitflow_config_draft: GitFlowConfig::default(),
+            gitflow_start_name: String::new(),
+            gitflow_support_base: String::new(),
+            gitflow_selected_branch: None,
+            gitflow_finish_delete: true,
+            gitflow_finish_create_tag: true,
+            gitflow_finish_tag_name: String::new(),
             settings: None,
             cancel: None,
         }
@@ -280,6 +320,22 @@ pub enum Job {
         recent: bool,
     },
     PruneLfs(PruneOptions),
+    InspectGitFlow,
+    ConfigureGitFlow(GitFlowConfig),
+    StartGitFlow {
+        kind: FlowKind,
+        name: String,
+    },
+    StartGitFlowSupport {
+        name: String,
+        base_ref: String,
+    },
+    IntegrateGitFlowDevelop,
+    FinishGitFlow {
+        kind: FlowKind,
+        branch: String,
+        options: FinishOptions,
+    },
     LoadSettings,
     SaveSettings(Settings),
     EditConfig {
@@ -320,6 +376,12 @@ pub enum ResultMessage {
     },
     LfsPrunePreview(Result<String, String>),
     LfsPruned(Result<String, String>),
+    GitFlow {
+        result: Result<Box<GitFlowState>, String>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        status: Option<String>,
+        clear_inputs: bool,
+    },
     Settings {
         result: Result<Settings, String>,
         saved: bool,
@@ -393,6 +455,79 @@ impl SannyGitApp {
             }) {
             Ok(_) => self.manager.availability_receiver = Some(receiver),
             Err(error) => self.error = Some(format!("Cannot inspect worktrees: {error}")),
+        }
+    }
+
+    pub(super) fn invalidate_gitflow_availability(&mut self) {
+        self.manager.gitflow_availability_receiver = None;
+        self.manager.gitflow_availability_checked = None;
+    }
+
+    pub fn current_gitflow_state(&self) -> Option<&GitFlowState> {
+        let active_path = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|repository| repository.path.as_str())?;
+        self.manager
+            .gitflow_availability
+            .as_ref()
+            .filter(|(path, _)| path == active_path)
+            .map(|(_, state)| state)
+    }
+
+    pub(super) fn update_gitflow_availability(&mut self, context: &eframe::egui::Context) {
+        if let Some(receiver) = &self.manager.gitflow_availability_receiver {
+            match receiver.try_recv() {
+                Ok(update) => {
+                    self.manager.gitflow_availability_receiver = None;
+                    if self
+                        .repositories
+                        .get(self.selected_repository)
+                        .is_some_and(|r| r.path == update.path)
+                    {
+                        match update.result {
+                            Ok(state) => {
+                                self.manager.gitflow_availability = Some((update.path, state));
+                            }
+                            Err(_) => {
+                                self.manager.gitflow_availability = None;
+                            }
+                        }
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.manager.gitflow_availability_receiver = None;
+                    self.manager.gitflow_availability = None;
+                }
+            }
+        }
+        if self.busy()
+            || self
+                .manager
+                .gitflow_availability_checked
+                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let Some(repository) = self.repositories.get(self.selected_repository) else {
+            return;
+        };
+        let path = repository.path.clone();
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let context = context.clone();
+        let (sender, receiver) = mpsc::channel();
+        self.manager.gitflow_availability_checked = Some(Instant::now());
+        if std::thread::Builder::new()
+            .name("sannygit-gitflow-availability".into())
+            .spawn(move || {
+                let result = gitflow::inspect(&git_context, std::path::Path::new(&path));
+                let _ = sender.send(GitFlowAvailability { path, result });
+                context.request_repaint();
+            })
+            .is_ok()
+        {
+            self.manager.gitflow_availability_receiver = Some(receiver);
         }
     }
 
@@ -867,6 +1002,12 @@ impl SannyGitApp {
                 | Job::UnlockLfs { .. }
                 | Job::PreviewLfsPrune { .. }
                 | Job::PruneLfs(_)
+                | Job::InspectGitFlow
+                | Job::ConfigureGitFlow(_)
+                | Job::StartGitFlow { .. }
+                | Job::StartGitFlowSupport { .. }
+                | Job::IntegrateGitFlowDevelop
+                | Job::FinishGitFlow { .. }
                 | Job::LoadSettings
                 | Job::SaveSettings(_)
                 | Job::EditConfig { global: false }
@@ -913,6 +1054,13 @@ impl SannyGitApp {
             Job::UnlockLfs { .. } => "Unlocking files in Git LFS…",
             Job::PreviewLfsPrune { .. } => "Calculating prunable Git LFS objects…",
             Job::PruneLfs(_) => "Pruning local Git LFS objects…",
+            Job::InspectGitFlow => "Loading Git-Flow configuration…",
+            Job::ConfigureGitFlow(_) => "Configuring Git-Flow…",
+            Job::StartGitFlow { .. } | Job::StartGitFlowSupport { .. } => {
+                "Starting Git-Flow branch…"
+            }
+            Job::IntegrateGitFlowDevelop => "Integrating develop into feature branch…",
+            Job::FinishGitFlow { .. } => "Finishing Git-Flow branch…",
             Job::LoadSettings => "Loading repository settings…",
             Job::SaveSettings(_) => "Saving repository settings…",
             Job::EditConfig { .. } => "Opening Git config…",
@@ -950,6 +1098,11 @@ impl SannyGitApp {
                 | Job::LockLfs(_)
                 | Job::UnlockLfs { .. }
                 | Job::PruneLfs(_)
+                | Job::ConfigureGitFlow(_)
+                | Job::StartGitFlow { .. }
+                | Job::StartGitFlowSupport { .. }
+                | Job::IntegrateGitFlowDevelop
+                | Job::FinishGitFlow { .. }
                 | Job::SaveSettings(_)
         );
         if !self.start_worker(move |git| {
@@ -1177,6 +1330,94 @@ impl SannyGitApp {
                         Job::PruneLfs(options) => {
                             ResultMessage::LfsPruned(lfs::prune(git, &root, options, &cancel))
                         }
+                        Job::InspectGitFlow => ResultMessage::GitFlow {
+                            result: gitflow::inspect(git, &root).map(Box::new),
+                            snapshot: None,
+                            status: None,
+                            clear_inputs: false,
+                        },
+                        Job::ConfigureGitFlow(config) => ResultMessage::GitFlow {
+                            result: gitflow::configure(git, &root, &config).map(Box::new),
+                            snapshot: Some(git::load(git, &root)),
+                            status: Some("Git-Flow configured".into()),
+                            clear_inputs: false,
+                        },
+                        Job::StartGitFlow { kind, name } => ResultMessage::GitFlow {
+                            result: gitflow::start(git, &root, kind, &name).map(Box::new),
+                            snapshot: Some(git::load(git, &root)),
+                            status: Some("Git-Flow branch started".into()),
+                            clear_inputs: true,
+                        },
+                        Job::StartGitFlowSupport { name, base_ref } => ResultMessage::GitFlow {
+                            result: gitflow::start_support(
+                                git,
+                                &root,
+                                &name,
+                                (!base_ref.trim().is_empty()).then_some(base_ref.as_str()),
+                            )
+                            .map(Box::new),
+                            snapshot: Some(git::load(git, &root)),
+                            status: Some("Support branch started".into()),
+                            clear_inputs: true,
+                        },
+                        Job::IntegrateGitFlowDevelop => {
+                            match gitflow::integrate_develop(git, &root) {
+                                Ok(FinishOutcome::Completed { state, message }) => {
+                                    ResultMessage::GitFlow {
+                                        result: Ok(Box::new(state)),
+                                        snapshot: Some(git::load(git, &root)),
+                                        status: Some(message),
+                                        clear_inputs: false,
+                                    }
+                                }
+                                Ok(FinishOutcome::Conflicts {
+                                    state,
+                                    target_branch: _,
+                                    message,
+                                }) => ResultMessage::GitFlow {
+                                    result: Ok(Box::new(state)),
+                                    snapshot: Some(git::load(git, &root)),
+                                    status: Some(message),
+                                    clear_inputs: false,
+                                },
+                                Err(error) => ResultMessage::GitFlow {
+                                    result: Err(error),
+                                    snapshot: Some(git::load(git, &root)),
+                                    status: None,
+                                    clear_inputs: false,
+                                },
+                            }
+                        }
+                        Job::FinishGitFlow {
+                            kind,
+                            branch,
+                            options,
+                        } => match gitflow::finish(git, &root, kind, &branch, &options) {
+                            Ok(FinishOutcome::Completed { state, message }) => {
+                                ResultMessage::GitFlow {
+                                    result: Ok(Box::new(state)),
+                                    snapshot: Some(git::load(git, &root)),
+                                    status: Some(message),
+                                    clear_inputs: true,
+                                }
+                            }
+                            Ok(FinishOutcome::Conflicts {
+                                state,
+                                target_branch: _,
+                                message,
+                            }) => ResultMessage::GitFlow {
+                                result: Ok(Box::new(state)),
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some(message),
+                                clear_inputs: false,
+                            },
+                            Err(error) => ResultMessage::GitFlow {
+                                result: Err(error),
+                                snapshot: Some(git::load(git, &root)),
+                                status: None,
+                                clear_inputs: false,
+                            },
+                        },
                         Job::LoadSettings => ResultMessage::Settings {
                             result: repository::settings(git, &root),
                             saved: false,
@@ -1501,6 +1742,73 @@ impl SannyGitApp {
                 self.manager.lfs_prune_preview = Some(output);
                 self.status = "Git LFS objects pruned".into();
             }),
+            ResultMessage::GitFlow {
+                result,
+                snapshot,
+                status,
+                clear_inputs,
+            } => {
+                let changed = snapshot.is_some();
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                result.map(|state| {
+                    let state = *state;
+                    if let Some(repository) = self.repositories.get(self.selected_repository) {
+                        self.manager.gitflow_availability =
+                            Some((repository.path.clone(), state.clone()));
+                        self.manager.gitflow_availability_checked = Some(Instant::now());
+                    }
+                    self.manager.gitflow_loaded = true;
+                    self.manager.gitflow_config_draft = state.config.clone();
+                    if self.manager.gitflow_support_base.trim().is_empty() {
+                        self.manager.gitflow_support_base = state.config.master.clone();
+                    }
+                    let filter_kind = match self.manager.dialog {
+                        Some(Dialog::GitFlow(GitFlowDialogKind::Finish(kind))) => Some(kind),
+                        _ => None,
+                    };
+                    let keep_selection = self
+                        .manager
+                        .gitflow_selected_branch
+                        .as_deref()
+                        .is_some_and(|selected| {
+                            state.active_branches.iter().any(|branch| {
+                                branch.full_branch == selected
+                                    && filter_kind.is_none_or(|kind| branch.kind == kind)
+                            })
+                        });
+                    if !keep_selection {
+                        self.manager.gitflow_selected_branch = state
+                            .active_branches
+                            .iter()
+                            .filter(|branch| filter_kind.is_none_or(|kind| branch.kind == kind))
+                            .find(|branch| branch.current)
+                            .or_else(|| {
+                                state.active_branches.iter().find(|branch| {
+                                    filter_kind.is_none_or(|kind| branch.kind == kind)
+                                })
+                            })
+                            .map(|branch| branch.full_branch.clone());
+                    }
+                    if self.manager.dialog == Some(Dialog::GitFlow(GitFlowDialogKind::Overview))
+                        && !state.initialized
+                    {
+                        self.manager.dialog = Some(Dialog::GitFlow(GitFlowDialogKind::Configure));
+                    }
+                    self.manager.gitflow_state = Some(state);
+                    if clear_inputs {
+                        self.manager.gitflow_start_name.clear();
+                        self.manager.gitflow_finish_tag_name.clear();
+                    }
+                    if changed {
+                        self.manager.dialog = None;
+                        if let Some(message) = status {
+                            self.status = message;
+                        }
+                    }
+                })
+            }
             ResultMessage::Settings { result, saved } => result.map(|settings| {
                 self.manager.settings = Some(settings);
                 if saved {
@@ -1611,6 +1919,50 @@ impl SannyGitApp {
             paths,
             force: false,
         });
+    }
+
+    pub fn open_git_flow_dialog(&mut self, kind: GitFlowDialogKind) {
+        if self.busy() || self.repositories.get(self.selected_repository).is_none() {
+            return;
+        }
+        let cached = self.current_gitflow_state().cloned();
+        let target_kind = match (kind, cached.as_ref()) {
+            (GitFlowDialogKind::Overview, Some(state)) if !state.initialized => {
+                GitFlowDialogKind::Configure
+            }
+            _ => kind,
+        };
+        self.manager.dialog = Some(Dialog::GitFlow(target_kind));
+        self.manager.gitflow_start_name.clear();
+        self.manager.gitflow_finish_tag_name.clear();
+        if let Some(state) = cached {
+            self.manager.gitflow_loaded = true;
+            self.manager.gitflow_config_draft = state.config.clone();
+            self.manager.gitflow_support_base = state.config.master.clone();
+            let filter_kind = match target_kind {
+                GitFlowDialogKind::Finish(flow_kind) => Some(flow_kind),
+                _ => None,
+            };
+            self.manager.gitflow_selected_branch = state
+                .active_branches
+                .iter()
+                .filter(|branch| filter_kind.is_none_or(|k| branch.kind == k))
+                .find(|branch| branch.current)
+                .or_else(|| {
+                    state
+                        .active_branches
+                        .iter()
+                        .find(|branch| filter_kind.is_none_or(|k| branch.kind == k))
+                })
+                .map(|branch| branch.full_branch.clone());
+            self.manager.gitflow_state = Some(state);
+        } else {
+            self.manager.gitflow_loaded = false;
+            self.manager.gitflow_state = None;
+            self.manager.gitflow_selected_branch = None;
+            self.manager.gitflow_support_base.clear();
+        }
+        self.run_repository_job(Job::InspectGitFlow);
     }
 
     fn apply_repository_snapshot(

@@ -15,6 +15,7 @@ mod controls;
 mod diff_actions;
 mod diff_view;
 mod discard;
+mod gitflow_dialog;
 mod ignore;
 mod journal;
 mod lfs_dialogs;

@@ -645,6 +645,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         super::lfs_dialogs::show(ui.ctx(), app, kind);
         return;
     }
+    if let Some(Dialog::GitFlow(kind)) = app.manager.dialog {
+        super::gitflow_dialog::show(ui.ctx(), app, kind);
+        return;
+    }
     if app.network_dialog.is_some() {
         super::remote_dialog::show(ui.ctx(), app);
         return;
@@ -711,6 +715,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         Dialog::Prune => "Prune Obsolete Worktrees",
         Dialog::Submodules => "Submodules",
         Dialog::Lfs(_) => "Git LFS",
+        Dialog::GitFlow(_) => "Git-Flow",
         Dialog::Settings => "Repository Settings",
         Dialog::CloseRepository => "Close Repository",
         Dialog::RemoveRepository => "Remove Repository",
@@ -798,6 +803,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 | Dialog::AddWorktree
                 | Dialog::Submodules
                 | Dialog::Lfs(_)
+                | Dialog::GitFlow(_)
                 | Dialog::RenameGroup
                 | Dialog::DeleteGroup
                 | Dialog::RenameRepository => {}

@@ -11,6 +11,7 @@ mod diff_edit;
 mod discard;
 mod external_tools;
 mod git;
+mod gitflow;
 mod history;
 mod hunk;
 mod i18n;

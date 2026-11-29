@@ -805,6 +805,16 @@ branch:
   create: Create…
   delete: Delete…
   fast_forward: Fast-Forward Merge
+  git_flow: Git-Flow…
+  git_flow_configure: Configure…
+  git_flow_finish_feature: Finish Feature…
+  git_flow_finish_hotfix: Finish Hotfix…
+  git_flow_finish_release: Finish Release…
+  git_flow_integrate_develop: Integrate Develop…
+  git_flow_start_feature: Start Feature…
+  git_flow_start_hotfix: Start Hotfix…
+  git_flow_start_release: Start Release…
+  git_flow_start_support: Start Support Branch…
   log: Log
   merge: Merge Branch…
   merge_picker: Merge…
@@ -841,6 +851,7 @@ local:
 menu:
   blame: Blame…
   edit_git_config: Edit Git Config
+  git_flow: Git-Flow
   lfs: LFS
   lfs_install: Install…
   lfs_lock: Lock
@@ -971,6 +982,124 @@ Tracking Git LFS pattern…: Tracking Git LFS pattern…
 Untrack Selected: Untrack Selected
 Untracking Git LFS pattern…: Untracking Git LFS pattern…
 lockable: lockable
+'Base branch: %{branch}': 'Base branch: %{branch}'
+Commit or stash local changes before finishing a Git-Flow branch.: Commit or stash local changes before finishing a Git-Flow branch.
+Configure: Configure
+Configuring Git-Flow…: Configuring Git-Flow…
+Create an initial commit before initializing Git-Flow in this repository.: Create an initial commit before initializing Git-Flow in this repository.
+Create version tag: Create version tag
+Delete branch after finishing: Delete branch after finishing
+'Development:': 'Development:'
+Enter a branch name.: Enter a branch name.
+Enter names for both production and development branches.: Enter names for both production and development branches.
+Feature: Feature
+'Feature prefix:': 'Feature prefix:'
+Feature, release, and hotfix prefixes must be distinct.: Feature, release, and hotfix prefixes must be distinct.
+'Finish (%{count})': 'Finish (%{count})'
+Finish Branch: Finish Branch
+Finishing Git-Flow branch…: Finishing Git-Flow branch…
+Git-Flow: Git-Flow
+Git-Flow branch started: Git-Flow branch started
+Git-Flow configured: Git-Flow configured
+Git-Flow is not initialized in this repository.: Git-Flow is not initialized in this repository.
+Hotfix: Hotfix
+'Hotfix prefix:': 'Hotfix prefix:'
+Initialize Git-Flow: Initialize Git-Flow
+Initialize Git-Flow in the Configure tab first.: Initialize Git-Flow in the Configure tab first.
+Initialize Git-Flow in this repository first.: Initialize Git-Flow in this repository first.
+Invalid Git-Flow branch name.: Invalid Git-Flow branch name.
+Invalid development branch name.: Invalid development branch name.
+Invalid production branch name.: Invalid production branch name.
+Invalid version tag name.: Invalid version tag name.
+Invalid version tag prefix.: Invalid version tag prefix.
+Loading Git-Flow configuration…: Loading Git-Flow configuration…
+Manage feature, release, and hotfix branches using Git-Flow conventions.: Manage feature, release, and hotfix branches using Git-Flow conventions.
+'New branch: %{branch}': 'New branch: %{branch}'
+'New branch: %{prefix}<name>': 'New branch: %{prefix}<name>'
+No active Git-Flow branches.: No active Git-Flow branches.
+Open the Configure tab to initialize Git-Flow before starting branches.: Open the Configure tab to initialize Git-Flow before starting branches.
+Production and development branch names must be different.: Production and development branch names must be different.
+'Production:': 'Production:'
+'Production: %{master} · Development: %{develop}': 'Production: %{master} · Development: %{develop}'
+Release: Release
+'Release prefix:': 'Release prefix:'
+Reload Git-Flow configuration and active branches: Reload Git-Flow configuration and active branches
+Save Configuration: Save Configuration
+Saved to repository-local Git config. Missing production or development branches are created locally.: Saved to repository-local Git config. Missing production or development branches are created locally.
+Select an active Git-Flow branch to finish.: Select an active Git-Flow branch to finish.
+Start: Start
+Start Feature: Start Feature
+Start Hotfix: Start Hotfix
+Start Release: Start Release
+Starting Git-Flow branch…: Starting Git-Flow branch…
+'Tag prefix:': 'Tag prefix:'
+'Type:': 'Type:'
+Version tags apply to release and hotfix branches: Version tags apply to release and hotfix branches
+current: current
+'(None)': '(None)'
+'Base branch:': 'Base branch:'
+Check out a feature branch before integrating develop.: Check out a feature branch before integrating develop.
+Commit or stash local changes before integrating develop.: Commit or stash local changes before integrating develop.
+Configure Git-Flow in this repository first.: Configure Git-Flow in this repository first.
+Configure how your feature, release and hotfix branches should be named.: Configure how your feature, release and hotfix branches should be named.
+Configure the branch naming scheme: Configure the branch naming scheme
+Configure…: Configure…
+Create an initial commit before configuring Git-Flow in this repository.: Create an initial commit before configuring Git-Flow in this repository.
+Create and switch to a new feature branch.: Create and switch to a new feature branch.
+Create and switch to a new hotfix branch from the master branch.: Create and switch to a new hotfix branch from the master branch.
+Create and switch to a new release branch from the develop branch.: Create and switch to a new release branch from the develop branch.
+Create and switch to a new support branch from a base revision.: Create and switch to a new support branch from a base revision.
+'Develop Branch:': 'Develop Branch:'
+Enter a main development branch name.: Enter a main development branch name.
+Enter a valid base branch, tag, or commit.: Enter a valid base branch, tag, or commit.
+Enter names for both Master and Develop branches.: Enter names for both Master and Develop branches.
+'Feature Branches:': 'Feature Branches:'
+Feature, release, hotfix, and support prefixes must be distinct.: Feature, release, hotfix, and support prefixes must be distinct.
+Finish Feature: Finish Feature
+Finish Hotfix: Finish Hotfix
+Finish Release: Finish Release
+Finish the selected Git-Flow branch.: Finish the selected Git-Flow branch.
+Full (feature, release, hotfix, support branches): Full (feature, release, hotfix, support branches)
+'Full · Develop: %{develop} · Master: %{master}': 'Full · Develop: %{develop} · Master: %{master}'
+'Git-Flow Type:': 'Git-Flow Type:'
+'Hot-Fix Branches:': 'Hot-Fix Branches:'
+If merge conflicts occur, resolve them in Conflict Solver and commit.: If merge conflicts occur, resolve them in Conflict Solver and commit.
+Integrate: Integrate
+Integrate Develop: Integrate Develop
+Integrating develop into feature branch…: Integrating develop into feature branch…
+Invalid develop branch name.: Invalid develop branch name.
+Invalid main development branch name.: Invalid main development branch name.
+Invalid master branch name.: Invalid master branch name.
+Invalid remote name.: Invalid remote name.
+Light (just feature branches): Light (just feature branches)
+'Light · Main Development Branch: %{develop}': 'Light · Main Development Branch: %{develop}'
+'Main Development Branch:': 'Main Development Branch:'
+'Master Branch:': 'Master Branch:'
+Master and Develop branch names must be different.: Master and Develop branch names must be different.
+"Merge '%{source}' into '%{target}'.": "Merge '%{source}' into '%{target}'."
+"Merge into '%{develop}'.": "Merge into '%{develop}'."
+"Merge into '%{master}' and '%{develop}'.": "Merge into '%{master}' and '%{develop}'."
+Merge the development branch into the current feature branch.: Merge the development branch into the current feature branch.
+Merge the feature branch back into the development branch.: Merge the feature branch back into the development branch.
+Merge the hotfix branch into master and develop, with an optional version tag.: Merge the hotfix branch into master and develop, with an optional version tag.
+Merge the release branch into master and develop, with an optional version tag.: Merge the release branch into master and develop, with an optional version tag.
+OK: OK
+'Prefix for Feature Branches:': 'Prefix for Feature Branches:'
+Prefixes: Prefixes
+'Release Branches:': 'Release Branches:'
+Reset to Defaults: Reset to Defaults
+Start Support Branch: Start Support Branch
+'Start from:': 'Start from:'
+Start, integrate, finish, or configure Git-Flow branches.: Start, integrate, finish, or configure Git-Flow branches.
+Support: Support
+'Support Branches:': 'Support Branches:'
+Support branch started: Support branch started
+Support branches cannot be finished through Git-Flow.: Support branches cannot be finished through Git-Flow.
+Switch Git-Flow to Full mode in Configure… to finish release or hotfix branches.: Switch Git-Flow to Full mode in Configure… to finish release or hotfix branches.
+Switch Git-Flow to Full mode in Configure… to start a support branch.: Switch Git-Flow to Full mode in Configure… to start a support branch.
+Switch Git-Flow to Full mode in Configure… to use release, hotfix, or support branches.: Switch Git-Flow to Full mode in Configure… to use release, hotfix, or support branches.
+'Tag name:': 'Tag name:'
+'Version Tags:': 'Version Tags:'
 Add matching files to .gitattributes so Git LFS manages them.: Add matching files to .gitattributes so Git LFS manages them.
 "All '%{pattern}' files": "All '%{pattern}' files"
 Also prune recent objects (--recent): Also prune recent objects (--recent)

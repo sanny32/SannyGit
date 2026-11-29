@@ -24,8 +24,8 @@ pub use llm_models::ModelCatalog;
 pub(crate) use llm_models::STORAGE_KEY as LLM_MODELS_STORAGE_KEY;
 pub(crate) type PersistedCommitDraft = commit::CommitDraft;
 pub use repositories::{
-    Dialog as RepositoryDialog, Job as RepositoryJob, LfsDialogKind, LfsTrackMode,
-    RepositoryManager,
+    Dialog as RepositoryDialog, GitFlowDialogKind, Job as RepositoryJob, LfsDialogKind,
+    LfsTrackMode, RepositoryManager,
 };
 
 use std::{
@@ -851,6 +851,8 @@ impl SannyGitApp {
             MenuAction::CloseRepository
             | MenuAction::AddWorktree
             | MenuAction::Submodules
+            | MenuAction::GitFlow
+            | MenuAction::GitFlowConfigure
             | MenuAction::RepositorySettings
             | MenuAction::EditRepositoryConfig => {
                 !self.busy() && self.repositories.get(self.selected_repository).is_some()
@@ -860,6 +862,44 @@ impl SannyGitApp {
             MenuAction::LfsLock => self.lfs_lock_blocker().is_none(),
             MenuAction::LfsUnlock => self.lfs_unlock_blocker().is_none(),
             MenuAction::LfsPrune => self.lfs_prune_blocker().is_none(),
+            MenuAction::GitFlowStartFeature => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(|state| state.initialized)
+            }
+            MenuAction::GitFlowIntegrateDevelop => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(crate::gitflow::GitFlowState::on_feature_branch)
+            }
+            MenuAction::GitFlowFinishFeature => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.initialized && state.has_active(crate::gitflow::FlowKind::Feature)
+                    })
+            }
+            MenuAction::GitFlowStartHotfix
+            | MenuAction::GitFlowStartRelease
+            | MenuAction::GitFlowStartSupport => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(crate::gitflow::GitFlowState::is_full)
+            }
+            MenuAction::GitFlowFinishHotfix => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.is_full() && state.has_active(crate::gitflow::FlowKind::Hotfix)
+                    })
+            }
+            MenuAction::GitFlowFinishRelease => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.is_full() && state.has_active(crate::gitflow::FlowKind::Release)
+                    })
+            }
             MenuAction::RemoveWorktree | MenuAction::PruneWorktrees => {
                 !self.busy()
                     && self.manager.worktree_availability.as_ref().is_some_and(
@@ -967,6 +1007,36 @@ impl SannyGitApp {
             MenuAction::LfsLock => self.lock_selected_lfs_files(),
             MenuAction::LfsUnlock => self.unlock_selected_lfs_files(),
             MenuAction::LfsPrune => self.open_lfs_prune_dialog(),
+            MenuAction::GitFlow => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::Overview)
+            }
+            MenuAction::GitFlowStartFeature => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Feature),
+            ),
+            MenuAction::GitFlowIntegrateDevelop => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::IntegrateDevelop)
+            }
+            MenuAction::GitFlowFinishFeature => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Feature),
+            ),
+            MenuAction::GitFlowStartHotfix => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Hotfix),
+            ),
+            MenuAction::GitFlowFinishHotfix => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Hotfix),
+            ),
+            MenuAction::GitFlowStartRelease => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Release),
+            ),
+            MenuAction::GitFlowFinishRelease => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Release),
+            ),
+            MenuAction::GitFlowStartSupport => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Support),
+            ),
+            MenuAction::GitFlowConfigure => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::Configure)
+            }
             MenuAction::RepositorySettings => {
                 self.manager.dialog = Some(RepositoryDialog::Settings);
                 self.manager.settings = None;
@@ -1241,6 +1311,7 @@ impl SannyGitApp {
 
     fn apply_snapshot(&mut self, snapshot: git::Snapshot) {
         self.invalidate_worktree_availability();
+        self.invalidate_gitflow_availability();
         self.invalidate_lfs_availability();
         self.invalidate_view_reads();
         self.branches.worker = None;
@@ -3033,6 +3104,7 @@ impl eframe::App for SannyGitApp {
         self.update_repository_hosting(ui.ctx());
         self.update_repository_branches(ui.ctx());
         self.update_worktree_availability(ui.ctx());
+        self.update_gitflow_availability(ui.ctx());
         self.update_lfs_availability(ui.ctx());
         let root = self
             .repositories

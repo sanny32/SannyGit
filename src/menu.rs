@@ -32,6 +32,16 @@ pub enum MenuAction {
     Stashes,
     Merge,
     Rebase,
+    GitFlow,
+    GitFlowStartFeature,
+    GitFlowIntegrateDevelop,
+    GitFlowFinishFeature,
+    GitFlowStartHotfix,
+    GitFlowFinishHotfix,
+    GitFlowStartRelease,
+    GitFlowFinishRelease,
+    GitFlowStartSupport,
+    GitFlowConfigure,
     Discard,
     DeleteBranch,
     PushTag,
@@ -305,6 +315,51 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.branch",
         items: &[
+            submenu(
+                "menu.git_flow",
+                &[
+                    action("branch.git_flow", MenuAction::GitFlow),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_feature",
+                        MenuAction::GitFlowStartFeature,
+                    ),
+                    action(
+                        "branch.git_flow_integrate_develop",
+                        MenuAction::GitFlowIntegrateDevelop,
+                    ),
+                    action(
+                        "branch.git_flow_finish_feature",
+                        MenuAction::GitFlowFinishFeature,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_hotfix",
+                        MenuAction::GitFlowStartHotfix,
+                    ),
+                    action(
+                        "branch.git_flow_finish_hotfix",
+                        MenuAction::GitFlowFinishHotfix,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_release",
+                        MenuAction::GitFlowStartRelease,
+                    ),
+                    action(
+                        "branch.git_flow_finish_release",
+                        MenuAction::GitFlowFinishRelease,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_support",
+                        MenuAction::GitFlowStartSupport,
+                    ),
+                    separator(),
+                    action("branch.git_flow_configure", MenuAction::GitFlowConfigure),
+                ],
+            ),
+            separator(),
             action("branch.create", MenuAction::CreateBranch),
             action("branch.switch", MenuAction::SwitchBranch),
             action("branch.rename", MenuAction::RenameBranch),

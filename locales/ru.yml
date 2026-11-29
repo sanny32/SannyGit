@@ -805,6 +805,16 @@ branch:
   create: Создать…
   delete: Удалить…
   fast_forward: Слияние перемоткой
+  git_flow: Git-Flow…
+  git_flow_configure: Настроить…
+  git_flow_finish_feature: Завершить фичу…
+  git_flow_finish_hotfix: Завершить хотфикс…
+  git_flow_finish_release: Завершить релиз…
+  git_flow_integrate_develop: Интегрировать develop…
+  git_flow_start_feature: Начать фичу…
+  git_flow_start_hotfix: Начать хотфикс…
+  git_flow_start_release: Начать релиз…
+  git_flow_start_support: Начать ветку поддержки…
   log: Журнал
   merge: Слить ветку…
   merge_picker: Слияние…
@@ -841,6 +851,7 @@ local:
 menu:
   blame: Авторство строк…
   edit_git_config: Изменить конфигурацию Git
+  git_flow: Git-Flow
   lfs: LFS
   lfs_install: Установить…
   lfs_lock: Заблокировать
@@ -971,6 +982,124 @@ Tracking Git LFS pattern…: Добавление шаблона Git LFS…
 Untrack Selected: Убрать выбранный
 Untracking Git LFS pattern…: Удаление шаблона Git LFS…
 lockable: блокируемый
+'Base branch: %{branch}': 'Базовая ветка: %{branch}'
+Commit or stash local changes before finishing a Git-Flow branch.: Зафиксируйте или отложите локальные изменения перед завершением ветки Git-Flow.
+Configure: Настройка
+Configuring Git-Flow…: Настройка Git-Flow…
+Create an initial commit before initializing Git-Flow in this repository.: Создайте первый коммит перед инициализацией Git-Flow в этом репозитории.
+Create version tag: Создать тег версии
+Delete branch after finishing: Удалить ветку после завершения
+'Development:': 'Разработка:'
+Enter a branch name.: Введите имя ветки.
+Enter names for both production and development branches.: Укажите имена веток для продакшена и разработки.
+Feature: Фича
+'Feature prefix:': 'Префикс фичи:'
+Feature, release, and hotfix prefixes must be distinct.: Префиксы веток feature, release и hotfix должны отличаться.
+'Finish (%{count})': 'Завершить (%{count})'
+Finish Branch: Завершить ветку
+Finishing Git-Flow branch…: Завершение ветки Git-Flow…
+Git-Flow: Git-Flow
+Git-Flow branch started: Ветка Git-Flow создана
+Git-Flow configured: Git-Flow настроен
+Git-Flow is not initialized in this repository.: Git-Flow не инициализирован в этом репозитории.
+Hotfix: Хотфикс
+'Hotfix prefix:': 'Префикс хотфикса:'
+Initialize Git-Flow: Инициализировать Git-Flow
+Initialize Git-Flow in the Configure tab first.: Сначала инициализируйте Git-Flow на вкладке «Настройка».
+Initialize Git-Flow in this repository first.: Сначала инициализируйте Git-Flow в этом репозитории.
+Invalid Git-Flow branch name.: Недопустимое имя ветки Git-Flow.
+Invalid development branch name.: Недопустимое имя ветки разработки.
+Invalid production branch name.: Недопустимое имя основной ветки.
+Invalid version tag name.: Недопустимое имя тега версии.
+Invalid version tag prefix.: Недопустимый префикс тега версии.
+Loading Git-Flow configuration…: Загрузка конфигурации Git-Flow…
+Manage feature, release, and hotfix branches using Git-Flow conventions.: Управление ветками feature, release и hotfix по правилам Git-Flow.
+'New branch: %{branch}': 'Новая ветка: %{branch}'
+'New branch: %{prefix}<name>': 'Новая ветка: %{prefix}<имя>'
+No active Git-Flow branches.: Нет активных веток Git-Flow.
+Open the Configure tab to initialize Git-Flow before starting branches.: Откройте вкладку «Настройка», чтобы инициализировать Git-Flow перед созданием веток.
+Production and development branch names must be different.: Имена веток продакшена и разработки должны отличаться.
+'Production:': 'Основная ветка:'
+'Production: %{master} · Development: %{develop}': 'Основная: %{master} · Разработка: %{develop}'
+Release: Релиз
+'Release prefix:': 'Префикс релиза:'
+Reload Git-Flow configuration and active branches: Обновить конфигурацию Git-Flow и список активных веток
+Save Configuration: Сохранить настройки
+Saved to repository-local Git config. Missing production or development branches are created locally.: Сохраняется в локальную конфигурацию Git репозитория. Отсутствующие ветки создаются локально.
+Select an active Git-Flow branch to finish.: Выберите активную ветку Git-Flow для завершения.
+Start: Начать
+Start Feature: Начать фичу
+Start Hotfix: Начать хотфикс
+Start Release: Начать релиз
+Starting Git-Flow branch…: Создание ветки Git-Flow…
+'Tag prefix:': 'Префикс тега:'
+'Type:': 'Тип:'
+Version tags apply to release and hotfix branches: Теги версий применяются к веткам release и hotfix
+current: текущая
+'(None)': '(Нет)'
+'Base branch:': 'Базовая ветка:'
+Check out a feature branch before integrating develop.: Переключитесь на ветку фичи перед интеграцией develop.
+Commit or stash local changes before integrating develop.: Зафиксируйте или отложите локальные изменения перед интеграцией develop.
+Configure Git-Flow in this repository first.: Сначала настройте Git-Flow в этом репозитории.
+Configure how your feature, release and hotfix branches should be named.: Настройте схему именования веток feature, release и hotfix.
+Configure the branch naming scheme: Настройка схемы именования веток
+Configure…: Настроить…
+Create an initial commit before configuring Git-Flow in this repository.: Создайте первый коммит перед настройкой Git-Flow в этом репозитории.
+Create and switch to a new feature branch.: Создать новую ветку фичи и переключиться на неё.
+Create and switch to a new hotfix branch from the master branch.: Создать новую ветку хотфикса от ветки master и переключиться на неё.
+Create and switch to a new release branch from the develop branch.: Создать новую ветку релиза от ветки develop и переключиться на неё.
+Create and switch to a new support branch from a base revision.: Создать новую ветку поддержки от выбранной ревизии и переключиться на неё.
+'Develop Branch:': 'Ветка develop:'
+Enter a main development branch name.: Введите имя основной ветки разработки.
+Enter a valid base branch, tag, or commit.: Укажите допустимую базовую ветку, тег или коммит.
+Enter names for both Master and Develop branches.: Укажите имена веток Master и Develop.
+'Feature Branches:': 'Ветки feature:'
+Feature, release, hotfix, and support prefixes must be distinct.: Префиксы веток feature, release, hotfix и support должны отличаться.
+Finish Feature: Завершить фичу
+Finish Hotfix: Завершить хотфикс
+Finish Release: Завершить релиз
+Finish the selected Git-Flow branch.: Завершить выбранную ветку Git-Flow.
+Full (feature, release, hotfix, support branches): Полный (ветки feature, release, hotfix, support)
+'Full · Develop: %{develop} · Master: %{master}': 'Полный · Develop: %{develop} · Master: %{master}'
+'Git-Flow Type:': 'Тип Git-Flow:'
+'Hot-Fix Branches:': 'Ветки hotfix:'
+If merge conflicts occur, resolve them in Conflict Solver and commit.: При возникновении конфликтов разрешите их в редакторе конфликтов и выполните коммит.
+Integrate: Интегрировать
+Integrate Develop: Интегрировать develop
+Integrating develop into feature branch…: Интеграция develop в ветку фичи…
+Invalid develop branch name.: Недопустимое имя ветки develop.
+Invalid main development branch name.: Недопустимое имя основной ветки разработки.
+Invalid master branch name.: Недопустимое имя ветки master.
+Invalid remote name.: Недопустимое имя удалённого репозитория.
+Light (just feature branches): Облегчённый (только ветки feature)
+'Light · Main Development Branch: %{develop}': 'Облегчённый · Основная ветка: %{develop}'
+'Main Development Branch:': 'Основная ветка:'
+'Master Branch:': 'Ветка master:'
+Master and Develop branch names must be different.: Имена веток Master и Develop должны отличаться.
+"Merge '%{source}' into '%{target}'.": "Слить «%{source}» в «%{target}»."
+"Merge into '%{develop}'.": "Слить в «%{develop}»."
+"Merge into '%{master}' and '%{develop}'.": "Слить в «%{master}» и «%{develop}»."
+Merge the development branch into the current feature branch.: Слить ветку разработки в текущую ветку фичи.
+Merge the feature branch back into the development branch.: Слить ветку фичи обратно в ветку разработки.
+Merge the hotfix branch into master and develop, with an optional version tag.: Слить ветку хотфикса в master и develop с опциональным тегом версии.
+Merge the release branch into master and develop, with an optional version tag.: Слить ветку релиза в master и develop с опциональным тегом версии.
+OK: ОК
+'Prefix for Feature Branches:': 'Префикс веток фич:'
+Prefixes: Префиксы
+'Release Branches:': 'Ветки release:'
+Reset to Defaults: Сбросить
+Start Support Branch: Начать ветку поддержки
+'Start from:': 'Базовая ревизия:'
+Start, integrate, finish, or configure Git-Flow branches.: Создание, интеграция, завершение и настройка веток Git-Flow.
+Support: Поддержка
+'Support Branches:': 'Ветки support:'
+Support branch started: Ветка поддержки создана
+Support branches cannot be finished through Git-Flow.: Ветки support нельзя завершить через Git-Flow.
+Switch Git-Flow to Full mode in Configure… to finish release or hotfix branches.: Переключите Git-Flow в полный режим в «Настроить…», чтобы завершать ветки release и hotfix.
+Switch Git-Flow to Full mode in Configure… to start a support branch.: Переключите Git-Flow в полный режим в «Настроить…», чтобы создать ветку поддержки.
+Switch Git-Flow to Full mode in Configure… to use release, hotfix, or support branches.: Переключите Git-Flow в полный режим в «Настроить…», чтобы использовать ветки release, hotfix и support.
+'Tag name:': 'Имя тега:'
+'Version Tags:': 'Теги версий:'
 Add matching files to .gitattributes so Git LFS manages them.: Добавить подходящие файлы в .gitattributes для управления через Git LFS.
 "All '%{pattern}' files": "Все файлы '%{pattern}'"
 Also prune recent objects (--recent): Также очищать недавние объекты (--recent)

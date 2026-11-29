@@ -82,7 +82,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Cherry-Pick, Revert | Present from a journal or history commit menu without a confirmation dialog |
 | Reset, Reset Advanced | Present from a remote branch or a tag. A local branch context menu has Rename and Delete only |
 | Set Tracked Branch, Stop Tracking | Upstream can be set from the push dialog |
-| Git-Flow: feature, release, hotfix, support | Absent |
+| Git-Flow: feature, release, hotfix, support | Present. Branch → Git-Flow provides SmartGit-style Light and Full naming configuration (including remote and version-tag prefixes), Start/Finish for `feature`, `release`, and `hotfix`, `Integrate Develop`, `Start Support Branch`, optional lightweight version tags, and Conflict Solver integration |
 | Local branch context menu: Merge, Rebase, Log, Push, Reset, Copy Message, Copy ID | Present |
 
 ### Remote
