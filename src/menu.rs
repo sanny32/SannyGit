@@ -123,6 +123,7 @@ pub struct MenuItem {
     pub separator: bool,
 }
 
+#[cfg(not(target_os = "macos"))]
 impl MenuItem {
     pub fn label(&self) -> String {
         crate::i18n::tr_key(self.label_key)
@@ -134,6 +135,7 @@ pub struct Menu {
     pub items: &'static [MenuItem],
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Menu {
     pub fn title(&self) -> String {
         crate::i18n::tr_key(self.title_key)

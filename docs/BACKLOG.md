@@ -35,27 +35,3 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 `src/ui/branches.rs`).
 
 **Status:** Not started
-
-## Platform — macOS
-
-### Menu bar stays in the previous language after locale change
-
-**Problem:** On macOS the system menu bar is built once at startup via
-`NativeMenu::new`, with titles and item labels taken from `Menu::title()` /
-`MenuItem::label()` at that moment. Changing **Settings → General → Language**
-updates the in-window UI (`i18n::activate` each frame) but the AppKit menu bar
-and its submenus keep the old locale until the app restarts. Non-macOS builds use
-the egui `MenuBar` in `src/ui/toolbar.rs`, which re-translates every frame.
-
-**Goal:** After the user switches language (and when preferences load a non-default
-locale at startup), refresh native menu titles and item strings to match the active
-locale without requiring a restart. Preserve menu structure, shortcuts, enabled
-state, and winit’s application menu integration.
-
-**Likely touch points:** `src/native_menu.rs` (`NativeMenu::new`, stored
-`NSMenuItem` handles), `src/menu.rs` (`title_key` / `label_key`), `src/app.rs`
-(native menu init, `update_enabled` — add `update_labels` or rebuild), language
-apply path in settings / `preferences` persistence; optional macOS-only test or
-manual test note in AGENTS.md.
-
-**Status:** Not started

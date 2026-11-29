@@ -1382,6 +1382,7 @@ fn apply_settings(app: &mut SannyGitApp) -> Result<(), SettingsError> {
             app.settings_window.preferences.skip_sync_confirmation = false;
         }
         app.preferences = app.settings_window.preferences.clone();
+        crate::i18n::activate(app.preferences.language);
         app.interface_style = app.settings_window.interface_style;
         app.skip_push_confirmation = app.settings_window.skip_push_confirmation;
         app.tracking.set_auto_fetch(app.settings_window.auto_fetch);

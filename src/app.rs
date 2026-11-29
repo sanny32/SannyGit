@@ -456,6 +456,7 @@ impl SannyGitApp {
         let mut app = Self::with_theme(theme);
         app.index_repaint = Some(creation_context.egui_ctx.clone());
         app.preferences = preferences;
+        crate::i18n::activate(app.preferences.language);
         if let Err(error) = logging::configure(app.preferences.log_level) {
             app.error = Some(error);
         }
@@ -477,7 +478,10 @@ impl SannyGitApp {
         app.refresh_llm_models(&creation_context.egui_ctx);
         #[cfg(target_os = "macos")]
         {
-            app.native_menu = crate::native_menu::NativeMenu::new(&creation_context.egui_ctx);
+            app.native_menu = crate::native_menu::NativeMenu::new(
+                &creation_context.egui_ctx,
+                app.preferences.language,
+            );
         }
         if !saved.repository_paths.is_empty() {
             app.repositories = saved
@@ -503,7 +507,6 @@ impl SannyGitApp {
         } else if let Some(path) = saved.active_repository {
             app.restore_active_repository(path);
         }
-        crate::i18n::activate(app.preferences.language);
         app
     }
 
@@ -3094,8 +3097,14 @@ impl eframe::App for SannyGitApp {
         }
         self.check_working_tree(ui.ctx());
         #[cfg(target_os = "macos")]
-        if let Some(menu) = &self.native_menu {
-            menu.update_enabled(|action| self.menu_action_enabled(action));
+        {
+            let language = self.preferences.language;
+            if let Some(menu) = &mut self.native_menu {
+                menu.update_language(language);
+            }
+            if let Some(menu) = &self.native_menu {
+                menu.update_enabled(|action| self.menu_action_enabled(action));
+            }
         }
         if self.busy()
             || self.external_reader.is_some()

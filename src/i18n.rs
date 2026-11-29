@@ -19,6 +19,11 @@ pub fn tr_key(key: &str) -> String {
     translate(&rust_i18n::locale(), key)
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub fn tr_key_for(language: Language, key: &str) -> String {
+    translate(language.locale(), key)
+}
+
 fn translate(locale: &str, key: &str) -> String {
     _rust_i18n_try_translate(locale, key)
         .map(|text| text.into_owned())
@@ -143,6 +148,44 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn every_menu_key_has_translations() {
+        fn check_items(language: Language, items: &[crate::menu::MenuItem]) {
+            for item in items {
+                if item.separator {
+                    continue;
+                }
+                let translated = tr_key_for(language, item.label_key);
+                assert_ne!(
+                    translated,
+                    item.label_key,
+                    "missing {} translation for menu item {}",
+                    language.locale(),
+                    item.label_key
+                );
+                check_items(language, item.children);
+            }
+        }
+
+        for language in Language::ALL {
+            for menu in crate::menu::MENUS {
+                let translated = tr_key_for(language, menu.title_key);
+                assert_ne!(
+                    translated,
+                    menu.title_key,
+                    "missing {} translation for menu title {}",
+                    language.locale(),
+                    menu.title_key
+                );
+                check_items(language, menu.items);
+            }
+        }
+        assert_ne!(
+            tr_key_for(Language::English, "Not implemented yet"),
+            tr_key_for(Language::Russian, "Not implemented yet")
+        );
     }
 
     #[test]

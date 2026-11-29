@@ -8,6 +8,9 @@ use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSString};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use crate::menu::{MenuAction, MENUS};
+use crate::preferences::Language;
+
+const NOT_IMPLEMENTED_TOOLTIP: &str = "Not implemented yet";
 
 struct HandlerState {
     sender: Sender<MenuAction>,
@@ -60,10 +63,28 @@ impl MenuHandler {
     }
 }
 
+enum LocalizedEntry {
+    Submenu {
+        key: &'static str,
+        item: Retained<NSMenuItem>,
+        menu: Retained<NSMenu>,
+    },
+    Item {
+        key: &'static str,
+        item: Retained<NSMenuItem>,
+    },
+    Pending {
+        key: &'static str,
+        item: Retained<NSMenuItem>,
+    },
+}
+
 pub struct NativeMenu {
     _handler: Retained<MenuHandler>,
+    language: Language,
     items: Vec<(MenuAction, Retained<NSMenuItem>)>,
     edit_items: Vec<Retained<NSMenuItem>>,
+    localized: Vec<LocalizedEntry>,
     receiver: Receiver<MenuAction>,
     edit_receiver: Receiver<egui::Event>,
 }
@@ -133,11 +154,20 @@ impl NativeEditAction {
 }
 
 impl NativeMenu {
-    pub fn new(context: &egui::Context) -> Option<Self> {
+    pub fn new(context: &egui::Context, language: Language) -> Option<Self> {
         let marker = MainThreadMarker::new()?;
         let application = NSApplication::sharedApplication(marker);
         // Preserve winit's application menu (About, Hide, Services and Quit).
         let root = application.mainMenu()?;
+        Some(Self::new_in_root(marker, &root, context, language))
+    }
+
+    fn new_in_root(
+        marker: MainThreadMarker,
+        root: &NSMenu,
+        context: &egui::Context,
+        language: Language,
+    ) -> Self {
         let (sender, receiver) = mpsc::channel();
         let (edit_sender, edit_receiver) = mpsc::channel();
         let handler = MenuHandler::new(
@@ -151,24 +181,62 @@ impl NativeMenu {
         );
         let mut items = Vec::new();
         let mut edit_items = Vec::new();
+        let mut localized = Vec::new();
         for definition in MENUS {
-            let menu = submenu(marker, &root, &definition.title());
+            let title = crate::i18n::tr_key_for(language, definition.title_key);
+            let (item, menu) = submenu(marker, root, &title);
+            localized.push(LocalizedEntry::Submenu {
+                key: definition.title_key,
+                item,
+                menu: menu.clone(),
+            });
             append_items(
                 marker,
                 &menu,
                 definition.items,
+                language,
                 &handler,
                 &mut items,
                 &mut edit_items,
+                &mut localized,
             );
         }
-        Some(Self {
+        Self {
             _handler: handler,
+            language,
             items,
             edit_items,
+            localized,
             receiver,
             edit_receiver,
-        })
+        }
+    }
+
+    pub fn update_language(&mut self, language: Language) {
+        if self.language == language {
+            return;
+        }
+        self.language = language;
+        let not_implemented =
+            NSString::from_str(&crate::i18n::tr_key_for(language, NOT_IMPLEMENTED_TOOLTIP));
+        for entry in &self.localized {
+            match entry {
+                LocalizedEntry::Submenu { key, item, menu } => {
+                    let title = NSString::from_str(&crate::i18n::tr_key_for(language, key));
+                    item.setTitle(&title);
+                    menu.setTitle(&title);
+                }
+                LocalizedEntry::Item { key, item } => {
+                    let title = NSString::from_str(&crate::i18n::tr_key_for(language, key));
+                    item.setTitle(&title);
+                }
+                LocalizedEntry::Pending { key, item } => {
+                    let title = NSString::from_str(&crate::i18n::tr_key_for(language, key));
+                    item.setTitle(&title);
+                    item.setToolTip(Some(&not_implemented));
+                }
+            }
+        }
     }
 
     pub fn update_enabled(&self, enabled: impl Fn(MenuAction) -> bool) {
@@ -206,7 +274,11 @@ impl Drop for NativeMenu {
     }
 }
 
-fn submenu(marker: MainThreadMarker, root: &NSMenu, title: &str) -> Retained<NSMenu> {
+fn submenu(
+    marker: MainThreadMarker,
+    root: &NSMenu,
+    title: &str,
+) -> (Retained<NSMenuItem>, Retained<NSMenu>) {
     let title = NSString::from_str(title);
     let menu = NSMenu::initWithTitle(NSMenu::alloc(marker), &title);
     menu.setAutoenablesItems(false);
@@ -214,23 +286,26 @@ fn submenu(marker: MainThreadMarker, root: &NSMenu, title: &str) -> Retained<NSM
     item.setTitle(&title);
     item.setSubmenu(Some(&menu));
     root.addItem(&item);
-    menu
+    (item, menu)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn append_items(
     marker: MainThreadMarker,
     menu: &NSMenu,
     definitions: &[crate::menu::MenuItem],
+    language: Language,
     handler: &MenuHandler,
     items: &mut Vec<(MenuAction, Retained<NSMenuItem>)>,
     edit_items: &mut Vec<Retained<NSMenuItem>>,
+    localized: &mut Vec<LocalizedEntry>,
 ) {
     for definition in definitions {
         if definition.separator {
             menu.addItem(&NSMenuItem::separatorItem(marker));
             continue;
         }
-        let label = definition.label();
+        let label = crate::i18n::tr_key_for(language, definition.label_key);
         let standard_edit = definition.edit_action.map(standard_edit_item);
         // SAFETY: The selectors below have AppKit's NSMenuItem target/action ABI.
         let item = unsafe {
@@ -265,13 +340,20 @@ fn append_items(
         if !definition.children.is_empty() {
             let child = NSMenu::initWithTitle(NSMenu::alloc(marker), &NSString::from_str(&label));
             child.setAutoenablesItems(false);
+            localized.push(LocalizedEntry::Submenu {
+                key: definition.label_key,
+                item: item.clone(),
+                menu: child.clone(),
+            });
             append_items(
                 marker,
                 &child,
                 definition.children,
+                language,
                 handler,
                 items,
                 edit_items,
+                localized,
             );
             item.setSubmenu(Some(&child));
         } else if let Some(action) = definition.action {
@@ -315,6 +397,10 @@ fn append_items(
                     | MenuAction::About
             ));
             items.push((action, item.clone()));
+            localized.push(LocalizedEntry::Item {
+                key: definition.label_key,
+                item: item.clone(),
+            });
         } else if let Some(edit) = standard_edit {
             let mut modifiers = objc2_app_kit::NSEventModifierFlags::Command;
             if edit.shift {
@@ -330,9 +416,20 @@ fn append_items(
                 edit_items.push(item.clone());
             }
             item.setEnabled(true);
+            localized.push(LocalizedEntry::Item {
+                key: definition.label_key,
+                item: item.clone(),
+            });
         } else {
             item.setEnabled(false);
-            item.setToolTip(Some(&NSString::from_str("Not implemented yet")));
+            item.setToolTip(Some(&NSString::from_str(&crate::i18n::tr_key_for(
+                language,
+                NOT_IMPLEMENTED_TOOLTIP,
+            ))));
+            localized.push(LocalizedEntry::Pending {
+                key: definition.label_key,
+                item: item.clone(),
+            });
         }
         menu.addItem(&item);
     }
@@ -436,6 +533,120 @@ mod tests {
         });
         output.textures_delta.clear();
         assert_eq!(value, "pasted");
+    }
+
+    fn assert_menu_tree_matches_language(root: &NSMenu, language: Language, app_menu_title: &str) {
+        fn assert_items(menu: &NSMenu, definitions: &[crate::menu::MenuItem], language: Language) {
+            assert_eq!(menu.numberOfItems() as usize, definitions.len());
+            let expected_tooltip = crate::i18n::tr_key_for(language, NOT_IMPLEMENTED_TOOLTIP);
+            for (index, definition) in definitions.iter().enumerate() {
+                let item = menu
+                    .itemAtIndex(index as isize)
+                    .expect("expected NSMenuItem at index");
+                if definition.separator {
+                    assert!(item.isSeparatorItem());
+                    continue;
+                }
+                let expected = crate::i18n::tr_key_for(language, definition.label_key);
+                assert_eq!(item.title().to_string(), expected);
+                if !definition.children.is_empty() {
+                    let child = item.submenu().expect("expected child submenu");
+                    assert_eq!(child.title().to_string(), expected);
+                    assert_items(&child, definition.children, language);
+                } else if definition.action.is_none() && definition.edit_action.is_none() {
+                    assert!(!item.isEnabled());
+                    assert_eq!(
+                        item.toolTip().map(|tip| tip.to_string()).as_deref(),
+                        Some(expected_tooltip.as_str())
+                    );
+                }
+            }
+        }
+
+        assert_eq!(root.numberOfItems() as usize, MENUS.len() + 1);
+        let app_item = root.itemAtIndex(0).expect("expected winit app menu");
+        assert_eq!(app_item.title().to_string(), app_menu_title);
+        let app_submenu = app_item.submenu().expect("expected app submenu");
+        assert_eq!(app_submenu.title().to_string(), app_menu_title);
+
+        for (index, definition) in MENUS.iter().enumerate() {
+            let expected = crate::i18n::tr_key_for(language, definition.title_key);
+            let item = root
+                .itemAtIndex((index + 1) as isize)
+                .expect("expected top-level menu item");
+            assert_eq!(item.title().to_string(), expected);
+            let submenu = item.submenu().expect("expected top-level submenu");
+            assert_eq!(submenu.title().to_string(), expected);
+            assert_items(&submenu, definition.items, language);
+        }
+    }
+
+    #[test]
+    fn native_menu_updates_titles_and_preserves_state_across_language_changes() {
+        let Some(marker) = MainThreadMarker::new() else {
+            return;
+        };
+        let context = egui::Context::default();
+        let root = NSMenu::initWithTitle(NSMenu::alloc(marker), &NSString::from_str("MainMenu"));
+        let _ = submenu(marker, &root, "SannyGit");
+
+        let mut native = NativeMenu::new_in_root(marker, &root, &context, Language::English);
+        assert_menu_tree_matches_language(&root, Language::English, "SannyGit");
+
+        let enabled_pattern = |action: MenuAction| {
+            matches!(
+                action,
+                MenuAction::Open | MenuAction::Clone | MenuAction::Commit | MenuAction::Preferences
+            )
+        };
+        native.update_enabled(enabled_pattern);
+        let before_state: Vec<_> = native
+            .items
+            .iter()
+            .map(|(action, item)| {
+                (
+                    *action,
+                    item.tag(),
+                    item.isEnabled(),
+                    item.keyEquivalent().to_string(),
+                    item.keyEquivalentModifierMask(),
+                )
+            })
+            .collect();
+
+        native.update_language(Language::Russian);
+        assert_menu_tree_matches_language(&root, Language::Russian, "SannyGit");
+
+        let after_state: Vec<_> = native
+            .items
+            .iter()
+            .map(|(action, item)| {
+                (
+                    *action,
+                    item.tag(),
+                    item.isEnabled(),
+                    item.keyEquivalent().to_string(),
+                    item.keyEquivalentModifierMask(),
+                )
+            })
+            .collect();
+        assert_eq!(after_state, before_state);
+
+        native.update_language(Language::English);
+        assert_menu_tree_matches_language(&root, Language::English, "SannyGit");
+    }
+
+    #[test]
+    fn native_menu_starts_in_saved_non_default_language() {
+        let Some(marker) = MainThreadMarker::new() else {
+            return;
+        };
+        let context = egui::Context::default();
+        let root = NSMenu::initWithTitle(NSMenu::alloc(marker), &NSString::from_str("MainMenu"));
+        let _ = submenu(marker, &root, "SannyGit");
+
+        let _native = NativeMenu::new_in_root(marker, &root, &context, Language::Russian);
+        assert_menu_tree_matches_language(&root, Language::Russian, "SannyGit");
     }
 }
 
