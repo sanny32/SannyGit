@@ -276,7 +276,8 @@ fn toolbar(
     let space = 3.0 * DIVIDER + 17.0 * GAP + 4.0;
     let available = ((ui.available_width() - space) / BUTTONS).floor().max(38.0);
     let font = egui::FontId::proportional(crate::theme::ui_font_size());
-    let (full_width, compact_width) = ui.fonts_mut(|fonts| {
+    const CAPTION_PADDING: f32 = 4.0;
+    let (full_text, compact_text) = ui.fonts_mut(|fonts| {
         let mut caption_width = |labels: &[&str]| {
             labels
                 .iter()
@@ -288,7 +289,6 @@ fn toolbar(
                 })
                 .fold(0.0_f32, f32::max)
                 .ceil()
-                + 2.0
         };
         let full = caption_width(&[
             "Base Changes",
@@ -301,17 +301,19 @@ fn toolbar(
         ]);
         (
             full,
-            caption_width(&["L + Merge", "Merge + R", "L + Base", "Base + R"]),
+            caption_width(&["External", "L + Merge", "Merge + R", "L + Base", "Base + R"]),
         )
     });
-    let compact = available < full_width * 0.92;
+    let full_width = full_text + CAPTION_PADDING;
+    let compact = available < full_text * 0.78;
     let width = available.min(full_width);
-    let caption_width = if compact { compact_width } else { full_width };
+    let caption_text = if compact { compact_text } else { full_text };
     let style = ToolbarStyle {
         palette,
         width,
         compact,
-        font_size: font.size * (width / caption_width).min(1.0),
+        font_size: font.size
+            * ((width - CAPTION_PADDING).max(1.0) / caption_text.max(1.0)).min(1.0),
     };
     let right_width = 2.0 * style.width + GAP;
     let left_width = (ui.available_width() - right_width - 2.0 * GAP).max(0.0);
