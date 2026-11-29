@@ -599,6 +599,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                         remote: "origin".into(),
                         branch: "main".into(),
                         set_upstream: false,
+                        force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
                     });
@@ -674,6 +675,7 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                         remote: String::new(),
                         branch: String::new(),
                         set_upstream: false,
+                        force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
                     });
@@ -1598,6 +1600,7 @@ fn pull_shows_progress_in_the_status_bar_without_a_progress_window() {
         remote: "origin".into(),
         branch: "main".into(),
         set_upstream: false,
+        force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
     });
@@ -2237,6 +2240,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                     remote: "origin".into(),
                     branch: "main".into(),
                     set_upstream: false,
+                    force_with_lease: false,
                     dont_show_again: false,
                     pull: Default::default(),
                 });

@@ -7,38 +7,62 @@ use crate::{app::SannyGitApp, theme::Palette};
 use eframe::egui::{self, RichText};
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    let Some(dialog) = app.push_up_to.take() else {
+    let Some(mut dialog) = app.push_up_to.take() else {
         return;
     };
     let palette = app.palette();
     let busy = app.busy();
     let ready = !busy && app.state_current && dialog.error.is_none();
-    let (status, push_ready) = match (&dialog.error, &dialog.preview) {
-        (Some(error), _) => (error.clone(), false),
+    let force_lease = dialog
+        .preview
+        .as_ref()
+        .and_then(|preview| preview.force_push_lease());
+    if force_lease.is_none() {
+        dialog.force_with_lease = false;
+    }
+    let (status, status_color, push_ready) = match (&dialog.error, &dialog.preview) {
+        (Some(error), _) => (error.clone(), palette.muted, false),
         (None, Some(preview)) if preview.fast_forward => (
             crate::i18n::tr_msg("Do you want to push changes up to this commit?"),
+            palette.muted,
             true,
         ),
+        (None, Some(preview)) if preview.can_force_push() && dialog.force_with_lease => {
+            let short_oid = &preview.upstream_oid[..preview.upstream_oid.len().min(7)];
+            (
+                crate::i18n::tr_args(
+                    "Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.",
+                    &[("upstream", &dialog.upstream), ("oid", short_oid)],
+                ),
+                palette.warning,
+                true,
+            )
+        }
         (None, Some(preview)) if preview.already_pushed => (
             crate::i18n::tr_msg("The remote branch already contains this commit."),
+            palette.muted,
             false,
         ),
         (None, Some(preview)) if !preview.on_branch => (
             crate::i18n::tr_msg("This commit is not on the current branch."),
+            palette.muted,
             false,
         ),
         (None, Some(_)) => (
             crate::i18n::tr_msg(
                 "This commit cannot be pushed without rewriting the remote branch.",
             ),
+            palette.warning,
             false,
         ),
         (None, None) if busy => (
             crate::i18n::tr_msg("Checking whether this commit can be pushed…"),
+            palette.muted,
             false,
         ),
         (None, None) => (
             crate::i18n::tr_msg("Close and reopen Push to retry."),
+            palette.muted,
             false,
         ),
     };
@@ -50,6 +74,11 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             branch: &dialog.branch_name,
             upstream: &dialog.upstream,
             status: &status,
+            status_color,
+            force_oid: force_lease
+                .as_ref()
+                .map(|lease| lease.expected_remote_oid.as_str()),
+            force_with_lease: &mut dialog.force_with_lease,
             ready: ready && push_ready,
             busy,
         },
@@ -69,6 +98,9 @@ struct Prompt<'a> {
     branch: &'a str,
     upstream: &'a str,
     status: &'a str,
+    status_color: egui::Color32,
+    force_oid: Option<&'a str>,
+    force_with_lease: &'a mut bool,
     ready: bool,
     busy: bool,
 }
@@ -98,14 +130,50 @@ fn confirmation(ctx: &egui::Context, prompt: Prompt<'_>, palette: Palette) -> (b
             let remote_line =
                 crate::i18n::tr_args("Remote: %{remote}", &[("remote", prompt.upstream)]);
             dialog_style::text_line(ui, &remote_line, 20.0).help_text(&remote_line);
-            dialog_style::text_line(ui, RichText::new(prompt.status).color(palette.muted), 20.0)
-                .help_text(prompt.status);
+            let force_label = if let Some(oid) = prompt.force_oid {
+                let short_oid = &oid[..oid.len().min(7)];
+                crate::i18n::tr_args(
+                    "Force push with lease (overwrite %{oid})",
+                    &[("oid", short_oid)],
+                )
+            } else {
+                crate::i18n::tr_msg("Force push with lease")
+            };
+            let force_help = if let Some(oid) = prompt.force_oid {
+                crate::i18n::tr_args(
+                    "Overwrite %{upstream} only if it is still at %{oid} (--force-with-lease).",
+                    &[("upstream", prompt.upstream), ("oid", oid)],
+                )
+            } else {
+                crate::i18n::tr_msg(
+                    "Only available when pushing this commit requires rewriting the reviewed remote branch.",
+                )
+            };
+            ui.scope(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                ui.add_enabled(
+                    !prompt.busy && prompt.force_oid.is_some(),
+                    egui::Checkbox::new(prompt.force_with_lease, &force_label),
+                )
+                .help_text(&force_help);
+            });
+            dialog_style::text_line(
+                ui,
+                RichText::new(prompt.status).color(prompt.status_color),
+                20.0,
+            )
+            .help_text(prompt.status);
+            let action_label = if *prompt.force_with_lease && prompt.force_oid.is_some() {
+                "Force Push"
+            } else {
+                "Push"
+            };
             dialog_style::button_row(ui, |ui| {
                 close = ui
                     .add_enabled(!prompt.busy, dialog_style::button("Cancel"))
                     .dialog_cancel();
                 push = ui
-                    .add_enabled(prompt.ready, dialog_style::primary("Push", palette))
+                    .add_enabled(prompt.ready, dialog_style::primary(action_label, palette))
                     .help_text(prompt.status)
                     .dialog_accept();
             });
@@ -128,12 +196,16 @@ fn push_confirmation_keeps_its_size_while_the_check_loads() {
             let hash = "ab".repeat(20);
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
             let mut previous = None;
+            let mut force_with_lease = false;
             for stage in 0..3 {
-                let checking = stage != 1;
+                let checking = stage == 0;
+                let force_oid = (stage == 2).then_some(hash.as_str());
                 let status = if checking {
                     "Checking whether this commit can be pushed…"
-                } else {
+                } else if stage == 1 {
                     "Do you want to push changes up to this commit?"
+                } else {
+                    "This commit cannot be pushed without rewriting the remote branch."
                 };
                 for _ in 0..3 {
                     let mut output = ctx.run_ui(
@@ -150,7 +222,14 @@ fn push_confirmation_keeps_its_size_while_the_check_loads() {
                                     branch: "main",
                                     upstream: "origin/main",
                                     status,
-                                    ready: !checking,
+                                    status_color: if stage == 2 {
+                                        theme.palette().warning
+                                    } else {
+                                        theme.palette().muted
+                                    },
+                                    force_oid,
+                                    force_with_lease: &mut force_with_lease,
+                                    ready: stage == 1,
                                     busy: checking,
                                 },
                                 theme.palette(),

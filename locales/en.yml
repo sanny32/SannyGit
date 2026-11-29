@@ -257,6 +257,11 @@ Finish: Finish
 ? First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
 : First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
 Focus a text field; Cut and Copy require selected text: Focus a text field; Cut and Copy require selected text
+Force Push: Force Push
+Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.: Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.
+Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.: Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.
+Force push with lease: Force push with lease
+Force push with lease (overwrite %{oid}): Force push with lease (overwrite %{oid})
 Format Patch: Format Patch
 'Found repositories (selected ones will be remembered):': 'Found repositories (selected ones will be remembered):'
 'Full Name:': 'Full Name:'
@@ -382,12 +387,17 @@ No previously used repositories. Open or clone a repository first.: No previousl
 No provider presets: No provider presets
 No repository: No repository
 No saved stashes: No saved stashes
+Non-fast-forward pushes always require review.: Non-fast-forward pushes always require review.
+'Non-fast-forward: %{remote}/%{target} is at %{oid}.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}.'
+'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.'
 Not available: Not available
 Not implemented yet: Not implemented yet
 Not yet verified: Not yet verified
 'Off': 'Off'
 On the commit message, show input and output tokens for the last generation and the total for this session.: On the commit message, show input and output tokens for the last generation and the total for this session.
 One pattern per line. Matching files are left out.: One pattern per line. Matching files are left out.
+Only available when pushing this commit requires rewriting the reviewed remote branch.: Only available when pushing this commit requires rewriting the reviewed remote branch.
+Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.: Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.
 Only obsolete administrative metadata is removed; working directories are not deleted.: Only obsolete administrative metadata is removed; working directories are not deleted.
 Open: Open
 Open File: Open File
@@ -411,6 +421,9 @@ Optional stash message: Optional stash message
 Options: Options
 Ours: Ours
 Ours deleted this file. Confirm to remove it and stage the deletion.: Ours deleted this file. Confirm to remove it and stage the deletion.
+Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.: Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.
+Overwrite %{remote}/%{target} only if it is still at %{oid} (--force-with-lease).: Overwrite %{remote}/%{target} only if it is still at %{oid} (--force-with-lease).
+Overwrite %{upstream} only if it is still at %{oid} (--force-with-lease).: Overwrite %{upstream} only if it is still at %{oid} (--force-with-lease).
 'Parent Directory:': 'Parent Directory:'
 'Parent: none (root or shallow boundary)': 'Parent: none (root or shallow boundary)'
 Patch export failed: Patch export failed

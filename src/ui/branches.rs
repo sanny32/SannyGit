@@ -240,6 +240,7 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
                 custom: false,
                 destination: String::new(),
                 choose_destination,
+                force_with_lease: false,
             },
         ),
         BranchRequest::SetTracking(target) => app.open_branch_action(
@@ -256,6 +257,7 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
             BranchAction::Push {
                 custom: false,
                 destination: String::new(),
+                force_with_lease: false,
             },
         ),
         BranchRequest::DeleteRemoteBranch(target) => {

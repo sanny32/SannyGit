@@ -12,6 +12,7 @@ pub struct RemoteDialog {
     pub remote: String,
     pub branch: String,
     pub set_upstream: bool,
+    pub force_with_lease: bool,
     pub dont_show_again: bool,
     pub pull: PullDialog,
 }
@@ -27,12 +28,15 @@ pub struct PullDialog {
 impl RemoteDialog {
     pub fn can_skip_confirmation(&self) -> bool {
         matches!(self.operation, Operation::Push | Operation::Sync)
+            && !self.force_with_lease
             && self.state.as_ref().is_some_and(|state| {
                 state.branch.is_some()
                     && state.remotes.contains(&self.remote)
                     && state.upstream_remote.as_deref() == Some(self.remote.as_str())
                     && state.upstream_ref.as_deref() == Some(self.branch.as_str())
                     && crate::branches::name_hint(&self.branch).is_none()
+                    && (self.operation != Operation::Push
+                        || state.force_push_lease(&self.remote, &self.branch).is_none())
             })
     }
 }
@@ -79,6 +83,7 @@ impl SannyGitApp {
             remote: String::new(),
             branch: String::new(),
             set_upstream: false,
+            force_with_lease: false,
             dont_show_again: false,
             pull: PullDialog {
                 update_tags: operation == Operation::Pull
@@ -181,6 +186,20 @@ impl SannyGitApp {
         let target = dialog.branch.clone();
         let expected_branch = state.branch.clone();
         let set_upstream = operation == Operation::Push && dialog.set_upstream;
+        let force_push = if operation == Operation::Push && dialog.force_with_lease {
+            let Some(lease) = state.force_push_lease(&remote, &target) else {
+                return;
+            };
+            let Some(expected_local_oid) = state.branch_oid.clone() else {
+                return;
+            };
+            Some(remotes::ReviewedForcePush {
+                lease,
+                expected_local_oid,
+            })
+        } else {
+            None
+        };
         let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         if dialog.operation == Operation::Pull {
             let path = self.repositories[self.selected_repository].path.clone();
@@ -214,7 +233,7 @@ impl SannyGitApp {
         self.state_current = false;
         self.branches.current = false;
         if !self.start_background_operation(move |git| {
-            let outcome = remotes::run_with_tags(
+            let outcome = remotes::run_with_options(
                 git,
                 &root,
                 operation,
@@ -224,6 +243,7 @@ impl SannyGitApp {
                 &cancel,
                 tag_policy,
                 pull_strategy,
+                force_push.as_ref(),
             )
             .and_then(|()| {
                 if set_upstream {
@@ -324,6 +344,7 @@ impl SannyGitApp {
             branch,
             upstream_remote,
             upstream_ref,
+            ..Default::default()
         })
     }
 }
@@ -352,6 +373,7 @@ fn fill_remote_dialog(
         .or_else(|| state.branch.clone())
         .unwrap_or_default();
     dialog.set_upstream = dialog.operation == Operation::Push && state.upstream_remote.is_none();
+    dialog.force_with_lease = false;
     dialog.state = Some(state);
 }
 
@@ -577,6 +599,7 @@ mod tests {
             remote: "origin".into(),
             branch: "published".into(),
             set_upstream: false,
+            force_with_lease: false,
             dont_show_again: false,
             pull: Default::default(),
         };
@@ -597,6 +620,48 @@ mod tests {
     }
 
     #[test]
+    fn non_fast_forward_push_cannot_skip_confirmation() {
+        let mut remote_tips = BTreeMap::new();
+        remote_tips.insert(
+            "refs/remotes/origin/published".into(),
+            crate::remotes::RemoteTip {
+                oid: "11".repeat(20),
+                merged_into_source: false,
+            },
+        );
+        let state = State {
+            remotes: vec!["origin".into()],
+            branch: Some("main".into()),
+            branch_oid: Some("22".repeat(20)),
+            upstream_remote: Some("origin".into()),
+            upstream_ref: Some("published".into()),
+            upstream_tracking_ref: Some("refs/remotes/origin/published".into()),
+            remote_tips,
+            standard_fetch_remotes: std::collections::BTreeSet::from(["origin".into()]),
+            ..Default::default()
+        };
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.skip_push_confirmation = true;
+        app.network_dialog = Some(RemoteDialog {
+            operation: Operation::Push,
+            state: None,
+            remote: String::new(),
+            branch: String::new(),
+            set_upstream: false,
+            force_with_lease: false,
+            dont_show_again: false,
+            pull: Default::default(),
+        });
+        assert!(app.remote_confirmation_hidden());
+        app.apply_remote_info(Operation::Push, Ok(state));
+        assert!(!app.busy());
+        assert!(!app.remote_confirmation_hidden());
+        let dialog = app.network_dialog.as_ref().unwrap();
+        assert!(!dialog.can_skip_confirmation());
+        assert!(!dialog.force_with_lease);
+    }
+
+    #[test]
     fn skipped_push_hides_loading_and_preserves_configuration_error_for_modal() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.skip_push_confirmation = true;
@@ -606,6 +671,7 @@ mod tests {
             remote: String::new(),
             branch: String::new(),
             set_upstream: false,
+            force_with_lease: false,
             dont_show_again: false,
             pull: Default::default(),
         });
@@ -627,6 +693,7 @@ mod tests {
             remote: String::new(),
             branch: String::new(),
             set_upstream: false,
+            force_with_lease: false,
             dont_show_again: false,
             pull: Default::default(),
         });
@@ -658,6 +725,7 @@ mod tests {
             remote: String::new(),
             branch: String::new(),
             set_upstream: false,
+            force_with_lease: false,
             dont_show_again: false,
             pull: Default::default(),
         });

@@ -35,7 +35,7 @@ instruction to implement every phase.
 | Rebase | Replay the current clean branch onto one selected commit. Conflicts are finished outside SannyGit |
 | Commit menu / push up to | Log, merge, rebase, reset, push up to on tracked branch, copy message and id on journal and history commits |
 | Reset | Reset and Reset Advanced for a remote branch or a tag, including soft, mixed, and hard |
-| Remote | Fetch, fast-forward-only pull, push of the reviewed branch tip without `--force`, push of a selected tag, sync as push then fast-forward pull, set upstream, add, edit, and remove repository-local remotes |
+| Remote | Fetch, fast-forward-only pull, push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates), push of a selected tag, sync as push then fast-forward pull, set upstream, add, edit, and remove repository-local remotes |
 | Settings | Light and dark themes, Git executable, date format, confirmation skips, repository and user Git config |
 
 ## Gap by SmartGit menu
@@ -89,7 +89,7 @@ Status means the SannyGit command, not a partial visual similarity.
 
 | SmartGit command | SannyGit |
 | --- | --- |
-| Fetch, Push, Push To, Manage Remotes | Present. Push uses `--no-force` |
+| Fetch, Push, Push To, Manage Remotes | Present. Push uses `--no-force` by default, with explicit reviewed `--force-with-lease` for non-fast-forward updates |
 | Pull with merge | Fast-forward only. Diverged branches must be merged separately |
 | Pull with rebase | Radio button is disabled |
 | Fetch All, Fetch More, Push Up To | Push Up To is present from a commit menu on the tracked branch. Fetch All and Fetch More are absent |
@@ -161,7 +161,7 @@ differs and where to fix it.
 | Journal presentation | Incoming, outgoing, rewritten coloring; second comparison branch | Ahead/behind in status; plain graph | Color journal rows; optional comparison ref | Later UX, not in current phases |
 | Remote push | Push Up To from ref and commit menus | Push Up To from commit menu on tracked branch only | Broader Push Up To entry points if SmartGit exposes more | Phase 4 |
 | Pull | Merge or rebase pull | **Done:** FF merge or rebase on Pull dialog; clean-tree check unchanged | — | Phase 4 |
-| Force push | Explicit reviewed non-FF push | `--no-force` everywhere | `--force-with-lease` when user confirms | Phase 4 |
+| Force push | Explicit reviewed non-FF push | **Done:** `--no-force` by default; explicit reviewed `--force-with-lease` against the reviewed remote OID in Push, Branch Push / Push To, and Push Up To | — | Phase 4 |
 | Format Patch / Pull rebase in menu | Available where SmartGit enables them | Format Patch on tags works; Pull rebase enabled in options | — | Phase 5 |
 | Roadmap limits text | — | Still says cherry-pick and revert must finish outside SannyGit | Update limits once Continue/Skip and rebase solver ship | This file, **Limits** below |
 
@@ -271,6 +271,6 @@ These ship in this SmartGit build and do not belong on the Working Tree roadmap:
 - Rebase conflicts must be continued or aborted outside SannyGit until phase 3 adds Continue, Skip, and Abort.
 - Cherry-pick and revert can be aborted, continued, or skipped from the Changes banner, and completed with Commit after conflicts.
 - Rebase can be aborted, continued, or skipped from the Changes banner; the text conflict solver applies while `Sequencing::Rebase` is active.
-- Push does not rewrite remote history.
+- Ordinary push uses `--no-force`; rewriting remote history requires an explicit reviewed `--force-with-lease` push.
 - Tags created by SannyGit are lightweight.
 - The interface language is English.
