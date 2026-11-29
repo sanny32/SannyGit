@@ -127,8 +127,7 @@ pub fn inspect(git: &GitContext, root: &Path) -> Result<LfsOverview, String> {
         });
     };
 
-    let track_output = git::text(git::run(git, root, &["lfs", "track"])?)?;
-    let mut tracked_patterns = parse_track_output(&track_output);
+    let mut tracked_patterns = list_tracked_patterns(git, root)?;
     let lockable_root: HashSet<&str> = root_rules
         .iter()
         .filter(|rule| rule.lockable)
@@ -566,6 +565,66 @@ fn split_gitattributes_line(line: &str) -> Option<(String, &str)> {
     }
 }
 
+#[derive(Deserialize)]
+struct RawTrackOutput {
+    #[serde(default)]
+    patterns: Vec<RawTrackRule>,
+}
+
+#[derive(Deserialize)]
+struct RawTrackRule {
+    #[serde(default)]
+    pattern: String,
+    #[serde(default)]
+    source: String,
+    #[serde(default)]
+    lockable: bool,
+    #[serde(default)]
+    tracked: bool,
+}
+
+fn list_tracked_patterns(git: &GitContext, root: &Path) -> Result<Vec<LfsTrackRule>, String> {
+    if let Ok(bytes) = git::run(git, root, &["lfs", "track", "--json"]) {
+        if let Ok(text) = git::text(bytes) {
+            if let Some(rules) = parse_track_json(&text) {
+                return Ok(rules);
+            }
+        }
+    }
+    let track_output = git::text(git::run(git, root, &["lfs", "track"])?)?;
+    Ok(parse_track_output(&track_output))
+}
+
+fn parse_track_json(output: &str) -> Option<Vec<LfsTrackRule>> {
+    let trimmed = output.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let raw = serde_json::from_str::<RawTrackOutput>(trimmed).ok()?;
+    let rules = raw
+        .patterns
+        .into_iter()
+        .filter(|entry| entry.tracked || entry.lockable)
+        .filter_map(|entry| {
+            let pattern = entry.pattern.trim();
+            if pattern.is_empty() {
+                return None;
+            }
+            let source = entry.source.trim();
+            Some(LfsTrackRule {
+                pattern: pattern.to_owned(),
+                source: if source.is_empty() {
+                    ".gitattributes".to_owned()
+                } else {
+                    source.to_owned()
+                },
+                lockable: entry.lockable,
+            })
+        })
+        .collect();
+    Some(rules)
+}
+
 fn parse_track_output(output: &str) -> Vec<LfsTrackRule> {
     let mut rules = Vec::new();
     let mut in_tracked_section = true;
@@ -588,17 +647,21 @@ fn parse_track_output(output: &str) -> Vec<LfsTrackRule> {
         if !raw_line.starts_with(' ') && !raw_line.starts_with('\t') {
             continue;
         }
-        let (pattern, source) = match trimmed.rsplit_once(" (") {
+        let (pattern_part, source) = match trimmed.rsplit_once(" (") {
             Some((pattern, rest)) if rest.ends_with(')') => {
                 (pattern.trim(), rest.trim_end_matches(')').trim())
             }
             _ => (trimmed, ".gitattributes"),
         };
+        let (pattern, lockable) = match pattern_part.strip_suffix(" [lockable]") {
+            Some(pattern) => (pattern.trim(), true),
+            None => (pattern_part, false),
+        };
         if !pattern.is_empty() {
             rules.push(LfsTrackRule {
                 pattern: pattern.to_owned(),
                 source: source.to_owned(),
-                lockable: false,
+                lockable,
             });
         }
     }
@@ -705,8 +768,9 @@ mod tests {
     fn parses_track_output_and_ignores_excluded_section() {
         let output = "\
 Listing tracked patterns
-    *.psd (.gitattributes)
+    *.psd [lockable] (.gitattributes)
     assets/video/*.mp4 (assets/.gitattributes)
+    assets/models/*.fbx [lockable] (assets/.gitattributes)
     spaced file.bin (.gitattributes)
 Listing excluded patterns
     assets/small.psd (.gitattributes)
@@ -718,12 +782,17 @@ Listing excluded patterns
                 LfsTrackRule {
                     pattern: "*.psd".into(),
                     source: ".gitattributes".into(),
-                    lockable: false,
+                    lockable: true,
                 },
                 LfsTrackRule {
                     pattern: "assets/video/*.mp4".into(),
                     source: "assets/.gitattributes".into(),
                     lockable: false,
+                },
+                LfsTrackRule {
+                    pattern: "assets/models/*.fbx".into(),
+                    source: "assets/.gitattributes".into(),
+                    lockable: true,
                 },
                 LfsTrackRule {
                     pattern: "spaced file.bin".into(),
@@ -732,6 +801,35 @@ Listing excluded patterns
                 },
             ]
         );
+    }
+
+    #[test]
+    fn parses_track_json_and_ignores_excluded_entries() {
+        let json = r#"{
+            "patterns": [
+                {"pattern": "*.psd", "source": ".gitattributes", "lockable": true, "tracked": true},
+                {"pattern": "assets/video/*.mp4", "source": "assets/.gitattributes", "lockable": false, "tracked": true},
+                {"pattern": "assets/small.psd", "source": ".gitattributes", "lockable": false, "tracked": false}
+            ]
+        }"#;
+        assert_eq!(
+            parse_track_json(json),
+            Some(vec![
+                LfsTrackRule {
+                    pattern: "*.psd".into(),
+                    source: ".gitattributes".into(),
+                    lockable: true,
+                },
+                LfsTrackRule {
+                    pattern: "assets/video/*.mp4".into(),
+                    source: "assets/.gitattributes".into(),
+                    lockable: false,
+                },
+            ])
+        );
+        assert_eq!(parse_track_json(r#"{"patterns":[]}"#), Some(Vec::new()));
+        assert_eq!(parse_track_json(""), None);
+        assert_eq!(parse_track_json("not json"), None);
     }
 
     #[test]
@@ -949,6 +1047,28 @@ if [ "$found_lfs" -eq 1 ]; then
             exit 0
             ;;
         track)
+            if [ "$#" -eq 1 ] && [ "$1" = "--json" ]; then
+                printf '{{"patterns":['
+                if [ -f .gitattributes ]; then
+                    first=1
+                    while IFS= read -r line; do
+                        case "$line" in
+                            *"filter=lfs"*)
+                                pat=$(printf '%s\n' "$line" | awk '{{print $1}}')
+                                lockable=false
+                                case "$line" in
+                                    *" lockable"*) lockable=true ;;
+                                esac
+                                if [ "$first" -eq 0 ]; then printf ','; fi
+                                first=0
+                                printf '{{"pattern":"%s","source":".gitattributes","lockable":%s,"tracked":true}}' "$pat" "$lockable"
+                                ;;
+                        esac
+                    done < .gitattributes
+                fi
+                printf ']}}\n'
+                exit 0
+            fi
             if [ "$#" -eq 0 ]; then
                 echo "Listing tracked patterns"
                 if [ -f .gitattributes ]; then
@@ -956,7 +1076,14 @@ if [ "$found_lfs" -eq 1 ]; then
                         case "$line" in
                             *"filter=lfs"*)
                                 pat=$(printf '%s\n' "$line" | awk '{{print $1}}')
-                                echo "    $pat (.gitattributes)"
+                                case "$line" in
+                                    *" lockable"*)
+                                        echo "    $pat [lockable] (.gitattributes)"
+                                        ;;
+                                    *)
+                                        echo "    $pat (.gitattributes)"
+                                        ;;
+                                esac
                                 ;;
                         esac
                     done < .gitattributes
@@ -1151,5 +1278,102 @@ exec "{git}" "$@"
         assert!(log.contains("unlock -- assets/hero.psd"));
         assert!(log.contains("prune --dry-run --recent"));
         assert!(log.contains("prune --recent --verify-remote"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inspect_falls_back_to_plain_text_track_with_lockable_marker() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = TempRepo::new();
+        repo.write(
+            ".gitattributes",
+            "*.psd filter=lfs diff=lfs merge=lfs -text lockable\n",
+        );
+        repo.git(&["add", ".gitattributes"]);
+        repo.git(&["commit", "-m", "add gitattributes"]);
+
+        let real_git = crate::git::find_executable().expect("git in PATH");
+        let wrapper_repo = TempRepo::new();
+        let wrapper = wrapper_repo.0.join("git-wrapper-legacy-lfs");
+        let script = format!(
+            r#"#!/bin/sh
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_SYSTEM=/dev/null
+found_lfs=0
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --no-pager|--no-optional-locks)
+            shift
+            ;;
+        -c)
+            shift 2
+            ;;
+        lfs)
+            found_lfs=1
+            shift
+            break
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+if [ "$found_lfs" -eq 1 ]; then
+    sub="$1"
+    shift
+    case "$sub" in
+        version)
+            echo "git-lfs/3.0.2 (legacy-test)"
+            exit 0
+            ;;
+        track)
+            if [ "$#" -gt 0 ]; then
+                echo "Error: unknown flag: $1" >&2
+                exit 1
+            fi
+            echo "Listing tracked patterns"
+            echo "    *.psd [lockable] (.gitattributes)"
+            echo "    assets/*.bin [lockable] (assets/.gitattributes)"
+            echo "Listing excluded patterns"
+            exit 0
+            ;;
+        status|ls-files)
+            exit 0
+            ;;
+        locks)
+            echo '[]'
+            exit 0
+            ;;
+    esac
+fi
+exec "{git}" "$@"
+"#,
+            git = real_git.display(),
+        );
+        fs::write(&wrapper, script).unwrap();
+        let mut perms = fs::metadata(&wrapper).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&wrapper, perms).unwrap();
+
+        let legacy_git = GitContext::new(wrapper.to_string_lossy().into_owned());
+        let overview = inspect(&legacy_git, &repo.0).unwrap();
+        assert!(overview.installed);
+        assert!(overview.repo_configured);
+        assert_eq!(
+            overview.tracked_patterns,
+            vec![
+                LfsTrackRule {
+                    pattern: "*.psd".into(),
+                    source: ".gitattributes".into(),
+                    lockable: true,
+                },
+                LfsTrackRule {
+                    pattern: "assets/*.bin".into(),
+                    source: "assets/.gitattributes".into(),
+                    lockable: true,
+                },
+            ]
+        );
     }
 }
