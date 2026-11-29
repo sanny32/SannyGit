@@ -486,6 +486,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             FileAction::ExternalDiff => app.open_external_diff(index),
             FileAction::ExternalMerge(path) => app.open_external_merge(path),
             FileAction::Ignore => app.open_ignore_dialog(),
+            FileAction::TrackWithLfs(path) => {
+                app.open_git_lfs_dialog(Some(crate::lfs::suggest_pattern_for_path(&path)));
+            }
             FileAction::SelectDirectory | FileAction::SelectRepository => {
                 let change = &app.changes[index];
                 let directory = Path::new(&change.path).parent();
@@ -576,6 +579,7 @@ enum FileAction {
     ExternalDiff,
     ExternalMerge(String),
     Ignore,
+    TrackWithLfs(String),
     SelectDirectory,
     SelectRepository,
     Copy(String),
@@ -670,6 +674,12 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
             FileAction::Ignore,
         )
         .help("Select untracked files with supported names, then refresh if needed"),
+        E::item(
+            "Track with Git LFS…",
+            !app.busy() && repository.is_some(),
+            FileAction::TrackWithLfs(change.path.clone()),
+        )
+        .help("Open Git LFS and prefill a tracking pattern for this file"),
         E::Separator,
     ]);
     use crate::conflict::Action;

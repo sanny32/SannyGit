@@ -14,6 +14,7 @@ mod git;
 mod history;
 mod hunk;
 mod i18n;
+mod lfs;
 mod llm;
 mod logging;
 mod menu;

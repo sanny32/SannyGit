@@ -131,7 +131,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | --- | --- |
 | Submodule: add, init, deinit, sync, reset, unregister, open | Partial. Clone can recurse into submodules and Status lists them; `Repository → Submodules…` adds, initializes, updates (optionally `--recursive`), resets gitlinks to HEAD, and opens initialized submodules. Deinit, sync, and unregister are still absent |
 | Subtree: add, merge, push, reset, split | Absent |
-| LFS: install, track, lock, unlock, prune | Absent |
+| LFS: install, track, lock, unlock, prune | Partial. `Repository → Git LFS…` (and `Track with Git LFS…` from Changes) shows Git LFS availability, local filter status, pending LFS status, tracked objects, and tracked `.gitattributes` patterns, and supports local install (`git lfs install --local`), track, and untrack. Lock, unlock, and prune are still absent |
 | Bisect: start, good, bad, try, reset | Absent |
 | Review: pull requests, merge requests, comments, CI | The Review menu contains one disabled item. No hosting API |
 | Git Notes | History reads with `--no-notes` |

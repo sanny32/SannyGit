@@ -874,6 +874,7 @@ repository:
   close_repository: Close Repository
   edit_config: Edit Repository Config…
   edit_user_config: Edit User Config…
+  git_lfs: Git LFS…
   exit: Exit
   new_window: New Window
   prune_worktrees: Prune Obsolete Worktrees…
@@ -919,3 +920,44 @@ window:
 ★: ★
 ✓  Amend: ✓  Amend
 ✓  Commit: ✓  Commit
+Add the pattern to .gitattributes using git lfs track: Add the pattern to .gitattributes using git lfs track
+Configure Git LFS filters and hooks locally for this repository (git lfs install --local): Configure Git LFS filters and hooks locally for this repository (git lfs install --local)
+Downloaded: Downloaded
+Enter a file path or pattern to track with Git LFS.: Enter a file path or pattern to track with Git LFS.
+Filters configured: Filters configured
+Filters not configured: Filters not configured
+Git LFS: Git LFS
+Git LFS installed: Git LFS installed
+Git LFS installed in repository: Git LFS installed in repository
+Git LFS is not installed or not available in PATH.: Git LFS is not installed or not available in PATH.
+Git LFS pattern tracked: Git LFS pattern tracked
+Git LFS pattern untracked: Git LFS pattern untracked
+Inspect Git LFS status and manage tracked file patterns for this repository.: Inspect Git LFS status and manage tracked file patterns for this repository.
+Install Git LFS on this system to configure repository filters: Install Git LFS on this system to configure repository filters
+Install Git LFS on this system to edit tracked patterns: Install Git LFS on this system to edit tracked patterns
+Install Git LFS on this system to track patterns: Install Git LFS on this system to track patterns
+Install Git LFS to inspect LFS status and tracked objects.: Install Git LFS to inspect LFS status and tracked objects.
+Install Local: Install Local
+Installing Git LFS in repository…: Installing Git LFS in repository…
+Invalid Git LFS tracking pattern.: Invalid Git LFS tracking pattern.
+'LFS Status (%{count})': 'LFS Status (%{count})'
+Loading Git LFS status…: Loading Git LFS status…
+No Git LFS objects tracked in HEAD.: No Git LFS objects tracked in HEAD.
+No Git LFS tracking patterns configured.: No Git LFS tracking patterns configured.
+No pending Git LFS changes.: No pending Git LFS changes.
+Open Git LFS and prefill a tracking pattern for this file: Open Git LFS and prefill a tracking pattern for this file
+'Pattern:': 'Pattern:'
+Pointer: Pointer
+Refresh: Refresh
+Reload Git LFS status and patterns: Reload Git LFS status and patterns
+Remove the selected Git LFS pattern from .gitattributes: Remove the selected Git LFS pattern from .gitattributes
+Select a tracked pattern first: Select a tracked pattern first
+Track Pattern: Track Pattern
+Track pattern: Track pattern
+Track with Git LFS…: Track with Git LFS…
+'Tracked Files (%{count})': 'Tracked Files (%{count})'
+Tracked patterns: Tracked patterns
+Tracking Git LFS pattern…: Tracking Git LFS pattern…
+Untrack Selected: Untrack Selected
+Untracking Git LFS pattern…: Untracking Git LFS pattern…
+lockable: lockable

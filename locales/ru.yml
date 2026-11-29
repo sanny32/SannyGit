@@ -874,6 +874,7 @@ repository:
   close_repository: Закрыть репозиторий
   edit_config: Изменить конфигурацию репозитория…
   edit_user_config: Изменить конфигурацию пользователя…
+  git_lfs: Git LFS…
   exit: Выход
   new_window: Новое окно
   prune_worktrees: Очистить устаревшие рабочие копии…
@@ -919,3 +920,44 @@ window:
 ★: ★
 ✓  Amend: '✓  Изменить коммит'
 ✓  Commit: '✓  Коммит'
+Add the pattern to .gitattributes using git lfs track: Добавить шаблон в .gitattributes с помощью git lfs track
+Configure Git LFS filters and hooks locally for this repository (git lfs install --local): Настроить фильтры и хуки Git LFS локально для этого репозитория (git lfs install --local)
+Downloaded: Загружен
+Enter a file path or pattern to track with Git LFS.: Введите путь к файлу или шаблон для отслеживания в Git LFS.
+Filters configured: Фильтры настроены
+Filters not configured: Фильтры не настроены
+Git LFS: Git LFS
+Git LFS installed: Git LFS установлен
+Git LFS installed in repository: Git LFS установлен в репозитории
+Git LFS is not installed or not available in PATH.: Git LFS не установлен или недоступен в PATH.
+Git LFS pattern tracked: Шаблон Git LFS добавлен
+Git LFS pattern untracked: Шаблон Git LFS удалён
+Inspect Git LFS status and manage tracked file patterns for this repository.: Просмотр состояния Git LFS и управление шаблонами отслеживаемых файлов репозитория.
+Install Git LFS on this system to configure repository filters: Установите Git LFS в системе, чтобы настроить фильтры репозитория
+Install Git LFS on this system to edit tracked patterns: Установите Git LFS в системе, чтобы изменять шаблоны отслеживания
+Install Git LFS on this system to track patterns: Установите Git LFS в системе, чтобы добавлять шаблоны отслеживания
+Install Git LFS to inspect LFS status and tracked objects.: Установите Git LFS для просмотра состояния LFS и отслеживаемых объектов.
+Install Local: Установить локально
+Installing Git LFS in repository…: Установка Git LFS в репозитории…
+Invalid Git LFS tracking pattern.: Недопустимый шаблон отслеживания Git LFS.
+'LFS Status (%{count})': 'Состояние LFS (%{count})'
+Loading Git LFS status…: Загрузка состояния Git LFS…
+No Git LFS objects tracked in HEAD.: В HEAD нет объектов, отслеживаемых Git LFS.
+No Git LFS tracking patterns configured.: Шаблоны отслеживания Git LFS не настроены.
+No pending Git LFS changes.: Нет незафиксированных изменений Git LFS.
+Open Git LFS and prefill a tracking pattern for this file: Открыть Git LFS и подставить шаблон отслеживания для этого файла
+'Pattern:': 'Шаблон:'
+Pointer: Указатель
+Refresh: Обновить
+Reload Git LFS status and patterns: Обновить состояние и шаблоны Git LFS
+Remove the selected Git LFS pattern from .gitattributes: Удалить выбранный шаблон Git LFS из .gitattributes
+Select a tracked pattern first: Сначала выберите отслеживаемый шаблон
+Track Pattern: Отслеживать шаблон
+Track pattern: Добавить шаблон
+Track with Git LFS…: Отслеживать через Git LFS…
+'Tracked Files (%{count})': 'Отслеживаемые файлы (%{count})'
+Tracked patterns: Отслеживаемые шаблоны
+Tracking Git LFS pattern…: Добавление шаблона Git LFS…
+Untrack Selected: Убрать выбранный
+Untracking Git LFS pattern…: Удаление шаблона Git LFS…
+lockable: блокируемый

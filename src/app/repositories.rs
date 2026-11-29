@@ -2,6 +2,7 @@ use super::{SannyGitApp, WorkerResult};
 use crate::{
     external_tools::{self, DiffTarget},
     git,
+    lfs::{self, LfsOverview},
     repository::{self, Preferences, SearchResult, Settings, Worktree},
     submodules::{self, Submodule},
 };
@@ -47,6 +48,7 @@ pub enum Dialog {
     AddWorktree,
     Prune,
     Submodules,
+    GitLfs,
     Settings,
     CloseRepository,
     RemoveRepository,
@@ -99,6 +101,10 @@ pub struct RepositoryManager {
     pub submodule_branch: String,
     pub submodule_recursive: bool,
     pub confirm_reset_submodule: bool,
+    pub lfs_overview: Option<LfsOverview>,
+    pub lfs_loaded: bool,
+    pub selected_lfs_pattern: Option<String>,
+    pub lfs_pattern_input: String,
     pub settings: Option<Settings>,
     pub cancel: Option<Arc<AtomicBool>>,
 }
@@ -150,6 +156,10 @@ impl Default for RepositoryManager {
             submodule_branch: String::new(),
             submodule_recursive: true,
             confirm_reset_submodule: false,
+            lfs_overview: None,
+            lfs_loaded: false,
+            selected_lfs_pattern: None,
+            lfs_pattern_input: String::new(),
             settings: None,
             cancel: None,
         }
@@ -208,6 +218,10 @@ pub enum Job {
         recursive: bool,
     },
     ResetSubmoduleGitlink(String),
+    InspectLfs,
+    InstallLfsLocal,
+    TrackLfsPattern(String),
+    UntrackLfsPattern(String),
     LoadSettings,
     SaveSettings(Settings),
     EditConfig {
@@ -233,6 +247,12 @@ pub enum ResultMessage {
         snapshot: Option<Result<git::Snapshot, String>>,
         status: Option<&'static str>,
         clear_form: bool,
+    },
+    Lfs {
+        result: Result<LfsOverview, String>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        status: Option<&'static str>,
+        clear_input: bool,
     },
     Settings {
         result: Result<Settings, String>,
@@ -605,6 +625,10 @@ impl SannyGitApp {
                 | Job::InitSubmodule(_)
                 | Job::UpdateSubmodule { .. }
                 | Job::ResetSubmoduleGitlink(_)
+                | Job::InspectLfs
+                | Job::InstallLfsLocal
+                | Job::TrackLfsPattern(_)
+                | Job::UntrackLfsPattern(_)
                 | Job::LoadSettings
                 | Job::SaveSettings(_)
                 | Job::EditConfig { global: false }
@@ -643,6 +667,10 @@ impl SannyGitApp {
             Job::InitSubmodule(_) => "Initializing submodule…",
             Job::UpdateSubmodule { .. } => "Updating submodules…",
             Job::ResetSubmoduleGitlink(_) => "Resetting submodule gitlink…",
+            Job::InspectLfs => "Loading Git LFS status…",
+            Job::InstallLfsLocal => "Installing Git LFS in repository…",
+            Job::TrackLfsPattern(_) => "Tracking Git LFS pattern…",
+            Job::UntrackLfsPattern(_) => "Untracking Git LFS pattern…",
             Job::LoadSettings => "Loading repository settings…",
             Job::SaveSettings(_) => "Saving repository settings…",
             Job::EditConfig { .. } => "Opening Git config…",
@@ -670,6 +698,9 @@ impl SannyGitApp {
                 | Job::InitSubmodule(_)
                 | Job::UpdateSubmodule { .. }
                 | Job::ResetSubmoduleGitlink(_)
+                | Job::InstallLfsLocal
+                | Job::TrackLfsPattern(_)
+                | Job::UntrackLfsPattern(_)
                 | Job::SaveSettings(_)
         );
         if !self.start_worker(move |git| {
@@ -833,6 +864,42 @@ impl SannyGitApp {
                                 snapshot: Some(git::load(git, &root)),
                                 status: Some("Submodule gitlink reset"),
                                 clear_form: false,
+                            }
+                        }
+                        Job::InspectLfs => ResultMessage::Lfs {
+                            result: lfs::inspect(git, &root),
+                            snapshot: None,
+                            status: None,
+                            clear_input: false,
+                        },
+                        Job::InstallLfsLocal => {
+                            let result = lfs::install_local(git, &root)
+                                .and_then(|()| lfs::inspect(git, &root));
+                            ResultMessage::Lfs {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Git LFS installed in repository"),
+                                clear_input: false,
+                            }
+                        }
+                        Job::TrackLfsPattern(pattern) => {
+                            let result = lfs::track(git, &root, &pattern)
+                                .and_then(|()| lfs::inspect(git, &root));
+                            ResultMessage::Lfs {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Git LFS pattern tracked"),
+                                clear_input: true,
+                            }
+                        }
+                        Job::UntrackLfsPattern(pattern) => {
+                            let result = lfs::untrack(git, &root, &pattern)
+                                .and_then(|()| lfs::inspect(git, &root));
+                            ResultMessage::Lfs {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Git LFS pattern untracked"),
+                                clear_input: false,
                             }
                         }
                         Job::LoadSettings => ResultMessage::Settings {
@@ -1062,6 +1129,46 @@ impl SannyGitApp {
                     }
                 })
             }
+            ResultMessage::Lfs {
+                result,
+                snapshot,
+                status,
+                clear_input,
+            } => {
+                let changed = snapshot.is_some();
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                result.map(|overview| {
+                    self.manager.lfs_loaded = true;
+                    let keep_selection =
+                        self.manager
+                            .selected_lfs_pattern
+                            .as_deref()
+                            .is_some_and(|selected| {
+                                overview
+                                    .tracked_patterns
+                                    .iter()
+                                    .any(|rule| rule.pattern == selected)
+                            });
+                    if !keep_selection {
+                        self.manager.selected_lfs_pattern = overview
+                            .tracked_patterns
+                            .first()
+                            .map(|rule| rule.pattern.clone());
+                    }
+                    self.manager.lfs_overview = Some(overview);
+                    if clear_input {
+                        self.manager.lfs_pattern_input.clear();
+                    }
+                    if changed {
+                        self.manager.dialog = None;
+                        if let Some(message) = status {
+                            self.status = message.into();
+                        }
+                    }
+                })
+            }
             ResultMessage::Settings { result, saved } => result.map(|settings| {
                 self.manager.settings = Some(settings);
                 if saved {
@@ -1078,6 +1185,18 @@ impl SannyGitApp {
         if keep_generation_status && self.commit.generating_message {
             self.status = "Generating commit message…".into();
         }
+    }
+
+    pub fn open_git_lfs_dialog(&mut self, initial_pattern: Option<String>) {
+        if self.busy() || self.repositories.get(self.selected_repository).is_none() {
+            return;
+        }
+        self.manager.dialog = Some(Dialog::GitLfs);
+        self.manager.lfs_loaded = false;
+        self.manager.lfs_overview = None;
+        self.manager.selected_lfs_pattern = None;
+        self.manager.lfs_pattern_input = initial_pattern.unwrap_or_default();
+        self.run_repository_job(Job::InspectLfs);
     }
 
     fn apply_repository_snapshot(

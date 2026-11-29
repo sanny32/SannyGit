@@ -13,6 +13,7 @@ pub enum MenuAction {
     RemoveWorktree,
     PruneWorktrees,
     Submodules,
+    GitLfs,
     RepositorySettings,
     EditRepositoryConfig,
     EditUserConfig,
@@ -233,6 +234,7 @@ pub const MENUS: &[Menu] = &[
             action("repository.prune_worktrees", MenuAction::PruneWorktrees),
             separator(),
             action("repository.submodules", MenuAction::Submodules),
+            action("repository.git_lfs", MenuAction::GitLfs),
             separator(),
             action("repository.settings", MenuAction::RepositorySettings),
             submenu(

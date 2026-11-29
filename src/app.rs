@@ -848,6 +848,7 @@ impl SannyGitApp {
             MenuAction::CloseRepository
             | MenuAction::AddWorktree
             | MenuAction::Submodules
+            | MenuAction::GitLfs
             | MenuAction::RepositorySettings
             | MenuAction::EditRepositoryConfig => {
                 !self.busy() && self.repositories.get(self.selected_repository).is_some()
@@ -954,6 +955,7 @@ impl SannyGitApp {
                 self.manager.confirm_reset_submodule = false;
                 self.run_repository_job(RepositoryJob::ListSubmodules);
             }
+            MenuAction::GitLfs => self.open_git_lfs_dialog(None),
             MenuAction::RepositorySettings => {
                 self.manager.dialog = Some(RepositoryDialog::Settings);
                 self.manager.settings = None;

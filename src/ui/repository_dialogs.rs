@@ -632,6 +632,382 @@ fn submodules_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 }
 
+fn git_lfs_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
+    use super::controls::dialog_style as style;
+    use super::controls::tooltips::TooltipResponse;
+
+    let palette = app.palette();
+    let busy = app.busy();
+    let mut job = None;
+    let mut close = false;
+    let tab_id = egui::Id::unique("repository.git_lfs.tab");
+    let mut tab = ctx.data_mut(|data| data.get_temp::<usize>(tab_id).unwrap_or(0));
+
+    let installed = app
+        .manager
+        .lfs_overview
+        .as_ref()
+        .is_some_and(|overview| overview.installed);
+    let filter_configured = app
+        .manager
+        .lfs_overview
+        .as_ref()
+        .is_some_and(|overview| overview.filter_configured);
+    let version = app
+        .manager
+        .lfs_overview
+        .as_ref()
+        .and_then(|overview| overview.version.clone());
+
+    style::modal(ctx, palette, "repository.git_lfs").show(ctx, |ui| {
+        ui.set_width(580.0_f32.min(ctx.content_rect().width() - 48.0));
+        style::setup(ui);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        style::header(
+            ui,
+            palette,
+            "Git LFS",
+            "Inspect Git LFS status and manage tracked file patterns for this repository.",
+        );
+        style::section(ui, palette.header, egui::Margin::same(14), |ui| {
+            ScrollArea::vertical()
+                .id_salt("repository.git_lfs.body")
+                .max_height((ctx.content_rect().height() - 210.0).max(160.0))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.add_enabled_ui(!busy, |ui| {
+                        let (summary_text, summary_color) = if !app.manager.lfs_loaded {
+                            (
+                                crate::i18n::tr_msg("Loading Git LFS status…"),
+                                palette.muted,
+                            )
+                        } else if installed {
+                            let filter_state = if filter_configured {
+                                crate::i18n::tr_msg("Filters configured")
+                            } else {
+                                crate::i18n::tr_msg("Filters not configured")
+                            };
+                            let label = match &version {
+                                Some(ver) => format!("{ver} — {filter_state}"),
+                                None => format!(
+                                    "{} — {filter_state}",
+                                    crate::i18n::tr_msg("Git LFS installed")
+                                ),
+                            };
+                            (label, palette.text)
+                        } else {
+                            (
+                                crate::i18n::tr_msg(
+                                    "Git LFS is not installed or not available in PATH.",
+                                ),
+                                palette.warning,
+                            )
+                        };
+
+                        egui::Sides::new().show(
+                            ui,
+                            |ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&summary_text).color(summary_color),
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(&summary_text);
+                            },
+                            |ui| {
+                                if ui
+                                    .add_enabled(
+                                        app.manager.lfs_loaded,
+                                        Button::new(crate::i18n::tr_msg("Refresh")),
+                                    )
+                                    .help_text(crate::i18n::tr_msg("Reload Git LFS status and patterns"))
+                                    .clicked()
+                                {
+                                    job = Some(Job::InspectLfs);
+                                }
+                                if ui
+                                    .add_enabled(
+                                        app.manager.lfs_loaded && installed,
+                                        Button::new(crate::i18n::tr_msg("Install Local")),
+                                    )
+                                    .help_text(crate::i18n::tr_msg(
+                                        "Configure Git LFS filters and hooks locally for this repository (git lfs install --local)",
+                                    ))
+                                    .disabled_help_text(crate::i18n::tr_msg(
+                                        "Install Git LFS on this system to configure repository filters",
+                                    ))
+                                    .clicked()
+                                {
+                                    job = Some(Job::InstallLfsLocal);
+                                }
+                            },
+                        );
+
+                        egui::Sides::new().show(
+                            ui,
+                            |ui| {
+                                ui.label(
+                                    RichText::new(crate::i18n::tr_msg("Tracked patterns"))
+                                        .family(crate::theme::semibold_family()),
+                                );
+                            },
+                            |ui| {
+                                let can_untrack = app.manager.lfs_loaded
+                                    && installed
+                                    && app.manager.selected_lfs_pattern.is_some();
+                                if ui
+                                    .add_enabled(
+                                        can_untrack,
+                                        Button::new(crate::i18n::tr_msg("Untrack Selected")),
+                                    )
+                                    .help_text(crate::i18n::tr_msg(
+                                        "Remove the selected Git LFS pattern from .gitattributes",
+                                    ))
+                                    .disabled_help_text(if !installed {
+                                        crate::i18n::tr_msg(
+                                            "Install Git LFS on this system to edit tracked patterns",
+                                        )
+                                    } else {
+                                        crate::i18n::tr_msg("Select a tracked pattern first")
+                                    })
+                                    .clicked()
+                                {
+                                    if let Some(pattern) =
+                                        app.manager.selected_lfs_pattern.clone()
+                                    {
+                                        job = Some(Job::UntrackLfsPattern(pattern));
+                                    }
+                                }
+                            },
+                        );
+
+                        egui::Frame::new()
+                            .fill(palette.panel)
+                            .stroke((1.0, palette.border))
+                            .inner_margin(6)
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ScrollArea::vertical()
+                                    .id_salt("repository.git_lfs.patterns")
+                                    .auto_shrink([false, false])
+                                    .max_height(92.0)
+                                    .show(ui, |ui| {
+                                        ui.set_min_height(88.0);
+                                        if !app.manager.lfs_loaded {
+                                            ui.label(
+                                                RichText::new(crate::i18n::tr_msg(
+                                                    "Loading Git LFS status…",
+                                                ))
+                                                .color(palette.muted),
+                                            );
+                                        } else if let Some(overview) = &app.manager.lfs_overview {
+                                            if overview.tracked_patterns.is_empty() {
+                                                ui.label(
+                                                    RichText::new(crate::i18n::tr_msg(
+                                                        "No Git LFS tracking patterns configured.",
+                                                    ))
+                                                    .color(palette.muted),
+                                                );
+                                            } else {
+                                                for rule in &overview.tracked_patterns {
+                                                    let selected = app
+                                                        .manager
+                                                        .selected_lfs_pattern
+                                                        .as_deref()
+                                                        == Some(rule.pattern.as_str());
+                                                    let lockable = if rule.lockable {
+                                                        format!(
+                                                            " [{}]",
+                                                            crate::i18n::tr_msg("lockable")
+                                                        )
+                                                    } else {
+                                                        String::new()
+                                                    };
+                                                    let label = format!(
+                                                        "{}  ({}){lockable}",
+                                                        rule.pattern, rule.source
+                                                    );
+                                                    if ui
+                                                        .selectable_label(selected, label)
+                                                        .clicked()
+                                                    {
+                                                        app.manager.selected_lfs_pattern =
+                                                            Some(rule.pattern.clone());
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                            });
+
+                        let status_count = app
+                            .manager
+                            .lfs_overview
+                            .as_ref()
+                            .map_or(0, |overview| overview.status_entries.len());
+                        let files_count = app
+                            .manager
+                            .lfs_overview
+                            .as_ref()
+                            .map_or(0, |overview| overview.tracked_files.len());
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            let status_tab = crate::i18n::tr_args(
+                                "LFS Status (%{count})",
+                                &[("count", &status_count.to_string())],
+                            );
+                            if ui.selectable_label(tab == 0, status_tab).clicked() {
+                                tab = 0;
+                            }
+                            let files_tab = crate::i18n::tr_args(
+                                "Tracked Files (%{count})",
+                                &[("count", &files_count.to_string())],
+                            );
+                            if ui.selectable_label(tab == 1, files_tab).clicked() {
+                                tab = 1;
+                            }
+                        });
+                        ctx.data_mut(|data| data.insert_temp(tab_id, tab));
+
+                        egui::Frame::new()
+                            .fill(palette.panel)
+                            .stroke((1.0, palette.border))
+                            .inner_margin(6)
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ScrollArea::vertical()
+                                    .id_salt(("repository.git_lfs.items", tab))
+                                    .auto_shrink([false, false])
+                                    .max_height(104.0)
+                                    .show(ui, |ui| {
+                                        ui.set_min_height(96.0);
+                                        if !app.manager.lfs_loaded {
+                                            ui.label(
+                                                RichText::new(crate::i18n::tr_msg(
+                                                    "Loading Git LFS status…",
+                                                ))
+                                                .color(palette.muted),
+                                            );
+                                        } else if let Some(overview) = &app.manager.lfs_overview {
+                                            if !overview.installed {
+                                                ui.label(
+                                                    RichText::new(crate::i18n::tr_msg(
+                                                        "Install Git LFS to inspect LFS status and tracked objects.",
+                                                    ))
+                                                    .color(palette.muted),
+                                                );
+                                            } else if tab == 0 {
+                                                if overview.status_entries.is_empty() {
+                                                    ui.label(
+                                                        RichText::new(crate::i18n::tr_msg(
+                                                            "No pending Git LFS changes.",
+                                                        ))
+                                                        .color(palette.muted),
+                                                    );
+                                                } else {
+                                                    for entry in &overview.status_entries {
+                                                        let line = format!(
+                                                            "[{}]  {}",
+                                                            entry.code(),
+                                                            entry.path
+                                                        );
+                                                        ui.add(egui::Label::new(line).truncate())
+                                                            .on_hover_text(&entry.path);
+                                                    }
+                                                }
+                                            } else if overview.tracked_files.is_empty() {
+                                                ui.label(
+                                                    RichText::new(crate::i18n::tr_msg(
+                                                        "No Git LFS objects tracked in HEAD.",
+                                                    ))
+                                                    .color(palette.muted),
+                                                );
+                                            } else {
+                                                for file in &overview.tracked_files {
+                                                    let state =
+                                                        crate::i18n::tr_msg(file.state.label());
+                                                    let size = file
+                                                        .size
+                                                        .as_deref()
+                                                        .map(|value| format!(" ({value})"))
+                                                        .unwrap_or_default();
+                                                    let line = format!(
+                                                        "{}  {}  [{state}]{size}",
+                                                        file.path,
+                                                        file.short_oid()
+                                                    );
+                                                    ui.add(egui::Label::new(line).truncate())
+                                                        .on_hover_text(&file.path);
+                                                }
+                                            }
+                                        }
+                                    });
+                            });
+
+                        ui.separator();
+                        ui.label(
+                            RichText::new(crate::i18n::tr_msg("Track pattern"))
+                                .family(crate::theme::semibold_family()),
+                        );
+                        let label_width = 72.0;
+                        let field_width = (ui.available_width() - label_width - 8.0).max(160.0);
+                        egui::Grid::new("git_lfs.track.fields")
+                            .num_columns(2)
+                            .min_col_width(label_width)
+                            .spacing([8.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.add(egui::Label::new(crate::i18n::tr_msg("Pattern:")).extend());
+                                ui.add(
+                                    crate::ui::controls::singleline(
+                                        &mut app.manager.lfs_pattern_input,
+                                    )
+                                    .desired_width(field_width)
+                                    .hint_text("*.psd"),
+                                );
+                                ui.end_row();
+                            });
+                    });
+                });
+        });
+        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
+            style::button_row(ui, |ui| {
+                let can_track = !busy
+                    && app.manager.lfs_loaded
+                    && installed
+                    && !app.manager.lfs_pattern_input.trim().is_empty();
+                let track_response = ui
+                    .add_enabled(can_track, style::primary("Track Pattern", palette))
+                    .help_text(crate::i18n::tr_msg(
+                        "Add the pattern to .gitattributes using git lfs track",
+                    ))
+                    .disabled_help_text(if !installed {
+                        crate::i18n::tr_msg(
+                            "Install Git LFS on this system to track patterns",
+                        )
+                    } else {
+                        crate::i18n::tr_msg("Enter a file path or pattern to track with Git LFS.")
+                    });
+                if track_response.dialog_accept() {
+                    job = Some(Job::TrackLfsPattern(app.manager.lfs_pattern_input.clone()));
+                }
+                close = ui
+                    .add_enabled(!busy, style::button("Close"))
+                    .dialog_cancel();
+                if busy {
+                    ui.spinner();
+                }
+            });
+        });
+    });
+
+    if close {
+        app.manager.dialog = None;
+    } else if let Some(job) = job {
+        app.run_repository_job(job);
+    }
+}
+
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if app.manager.dialog == Some(Dialog::AddWorktree) {
         add_worktree_dialog(ui.ctx(), app);
@@ -639,6 +1015,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     if app.manager.dialog == Some(Dialog::Submodules) {
         submodules_dialog(ui.ctx(), app);
+        return;
+    }
+    if app.manager.dialog == Some(Dialog::GitLfs) {
+        git_lfs_dialog(ui.ctx(), app);
         return;
     }
     if app.network_dialog.is_some() {
@@ -706,6 +1086,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         Dialog::AddWorktree => "Add Worktree",
         Dialog::Prune => "Prune Obsolete Worktrees",
         Dialog::Submodules => "Submodules",
+        Dialog::GitLfs => "Git LFS",
         Dialog::Settings => "Repository Settings",
         Dialog::CloseRepository => "Close Repository",
         Dialog::RemoveRepository => "Remove Repository",
@@ -792,6 +1173,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 | Dialog::RemoveRepository
                 | Dialog::AddWorktree
                 | Dialog::Submodules
+                | Dialog::GitLfs
                 | Dialog::RenameGroup
                 | Dialog::DeleteGroup
                 | Dialog::RenameRepository => {}
@@ -1488,6 +1870,149 @@ mod search_tests {
                         ..Default::default()
                     },
                     |ui| submodules_dialog(ui.ctx(), &mut app),
+                );
+                output.textures_delta.clear();
+                assert!(app.manager.dialog.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn git_lfs_dialog_fits_both_themes_stays_stable_and_closes_on_escape() {
+        use crate::lfs::{
+            LfsObjectState, LfsOverview, LfsStatusEntry, LfsTrackRule, LfsTrackedFile,
+        };
+
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
+                let ctx = egui::Context::default();
+                install_fonts(&ctx);
+                theme.apply(&ctx);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.manager.dialog = Some(Dialog::GitLfs);
+
+                let states = [
+                    (false, None),
+                    (
+                        true,
+                        Some(LfsOverview {
+                            installed: false,
+                            version: None,
+                            filter_configured: false,
+                            tracked_patterns: vec![LfsTrackRule {
+                                pattern: "*.psd".into(),
+                                source: ".gitattributes".into(),
+                                lockable: true,
+                            }],
+                            status_entries: Vec::new(),
+                            tracked_files: Vec::new(),
+                        }),
+                    ),
+                    (
+                        true,
+                        Some(LfsOverview {
+                            installed: true,
+                            version: Some("git-lfs/3.5.1 (GitHub; darwin arm64)".into()),
+                            filter_configured: true,
+                            tracked_patterns: vec![
+                                LfsTrackRule {
+                                    pattern: "*.psd".into(),
+                                    source: ".gitattributes".into(),
+                                    lockable: true,
+                                },
+                                LfsTrackRule {
+                                    pattern: "assets/video/*.mp4".into(),
+                                    source: "assets/.gitattributes".into(),
+                                    lockable: false,
+                                },
+                            ],
+                            status_entries: vec![LfsStatusEntry {
+                                index_status: 'M',
+                                worktree_status: ' ',
+                                path: "assets/hero.psd".into(),
+                            }],
+                            tracked_files: vec![LfsTrackedFile {
+                                oid: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
+                                path: "assets/hero.psd".into(),
+                                state: LfsObjectState::Present,
+                                size: Some("12.5 MB".into()),
+                            }],
+                        }),
+                    ),
+                ];
+
+                let mut expected_size = None;
+                for (loaded, overview) in states {
+                    app.manager.lfs_loaded = loaded;
+                    app.manager.lfs_overview = overview;
+                    app.manager.selected_lfs_pattern = Some("*.psd".into());
+                    for tab in [0usize, 1usize] {
+                        ctx.data_mut(|data| {
+                            data.insert_temp(egui::Id::unique("repository.git_lfs.tab"), tab);
+                        });
+                        for frame in 0..4 {
+                            let mut output = ctx.run_ui(
+                                egui::RawInput {
+                                    screen_rect: Some(egui::Rect::from_min_size(
+                                        egui::Pos2::ZERO,
+                                        size,
+                                    )),
+                                    ..Default::default()
+                                },
+                                |ui| git_lfs_dialog(ui.ctx(), &mut app),
+                            );
+                            output.textures_delta.clear();
+                            if frame == 3 {
+                                let text = output
+                                    .shapes
+                                    .iter()
+                                    .find_map(|shape| match &shape.shape {
+                                        egui::Shape::Text(text)
+                                            if text.galley.job.text == "Pattern:" =>
+                                        {
+                                            Some(text)
+                                        }
+                                        _ => None,
+                                    })
+                                    .expect("Missing Pattern: label");
+                                assert_eq!(
+                                    text.galley.rows.len(),
+                                    1,
+                                    "Wrapped Pattern: {theme:?} {size:?}"
+                                );
+                            }
+                        }
+                        let rect = ctx
+                            .memory(|memory| {
+                                memory.area_rect(egui::Id::unique("repository.git_lfs"))
+                            })
+                            .unwrap();
+                        assert!(
+                            egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect),
+                            "{theme:?} {size:?}: {rect:?}"
+                        );
+                        assert!(rect.width() <= 600.0, "{rect:?}");
+                        if let Some(expected) = expected_size {
+                            assert_eq!(rect.size(), expected, "{theme:?} {size:?} tab={tab}");
+                        } else {
+                            expected_size = Some(rect.size());
+                        }
+                    }
+                }
+
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        events: vec![egui::Event::Key {
+                            key: egui::Key::Escape,
+                            physical_key: None,
+                            pressed: true,
+                            repeat: false,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
+                        ..Default::default()
+                    },
+                    |ui| git_lfs_dialog(ui.ctx(), &mut app),
                 );
                 output.textures_delta.clear();
                 assert!(app.manager.dialog.is_none());

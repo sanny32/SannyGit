@@ -155,6 +155,13 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             default: None,
         },
         ShortcutCommand {
+            id: "repository.git_lfs",
+            category_key: "shortcut_category.repository",
+            menu_action: Some(GitLfs),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
             id: "repository.edit_config",
             category_key: "shortcut_category.repository",
             menu_action: Some(EditRepositoryConfig),
@@ -834,6 +841,7 @@ mod tests {
             RemoveWorktree,
             PruneWorktrees,
             Submodules,
+            GitLfs,
             RepositorySettings,
             EditRepositoryConfig,
             EditUserConfig,
