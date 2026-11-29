@@ -12,6 +12,7 @@ pub enum MenuAction {
     AddWorktree,
     RemoveWorktree,
     PruneWorktrees,
+    Submodules,
     RepositorySettings,
     EditRepositoryConfig,
     EditUserConfig,
@@ -228,6 +229,8 @@ pub const MENUS: &[Menu] = &[
             action("repository.add_worktree", MenuAction::AddWorktree),
             action("repository.remove_worktree", MenuAction::RemoveWorktree),
             action("repository.prune_worktrees", MenuAction::PruneWorktrees),
+            separator(),
+            action("repository.submodules", MenuAction::Submodules),
             separator(),
             action("repository.settings", MenuAction::RepositorySettings),
             submenu(

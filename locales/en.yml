@@ -40,6 +40,7 @@ Add: Add
 Add Group: Add Group
 Add Group…: Add Group…
 Add Remote: Add Remote
+Add Submodule: Add Submodule
 Add Tag: Add Tag
 Add Tag & Push: Add Tag & Push
 Add Tag…: Add Tag…
@@ -48,9 +49,12 @@ Add a Remote?: Add a Remote?
 Add an existing local or create a new repository: Add an existing local or create a new repository
 Add existing or create new repository: Add existing or create new repository
 Add selected untracked files or a filename pattern to .gitignore.: Add selected untracked files or a filename pattern to .gitignore.
+Add submodule: Add submodule
 Add tag to current branch (HEAD): Add tag to current branch (HEAD)
 'Add worktree: destination (new directory)': 'Add worktree: destination (new directory)'
+Add, initialize, update, or reset submodule gitlinks in this repository.: Add, initialize, update, or reset submodule gitlinks in this repository.
 Added: Added
+Adding submodule…: Adding submodule…
 Adding tag…: Adding tag…
 ? Additional graph lanes are outside the column. Drag the graph column separator to widen it, or open Commit details to inspect all parents.
 : Additional graph lanes are outside the column. Drag the graph column separator to widen it, or open Commit details to inspect all parents.
@@ -123,6 +127,7 @@ Choose how to merge the selected tag into the current branch.: Choose how to mer
 Choose the language used throughout the application: Choose the language used throughout the application
 Choose the parent to keep when reverting a merge commit.: Choose the parent to keep when reverting a merge commit.
 Classic: Classic
+Clean: Clean
 Clear: Clear
 Clear Comparison: Clear Comparison
 Clear Others: Clear Others
@@ -165,6 +170,7 @@ Configured remotes: Configured remotes
 Confirm deleting this unmerged local branch: Confirm deleting this unmerged local branch
 Confirm pushing only this tag to the displayed address: Confirm pushing only this tag to the displayed address
 Confirmations: Confirmations
+Conflict: Conflict
 Conflicted: Conflicted
 Connect a service to generate commit messages.: Connect a service to generate commit messages.
 Context: Context
@@ -322,11 +328,16 @@ Ignore selected files: Ignore selected files
 Ignore whitespace: Ignore whitespace
 Ignore…: Ignore…
 Include Submodules: Include Submodules
+'Include nested submodules (--recursive)': 'Include nested submodules (--recursive)'
 Include the current branch name: Include the current branch name
 Include tracked remote branches: Include tracked remote branches
 Include untracked files: Include untracked files
 Information: Information
+Init: Init
+Initialize and update all submodules in this repository: Initialize and update all submodules in this repository
 Initialize new submodules: Initialize new submodules
+Initialize the selected submodule in Git config: Initialize the selected submodule in Git config
+Initializing submodule…: Initializing submodule…
 Interface: Interface
 'Interface style:': 'Interface style:'
 Journal: Journal
@@ -353,6 +364,7 @@ Loading remotes…: Loading remotes…
 Loading repository settings…: Loading repository settings…
 Loading repository…: Loading repository…
 Loading stashes…: Loading stashes…
+Loading submodules…: Loading submodules…
 Loading…: Loading…
 Local Branches: Local Branches
 Local Branches (1): Local Branches (1)
@@ -408,6 +420,7 @@ No previously used repositories. Open or clone a repository first.: No previousl
 No provider presets: No provider presets
 No repository: No repository
 No saved stashes: No saved stashes
+No submodules registered in this repository.: No submodules registered in this repository.
 Non-fast-forward pushes always require review.: Non-fast-forward pushes always require review.
 'Non-fast-forward: %{remote}/%{target} is at %{oid}.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}.'
 'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.'
@@ -436,6 +449,7 @@ Open in Terminal: Open in Terminal
 Open repository: Open repository
 Open the history of the current branch: Open the history of the current branch
 Open the history of this file: Open the history of this file
+Open the selected submodule as a repository: Open the selected submodule as a repository
 Open this conflict in the configured external merge tool.: Open this conflict in the configured external merge tool.
 OpenAI API: OpenAI API
 OpenAI-compatible API or local server: OpenAI-compatible API or local server
@@ -447,6 +461,7 @@ Opening will switch the active repository to this worktree.: Opening will switch
 Operation failed: Operation failed
 Operation failed; inspect the current state before retrying: Operation failed; inspect the current state before retrying
 Operation in progress…: Operation in progress…
+Optional: Optional
 Optional for local servers: Optional for local servers
 Optional stash message: Optional stash message
 Options: Options
@@ -464,6 +479,7 @@ Path: Path
 'Path to Git executable:': 'Path to Git executable:'
 'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}': 'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}'
 'Placeholders: ${leftFile}, ${rightFile}': 'Placeholders: ${leftFile}, ${rightFile}'
+'Path:': 'Path:'
 Plain child: Plain child
 Pop: Pop
 Preview changes: Preview changes
@@ -565,10 +581,15 @@ Repository unmarked as a favorite: Repository unmarked as a favorite
 Reset: Reset
 Reset Advanced: Reset Advanced
 Reset Advanced…: Reset Advanced…
+Reset Gitlink: Reset Gitlink
+Reset Gitlink…: Reset Gitlink…
+'Reset gitlink for %{path} to HEAD?': 'Reset gitlink for %{path} to HEAD?'
 Reset requires an existing HEAD, fresh repository data and no operation in progress: Reset requires an existing HEAD, fresh repository data and no operation in progress
 'Reset to defaults: discard repository overrides and use the settings from Preferences': 'Reset to defaults: discard repository overrides and use the settings from Preferences'
+Reset the selected submodule gitlink and checkout to HEAD: Reset the selected submodule gitlink and checkout to HEAD
 Reset will discard any staged and unstaged changes unless you save them.: Reset will discard any staged and unstaged changes unless you save them.
 Resetting HEAD…: Resetting HEAD…
+Resetting submodule gitlink…: Resetting submodule gitlink…
 Reset…: Reset…
 Resolve: Resolve
 Resolve all conflicts before saving and staging the file.: Resolve all conflicts before saving and staging the file.
@@ -578,6 +599,7 @@ Restore all confirmation dialogs: Restore all confirmation dialogs
 Restore staged state: Restore staged state
 Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.: Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.
 Restored: Restored
+Restores the recorded gitlink in the index and checks out that commit in the submodule. Uncommitted files inside the submodule are not overwritten.: Restores the recorded gitlink in the index and checks out that commit in the submodule. Uncommitted files inside the submodule are not overwritten.
 Retry: Retry
 Return to Merge: Return to Merge
 Revert: Revert
@@ -621,9 +643,12 @@ Select a repository-local remote with standard fetch destinations and confirm re
 Select a single file and wait for the working tree to be current: Select a single file and wait for the working tree to be current
 Select a staged file after refreshing: Select a staged file after refreshing
 Select a stash to confirm deletion: Select a stash to confirm deletion
+Select a submodule first: Select a submodule first
 Select a suitable file after refreshing; conflicts must be resolved outside SannyGit: Select a suitable file after refreshing; conflicts must be resolved outside SannyGit
 Select all visible changes in this repository: Select all visible changes in this repository
 Select an editable repository-local remote: Select an editable repository-local remote
+Select an initialized submodule: Select an initialized submodule
+Select an uninitialized submodule: Select an uninitialized submodule
 Select and preview a stash; applying requires a clean working tree.: Select and preview a stash; applying requires a clean working tree.
 Select another branch while a current HEAD is available: Select another branch while a current HEAD is available
 Select files from one folder to use a pattern: Select files from one folder to use a pattern
@@ -689,6 +714,11 @@ Stop Tracking…: Stop Tracking…
 Store API key and model securely: Store API key and model securely
 Store this message on the selected stash: Store this message on the selected stash
 'Submodule handling*:': 'Submodule handling*:'
+Submodule added: Submodule added
+Submodule gitlink reset: Submodule gitlink reset
+Submodule initialized: Submodule initialized
+Submodules: Submodules
+Submodules updated: Submodules updated
 Switch back to this file's repository to open an external merge tool.: Switch back to this file's repository to open an external merge tool.
 Switch back to this file's repository to save and stage it.: Switch back to this file's repository to save and stage it.
 Switch to a local branch, create a tracking branch, or check out without creating a branch.: Switch to a local branch, create a tracking branch, or check out without creating a branch.
@@ -728,18 +758,24 @@ Today: Today
 Tracked or matching branch: Tracked or matching branch
 Tree child: Tree child
 Type changed: Type changed
+'URL:': 'URL:'
 Ungrouped: Ungrouped
 Unified: Unified
 Unified diff from the first commit to the second: Unified diff from the first commit to the second
+Uninitialized: Uninitialized
 Unresolved conflicts: Unresolved conflicts
 Unstage: Unstage
 Unstage the selected files; preserve working-tree contents: Unstage the selected files; preserve working-tree contents
 Unstage this file (preserve working-tree contents): Unstage this file (preserve working-tree contents)
 Untracked or ignored files in the way may be overwritten or removed.: Untracked or ignored files in the way may be overwritten or removed.
+Update: Update
+Update All: Update All
 Update existing and fetch new tags: Update existing and fetch new tags
 Update registered submodules: Update registered submodules
+Update the selected submodule to its recorded commit: Update the selected submodule to its recorded commit
 Updating .gitignore…: Updating .gitignore…
 Updating remote configuration…: Updating remote configuration…
+Updating submodules…: Updating submodules…
 Use ? for one character or * for any number of characters in this folder.: Use ? for one character or * for any number of characters in this folder.
 Use Discard to restore the pre-merge version of this file: Use Discard to restore the pre-merge version of this file
 Use Staged only when opening or staging files: Use Staged only when opening or staging files
@@ -844,6 +880,7 @@ repository:
   remove_worktree: Remove Worktree…
   search: Search for Repositories…
   settings: Settings…
+  submodules: Submodules…
 select a commit: select a commit
 selected remote: selected remote
 shortcut_category:

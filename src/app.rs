@@ -844,6 +844,7 @@ impl SannyGitApp {
             | MenuAction::EditUserConfig => !self.busy(),
             MenuAction::CloseRepository
             | MenuAction::AddWorktree
+            | MenuAction::Submodules
             | MenuAction::RepositorySettings
             | MenuAction::EditRepositoryConfig => {
                 !self.busy() && self.repositories.get(self.selected_repository).is_some()
@@ -941,6 +942,14 @@ impl SannyGitApp {
                 self.manager.dialog = Some(RepositoryDialog::Prune);
                 self.manager.prune_preview = None;
                 self.run_repository_job(RepositoryJob::PreviewPrune);
+            }
+            MenuAction::Submodules => {
+                self.manager.dialog = Some(RepositoryDialog::Submodules);
+                self.manager.submodules_loaded = false;
+                self.manager.submodules.clear();
+                self.manager.selected_submodule = None;
+                self.manager.confirm_reset_submodule = false;
+                self.run_repository_job(RepositoryJob::ListSubmodules);
             }
             MenuAction::RepositorySettings => {
                 self.manager.dialog = Some(RepositoryDialog::Settings);

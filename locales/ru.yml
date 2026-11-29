@@ -40,6 +40,7 @@ Add: Добавить
 Add Group: 'Добавить группу'
 Add Group…: 'Добавить группу…'
 Add Remote: 'Добавить удалённый репозиторий'
+Add Submodule: Добавить субмодуль
 Add Tag: 'Добавить тег'
 Add Tag & Push: 'Добавить тег и отправить'
 Add Tag…: 'Добавить тег…'
@@ -48,9 +49,12 @@ Add a Remote?: 'Добавить удалённый репозиторий?'
 Add an existing local or create a new repository: 'Добавить существующий или создать новый локальный репозиторий'
 Add existing or create new repository: 'Добавить существующий или создать новый репозиторий'
 Add selected untracked files or a filename pattern to .gitignore.: 'Добавить выбранные неотслеживаемые файлы или шаблон имени в .gitignore.'
+Add submodule: Добавить субмодуль
 Add tag to current branch (HEAD): 'Добавить тег к текущей ветке (HEAD)'
 'Add worktree: destination (new directory)': 'Добавление рабочей копии: путь назначения (новая папка)'
+Add, initialize, update, or reset submodule gitlinks in this repository.: 'Добавляйте, инициализируйте, обновляйте или сбрасывайте gitlink-ссылки субмодулей в этом репозитории.'
 Added: 'Добавлен'
+Adding submodule…: Добавление субмодуля…
 Adding tag…: 'Добавление тега…'
 ? Additional graph lanes are outside the column. Drag the graph column separator to widen it, or open Commit details to inspect all parents.
 : 'Дополнительные линии графа находятся за пределами столбца. Перетащите его границу для расширения или откройте сведения о коммите, чтобы увидеть всех родителей.'
@@ -123,6 +127,7 @@ Choose how to merge the selected tag into the current branch.: 'Выберите
 Choose the language used throughout the application: 'Выберите язык интерфейса приложения'
 Choose the parent to keep when reverting a merge commit.: 'Выберите родителя, которого следует сохранить при отмене коммита слияния.'
 Classic: 'Классический'
+Clean: Чистый
 Clear: 'Очистить'
 Clear Comparison: 'Очистить сравнение'
 Clear Others: 'Очистить остальные'
@@ -165,6 +170,7 @@ Configured remotes: 'Настроенные удалённые репозито�
 Confirm deleting this unmerged local branch: 'Подтвердите удаление локальной ветки, которая ещё не слита'
 Confirm pushing only this tag to the displayed address: 'Подтвердите отправку только этого тега по указанному адресу'
 Confirmations: 'Подтверждения'
+Conflict: Конфликт
 Conflicted: Конфликт
 Connect a service to generate commit messages.: 'Подключите сервис для генерации сообщений коммитов.'
 Context: 'Контекст'
@@ -322,11 +328,16 @@ Ignore selected files: 'Игнорировать выбранные файлы'
 Ignore whitespace: 'Игнорировать пробельные символы'
 Ignore…: 'Игнорировать…'
 Include Submodules: 'Включить подмодули'
+'Include nested submodules (--recursive)': 'Включая вложенные субмодули (--recursive)'
 Include the current branch name: 'Включить имя текущей ветки'
 Include tracked remote branches: 'Включить отслеживаемые удалённые ветки'
 Include untracked files: 'Включить неотслеживаемые файлы'
 Information: 'Информация'
+Init: Инициализировать
+Initialize and update all submodules in this repository: Инициализировать и обновить все субмодули в этом репозитории
 Initialize new submodules: 'Инициализировать новые подмодули'
+Initialize the selected submodule in Git config: Инициализировать выбранный субмодуль в конфигурации Git
+Initializing submodule…: Инициализация субмодуля…
 Interface: 'Интерфейс'
 'Interface style:': 'Стиль интерфейса:'
 Journal: 'Журнал'
@@ -353,6 +364,7 @@ Loading remotes…: 'Загрузка удалённых репозиторие�
 Loading repository settings…: 'Загрузка настроек репозитория…'
 Loading repository…: 'Загрузка репозитория…'
 Loading stashes…: 'Загрузка отложенных изменений…'
+Loading submodules…: Загрузка субмодулей…
 Loading…: 'Загрузка…'
 Local Branches: 'Локальные ветки'
 Local Branches (1): 'Локальные ветки (1)'
@@ -408,6 +420,7 @@ No previously used repositories. Open or clone a repository first.: 'Нет ра
 No provider presets: 'Нет предустановок провайдера'
 No repository: 'Нет репозитория'
 No saved stashes: 'Нет отложенных изменений'
+No submodules registered in this repository.: В этом репозитории нет зарегистрированных субмодулей.
 Non-fast-forward pushes always require review.: 'Отправка не fast-forward всегда требует подтверждения.'
 'Non-fast-forward: %{remote}/%{target} is at %{oid}.': 'Не fast-forward: %{remote}/%{target} на %{oid}.'
 'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.': 'Не fast-forward: %{remote}/%{target} на %{oid}. Откройте «Параметры» для принудительной отправки.'
@@ -436,6 +449,7 @@ Open in Terminal: 'Открыть в терминале'
 Open repository: 'Открыть репозиторий'
 Open the history of the current branch: 'Открыть историю текущей ветки'
 Open the history of this file: 'Открыть историю этого файла'
+Open the selected submodule as a repository: Открыть выбранный субмодуль как репозиторий
 Open this conflict in the configured external merge tool.: 'Открыть этот конфликт в настроенном внешнем инструменте слияния.'
 OpenAI API: API OpenAI
 OpenAI-compatible API or local server: 'API, совместимый с OpenAI, или локальный сервер'
@@ -447,6 +461,7 @@ Opening will switch the active repository to this worktree.: 'Активный �
 Operation failed: 'Ошибка операции'
 Operation failed; inspect the current state before retrying: 'Операция завершилась с ошибкой; проверьте текущее состояние перед повторной попыткой'
 Operation in progress…: 'Выполняется операция…'
+Optional: Необязательно
 Optional for local servers: 'Необязательно для локальных серверов'
 Optional stash message: 'Необязательное сообщение отложенных изменений'
 Options: Параметры
@@ -464,6 +479,7 @@ Path: 'Путь'
 'Path to Git executable:': 'Путь к исполняемому файлу Git:'
 'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}': 'Подстановки: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}'
 'Placeholders: ${leftFile}, ${rightFile}': 'Подстановки: ${leftFile}, ${rightFile}'
+'Path:': 'Путь:'
 Plain child: 'Обычный дочерний элемент'
 Pop: 'Применить и удалить'
 Preview changes: 'Предпросмотр изменений'
@@ -565,10 +581,15 @@ Repository unmarked as a favorite: 'Репозиторий удалён из и�
 Reset: 'Сбросить'
 Reset Advanced: 'Расширенный сброс'
 Reset Advanced…: 'Расширенный сброс…'
+Reset Gitlink: Сбросить gitlink
+Reset Gitlink…: Сбросить gitlink…
+'Reset gitlink for %{path} to HEAD?': 'Сбросить gitlink для %{path} на HEAD?'
 Reset requires an existing HEAD, fresh repository data and no operation in progress: 'Для сброса нужны существующий HEAD, актуальные данные репозитория и отсутствие выполняющихся операций'
 'Reset to defaults: discard repository overrides and use the settings from Preferences': 'Вернуться к настройкам по умолчанию: удалить переопределения репозитория и использовать общие настройки'
+Reset the selected submodule gitlink and checkout to HEAD: Сбросить gitlink выбранного субмодуля и переключить его на HEAD
 Reset will discard any staged and unstaged changes unless you save them.: 'Сброс удалит индексированные и неиндексированные изменения, если вы их не сохраните.'
 Resetting HEAD…: 'Сброс HEAD…'
+Resetting submodule gitlink…: Сброс gitlink субмодуля…
 Reset…: 'Сбросить…'
 Resolve: Разрешить
 Resolve all conflicts before saving and staging the file.: 'Разрешите все конфликты перед сохранением и индексированием файла.'
@@ -578,6 +599,7 @@ Restore all confirmation dialogs: 'Восстановить все диалог�
 Restore staged state: 'Восстановить состояние индекса'
 Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.: 'Восстановить исходное состояние индекса командой git stash apply --index. Снимите флажок, чтобы применить отслеживаемое содержимое как неиндексированные изменения.'
 Restored: 'Восстановлено'
+Restores the recorded gitlink in the index and checks out that commit in the submodule. Uncommitted files inside the submodule are not overwritten.: Восстанавливает записанный gitlink в индексе и переключает субмодуль на этот коммит. Незакоммиченные файлы внутри субмодуля не перезаписываются.
 Retry: 'Повторить'
 Return to Merge: 'Вернуться к слиянию'
 Revert: 'Отменить коммит'
@@ -621,9 +643,12 @@ Select a repository-local remote with standard fetch destinations and confirm re
 Select a single file and wait for the working tree to be current: 'Выберите один файл и дождитесь обновления рабочей копии'
 Select a staged file after refreshing: 'Выберите индексированный файл после обновления'
 Select a stash to confirm deletion: 'Выберите отложенные изменения для подтверждения удаления'
+Select a submodule first: Сначала выберите субмодуль
 Select a suitable file after refreshing; conflicts must be resolved outside SannyGit: 'Выберите подходящий файл после обновления; конфликты нужно разрешить вне SannyGit'
 Select all visible changes in this repository: 'Выбрать все видимые изменения в этом репозитории'
 Select an editable repository-local remote: 'Выберите удалённый репозиторий, настройки которого можно изменить в этом репозитории'
+Select an initialized submodule: Выберите инициализированный субмодуль
+Select an uninitialized submodule: Выберите неинициализированный субмодуль
 Select and preview a stash; applying requires a clean working tree.: 'Выберите и просмотрите отложенные изменения; применение требует чистой рабочей копии.'
 Select another branch while a current HEAD is available: 'Выберите другую ветку при наличии текущего HEAD'
 Select files from one folder to use a pattern: 'Выберите файлы из одной папки для использования шаблона'
@@ -689,6 +714,11 @@ Stop Tracking…: 'Прекратить отслеживание…'
 Store API key and model securely: 'Безопасно хранить ключ API и модель'
 Store this message on the selected stash: 'Сохранить это сообщение для выбранных отложенных изменений'
 'Submodule handling*:': 'Обработка подмодулей*:'
+Submodule added: Субмодуль добавлен
+Submodule gitlink reset: Gitlink субмодуля сброшен
+Submodule initialized: Субмодуль инициализирован
+Submodules: Субмодули
+Submodules updated: Субмодули обновлены
 Switch back to this file's repository to open an external merge tool.: 'Вернитесь к репозиторию этого файла, чтобы открыть внешний инструмент слияния.'
 Switch back to this file's repository to save and stage it.: 'Вернитесь к репозиторию этого файла, чтобы сохранить и индексировать его.'
 Switch to a local branch, create a tracking branch, or check out without creating a branch.: 'Переключитесь на локальную ветку, создайте отслеживающую ветку или переключитесь без создания ветки.'
@@ -728,18 +758,24 @@ Today: 'Сегодня'
 Tracked or matching branch: 'Отслеживаемая или совпадающая ветка'
 Tree child: 'Дочерний элемент дерева'
 Type changed: 'Тип изменён'
+'URL:': 'URL:'
 Ungrouped: 'Без группы'
 Unified: Общий
 Unified diff from the first commit to the second: 'Общие различия от первого коммита ко второму'
+Uninitialized: Не инициализирован
 Unresolved conflicts: 'Неразрешённые конфликты'
 Unstage: Убрать из индекса
 Unstage the selected files; preserve working-tree contents: 'Убрать выбранные файлы из индекса; сохранить содержимое рабочей копии'
 Unstage this file (preserve working-tree contents): 'Убрать этот файл из индекса (сохранить содержимое рабочей копии)'
 Untracked or ignored files in the way may be overwritten or removed.: 'Мешающие неотслеживаемые или игнорируемые файлы могут быть перезаписаны или удалены.'
+Update: Обновить
+Update All: Обновить все
 Update existing and fetch new tags: 'Обновить существующие и получить новые теги'
 Update registered submodules: 'Обновить зарегистрированные подмодули'
+Update the selected submodule to its recorded commit: Обновить выбранный субмодуль до записанного коммита
 Updating .gitignore…: 'Обновление .gitignore…'
 Updating remote configuration…: 'Обновление настроек удалённого репозитория…'
+Updating submodules…: Обновление субмодулей…
 Use ? for one character or * for any number of characters in this folder.: 'Используйте ? для одного символа или * для любого числа символов в этой папке.'
 Use Discard to restore the pre-merge version of this file: 'Используйте отмену изменений для восстановления версии файла до слияния'
 Use Staged only when opening or staging files: 'Использовать только индексированные изменения при открытии или индексировании файлов'
@@ -844,6 +880,7 @@ repository:
   remove_worktree: Удалить рабочую копию…
   search: Поиск репозиториев…
   settings: Настройки…
+  submodules: Субмодули…
 select a commit: 'выберите коммит'
 selected remote: 'выбранный удалённый репозиторий'
 shortcut_category:

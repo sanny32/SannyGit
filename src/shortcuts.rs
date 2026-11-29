@@ -148,6 +148,13 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             default: None,
         },
         ShortcutCommand {
+            id: "repository.submodules",
+            category_key: "shortcut_category.repository",
+            menu_action: Some(Submodules),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
             id: "repository.edit_config",
             category_key: "shortcut_category.repository",
             menu_action: Some(EditRepositoryConfig),
@@ -826,6 +833,7 @@ mod tests {
             AddWorktree,
             RemoveWorktree,
             PruneWorktrees,
+            Submodules,
             RepositorySettings,
             EditRepositoryConfig,
             EditUserConfig,

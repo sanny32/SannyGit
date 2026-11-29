@@ -40,6 +40,7 @@ mod repository;
 mod revert;
 mod shortcuts;
 mod stash;
+mod submodules;
 #[cfg(test)]
 mod test_support;
 mod theme;

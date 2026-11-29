@@ -358,6 +358,7 @@ fn spawn_tool(
 mod tests {
     use super::*;
     use crate::test_support::TempRepo;
+    #[cfg(unix)]
     use std::time::Duration;
 
     #[test]

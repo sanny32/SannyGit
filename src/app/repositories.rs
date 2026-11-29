@@ -3,6 +3,7 @@ use crate::{
     external_tools::{self, DiffTarget},
     git,
     repository::{self, Preferences, SearchResult, Settings, Worktree},
+    submodules::{self, Submodule},
 };
 use std::{
     collections::HashMap,
@@ -45,6 +46,7 @@ pub enum Dialog {
     Worktrees,
     AddWorktree,
     Prune,
+    Submodules,
     Settings,
     CloseRepository,
     RemoveRepository,
@@ -89,6 +91,14 @@ pub struct RepositoryManager {
     pub worktree_new_branch: bool,
     pub confirm_remove: bool,
     pub prune_preview: Option<String>,
+    pub submodules: Vec<Submodule>,
+    pub submodules_loaded: bool,
+    pub selected_submodule: Option<String>,
+    pub submodule_url: String,
+    pub submodule_path: String,
+    pub submodule_branch: String,
+    pub submodule_recursive: bool,
+    pub confirm_reset_submodule: bool,
     pub settings: Option<Settings>,
     pub cancel: Option<Arc<AtomicBool>>,
 }
@@ -132,6 +142,14 @@ impl Default for RepositoryManager {
             worktree_new_branch: false,
             confirm_remove: false,
             prune_preview: None,
+            submodules: Vec::new(),
+            submodules_loaded: false,
+            selected_submodule: None,
+            submodule_url: String::new(),
+            submodule_path: String::new(),
+            submodule_branch: String::new(),
+            submodule_recursive: true,
+            confirm_reset_submodule: false,
             settings: None,
             cancel: None,
         }
@@ -177,6 +195,19 @@ pub enum Job {
     RemoveWorktree(String),
     PreviewPrune,
     Prune,
+    ListSubmodules,
+    AddSubmodule {
+        url: String,
+        path: String,
+        branch: Option<String>,
+    },
+    InitSubmodule(Option<String>),
+    UpdateSubmodule {
+        path: Option<String>,
+        init: bool,
+        recursive: bool,
+    },
+    ResetSubmoduleGitlink(String),
     LoadSettings,
     SaveSettings(Settings),
     EditConfig {
@@ -197,6 +228,12 @@ pub enum ResultMessage {
         snapshot: Option<Result<git::Snapshot, String>>,
     },
     Prune(Result<String, String>),
+    Submodules {
+        result: Result<Vec<Submodule>, String>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        status: Option<&'static str>,
+        clear_form: bool,
+    },
     Settings {
         result: Result<Settings, String>,
         saved: bool,
@@ -563,6 +600,11 @@ impl SannyGitApp {
                 | Job::RemoveWorktree(_)
                 | Job::PreviewPrune
                 | Job::Prune
+                | Job::ListSubmodules
+                | Job::AddSubmodule { .. }
+                | Job::InitSubmodule(_)
+                | Job::UpdateSubmodule { .. }
+                | Job::ResetSubmoduleGitlink(_)
                 | Job::LoadSettings
                 | Job::SaveSettings(_)
                 | Job::EditConfig { global: false }
@@ -596,6 +638,11 @@ impl SannyGitApp {
             Job::RemoveWorktree(_) => "Removing worktree…",
             Job::PreviewPrune => "Inspecting obsolete worktrees…",
             Job::Prune => "Pruning obsolete worktree metadata…",
+            Job::ListSubmodules => "Loading submodules…",
+            Job::AddSubmodule { .. } => "Adding submodule…",
+            Job::InitSubmodule(_) => "Initializing submodule…",
+            Job::UpdateSubmodule { .. } => "Updating submodules…",
+            Job::ResetSubmoduleGitlink(_) => "Resetting submodule gitlink…",
             Job::LoadSettings => "Loading repository settings…",
             Job::SaveSettings(_) => "Saving repository settings…",
             Job::EditConfig { .. } => "Opening Git config…",
@@ -604,7 +651,12 @@ impl SannyGitApp {
         let cancel = Arc::new(AtomicBool::new(false));
         self.manager.cancel = matches!(
             job,
-            Job::InspectClone(_) | Job::Clone { .. } | Job::Search { .. } | Job::AddWorktree { .. }
+            Job::InspectClone(_)
+                | Job::Clone { .. }
+                | Job::Search { .. }
+                | Job::AddWorktree { .. }
+                | Job::AddSubmodule { .. }
+                | Job::UpdateSubmodule { .. }
         )
         .then(|| cancel.clone());
         let close_on_start = matches!(
@@ -614,6 +666,10 @@ impl SannyGitApp {
                 | Job::AddWorktree { .. }
                 | Job::RemoveWorktree(_)
                 | Job::Prune
+                | Job::AddSubmodule { .. }
+                | Job::InitSubmodule(_)
+                | Job::UpdateSubmodule { .. }
+                | Job::ResetSubmoduleGitlink(_)
                 | Job::SaveSettings(_)
         );
         if !self.start_worker(move |git| {
@@ -715,6 +771,70 @@ impl SannyGitApp {
                             result: repository::prune(git, &root),
                             snapshot: Some(git::load(git, &root)),
                         },
+                        Job::ListSubmodules => ResultMessage::Submodules {
+                            result: submodules::list(git, &root),
+                            snapshot: None,
+                            status: None,
+                            clear_form: false,
+                        },
+                        Job::AddSubmodule { url, path, branch } => {
+                            let result = submodules::add(
+                                git,
+                                &root,
+                                &url,
+                                &path,
+                                branch.as_deref(),
+                                &cancel,
+                            )
+                            .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodule added"),
+                                clear_form: true,
+                            }
+                        }
+                        Job::InitSubmodule(path) => {
+                            let result = submodules::init(git, &root, path.as_deref())
+                                .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodule initialized"),
+                                clear_form: false,
+                            }
+                        }
+                        Job::UpdateSubmodule {
+                            path,
+                            init,
+                            recursive,
+                        } => {
+                            let result = submodules::update(
+                                git,
+                                &root,
+                                path.as_deref(),
+                                init,
+                                recursive,
+                                &cancel,
+                            )
+                            .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodules updated"),
+                                clear_form: false,
+                            }
+                        }
+                        Job::ResetSubmoduleGitlink(path) => {
+                            let result = submodules::reset_gitlink(git, &root, &path)
+                                .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodule gitlink reset"),
+                                clear_form: false,
+                            }
+                        }
                         Job::LoadSettings => ResultMessage::Settings {
                             result: repository::settings(git, &root),
                             saved: false,
@@ -891,18 +1011,7 @@ impl SannyGitApp {
                 let changed = snapshot.is_some();
                 if let Some(snapshot) = snapshot {
                     self.manager.worktree_availability = None;
-                    match snapshot {
-                        Ok(snapshot) => {
-                            self.apply_snapshot(snapshot);
-                            if result.is_ok() {
-                                self.history.reveal_head_on_reload();
-                            }
-                        }
-                        Err(error) => {
-                            self.state_current = false;
-                            self.error = Some(format!("Refresh required: {error}"));
-                        }
-                    }
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
                 }
                 result.map(|trees| {
                     self.manager.worktrees = trees;
@@ -916,6 +1025,42 @@ impl SannyGitApp {
             }
             ResultMessage::Prune(result) => {
                 result.map(|preview| self.manager.prune_preview = Some(preview))
+            }
+            ResultMessage::Submodules {
+                result,
+                snapshot,
+                status,
+                clear_form,
+            } => {
+                let changed = snapshot.is_some();
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                result.map(|entries| {
+                    self.manager.submodules_loaded = true;
+                    let keep_selection = self
+                        .manager
+                        .selected_submodule
+                        .as_deref()
+                        .is_some_and(|selected| entries.iter().any(|entry| entry.path == selected));
+                    if !keep_selection {
+                        self.manager.selected_submodule =
+                            entries.first().map(|entry| entry.path.clone());
+                    }
+                    self.manager.submodules = entries;
+                    self.manager.confirm_reset_submodule = false;
+                    if clear_form {
+                        self.manager.submodule_url.clear();
+                        self.manager.submodule_path.clear();
+                        self.manager.submodule_branch.clear();
+                    }
+                    if changed {
+                        self.manager.dialog = None;
+                        if let Some(message) = status {
+                            self.status = message.into();
+                        }
+                    }
+                })
             }
             ResultMessage::Settings { result, saved } => result.map(|settings| {
                 self.manager.settings = Some(settings);
@@ -932,6 +1077,25 @@ impl SannyGitApp {
         }
         if keep_generation_status && self.commit.generating_message {
             self.status = "Generating commit message…".into();
+        }
+    }
+
+    fn apply_repository_snapshot(
+        &mut self,
+        snapshot: Result<git::Snapshot, String>,
+        reveal_head: bool,
+    ) {
+        match snapshot {
+            Ok(snapshot) => {
+                self.apply_snapshot(snapshot);
+                if reveal_head {
+                    self.history.reveal_head_on_reload();
+                }
+            }
+            Err(error) => {
+                self.state_current = false;
+                self.error = Some(format!("Refresh required: {error}"));
+            }
         }
     }
 

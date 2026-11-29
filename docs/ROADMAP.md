@@ -129,7 +129,7 @@ Status means the SannyGit command, not a partial visual similarity.
 
 | SmartGit menu | SannyGit |
 | --- | --- |
-| Submodule: add, init, deinit, sync, reset, unregister, open | Clone can recurse into submodules. Status lists them. There is no submodule menu |
+| Submodule: add, init, deinit, sync, reset, unregister, open | Partial. Clone can recurse into submodules and Status lists them; `Repository → Submodules…` adds, initializes, updates (optionally `--recursive`), resets gitlinks to HEAD, and opens initialized submodules. Deinit, sync, and unregister are still absent |
 | Subtree: add, merge, push, reset, split | Absent |
 | LFS: install, track, lock, unlock, prune | Absent |
 | Bisect: start, good, bad, try, reset | Absent |
