@@ -997,6 +997,52 @@ impl SannyGitApp {
         self.status = "Group deleted".into();
     }
 
+    pub fn move_group(&mut self, name: &str, delta: isize) -> bool {
+        if self.busy() || delta == 0 {
+            return false;
+        }
+        let groups = &mut self.manager.preferences.groups;
+        let Some(from) = groups.iter().position(|group| group.name == name) else {
+            return false;
+        };
+        let Some(dest) = from.checked_add_signed(delta) else {
+            return false;
+        };
+        if dest >= groups.len() || dest == from {
+            return false;
+        }
+        let group = groups.remove(from);
+        groups.insert(dest, group);
+        self.error = None;
+        self.status = "Group order updated".into();
+        true
+    }
+
+    pub fn reorder_group(&mut self, name: &str, target: &str, before: bool) -> bool {
+        if self.busy() || name == target {
+            return false;
+        }
+        let groups = &mut self.manager.preferences.groups;
+        let Some(from) = groups.iter().position(|group| group.name == name) else {
+            return false;
+        };
+        let Some(target_at) = groups.iter().position(|group| group.name == target) else {
+            return false;
+        };
+        let mut dest = if before { target_at } else { target_at + 1 };
+        if from < dest {
+            dest -= 1;
+        }
+        if from == dest {
+            return false;
+        }
+        let group = groups.remove(from);
+        groups.insert(dest, group);
+        self.error = None;
+        self.status = "Group order updated".into();
+        true
+    }
+
     pub fn toggle_favorite(&mut self, path: &str) {
         if !self
             .repositories
@@ -1863,6 +1909,65 @@ mod tests {
             .groups
             .iter()
             .all(|g| g.paths.is_empty()));
+    }
+
+    #[test]
+    fn groups_reorder_preserves_members_selection_and_persists() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        for name in ["Work", "Personal", "Archive"] {
+            app.manager.group_name = name.into();
+            app.add_group();
+        }
+        app.assign_group("/work", Some("Work".into()));
+        app.assign_group("/personal", Some("Personal".into()));
+        app.assign_group("/archive", Some("Archive".into()));
+        app.manager.preferences.selected_group = Some("Personal".into());
+
+        fn names(app: &SannyGitApp) -> Vec<&str> {
+            app.manager
+                .preferences
+                .groups
+                .iter()
+                .map(|group| group.name.as_str())
+                .collect()
+        }
+
+        assert!(!app.move_group("Work", -1));
+        assert!(!app.move_group("Archive", 1));
+        assert!(!app.move_group("Missing", 1));
+        assert!(app.move_group("Work", 1));
+        assert_eq!(names(&app), ["Personal", "Work", "Archive"]);
+        assert_eq!(app.status, "Group order updated");
+
+        assert!(app.move_group("Archive", -1));
+        assert_eq!(names(&app), ["Personal", "Archive", "Work"]);
+
+        assert!(!app.reorder_group("Personal", "Personal", true));
+        assert!(!app.reorder_group("Personal", "Archive", true));
+        assert!(app.reorder_group("Work", "Personal", true));
+        assert_eq!(names(&app), ["Work", "Personal", "Archive"]);
+        assert!(app.reorder_group("Work", "Archive", false));
+        assert_eq!(names(&app), ["Personal", "Archive", "Work"]);
+
+        assert_eq!(app.manager.preferences.groups[0].paths, ["/personal"]);
+        assert_eq!(app.manager.preferences.groups[1].paths, ["/archive"]);
+        assert_eq!(app.manager.preferences.groups[2].paths, ["/work"]);
+        assert_eq!(
+            app.manager.preferences.selected_group.as_deref(),
+            Some("Personal")
+        );
+
+        let mut storage = Storage::default();
+        eframe::App::save(&mut app, &mut storage);
+        let prefs: Preferences =
+            crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
+        let saved_names: Vec<_> = prefs
+            .groups
+            .iter()
+            .map(|group| group.name.as_str())
+            .collect();
+        assert_eq!(saved_names, ["Personal", "Archive", "Work"]);
+        assert_eq!(prefs.groups[2].paths, ["/work"]);
     }
 
     #[test]

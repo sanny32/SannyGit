@@ -76,31 +76,17 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             if !groups.is_empty() {
                                 entries.push(E::Separator);
                             }
-                            for group in &groups {
+                            let group_count = groups.len();
+                            for (index, group) in groups.iter().enumerate() {
                                 entries.push(E::submenu(
                                     group.clone(),
-                                    vec![
-                                        E::item(
-                                            "Rename…",
-                                            true,
-                                            GroupAction::Rename(group.clone()),
-                                        ),
-                                        E::item(
-                                            "Delete…",
-                                            true,
-                                            GroupAction::Delete(group.clone()),
-                                        ),
-                                    ],
+                                    group_menu_entries(group, index, group_count, true),
                                 ));
                             }
                             entries
                         })
                     {
-                        match action {
-                            GroupAction::Add => app.open_add_group(),
-                            GroupAction::Rename(name) => app.open_rename_group(name),
-                            GroupAction::Delete(name) => app.open_delete_group(name),
-                        }
+                        apply_group_action(app, action);
                     }
                 }
                 if icons::button(ui, Icon::Plus, "Open repository").clicked() {
@@ -135,6 +121,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut requested = None;
     let mut move_to = None;
     let mut context_action = None;
+    let mut group_context_action = None;
     let enabled_actions: Vec<_> = [
         MenuAction::NewWindow,
         MenuAction::CloseRepository,
@@ -233,7 +220,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     repository_row_separator(ui, gap, palette);
                 }
             }
-            for group in app.manager.preferences.groups.clone() {
+            let total_groups = group_names.len();
+            let idle = !app.busy();
+            for (group_index, group) in app
+                .manager
+                .preferences
+                .groups
+                .clone()
+                .into_iter()
+                .enumerate()
+            {
                 let response = section_header(group.name.as_str())
                     .id_salt(("repository.group", &group.name))
                     .default_open(true)
@@ -297,7 +293,17 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             },
                         )
                     });
-                if response.header_response.clicked() {
+                let header_response = if idle && total_groups > 1 {
+                    group_drag(ui, response.header_response, &group.name, palette)
+                } else {
+                    response.header_response
+                };
+                if let Some(action) = popup_menu::context(&header_response, palette, || {
+                    group_menu_entries(&group.name, group_index, total_groups, idle)
+                }) {
+                    group_context_action = Some(action);
+                }
+                if header_response.clicked() || header_response.secondary_clicked() {
                     app.manager.preferences.selected_group = Some(group.name);
                 }
             }
@@ -384,6 +390,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             RepositoryAction::Rename => app.open_rename_repository(path),
         }
     }
+    if let Some(action) = group_context_action {
+        apply_group_action(app, action);
+    }
     if let Some((path, group)) = move_to {
         app.assign_group(&path, group);
     }
@@ -408,8 +417,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             );
         }
     }
+    let group_reorder = ui.data(|data| data.get_temp::<GroupReorder>(group_reorder_id()));
+    ui.data_mut(|data| data.remove::<GroupReorder>(group_reorder_id()));
+    if let Some(reorder) = group_reorder {
+        app.reorder_group(&reorder.name, &reorder.target, reorder.before);
+    }
     if ui.input(|input| input.pointer.any_released()) {
-        ui.data_mut(|data| data.remove::<RepositoryDrag>(repository_drag_id()));
+        ui.data_mut(|data| {
+            data.remove::<RepositoryDrag>(repository_drag_id());
+            data.remove::<GroupDrag>(group_drag_id());
+        });
     }
     if let Some(path) = requested {
         app.open_repository(path);
@@ -419,8 +436,57 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 #[derive(Clone)]
 enum GroupAction {
     Add,
+    MoveUp(String),
+    MoveDown(String),
     Rename(String),
     Delete(String),
+}
+
+fn group_menu_entries(
+    group: &str,
+    index: usize,
+    count: usize,
+    idle: bool,
+) -> Vec<popup_menu::Entry<GroupAction>> {
+    use popup_menu::Entry as E;
+    let busy_help = "Wait for the current operation to finish";
+    let move_up = E::item(
+        "Move Up",
+        idle && index > 0,
+        GroupAction::MoveUp(group.to_owned()),
+    );
+    let move_down = E::item(
+        "Move Down",
+        idle && index + 1 < count,
+        GroupAction::MoveDown(group.to_owned()),
+    );
+    let rename = E::item("Rename…", idle, GroupAction::Rename(group.to_owned()));
+    let delete = E::item("Delete…", idle, GroupAction::Delete(group.to_owned()));
+    if idle {
+        vec![move_up, move_down, E::Separator, rename, delete]
+    } else {
+        vec![
+            move_up.help(busy_help),
+            move_down.help(busy_help),
+            E::Separator,
+            rename.help(busy_help),
+            delete.help(busy_help),
+        ]
+    }
+}
+
+fn apply_group_action(app: &mut SannyGitApp, action: GroupAction) {
+    match action {
+        GroupAction::Add => app.open_add_group(),
+        GroupAction::MoveUp(name) => {
+            app.move_group(&name, -1);
+        }
+        GroupAction::MoveDown(name) => {
+            app.move_group(&name, 1);
+        }
+        GroupAction::Rename(name) => app.open_rename_group(name),
+        GroupAction::Delete(name) => app.open_delete_group(name),
+    }
 }
 
 #[derive(Clone)]
@@ -1166,6 +1232,79 @@ fn repository_drag(
                                 target: path.to_owned(),
                                 before,
                                 in_favorites,
+                            },
+                        );
+                    });
+                }
+            }
+        }
+    }
+    response
+}
+
+#[derive(Clone)]
+struct GroupDrag {
+    name: String,
+}
+
+#[derive(Clone)]
+struct GroupReorder {
+    name: String,
+    target: String,
+    before: bool,
+}
+
+fn group_reorder_id() -> eframe::egui::Id {
+    eframe::egui::Id::unique("sannygit.group-reorder")
+}
+
+fn group_drag_id() -> eframe::egui::Id {
+    eframe::egui::Id::unique("sannygit.group-drag")
+}
+
+/// Click toggles the group section and selects it. A drag past the click
+/// threshold reorders repository groups.
+fn group_drag(
+    ui: &mut Ui,
+    response: eframe::egui::Response,
+    name: &str,
+    palette: crate::theme::Palette,
+) -> eframe::egui::Response {
+    if ui.input(|input| input.key_pressed(eframe::egui::Key::Escape)) {
+        ui.data_mut(|data| data.remove::<GroupDrag>(group_drag_id()));
+        return response;
+    }
+    let response = response.interact(eframe::egui::Sense::drag());
+    if response.dragged() {
+        ui.data_mut(|data| {
+            data.insert_temp(
+                group_drag_id(),
+                GroupDrag {
+                    name: name.to_owned(),
+                },
+            );
+        });
+        if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
+            paint_repository_drag_image(ui, pointer, Icon::Folder, palette.muted, name, palette);
+        }
+    }
+    if let Some(drag) = ui.data(|data| data.get_temp::<GroupDrag>(group_drag_id())) {
+        let row_rect = eframe::egui::Rect::from_min_max(
+            eframe::egui::pos2(ui.max_rect().left(), response.rect.top()),
+            eframe::egui::pos2(ui.max_rect().right(), response.rect.bottom()),
+        );
+        if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
+            if row_rect.contains(pointer) {
+                let before = pointer.y < row_rect.center().y;
+                repository_drop_line(ui, row_rect, before, palette.accent);
+                if drag.name != name && ui.input(|input| input.pointer.any_released()) {
+                    ui.data_mut(|data| {
+                        data.insert_temp(
+                            group_reorder_id(),
+                            GroupReorder {
+                                name: drag.name.clone(),
+                                target: name.to_owned(),
+                                before,
                             },
                         );
                     });
@@ -2512,5 +2651,380 @@ mod tests {
             ["/first", "/second"]
         );
         assert_eq!(app.selected_repository, 0);
+    }
+
+    #[test]
+    fn group_drag_reorders_groups_without_collapsing_and_escape_cancels() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            let ctx = Context::default();
+            crate::theme::install_fonts(&ctx);
+            theme.apply(&ctx);
+            let palette = theme.palette();
+            let mut app = SannyGitApp::with_theme(theme);
+            app.repositories = vec![
+                crate::models::Repository {
+                    name: "alpha".into(),
+                    path: "/alpha".into(),
+                },
+                crate::models::Repository {
+                    name: "beta".into(),
+                    path: "/beta".into(),
+                },
+            ];
+            app.selected_repository = 0;
+            for name in ["Work", "Personal"] {
+                app.manager.group_name = name.into();
+                app.add_group();
+            }
+            app.assign_group("/alpha", Some("Work".into()));
+            app.assign_group("/beta", Some("Personal".into()));
+
+            let mut time = 0.0_f64;
+            let mut render = |app: &mut SannyGitApp, events: Vec<Event>, dt: f64| {
+                time += dt;
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            Pos2::ZERO,
+                            Vec2::new(1100.0, 700.0),
+                        )),
+                        time: Some(time),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        ui.set_width(260.0);
+                        show(ui, app);
+                    },
+                );
+                output.textures_delta.clear();
+                output
+            };
+
+            let text_pos = |output: &eframe::egui::FullOutput, needle: &str| {
+                output.shapes.iter().find_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Text(text) if text.galley.job.text == needle => {
+                        Some(text.pos)
+                    }
+                    _ => None,
+                })
+            };
+
+            let mut output = render(&mut app, vec![], 0.016);
+            for _ in 0..2 {
+                output = render(&mut app, vec![], 0.016);
+            }
+            let work_pos = text_pos(&output, "Work").expect("Work header rendered");
+            let personal_pos = text_pos(&output, "Personal").expect("Personal header rendered");
+            assert!(work_pos.y < personal_pos.y);
+
+            // Dragging Personal above Work shows the accent drop line and reorders on release.
+            let start = Pos2::new(personal_pos.x + 12.0, personal_pos.y + 6.0);
+            let end = Pos2::new(work_pos.x + 12.0, work_pos.y + 1.0);
+            render(
+                &mut app,
+                vec![
+                    Event::PointerMoved(start),
+                    Event::PointerButton {
+                        pos: start,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                0.016,
+            );
+            render(&mut app, vec![Event::PointerMoved(end)], 0.016);
+            let drag_output = render(&mut app, vec![Event::PointerMoved(end)], 0.016);
+            let has_drop_line = drag_output.shapes.iter().any(|shape| match &shape.shape {
+                eframe::egui::Shape::LineSegment { stroke, .. } => {
+                    stroke.color == palette.accent && stroke.width == 2.0
+                }
+                _ => false,
+            });
+            assert!(
+                has_drop_line,
+                "expected accent drop line while dragging group in {theme:?}"
+            );
+
+            render(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos: end,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            let after_drop = render(&mut app, vec![], 1.0);
+            let group_names: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(group_names, ["Personal", "Work"]);
+            // Both groups stay open after drag-reordering.
+            assert!(text_pos(&after_drop, "alpha").is_some());
+            assert!(text_pos(&after_drop, "beta").is_some());
+            let new_personal = text_pos(&after_drop, "Personal").unwrap();
+            let new_work = text_pos(&after_drop, "Work").unwrap();
+            assert!(new_personal.y < new_work.y);
+
+            // Pressing Escape cancels a drag before release.
+            let cancel_start = Pos2::new(new_work.x + 12.0, new_work.y + 6.0);
+            let cancel_end = Pos2::new(new_personal.x + 12.0, new_personal.y + 1.0);
+            render(
+                &mut app,
+                vec![
+                    Event::PointerMoved(cancel_start),
+                    Event::PointerButton {
+                        pos: cancel_start,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                0.016,
+            );
+            render(&mut app, vec![Event::PointerMoved(cancel_end)], 0.016);
+            render(
+                &mut app,
+                vec![Event::Key {
+                    key: eframe::egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            render(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos: cancel_end,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            render(&mut app, vec![], 0.016);
+            let after_cancel: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(after_cancel, ["Personal", "Work"]);
+
+            // A regular click on the group header still collapses it.
+            let click_pos = Pos2::new(new_personal.x + 12.0, new_personal.y + 6.0);
+            render(
+                &mut app,
+                vec![
+                    Event::PointerMoved(click_pos),
+                    Event::PointerButton {
+                        pos: click_pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                0.016,
+            );
+            render(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos: click_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            let collapsed = render(&mut app, vec![], 1.0);
+            assert!(text_pos(&collapsed, "beta").is_none());
+            assert!(text_pos(&collapsed, "alpha").is_some());
+        }
+    }
+
+    #[test]
+    fn group_context_menu_moves_renames_and_deletes_groups_in_both_themes() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            let ctx = Context::default();
+            crate::theme::install_fonts(&ctx);
+            theme.apply(&ctx);
+            let mut app = SannyGitApp::with_theme(theme);
+            for name in ["Work", "Personal"] {
+                app.manager.group_name = name.into();
+                app.add_group();
+            }
+
+            let render = |app: &mut SannyGitApp, events: Vec<Event>| {
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            Pos2::ZERO,
+                            Vec2::new(1100.0, 700.0),
+                        )),
+                        focused: true,
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        ui.set_width(260.0);
+                        show(ui, app);
+                    },
+                );
+                output.textures_delta.clear();
+                output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        eframe::egui::Shape::Text(text) => {
+                            Some((text.galley.job.text.clone(), text.pos))
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+
+            let mut labels = Vec::new();
+            for _ in 0..3 {
+                labels = render(&mut app, vec![]);
+            }
+            let personal_pos = labels
+                .iter()
+                .find(|(text, _)| text == "Personal")
+                .expect("Personal header rendered")
+                .1;
+            let header_click = Pos2::new(personal_pos.x + 12.0, personal_pos.y + 6.0);
+            let right_click = |app: &mut SannyGitApp, pos: Pos2| {
+                render(
+                    app,
+                    vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            button: PointerButton::Secondary,
+                            pressed: true,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                );
+                render(
+                    app,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Secondary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+                render(app, vec![])
+            };
+            let click_menu_item = |app: &mut SannyGitApp,
+                                   menu_labels: &[(String, Pos2)],
+                                   name: &str| {
+                let pos = menu_labels
+                    .iter()
+                    .find(|(text, _)| text == name)
+                    .unwrap_or_else(|| panic!("menu item `{name}` not found in {menu_labels:?}"))
+                    .1;
+                let target = Pos2::new(pos.x + 8.0, pos.y + 6.0);
+                render(
+                    app,
+                    vec![
+                        Event::PointerMoved(target),
+                        Event::PointerButton {
+                            pos: target,
+                            button: PointerButton::Primary,
+                            pressed: true,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                );
+                render(
+                    app,
+                    vec![Event::PointerButton {
+                        pos: target,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+                render(app, vec![])
+            };
+
+            // Move Personal up via its context menu.
+            let menu = right_click(&mut app, header_click);
+            let labels = click_menu_item(&mut app, &menu, "Move Up");
+            let order: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(order, ["Personal", "Work"]);
+            let personal_y = labels
+                .iter()
+                .find(|(text, _)| text == "Personal")
+                .unwrap()
+                .1
+                .y;
+            let work_y = labels.iter().find(|(text, _)| text == "Work").unwrap().1.y;
+            assert!(personal_y < work_y);
+
+            // Move Personal back down via its context menu.
+            let personal_pos = labels
+                .iter()
+                .find(|(text, _)| text == "Personal")
+                .unwrap()
+                .1;
+            let menu = right_click(
+                &mut app,
+                Pos2::new(personal_pos.x + 12.0, personal_pos.y + 6.0),
+            );
+            let labels = click_menu_item(&mut app, &menu, "Move Down");
+            let order: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(order, ["Work", "Personal"]);
+
+            // Open Rename dialog from group context menu.
+            let work_pos = labels.iter().find(|(text, _)| text == "Work").unwrap().1;
+            let menu = right_click(&mut app, Pos2::new(work_pos.x + 12.0, work_pos.y + 6.0));
+            click_menu_item(&mut app, &menu, "Rename…");
+            assert_eq!(
+                app.manager.dialog,
+                Some(crate::app::RepositoryDialog::RenameGroup)
+            );
+            assert_eq!(app.manager.group_rename_from.as_deref(), Some("Work"));
+            app.manager.dialog = None;
+
+            // Open Delete dialog from group context menu.
+            let menu = right_click(&mut app, Pos2::new(work_pos.x + 12.0, work_pos.y + 6.0));
+            click_menu_item(&mut app, &menu, "Delete…");
+            assert_eq!(
+                app.manager.dialog,
+                Some(crate::app::RepositoryDialog::DeleteGroup)
+            );
+            assert_eq!(app.manager.group_rename_from.as_deref(), Some("Work"));
+        }
     }
 }

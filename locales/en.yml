@@ -290,6 +290,7 @@ Graph connections are hidden while filtering: Graph connections are hidden while
 Group added: Group added
 Group deleted: Group deleted
 Group name: Group name
+Group order updated: Group order updated
 Group renamed: Group renamed
 HEAD is already at the selected commit.: HEAD is already at the selected commit.
 Here you can edit the Git settings for the repository. The default settings can be found in the Preferences.: Here you can edit the Git settings for the repository. The default settings can be found in the Preferences.
@@ -365,10 +366,12 @@ Merging…: Merging…
 Modern: Modern
 Modified: Modified
 More: More
+Move Down: Move Down
 Move HEAD to the selected commit. Choose what to update in the index and working tree.: Move HEAD to the selected commit. Choose what to update in the index and working tree.
 Move HEAD to the tagged commit when it is a descendant of HEAD: Move HEAD to the tagged commit when it is a descendant of HEAD
 Move HEAD, the index and the working tree to the selected commit.: Move HEAD, the index and the working tree to the selected commit.
 Move To: Move To
+Move Up: Move Up
 Move the current branch to the selected branch’s commit without creating a merge commit.: Move the current branch to the selected branch’s commit without creating a merge commit.
 Move the current branch to the selected commit when it is a descendant of HEAD.: Move the current branch to the selected commit when it is a descendant of HEAD.
 Move the current branch to the selected commit without creating a merge commit.: Move the current branch to the selected commit without creating a merge commit.

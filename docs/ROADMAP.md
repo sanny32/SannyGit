@@ -22,7 +22,7 @@ instruction to implement every phase.
 
 | Area | What works |
 | --- | --- |
-| Repository | Add or create, clone, search, close, favorites section, bookmark rename, groups, move between groups, reveal in the file manager, open in terminal, copy path, open in a new window |
+| Repository | Add or create, clone, search, close, favorites section, bookmark rename, groups (add, rename, delete, reorder), move between groups, reveal in the file manager, open in terminal, copy path, open in a new window |
 | Worktrees | Add, remove, prune; local branches checked out in another worktree are marked, and checkout offers to open that worktree (in-place or in a new window) |
 | Working tree | Status, unified diff, stage and unstage whole files, ignore, commit and amend, staged-only commit, OpenAI-compatible commit messages |
 | Discard | One regular file or symbolic link, after review, up to 2 MiB |
@@ -51,7 +51,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Mark as Favorite, Rename | Present. Persisted in repository preferences, with a collapsible Favorites section at the top of Repositories |
 | Open in Terminal, Open in VS Code | Open in Terminal is present (launches the system terminal at the repository folder). There is no editor command |
 | Select Obsolete Repositories | Absent |
-| Group rename, delete, and reorder | Rename and delete exist. Reorder groups is absent |
+| Group rename, delete, and reorder | Present. Groups can be renamed, deleted, moved up/down via menus, and reordered by dragging group headers |
 
 ### Local and Changes
 
@@ -147,8 +147,8 @@ differs and where to fix it.
 | Area | SmartGit | SannyGit today | Required work | Where |
 | --- | --- | --- | --- | --- |
 | Toolbar Log | Opens the Log window on HEAD | **Done:** `open_current_branch_log` on the current local branch (detached HEAD falls back to `open_head_log`) | — | Phase 1 |
-| Repository favorites | Dedicated favorites list in the repositories UI | Favorite flag is stored; list is not separated from other bookmarks | Add a favorites section and keep rename persistence | Phase 5 |
-| Repository groups | Rename, delete, reorder groups | Rename and delete work; reorder is missing | Implement drag or explicit reorder for groups | Phase 5 |
+| Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
+| Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk and line only | Inner-line apply and explicit selection staging if SmartGit parity is required | Phase 2 extension or phase 6 |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, ignored, side-by-side, ignore-whitespace | Add remaining view options or document deliberate omissions | Phase 2 extension |
 | Discard | Directories, submodules, conflicts outside an active merge | Single file or symlink, 2 MiB cap | Extend discard with review, or keep refusing until submodule support | Phase 6 for submodules |
