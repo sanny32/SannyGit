@@ -244,6 +244,7 @@ Fast-forward can move the current branch to the selected commit.: Fast-forward c
 Fast-forward is unavailable for the selected commit.: Fast-forward is unavailable for the selected commit.
 ? Fast-forward when possible. Otherwise create a merge commit. Uncommitted changes stay when incoming commits do not touch those files.
 : Fast-forward when possible. Otherwise create a merge commit. Uncommitted changes stay when incoming commits do not touch those files.
+Favorites: Favorites
 Fetch: Fetch
 'Fetch From:': 'Fetch From:'
 Fetch Only: Fetch Only

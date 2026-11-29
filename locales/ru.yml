@@ -244,6 +244,7 @@ Fast-forward can move the current branch to the selected commit.: 'Перемо�
 Fast-forward is unavailable for the selected commit.: 'Перемотка недоступна для выбранного коммита.'
 ? Fast-forward when possible. Otherwise create a merge commit. Uncommitted changes stay when incoming commits do not touch those files.
 : 'Использовать перемотку, когда возможно. Иначе создать коммит слияния. Незакоммиченные изменения сохраняются, если входящие коммиты не затрагивают эти файлы.'
+Favorites: Избранное
 Fetch: Получить
 'Fetch From:': 'Получить из:'
 Fetch Only: 'Только получить'
