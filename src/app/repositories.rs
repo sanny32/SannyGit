@@ -150,6 +150,7 @@ pub enum Job {
     NewWindow,
     NewRepositoryWindow(String),
     Reveal(String),
+    OpenInTerminal(String),
     OpenFile(PathBuf),
     RevealFile(PathBuf),
     AddOrCreate(String),
@@ -548,6 +549,7 @@ impl SannyGitApp {
         self.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
+            Job::OpenInTerminal(_) => "Opening terminal…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
             Job::AddOrCreate(_) => "Opening repository…",
@@ -587,6 +589,9 @@ impl SannyGitApp {
                 }
                 Job::Reveal(path) => {
                     ResultMessage::Editor(repository::reveal(&PathBuf::from(path)))
+                }
+                Job::OpenInTerminal(path) => {
+                    ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
                 }
                 Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
                 Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
@@ -700,6 +705,7 @@ impl SannyGitApp {
                 Job::NewWindow
                     | Job::NewRepositoryWindow(_)
                     | Job::Reveal(_)
+                    | Job::OpenInTerminal(_)
                     | Job::OpenFile(_)
                     | Job::RevealFile(_)
             )
@@ -710,6 +716,7 @@ impl SannyGitApp {
         self.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
+            Job::OpenInTerminal(_) => "Opening terminal…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
             _ => return,
@@ -723,6 +730,9 @@ impl SannyGitApp {
                 }
                 Job::Reveal(path) => {
                     ResultMessage::Editor(repository::reveal(&PathBuf::from(path)))
+                }
+                Job::OpenInTerminal(path) => {
+                    ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
                 }
                 Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
                 Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
@@ -2119,5 +2129,37 @@ mod tests {
         assert!(app.commit.message.is_empty());
         assert_eq!(app.repositories.len(), 4);
         assert_eq!(app.manager.preferences.groups[0].paths, vec![path]);
+    }
+
+    #[test]
+    fn open_in_terminal_runs_during_generation_and_reports_missing_folder_errors() {
+        let repo = crate::test_support::TempRepo::new();
+        let missing = repo.0.join("removed-worktree");
+        let missing_text = missing.to_string_lossy().into_owned();
+
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.commit.generating_message = true;
+        assert!(app.view_job_during_generation(&Job::OpenInTerminal(missing_text.clone())));
+        app.run_repository_job(Job::OpenInTerminal(missing_text));
+        assert_eq!(app.status, "Opening terminal…");
+        assert!(app.worker.is_none());
+        let receiver = app
+            .external_reader
+            .take()
+            .expect("OpenInTerminal during generation should use the external reader");
+        let WorkerResult::RepositoryTask(message) = receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap()
+        else {
+            panic!("expected repository task result");
+        };
+        app.apply_repository_result(*message);
+        let error = app
+            .error
+            .as_deref()
+            .expect("missing repository folder should surface a modal error");
+        assert!(error.contains("Cannot open terminal"), "{error}");
+        assert!(app.modal_dialog_open());
+        assert_eq!(app.status, "Generating commit message…");
     }
 }

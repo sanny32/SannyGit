@@ -824,6 +824,218 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     run_desktop_command(command, &path, "open the repository folder")
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TerminalCommand {
+    program: std::ffi::OsString,
+    args: Vec<std::ffi::OsString>,
+    current_dir: Option<PathBuf>,
+    #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+    new_console: bool,
+}
+
+impl TerminalCommand {
+    fn new(program: impl Into<std::ffi::OsString>) -> Self {
+        Self {
+            program: program.into(),
+            args: Vec::new(),
+            current_dir: None,
+            new_console: false,
+        }
+    }
+
+    fn arg(mut self, value: impl Into<std::ffi::OsString>) -> Self {
+        self.args.push(value.into());
+        self
+    }
+
+    #[cfg(any(not(target_os = "macos"), test))]
+    fn current_dir(mut self, dir: &Path) -> Self {
+        self.current_dir = Some(dir.to_path_buf());
+        self
+    }
+
+    #[cfg(any(target_os = "windows", test))]
+    fn new_console(mut self) -> Self {
+        self.new_console = true;
+        self
+    }
+}
+
+pub fn open_in_terminal(path: &Path) -> Result<(), String> {
+    let path = path
+        .canonicalize()
+        .map_err(|error| format!("Cannot open terminal: {error}"))?;
+    if !path.is_dir() {
+        return Err("Repository folder does not exist".into());
+    }
+    let candidates = terminal_commands(&path);
+    try_spawn_terminal_candidates(&candidates, spawn_terminal_command)
+}
+
+fn terminal_commands(path: &Path) -> Vec<TerminalCommand> {
+    #[cfg(target_os = "macos")]
+    {
+        macos_terminal_commands(path)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows_terminal_commands(path)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let env_terminal = std::env::var_os("TERMINAL");
+        linux_terminal_commands(path, env_terminal.as_deref())
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn macos_terminal_commands(path: &Path) -> Vec<TerminalCommand> {
+    vec![TerminalCommand::new("open")
+        .arg("-a")
+        .arg("Terminal")
+        .arg(path.as_os_str())]
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn strip_windows_verbatim(path: &Path) -> PathBuf {
+    let Some(text) = path.to_str() else {
+        return path.to_path_buf();
+    };
+    if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{unc}"))
+    } else if let Some(stripped) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(stripped)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn windows_terminal_commands(path: &Path) -> Vec<TerminalCommand> {
+    let dir = strip_windows_verbatim(path);
+    vec![
+        TerminalCommand::new("wt.exe")
+            .arg("-d")
+            .arg(dir.as_os_str())
+            .current_dir(&dir),
+        TerminalCommand::new("pwsh.exe")
+            .current_dir(&dir)
+            .new_console(),
+        TerminalCommand::new("powershell.exe")
+            .current_dir(&dir)
+            .new_console(),
+        TerminalCommand::new("cmd.exe")
+            .current_dir(&dir)
+            .new_console(),
+    ]
+}
+
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
+fn flag_with_path(prefix: &str, path: &Path) -> std::ffi::OsString {
+    let mut value = std::ffi::OsString::from(prefix);
+    value.push(path.as_os_str());
+    value
+}
+
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
+fn linux_terminal_commands(
+    path: &Path,
+    env_terminal: Option<&std::ffi::OsStr>,
+) -> Vec<TerminalCommand> {
+    let mut commands = Vec::new();
+    if let Some(program) = env_terminal.filter(|value| {
+        !value.is_empty() && value.to_str().is_none_or(|text| !text.trim().is_empty())
+    }) {
+        commands.push(TerminalCommand::new(program).current_dir(path));
+    }
+    commands.extend([
+        TerminalCommand::new("xdg-terminal-exec").current_dir(path),
+        TerminalCommand::new("x-terminal-emulator").current_dir(path),
+        TerminalCommand::new("gnome-terminal")
+            .arg(flag_with_path("--working-directory=", path))
+            .current_dir(path),
+        TerminalCommand::new("konsole")
+            .arg("--workdir")
+            .arg(path.as_os_str())
+            .current_dir(path),
+        TerminalCommand::new("xfce4-terminal")
+            .arg(flag_with_path("--working-directory=", path))
+            .current_dir(path),
+        TerminalCommand::new("alacritty")
+            .arg("--working-directory")
+            .arg(path.as_os_str())
+            .current_dir(path),
+        TerminalCommand::new("kitty")
+            .arg("--directory")
+            .arg(path.as_os_str())
+            .current_dir(path),
+        TerminalCommand::new("wezterm")
+            .arg("start")
+            .arg("--cwd")
+            .arg(path.as_os_str())
+            .current_dir(path),
+        TerminalCommand::new("ghostty")
+            .arg(flag_with_path("--working-directory=", path))
+            .current_dir(path),
+        TerminalCommand::new("tilix")
+            .arg(flag_with_path("--working-directory=", path))
+            .current_dir(path),
+        TerminalCommand::new("mate-terminal")
+            .arg(flag_with_path("--working-directory=", path))
+            .current_dir(path),
+        TerminalCommand::new("foot")
+            .arg("--working-directory")
+            .arg(path.as_os_str())
+            .current_dir(path),
+        TerminalCommand::new("xterm").current_dir(path),
+    ]);
+    commands
+}
+
+fn spawn_terminal_command(candidate: &TerminalCommand) -> std::io::Result<()> {
+    let mut command = Command::new(&candidate.program);
+    command.args(&candidate.args);
+    if let Some(dir) = &candidate.current_dir {
+        command.current_dir(dir);
+    }
+    #[cfg(target_os = "windows")]
+    if candidate.new_console {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x00000010); // CREATE_NEW_CONSOLE
+    } else {
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+    }
+    let mut child = command.spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+fn try_spawn_terminal_candidates(
+    candidates: &[TerminalCommand],
+    mut spawn: impl FnMut(&TerminalCommand) -> std::io::Result<()>,
+) -> Result<(), String> {
+    for candidate in candidates {
+        match spawn(candidate) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(format!("Cannot open terminal: {error}")),
+        }
+    }
+    Err("Cannot open terminal: no supported terminal emulator was found".into())
+}
+
 fn run_desktop_command(mut command: Command, path: &Path, action: &str) -> Result<(), String> {
     let mut child = command
         .arg(path)
@@ -1358,5 +1570,148 @@ mod tests {
         )
         .is_err());
         assert!(start.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn open_in_terminal_rejects_missing_paths_and_files() {
+        let repo = TempRepo::new();
+        let missing = repo.0.join("does-not-exist");
+        let missing_err = open_in_terminal(&missing).unwrap_err();
+        assert!(
+            missing_err.contains("Cannot open terminal"),
+            "{missing_err}"
+        );
+
+        let file = repo.0.join("plain.txt");
+        std::fs::write(&file, "fixture").unwrap();
+        assert_eq!(
+            open_in_terminal(&file).unwrap_err(),
+            "Repository folder does not exist"
+        );
+    }
+
+    #[test]
+    fn terminal_command_builders_pass_paths_without_shell_interpolation() {
+        let tricky = Path::new("/work/my repo's \"$dir\"; echo hi");
+
+        let mac = macos_terminal_commands(tricky);
+        assert_eq!(mac.len(), 1);
+        assert_eq!(mac[0].program, std::ffi::OsStr::new("open"));
+        assert_eq!(
+            mac[0].args,
+            vec![
+                std::ffi::OsString::from("-a"),
+                std::ffi::OsString::from("Terminal"),
+                tricky.as_os_str().to_os_string(),
+            ]
+        );
+        assert!(!mac[0].new_console);
+
+        let win_drive = windows_terminal_commands(Path::new(r"\\?\C:\Users\Dev\my repo"));
+        assert_eq!(win_drive[0].program, std::ffi::OsStr::new("wt.exe"));
+        assert_eq!(
+            win_drive[0].args,
+            vec![
+                std::ffi::OsString::from("-d"),
+                std::ffi::OsString::from(r"C:\Users\Dev\my repo"),
+            ]
+        );
+        assert_eq!(
+            win_drive[0].current_dir.as_deref(),
+            Some(Path::new(r"C:\Users\Dev\my repo"))
+        );
+        assert!(!win_drive[0].new_console);
+        assert_eq!(
+            win_drive[1..]
+                .iter()
+                .map(|c| c.program.to_string_lossy().into_owned())
+                .collect::<Vec<_>>(),
+            vec!["pwsh.exe", "powershell.exe", "cmd.exe"]
+        );
+        assert!(win_drive[1..].iter().all(|c| c.new_console
+            && c.args.is_empty()
+            && c.current_dir.as_deref() == Some(Path::new(r"C:\Users\Dev\my repo"))));
+
+        assert_eq!(
+            strip_windows_verbatim(Path::new(r"\\?\UNC\server\share\repo")),
+            PathBuf::from(r"\\server\share\repo")
+        );
+
+        let linux_with_env = linux_terminal_commands(tricky, Some(std::ffi::OsStr::new("kitty")));
+        assert_eq!(linux_with_env[0].program, std::ffi::OsStr::new("kitty"));
+        assert_eq!(linux_with_env[0].current_dir.as_deref(), Some(tricky));
+        assert!(linux_with_env[0].args.is_empty());
+
+        let linux_blank_env = linux_terminal_commands(tricky, Some(std::ffi::OsStr::new("   ")));
+        assert_eq!(
+            linux_blank_env[0].program,
+            std::ffi::OsStr::new("xdg-terminal-exec")
+        );
+        let gnome = linux_blank_env
+            .iter()
+            .find(|c| c.program == std::ffi::OsStr::new("gnome-terminal"))
+            .unwrap();
+        assert_eq!(
+            gnome.args,
+            vec![flag_with_path("--working-directory=", tricky)]
+        );
+        let konsole = linux_blank_env
+            .iter()
+            .find(|c| c.program == std::ffi::OsStr::new("konsole"))
+            .unwrap();
+        assert_eq!(
+            konsole.args,
+            vec![
+                std::ffi::OsString::from("--workdir"),
+                tricky.as_os_str().to_os_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn terminal_candidate_launcher_falls_back_on_not_found_and_stops_on_other_errors() {
+        let candidates = vec![
+            TerminalCommand::new("first"),
+            TerminalCommand::new("second"),
+            TerminalCommand::new("third"),
+        ];
+
+        let mut tried = Vec::new();
+        try_spawn_terminal_candidates(&candidates, |candidate| {
+            tried.push(candidate.program.to_string_lossy().into_owned());
+            if candidate.program == std::ffi::OsStr::new("second") {
+                Ok(())
+            } else {
+                Err(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"))
+            }
+        })
+        .unwrap();
+        assert_eq!(tried, vec!["first", "second"]);
+
+        let mut stopped = Vec::new();
+        let perm_err = try_spawn_terminal_candidates(&candidates, |candidate| {
+            stopped.push(candidate.program.to_string_lossy().into_owned());
+            if candidate.program == std::ffi::OsStr::new("first") {
+                Err(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"))
+            } else {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "denied",
+                ))
+            }
+        })
+        .unwrap_err();
+        assert_eq!(stopped, vec!["first", "second"]);
+        assert!(perm_err.contains("Cannot open terminal"), "{perm_err}");
+        assert!(perm_err.contains("denied"), "{perm_err}");
+
+        let all_missing = try_spawn_terminal_candidates(&candidates, |_| {
+            Err(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"))
+        })
+        .unwrap_err();
+        assert_eq!(
+            all_missing,
+            "Cannot open terminal: no supported terminal emulator was found"
+        );
     }
 }

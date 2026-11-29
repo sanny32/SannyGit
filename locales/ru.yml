@@ -418,7 +418,7 @@ Open the history of the current branch: 'Открыть историю теку�
 Open the history of this file: 'Открыть историю этого файла'
 OpenAI API: API OpenAI
 OpenAI-compatible API or local server: 'API, совместимый с OpenAI, или локальный сервер'
-Opening an external terminal is not implemented yet: 'Открытие внешнего терминала пока не реализовано'
+Opening terminal…: 'Открытие терминала…'
 Opening will add and open this worktree in the repository list.: 'Рабочая копия будет добавлена в список репозиториев и открыта.'
 Opening will switch the active repository to this worktree.: 'Активный репозиторий переключится на эту рабочую копию.'
 Operation failed: 'Ошибка операции'

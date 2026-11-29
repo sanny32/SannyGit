@@ -22,7 +22,7 @@ instruction to implement every phase.
 
 | Area | What works |
 | --- | --- |
-| Repository | Add or create, clone, search, close, groups, move between groups, reveal in the file manager, copy path, open in a new window |
+| Repository | Add or create, clone, search, close, groups, move between groups, reveal in the file manager, open in terminal, copy path, open in a new window |
 | Worktrees | Add, remove, prune; local branches checked out in another worktree are marked, and checkout offers to open that worktree (in-place or in a new window) |
 | Working tree | Status, unified diff, stage and unstage whole files, ignore, commit and amend, staged-only commit, OpenAI-compatible commit messages |
 | Discard | One regular file or symbolic link, after review, up to 2 MiB |
@@ -49,7 +49,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Add or Create, Clone, Search, Close, Settings, Edit Git Config | Present |
 | Add / Remove / Prune Worktree | Present. Local branches checked out in another worktree are marked, and checkout offers to open that worktree |
 | Mark as Favorite, Rename | Present. Persisted in repository preferences |
-| Open in Terminal, Open in VS Code | Terminal row is disabled. There is no editor command |
+| Open in Terminal, Open in VS Code | Open in Terminal is present (launches the system terminal at the repository folder). There is no editor command |
 | Select Obsolete Repositories | Absent |
 | Group rename, delete, and reorder | Rename and delete exist. Reorder groups is absent |
 
