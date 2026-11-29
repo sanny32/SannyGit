@@ -486,9 +486,11 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             FileAction::ExternalDiff => app.open_external_diff(index),
             FileAction::ExternalMerge(path) => app.open_external_merge(path),
             FileAction::Ignore => app.open_ignore_dialog(),
-            FileAction::TrackWithLfs(path) => {
-                app.open_git_lfs_dialog(Some(crate::lfs::suggest_pattern_for_path(&path)));
-            }
+            FileAction::LfsInstall => app.open_lfs_install_dialog(),
+            FileAction::LfsTrack => app.open_lfs_track_dialog(),
+            FileAction::LfsLock => app.lock_selected_lfs_files(),
+            FileAction::LfsUnlock => app.unlock_selected_lfs_files(),
+            FileAction::LfsPrune => app.open_lfs_prune_dialog(),
             FileAction::SelectDirectory | FileAction::SelectRepository => {
                 let change = &app.changes[index];
                 let directory = Path::new(&change.path).parent();
@@ -579,7 +581,11 @@ enum FileAction {
     ExternalDiff,
     ExternalMerge(String),
     Ignore,
-    TrackWithLfs(String),
+    LfsInstall,
+    LfsTrack,
+    LfsLock,
+    LfsUnlock,
+    LfsPrune,
     SelectDirectory,
     SelectRepository,
     Copy(String),
@@ -674,12 +680,54 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
             FileAction::Ignore,
         )
         .help("Select untracked files with supported names, then refresh if needed"),
-        E::item(
-            "Track with Git LFS…",
-            !app.busy() && repository.is_some(),
-            FileAction::TrackWithLfs(change.path.clone()),
-        )
-        .help("Open Git LFS and prefill a tracking pattern for this file"),
+        E::Separator,
+        E::submenu(
+            "LFS",
+            vec![
+                E::item(
+                    "Install…",
+                    app.lfs_install_blocker().is_none(),
+                    FileAction::LfsInstall,
+                )
+                .help(app.lfs_install_blocker().unwrap_or(
+                    "Configure Git LFS filters and hooks locally for this repository",
+                )),
+                E::item(
+                    "Track…",
+                    app.lfs_track_blocker().is_none(),
+                    FileAction::LfsTrack,
+                )
+                .help(app.lfs_track_blocker().unwrap_or(
+                    "Track selected files or pattern with Git LFS",
+                )),
+                E::Separator,
+                E::item(
+                    "Lock",
+                    app.lfs_lock_blocker().is_none(),
+                    FileAction::LfsLock,
+                )
+                .help(app.lfs_lock_blocker().unwrap_or(
+                    "Lock selected files on the Git LFS server",
+                )),
+                E::item(
+                    "Unlock",
+                    app.lfs_unlock_blocker().is_none(),
+                    FileAction::LfsUnlock,
+                )
+                .help(app.lfs_unlock_blocker().unwrap_or(
+                    "Unlock selected files on the Git LFS server",
+                )),
+                E::Separator,
+                E::item(
+                    "Prune…",
+                    app.lfs_prune_blocker().is_none(),
+                    FileAction::LfsPrune,
+                )
+                .help(app.lfs_prune_blocker().unwrap_or(
+                    "Delete old and unreferenced Git LFS objects from local storage",
+                )),
+            ],
+        ),
         E::Separator,
     ]);
     use crate::conflict::Action;

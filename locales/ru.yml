@@ -830,12 +830,23 @@ help:
 local:
   commit: Коммит
   discard: Отменить изменения…
+  lfs_install: 'LFS: Установить…'
+  lfs_lock: 'LFS: Заблокировать'
+  lfs_prune: 'LFS: Очистить…'
+  lfs_track: 'LFS: Отслеживать…'
+  lfs_unlock: 'LFS: Разблокировать'
   stage: Индексировать
   stashes: Отложенные изменения…
   unstage: Убрать из индекса
 menu:
   blame: Авторство строк…
   edit_git_config: Изменить конфигурацию Git
+  lfs: LFS
+  lfs_install: Установить…
+  lfs_lock: Заблокировать
+  lfs_prune: Очистить…
+  lfs_track: Отслеживать…
+  lfs_unlock: Разблокировать
   repository_config: Репозитория…
   review: Обзор
   user_config: Пользователя…
@@ -874,7 +885,6 @@ repository:
   close_repository: Закрыть репозиторий
   edit_config: Изменить конфигурацию репозитория…
   edit_user_config: Изменить конфигурацию пользователя…
-  git_lfs: Git LFS…
   exit: Выход
   new_window: Новое окно
   prune_worktrees: Очистить устаревшие рабочие копии…
@@ -961,3 +971,57 @@ Tracking Git LFS pattern…: Добавление шаблона Git LFS…
 Untrack Selected: Убрать выбранный
 Untracking Git LFS pattern…: Удаление шаблона Git LFS…
 lockable: блокируемый
+Add matching files to .gitattributes so Git LFS manages them.: Добавить подходящие файлы в .gitattributes для управления через Git LFS.
+"All '%{pattern}' files": "Все файлы '%{pattern}'"
+Also prune recent objects (--recent): Также очищать недавние объекты (--recent)
+Calculating prunable Git LFS objects…: Поиск устаревших объектов Git LFS…
+Configure Git LFS filters and hooks locally for this repository: Локально настроить фильтры и хуки Git LFS для этого репозитория
+Configure Git LFS filters and hooks locally for this repository.: Локально настроить фильтры и хуки Git LFS для этого репозитория.
+Contact the remote LFS server to verify every object before removing its local copy: Проверить каждый объект на удалённом сервере LFS перед удалением локальной копии
+'Custom pattern:': 'Произвольный шаблон:'
+Delete old and unreferenced Git LFS objects from local storage: Удалить старые и неиспользуемые объекты Git LFS из локального хранилища
+Delete old and unreferenced Git LFS objects from local storage.: Удалить старые и неиспользуемые объекты Git LFS из локального хранилища.
+Force overwrite existing hooks (--force): Перезаписать существующие хуки (--force)
+Git LFS file locked: Файл заблокирован в Git LFS
+Git LFS file unlocked: Файл разблокирован в Git LFS
+Git LFS objects pruned: Объекты Git LFS очищены
+Install: Установить
+Install Git LFS: Установить Git LFS
+Install Git LFS in this repository first (Local → LFS → Install…): Сначала установите Git LFS в этом репозитории (Локальные операции → LFS → Установить…)
+Install…: Установить…
+Invalid file path for Git LFS operation.: Недопустимый путь файла для операции Git LFS.
+LFS: LFS
+Leave LFS files as pointers on checkout until explicitly pulled: Оставлять файлы LFS указателями при переключении до явной загрузки
+Lock: Заблокировать
+Lock selected files on the Git LFS server: Заблокировать выбранные файлы на сервере Git LFS
+Lockable (mark matching files read-only until locked): Блокируемый (помечать подходящие файлы только для чтения до блокировки)
+'Locked %{count} files in Git LFS': 'Заблокировано файлов в Git LFS: %{count}'
+Locking files in Git LFS…: Блокировка файлов в Git LFS…
+No old Git LFS objects to prune.: Нет устаревших объектов Git LFS для очистки.
+"Only '%{path}'": "Только '%{path}'"
+Open a repository first: Сначала откройте репозиторий
+Pass --lockable so Git LFS marks matching files read-only until you lock them: Передать --lockable, чтобы Git LFS помечал подходящие файлы только для чтения до блокировки
+Prune: Очистить
+Prune Git LFS: Очистить Git LFS
+Prune recent local LFS objects instead of keeping the recent retention window: Очищать также недавние локальные объекты LFS без сохранения окна удержания
+Prune…: Очистить…
+Pruning local Git LFS objects…: Очистка локальных объектов Git LFS…
+Refresh the working tree before locking files: Обновите рабочую копию перед блокировкой файлов
+Refresh the working tree before unlocking files: Обновите рабочую копию перед разблокировкой файлов
+Replace existing Git hooks with Git LFS hooks if they already exist: Заменить существующие хуки Git хуками Git LFS, если они уже существуют
+Run git lfs prune to remove old local LFS objects: Выполнить git lfs prune для удаления старых локальных объектов LFS
+Select a file pattern to add to .gitattributes using git lfs track.: Выберите шаблон файлов для добавления в .gitattributes с помощью git lfs track.
+Select one or more files in Changes to lock: Выберите один или несколько файлов в списке изменений для блокировки
+Select one or more tracked files in Changes to unlock: Выберите один или несколько отслеживаемых файлов в списке изменений для разблокировки
+'Selected files (%{count})': 'Выбранные файлы (%{count})'
+Selected files are already locked: Выбранные файлы уже заблокированы
+Skip smudge filter (--skip-smudge): Пропустить smudge-фильтр (--skip-smudge)
+Track: Отслеживать
+Track selected files or pattern with Git LFS: Отслеживать выбранные файлы или шаблон в Git LFS
+Track with Git LFS: Отслеживать в Git LFS
+Track…: Отслеживать…
+Unlock: Разблокировать
+Unlock selected files on the Git LFS server: Разблокировать выбранные файлы на сервере Git LFS
+'Unlocked %{count} files in Git LFS': 'Разблокировано файлов в Git LFS: %{count}'
+Unlocking files in Git LFS…: Разблокировка файлов в Git LFS…
+Verify objects exist on remote before deleting (--verify-remote): Проверять наличие объектов на сервере перед удалением (--verify-remote)

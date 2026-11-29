@@ -23,7 +23,10 @@ mod working_tree;
 pub use llm_models::ModelCatalog;
 pub(crate) use llm_models::STORAGE_KEY as LLM_MODELS_STORAGE_KEY;
 pub(crate) type PersistedCommitDraft = commit::CommitDraft;
-pub use repositories::{Dialog as RepositoryDialog, Job as RepositoryJob, RepositoryManager};
+pub use repositories::{
+    Dialog as RepositoryDialog, Job as RepositoryJob, LfsDialogKind, LfsTrackMode,
+    RepositoryManager,
+};
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -848,11 +851,15 @@ impl SannyGitApp {
             MenuAction::CloseRepository
             | MenuAction::AddWorktree
             | MenuAction::Submodules
-            | MenuAction::GitLfs
             | MenuAction::RepositorySettings
             | MenuAction::EditRepositoryConfig => {
                 !self.busy() && self.repositories.get(self.selected_repository).is_some()
             }
+            MenuAction::LfsInstall => self.lfs_install_blocker().is_none(),
+            MenuAction::LfsTrack => self.lfs_track_blocker().is_none(),
+            MenuAction::LfsLock => self.lfs_lock_blocker().is_none(),
+            MenuAction::LfsUnlock => self.lfs_unlock_blocker().is_none(),
+            MenuAction::LfsPrune => self.lfs_prune_blocker().is_none(),
             MenuAction::RemoveWorktree | MenuAction::PruneWorktrees => {
                 !self.busy()
                     && self.manager.worktree_availability.as_ref().is_some_and(
@@ -955,7 +962,11 @@ impl SannyGitApp {
                 self.manager.confirm_reset_submodule = false;
                 self.run_repository_job(RepositoryJob::ListSubmodules);
             }
-            MenuAction::GitLfs => self.open_git_lfs_dialog(None),
+            MenuAction::LfsInstall => self.open_lfs_install_dialog(),
+            MenuAction::LfsTrack => self.open_lfs_track_dialog(),
+            MenuAction::LfsLock => self.lock_selected_lfs_files(),
+            MenuAction::LfsUnlock => self.unlock_selected_lfs_files(),
+            MenuAction::LfsPrune => self.open_lfs_prune_dialog(),
             MenuAction::RepositorySettings => {
                 self.manager.dialog = Some(RepositoryDialog::Settings);
                 self.manager.settings = None;
@@ -1230,6 +1241,7 @@ impl SannyGitApp {
 
     fn apply_snapshot(&mut self, snapshot: git::Snapshot) {
         self.invalidate_worktree_availability();
+        self.invalidate_lfs_availability();
         self.invalidate_view_reads();
         self.branches.worker = None;
         let same_branch = self.branches.current_branch == snapshot.branch;
@@ -3021,6 +3033,7 @@ impl eframe::App for SannyGitApp {
         self.update_repository_hosting(ui.ctx());
         self.update_repository_branches(ui.ctx());
         self.update_worktree_availability(ui.ctx());
+        self.update_lfs_availability(ui.ctx());
         let root = self
             .repositories
             .get(self.selected_repository)

@@ -830,12 +830,23 @@ help:
 local:
   commit: Commit
   discard: Discard…
+  lfs_install: 'LFS: Install…'
+  lfs_lock: 'LFS: Lock'
+  lfs_prune: 'LFS: Prune…'
+  lfs_track: 'LFS: Track…'
+  lfs_unlock: 'LFS: Unlock'
   stage: Stage
   stashes: Stashes…
   unstage: Unstage
 menu:
   blame: Blame…
   edit_git_config: Edit Git Config
+  lfs: LFS
+  lfs_install: Install…
+  lfs_lock: Lock
+  lfs_prune: Prune…
+  lfs_track: Track…
+  lfs_unlock: Unlock
   repository_config: Repository…
   review: Review…
   user_config: User…
@@ -874,7 +885,6 @@ repository:
   close_repository: Close Repository
   edit_config: Edit Repository Config…
   edit_user_config: Edit User Config…
-  git_lfs: Git LFS…
   exit: Exit
   new_window: New Window
   prune_worktrees: Prune Obsolete Worktrees…
@@ -961,3 +971,57 @@ Tracking Git LFS pattern…: Tracking Git LFS pattern…
 Untrack Selected: Untrack Selected
 Untracking Git LFS pattern…: Untracking Git LFS pattern…
 lockable: lockable
+Add matching files to .gitattributes so Git LFS manages them.: Add matching files to .gitattributes so Git LFS manages them.
+"All '%{pattern}' files": "All '%{pattern}' files"
+Also prune recent objects (--recent): Also prune recent objects (--recent)
+Calculating prunable Git LFS objects…: Calculating prunable Git LFS objects…
+Configure Git LFS filters and hooks locally for this repository: Configure Git LFS filters and hooks locally for this repository
+Configure Git LFS filters and hooks locally for this repository.: Configure Git LFS filters and hooks locally for this repository.
+Contact the remote LFS server to verify every object before removing its local copy: Contact the remote LFS server to verify every object before removing its local copy
+'Custom pattern:': 'Custom pattern:'
+Delete old and unreferenced Git LFS objects from local storage: Delete old and unreferenced Git LFS objects from local storage
+Delete old and unreferenced Git LFS objects from local storage.: Delete old and unreferenced Git LFS objects from local storage.
+Force overwrite existing hooks (--force): Force overwrite existing hooks (--force)
+Git LFS file locked: Git LFS file locked
+Git LFS file unlocked: Git LFS file unlocked
+Git LFS objects pruned: Git LFS objects pruned
+Install: Install
+Install Git LFS: Install Git LFS
+Install Git LFS in this repository first (Local → LFS → Install…): Install Git LFS in this repository first (Local → LFS → Install…)
+Install…: Install…
+Invalid file path for Git LFS operation.: Invalid file path for Git LFS operation.
+LFS: LFS
+Leave LFS files as pointers on checkout until explicitly pulled: Leave LFS files as pointers on checkout until explicitly pulled
+Lock: Lock
+Lock selected files on the Git LFS server: Lock selected files on the Git LFS server
+Lockable (mark matching files read-only until locked): Lockable (mark matching files read-only until locked)
+'Locked %{count} files in Git LFS': 'Locked %{count} files in Git LFS'
+Locking files in Git LFS…: Locking files in Git LFS…
+No old Git LFS objects to prune.: No old Git LFS objects to prune.
+"Only '%{path}'": "Only '%{path}'"
+Open a repository first: Open a repository first
+Pass --lockable so Git LFS marks matching files read-only until you lock them: Pass --lockable so Git LFS marks matching files read-only until you lock them
+Prune: Prune
+Prune Git LFS: Prune Git LFS
+Prune recent local LFS objects instead of keeping the recent retention window: Prune recent local LFS objects instead of keeping the recent retention window
+Prune…: Prune…
+Pruning local Git LFS objects…: Pruning local Git LFS objects…
+Refresh the working tree before locking files: Refresh the working tree before locking files
+Refresh the working tree before unlocking files: Refresh the working tree before unlocking files
+Replace existing Git hooks with Git LFS hooks if they already exist: Replace existing Git hooks with Git LFS hooks if they already exist
+Run git lfs prune to remove old local LFS objects: Run git lfs prune to remove old local LFS objects
+Select a file pattern to add to .gitattributes using git lfs track.: Select a file pattern to add to .gitattributes using git lfs track.
+Select one or more files in Changes to lock: Select one or more files in Changes to lock
+Select one or more tracked files in Changes to unlock: Select one or more tracked files in Changes to unlock
+'Selected files (%{count})': 'Selected files (%{count})'
+Selected files are already locked: Selected files are already locked
+Skip smudge filter (--skip-smudge): Skip smudge filter (--skip-smudge)
+Track: Track
+Track selected files or pattern with Git LFS: Track selected files or pattern with Git LFS
+Track with Git LFS: Track with Git LFS
+Track…: Track…
+Unlock: Unlock
+Unlock selected files on the Git LFS server: Unlock selected files on the Git LFS server
+'Unlocked %{count} files in Git LFS': 'Unlocked %{count} files in Git LFS'
+Unlocking files in Git LFS…: Unlocking files in Git LFS…
+Verify objects exist on remote before deleting (--verify-remote): Verify objects exist on remote before deleting (--verify-remote)

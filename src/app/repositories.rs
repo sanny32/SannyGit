@@ -2,7 +2,7 @@ use super::{SannyGitApp, WorkerResult};
 use crate::{
     external_tools::{self, DiffTarget},
     git,
-    lfs::{self, LfsOverview},
+    lfs::{self, InstallOptions, LfsAvailability, LfsOverview, PruneOptions, TrackOptions},
     repository::{self, Preferences, SearchResult, Settings, Worktree},
     submodules::{self, Submodule},
 };
@@ -36,6 +36,26 @@ struct WorktreeAvailability {
     result: Result<(bool, bool), String>,
 }
 
+struct LfsAvailabilityUpdate {
+    path: String,
+    result: Result<LfsAvailability, String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LfsDialogKind {
+    Install,
+    Track,
+    Prune,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LfsTrackMode {
+    Extension,
+    SelectedPaths,
+    #[default]
+    Custom,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
     Group,
@@ -48,7 +68,7 @@ pub enum Dialog {
     AddWorktree,
     Prune,
     Submodules,
-    GitLfs,
+    Lfs(LfsDialogKind),
     Settings,
     CloseRepository,
     RemoveRepository,
@@ -58,6 +78,9 @@ pub struct RepositoryManager {
     availability_receiver: Option<Receiver<WorktreeAvailability>>,
     availability_checked: Option<Instant>,
     pub worktree_availability: Option<(String, bool, bool)>,
+    lfs_availability_receiver: Option<Receiver<LfsAvailabilityUpdate>>,
+    lfs_availability_checked: Option<Instant>,
+    pub lfs_availability: Option<(String, LfsAvailability)>,
     pub hosting: HashMap<String, crate::clone_source::Provider>,
     hosting_checked: HashMap<String, Instant>,
     hosting_receiver: Option<Receiver<HostingUpdate>>,
@@ -105,6 +128,16 @@ pub struct RepositoryManager {
     pub lfs_loaded: bool,
     pub selected_lfs_pattern: Option<String>,
     pub lfs_pattern_input: String,
+    pub lfs_install_force: bool,
+    pub lfs_install_skip_smudge: bool,
+    pub lfs_track_paths: Vec<String>,
+    pub lfs_track_extension: Option<String>,
+    pub lfs_track_mode: LfsTrackMode,
+    pub lfs_track_lockable: bool,
+    pub lfs_prune_recent: bool,
+    pub lfs_prune_verify_remote: bool,
+    pub lfs_prune_preview: Option<String>,
+    pub lfs_prune_loaded: bool,
     pub settings: Option<Settings>,
     pub cancel: Option<Arc<AtomicBool>>,
 }
@@ -114,6 +147,9 @@ impl Default for RepositoryManager {
             availability_receiver: None,
             availability_checked: None,
             worktree_availability: None,
+            lfs_availability_receiver: None,
+            lfs_availability_checked: None,
+            lfs_availability: None,
             hosting: HashMap::new(),
             hosting_checked: HashMap::new(),
             hosting_receiver: None,
@@ -160,6 +196,16 @@ impl Default for RepositoryManager {
             lfs_loaded: false,
             selected_lfs_pattern: None,
             lfs_pattern_input: String::new(),
+            lfs_install_force: false,
+            lfs_install_skip_smudge: false,
+            lfs_track_paths: Vec::new(),
+            lfs_track_extension: None,
+            lfs_track_mode: LfsTrackMode::Custom,
+            lfs_track_lockable: false,
+            lfs_prune_recent: false,
+            lfs_prune_verify_remote: false,
+            lfs_prune_preview: None,
+            lfs_prune_loaded: false,
             settings: None,
             cancel: None,
         }
@@ -219,9 +265,21 @@ pub enum Job {
     },
     ResetSubmoduleGitlink(String),
     InspectLfs,
-    InstallLfsLocal,
-    TrackLfsPattern(String),
+    InstallLfs(InstallOptions),
+    TrackLfs {
+        patterns: Vec<String>,
+        options: TrackOptions,
+    },
     UntrackLfsPattern(String),
+    LockLfs(Vec<String>),
+    UnlockLfs {
+        paths: Vec<String>,
+        force: bool,
+    },
+    PreviewLfsPrune {
+        recent: bool,
+    },
+    PruneLfs(PruneOptions),
     LoadSettings,
     SaveSettings(Settings),
     EditConfig {
@@ -254,6 +312,14 @@ pub enum ResultMessage {
         status: Option<&'static str>,
         clear_input: bool,
     },
+    LfsLock {
+        result: Result<usize, String>,
+        availability: Option<LfsAvailability>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        locked: bool,
+    },
+    LfsPrunePreview(Result<String, String>),
+    LfsPruned(Result<String, String>),
     Settings {
         result: Result<Settings, String>,
         saved: bool,
@@ -328,6 +394,174 @@ impl SannyGitApp {
             Ok(_) => self.manager.availability_receiver = Some(receiver),
             Err(error) => self.error = Some(format!("Cannot inspect worktrees: {error}")),
         }
+    }
+
+    pub(super) fn invalidate_lfs_availability(&mut self) {
+        self.manager.lfs_availability_receiver = None;
+        self.manager.lfs_availability_checked = None;
+    }
+
+    pub fn current_lfs_availability(&self) -> Option<&LfsAvailability> {
+        let active_path = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|repository| repository.path.as_str())?;
+        self.manager
+            .lfs_availability
+            .as_ref()
+            .filter(|(path, _)| path == active_path)
+            .map(|(_, availability)| availability)
+    }
+
+    pub(super) fn update_lfs_availability(&mut self, context: &eframe::egui::Context) {
+        if let Some(receiver) = &self.manager.lfs_availability_receiver {
+            match receiver.try_recv() {
+                Ok(update) => {
+                    self.manager.lfs_availability_receiver = None;
+                    if self
+                        .repositories
+                        .get(self.selected_repository)
+                        .is_some_and(|r| r.path == update.path)
+                    {
+                        match update.result {
+                            Ok(availability) => {
+                                self.manager.lfs_availability = Some((update.path, availability));
+                            }
+                            Err(_) => {
+                                self.manager.lfs_availability = None;
+                            }
+                        }
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.manager.lfs_availability_receiver = None;
+                    self.manager.lfs_availability = None;
+                }
+            }
+        }
+        if self.busy()
+            || self
+                .manager
+                .lfs_availability_checked
+                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let Some(repository) = self.repositories.get(self.selected_repository) else {
+            return;
+        };
+        let path = repository.path.clone();
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let context = context.clone();
+        let (sender, receiver) = mpsc::channel();
+        self.manager.lfs_availability_checked = Some(Instant::now());
+        if std::thread::Builder::new()
+            .name("sannygit-lfs-availability".into())
+            .spawn(move || {
+                let result = lfs::availability(&git_context, std::path::Path::new(&path));
+                let _ = sender.send(LfsAvailabilityUpdate { path, result });
+                context.request_repaint();
+            })
+            .is_ok()
+        {
+            self.manager.lfs_availability_receiver = Some(receiver);
+        }
+    }
+
+    pub fn lfs_repo_configured(&self) -> bool {
+        self.current_lfs_availability()
+            .is_some_and(|availability| availability.repo_configured)
+    }
+
+    pub fn lfs_install_blocker(&self) -> Option<&'static str> {
+        if self.busy() {
+            Some("Wait for the current operation to finish")
+        } else if self.repositories.get(self.selected_repository).is_none() {
+            Some("Open a repository first")
+        } else {
+            None
+        }
+    }
+
+    pub fn lfs_track_blocker(&self) -> Option<&'static str> {
+        if let Some(reason) = self.lfs_install_blocker() {
+            return Some(reason);
+        }
+        if !self.lfs_repo_configured() {
+            return Some("Install Git LFS in this repository first (Local → LFS → Install…)");
+        }
+        None
+    }
+
+    pub fn lfs_prune_blocker(&self) -> Option<&'static str> {
+        self.lfs_track_blocker()
+    }
+
+    pub(super) fn lfs_lock_paths(&self) -> Vec<String> {
+        use crate::models::ChangeKind;
+        self.selected_change_indices()
+            .into_iter()
+            .filter_map(|index| self.changes.get(index))
+            .filter(|change| {
+                !matches!(
+                    change.kind,
+                    ChangeKind::Deleted | ChangeKind::Conflicted | ChangeKind::Ignored
+                )
+            })
+            .map(|change| change.path.clone())
+            .collect()
+    }
+
+    pub(super) fn lfs_unlock_paths(&self) -> Vec<String> {
+        use crate::models::ChangeKind;
+        let locked = self
+            .current_lfs_availability()
+            .map(|availability| &availability.locked_paths);
+        self.selected_change_indices()
+            .into_iter()
+            .filter_map(|index| self.changes.get(index))
+            .filter(|change| {
+                locked.is_some_and(|paths| paths.contains(&change.path))
+                    || !matches!(change.kind, ChangeKind::Untracked | ChangeKind::Ignored)
+            })
+            .map(|change| change.path.clone())
+            .collect()
+    }
+
+    pub fn lfs_lock_blocker(&self) -> Option<&'static str> {
+        if let Some(reason) = self.lfs_track_blocker() {
+            return Some(reason);
+        }
+        if !self.state_current {
+            return Some("Refresh the working tree before locking files");
+        }
+        let paths = self.lfs_lock_paths();
+        if paths.is_empty() {
+            return Some("Select one or more files in Changes to lock");
+        }
+        if let Some(availability) = self.current_lfs_availability() {
+            if paths
+                .iter()
+                .all(|path| availability.locked_paths.contains(path))
+            {
+                return Some("Selected files are already locked");
+            }
+        }
+        None
+    }
+
+    pub fn lfs_unlock_blocker(&self) -> Option<&'static str> {
+        if let Some(reason) = self.lfs_track_blocker() {
+            return Some(reason);
+        }
+        if !self.state_current {
+            return Some("Refresh the working tree before unlocking files");
+        }
+        if self.lfs_unlock_paths().is_empty() {
+            return Some("Select one or more tracked files in Changes to unlock");
+        }
+        None
     }
 
     pub(super) fn invalidate_repository_hosting(&mut self) {
@@ -626,9 +860,13 @@ impl SannyGitApp {
                 | Job::UpdateSubmodule { .. }
                 | Job::ResetSubmoduleGitlink(_)
                 | Job::InspectLfs
-                | Job::InstallLfsLocal
-                | Job::TrackLfsPattern(_)
+                | Job::InstallLfs(_)
+                | Job::TrackLfs { .. }
                 | Job::UntrackLfsPattern(_)
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PreviewLfsPrune { .. }
+                | Job::PruneLfs(_)
                 | Job::LoadSettings
                 | Job::SaveSettings(_)
                 | Job::EditConfig { global: false }
@@ -668,9 +906,13 @@ impl SannyGitApp {
             Job::UpdateSubmodule { .. } => "Updating submodules…",
             Job::ResetSubmoduleGitlink(_) => "Resetting submodule gitlink…",
             Job::InspectLfs => "Loading Git LFS status…",
-            Job::InstallLfsLocal => "Installing Git LFS in repository…",
-            Job::TrackLfsPattern(_) => "Tracking Git LFS pattern…",
+            Job::InstallLfs(_) => "Installing Git LFS in repository…",
+            Job::TrackLfs { .. } => "Tracking Git LFS pattern…",
             Job::UntrackLfsPattern(_) => "Untracking Git LFS pattern…",
+            Job::LockLfs(_) => "Locking files in Git LFS…",
+            Job::UnlockLfs { .. } => "Unlocking files in Git LFS…",
+            Job::PreviewLfsPrune { .. } => "Calculating prunable Git LFS objects…",
+            Job::PruneLfs(_) => "Pruning local Git LFS objects…",
             Job::LoadSettings => "Loading repository settings…",
             Job::SaveSettings(_) => "Saving repository settings…",
             Job::EditConfig { .. } => "Opening Git config…",
@@ -685,6 +927,10 @@ impl SannyGitApp {
                 | Job::AddWorktree { .. }
                 | Job::AddSubmodule { .. }
                 | Job::UpdateSubmodule { .. }
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PreviewLfsPrune { .. }
+                | Job::PruneLfs(_)
         )
         .then(|| cancel.clone());
         let close_on_start = matches!(
@@ -698,9 +944,12 @@ impl SannyGitApp {
                 | Job::InitSubmodule(_)
                 | Job::UpdateSubmodule { .. }
                 | Job::ResetSubmoduleGitlink(_)
-                | Job::InstallLfsLocal
-                | Job::TrackLfsPattern(_)
+                | Job::InstallLfs(_)
+                | Job::TrackLfs { .. }
                 | Job::UntrackLfsPattern(_)
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PruneLfs(_)
                 | Job::SaveSettings(_)
         );
         if !self.start_worker(move |git| {
@@ -872,8 +1121,8 @@ impl SannyGitApp {
                             status: None,
                             clear_input: false,
                         },
-                        Job::InstallLfsLocal => {
-                            let result = lfs::install_local(git, &root)
+                        Job::InstallLfs(options) => {
+                            let result = lfs::install_local_with_options(git, &root, options)
                                 .and_then(|()| lfs::inspect(git, &root));
                             ResultMessage::Lfs {
                                 result,
@@ -882,8 +1131,8 @@ impl SannyGitApp {
                                 clear_input: false,
                             }
                         }
-                        Job::TrackLfsPattern(pattern) => {
-                            let result = lfs::track(git, &root, &pattern)
+                        Job::TrackLfs { patterns, options } => {
+                            let result = lfs::track_patterns(git, &root, &patterns, options)
                                 .and_then(|()| lfs::inspect(git, &root));
                             ResultMessage::Lfs {
                                 result,
@@ -901,6 +1150,32 @@ impl SannyGitApp {
                                 status: Some("Git LFS pattern untracked"),
                                 clear_input: false,
                             }
+                        }
+                        Job::LockLfs(paths) => {
+                            let result = lfs::lock_files(git, &root, &paths, &cancel);
+                            let availability = lfs::availability(git, &root).ok();
+                            ResultMessage::LfsLock {
+                                result,
+                                locked: true,
+                                availability,
+                                snapshot: Some(git::load(git, &root)),
+                            }
+                        }
+                        Job::UnlockLfs { paths, force } => {
+                            let result = lfs::unlock_files(git, &root, &paths, force, &cancel);
+                            let availability = lfs::availability(git, &root).ok();
+                            ResultMessage::LfsLock {
+                                result,
+                                locked: false,
+                                availability,
+                                snapshot: Some(git::load(git, &root)),
+                            }
+                        }
+                        Job::PreviewLfsPrune { recent } => ResultMessage::LfsPrunePreview(
+                            lfs::preview_prune(git, &root, recent, &cancel),
+                        ),
+                        Job::PruneLfs(options) => {
+                            ResultMessage::LfsPruned(lfs::prune(git, &root, options, &cancel))
                         }
                         Job::LoadSettings => ResultMessage::Settings {
                             result: repository::settings(git, &root),
@@ -1139,8 +1414,23 @@ impl SannyGitApp {
                 if let Some(snapshot) = snapshot {
                     self.apply_repository_snapshot(snapshot, result.is_ok());
                 }
+                self.manager.lfs_loaded = true;
                 result.map(|overview| {
-                    self.manager.lfs_loaded = true;
+                    if let Some(repository) = self.repositories.get(self.selected_repository) {
+                        self.manager.lfs_availability = Some((
+                            repository.path.clone(),
+                            LfsAvailability {
+                                cli_installed: overview.installed,
+                                repo_configured: overview.repo_configured,
+                                locked_paths: overview
+                                    .locks
+                                    .iter()
+                                    .map(|lock| lock.path.clone())
+                                    .collect(),
+                            },
+                        ));
+                        self.manager.lfs_availability_checked = Some(Instant::now());
+                    }
                     let keep_selection =
                         self.manager
                             .selected_lfs_pattern
@@ -1169,6 +1459,48 @@ impl SannyGitApp {
                     }
                 })
             }
+            ResultMessage::LfsLock {
+                result,
+                locked,
+                availability,
+                snapshot,
+            } => {
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                if let (Some(repository), Some(availability)) = (
+                    self.repositories.get(self.selected_repository),
+                    availability,
+                ) {
+                    self.manager.lfs_availability = Some((repository.path.clone(), availability));
+                    self.manager.lfs_availability_checked = Some(Instant::now());
+                }
+                result.map(|count| {
+                    self.status = match (locked, count) {
+                        (true, 1) => crate::i18n::tr_msg("Git LFS file locked"),
+                        (true, count) => crate::i18n::tr_args(
+                            "Locked %{count} files in Git LFS",
+                            &[("count", &count.to_string())],
+                        ),
+                        (false, 1) => crate::i18n::tr_msg("Git LFS file unlocked"),
+                        (false, count) => crate::i18n::tr_args(
+                            "Unlocked %{count} files in Git LFS",
+                            &[("count", &count.to_string())],
+                        ),
+                    };
+                })
+            }
+            ResultMessage::LfsPrunePreview(result) => {
+                self.manager.lfs_prune_loaded = true;
+                result.map(|preview| {
+                    self.manager.lfs_prune_preview = Some(preview);
+                })
+            }
+            ResultMessage::LfsPruned(result) => result.map(|output| {
+                self.manager.dialog = None;
+                self.manager.lfs_prune_preview = Some(output);
+                self.status = "Git LFS objects pruned".into();
+            }),
             ResultMessage::Settings { result, saved } => result.map(|settings| {
                 self.manager.settings = Some(settings);
                 if saved {
@@ -1187,16 +1519,98 @@ impl SannyGitApp {
         }
     }
 
-    pub fn open_git_lfs_dialog(&mut self, initial_pattern: Option<String>) {
-        if self.busy() || self.repositories.get(self.selected_repository).is_none() {
+    pub fn open_lfs_install_dialog(&mut self) {
+        if self.lfs_install_blocker().is_some() {
             return;
         }
-        self.manager.dialog = Some(Dialog::GitLfs);
+        self.manager.dialog = Some(Dialog::Lfs(LfsDialogKind::Install));
+        self.manager.lfs_loaded = false;
+        self.manager.lfs_overview = None;
+        self.manager.lfs_install_force = false;
+        self.manager.lfs_install_skip_smudge = false;
+        self.run_repository_job(Job::InspectLfs);
+    }
+
+    pub fn open_lfs_track_dialog(&mut self) {
+        if self.lfs_track_blocker().is_some() {
+            return;
+        }
+        let paths: Vec<String> = self
+            .selected_change_indices()
+            .into_iter()
+            .filter_map(|index| self.changes.get(index))
+            .map(|change| change.path.clone())
+            .collect();
+        let shared_ext = lfs::shared_extension_pattern(&paths);
+        let mode = if shared_ext.is_some() {
+            LfsTrackMode::Extension
+        } else if !paths.is_empty() {
+            LfsTrackMode::SelectedPaths
+        } else {
+            LfsTrackMode::Custom
+        };
+        let initial_pattern = shared_ext
+            .clone()
+            .or_else(|| {
+                paths
+                    .first()
+                    .map(|path| lfs::suggest_pattern_for_path(path))
+            })
+            .unwrap_or_default();
+        self.manager.dialog = Some(Dialog::Lfs(LfsDialogKind::Track));
         self.manager.lfs_loaded = false;
         self.manager.lfs_overview = None;
         self.manager.selected_lfs_pattern = None;
-        self.manager.lfs_pattern_input = initial_pattern.unwrap_or_default();
+        self.manager.lfs_track_paths = paths;
+        self.manager.lfs_track_extension = shared_ext;
+        self.manager.lfs_track_mode = mode;
+        self.manager.lfs_pattern_input = initial_pattern;
+        self.manager.lfs_track_lockable = false;
         self.run_repository_job(Job::InspectLfs);
+    }
+
+    pub fn open_lfs_prune_dialog(&mut self) {
+        if self.lfs_prune_blocker().is_some() {
+            return;
+        }
+        self.manager.dialog = Some(Dialog::Lfs(LfsDialogKind::Prune));
+        self.manager.lfs_prune_recent = false;
+        self.manager.lfs_prune_verify_remote = false;
+        self.manager.lfs_prune_preview = None;
+        self.manager.lfs_prune_loaded = false;
+        self.run_repository_job(Job::PreviewLfsPrune { recent: false });
+    }
+
+    pub fn lock_selected_lfs_files(&mut self) {
+        if self.lfs_lock_blocker().is_some() {
+            return;
+        }
+        let locked = self
+            .current_lfs_availability()
+            .map(|availability| &availability.locked_paths);
+        let paths: Vec<String> = self
+            .lfs_lock_paths()
+            .into_iter()
+            .filter(|path| locked.is_none_or(|set| !set.contains(path)))
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        self.run_repository_job(Job::LockLfs(paths));
+    }
+
+    pub fn unlock_selected_lfs_files(&mut self) {
+        if self.lfs_unlock_blocker().is_some() {
+            return;
+        }
+        let paths = self.lfs_unlock_paths();
+        if paths.is_empty() {
+            return;
+        }
+        self.run_repository_job(Job::UnlockLfs {
+            paths,
+            force: false,
+        });
     }
 
     fn apply_repository_snapshot(
@@ -2645,5 +3059,83 @@ mod tests {
         );
         assert!(app.modal_dialog_open());
         assert_eq!(app.status, "Generating commit message…");
+    }
+
+    #[test]
+    fn lfs_menu_actions_follow_smartgit_enablement_rules() {
+        use crate::{
+            menu::MenuAction,
+            models::{ChangeFile, ChangeKind, Repository},
+        };
+        use std::collections::HashSet;
+
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.repositories = vec![Repository {
+            name: "Demo".into(),
+            path: "/tmp/demo-lfs".into(),
+        }];
+        app.selected_repository = 0;
+        app.state_current = true;
+        app.changes = vec![ChangeFile {
+            path: "assets/hero.psd".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.selection.active = 0;
+        app.selection.paths.insert("assets/hero.psd".into());
+
+        // Plain repository without LFS configured: only Install… is enabled.
+        app.manager.lfs_availability = Some((
+            "/tmp/demo-lfs".into(),
+            LfsAvailability {
+                cli_installed: true,
+                repo_configured: false,
+                locked_paths: HashSet::new(),
+            },
+        ));
+        assert!(app.menu_action_enabled(MenuAction::LfsInstall));
+        assert!(!app.menu_action_enabled(MenuAction::LfsTrack));
+        assert!(!app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(!app.menu_action_enabled(MenuAction::LfsUnlock));
+        assert!(!app.menu_action_enabled(MenuAction::LfsPrune));
+
+        // After LFS is configured with an unlocked modified file selected: all 5 are enabled.
+        app.manager.lfs_availability = Some((
+            "/tmp/demo-lfs".into(),
+            LfsAvailability {
+                cli_installed: true,
+                repo_configured: true,
+                locked_paths: HashSet::new(),
+            },
+        ));
+        assert!(app.menu_action_enabled(MenuAction::LfsInstall));
+        assert!(app.menu_action_enabled(MenuAction::LfsTrack));
+        assert!(app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(app.menu_action_enabled(MenuAction::LfsUnlock));
+        assert!(app.menu_action_enabled(MenuAction::LfsPrune));
+
+        // When all selected files are already locked: Lock disables while Unlock stays enabled.
+        app.manager.lfs_availability = Some((
+            "/tmp/demo-lfs".into(),
+            LfsAvailability {
+                cli_installed: true,
+                repo_configured: true,
+                locked_paths: HashSet::from(["assets/hero.psd".into()]),
+            },
+        ));
+        assert!(!app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(app.menu_action_enabled(MenuAction::LfsUnlock));
+
+        // With no selected files: Track… and Prune… remain enabled, Lock and Unlock disable.
+        app.changes.clear();
+        app.selection.paths.clear();
+        assert!(app.menu_action_enabled(MenuAction::LfsTrack));
+        assert!(app.menu_action_enabled(MenuAction::LfsPrune));
+        assert!(!app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(!app.menu_action_enabled(MenuAction::LfsUnlock));
     }
 }

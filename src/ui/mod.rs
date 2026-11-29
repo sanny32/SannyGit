@@ -17,6 +17,7 @@ mod diff_view;
 mod discard;
 mod ignore;
 mod journal;
+mod lfs_dialogs;
 mod merge;
 mod push_up_to;
 mod ref_management;

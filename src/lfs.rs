@@ -1,9 +1,18 @@
-//! Git LFS inspection, status, and pattern tracking backend. No UI rendering.
-use std::{collections::HashSet, fs, path::Path};
+//! Git LFS inspection, availability, pattern tracking, locking, and pruning backend. No UI rendering.
+use serde::Deserialize;
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+    time::Duration,
+};
 
 use crate::git::{self, GitContext};
 
 const GITATTRIBUTES_LIMIT: u64 = 256 * 1024;
+const HOOK_SCAN_LIMIT: u64 = 64 * 1024;
+const LFS_NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LfsTrackRule {
@@ -18,28 +27,12 @@ pub enum LfsObjectState {
     Pointer,
 }
 
-impl LfsObjectState {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Present => "Downloaded",
-            Self::Pointer => "Pointer",
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LfsTrackedFile {
     pub oid: String,
     pub path: String,
     pub state: LfsObjectState,
     pub size: Option<String>,
-}
-
-impl LfsTrackedFile {
-    pub fn short_oid(&self) -> &str {
-        let len = self.oid.len().min(10);
-        &self.oid[..len]
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,13 +42,39 @@ pub struct LfsStatusEntry {
     pub path: String,
 }
 
-impl LfsStatusEntry {
-    pub fn code(&self) -> String {
-        let mut code = String::with_capacity(2);
-        code.push(self.index_status);
-        code.push(self.worktree_status);
-        code
-    }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LfsLockEntry {
+    pub id: String,
+    pub path: String,
+    pub owner: String,
+    pub locked_at: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LfsAvailability {
+    /// Whether the `git-lfs` CLI is available in PATH.
+    pub cli_installed: bool,
+    /// Whether this repository is configured to use Git LFS locally.
+    pub repo_configured: bool,
+    /// Paths currently known to be locked locally (`git lfs locks --local`).
+    pub locked_paths: HashSet<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InstallOptions {
+    pub force: bool,
+    pub skip_smudge: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrackOptions {
+    pub lockable: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PruneOptions {
+    pub recent: bool,
+    pub verify_remote: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -63,14 +82,36 @@ pub struct LfsOverview {
     pub installed: bool,
     pub version: Option<String>,
     pub filter_configured: bool,
+    pub repo_configured: bool,
     pub tracked_patterns: Vec<LfsTrackRule>,
     pub status_entries: Vec<LfsStatusEntry>,
     pub tracked_files: Vec<LfsTrackedFile>,
+    pub locks: Vec<LfsLockEntry>,
+}
+
+/// Fast, purely local probe used to enable or disable `Local → LFS` actions.
+pub fn availability(git: &GitContext, root: &Path) -> Result<LfsAvailability, String> {
+    let repo_configured = is_repo_lfs_configured(git, root)?;
+    let cli_installed = probe_version(git, root).is_some();
+    let locked_paths = if cli_installed && repo_configured {
+        list_local_locks(git, root)
+            .into_iter()
+            .map(|entry| entry.path)
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    Ok(LfsAvailability {
+        cli_installed,
+        repo_configured,
+        locked_paths,
+    })
 }
 
 pub fn inspect(git: &GitContext, root: &Path) -> Result<LfsOverview, String> {
     let config = git::run(git, root, &["config", "--null", "--list"])?;
     let filter_configured = has_lfs_filter_config(&config);
+    let repo_configured = is_repo_lfs_configured(git, root)?;
     let root_rules = read_root_gitattributes(root);
     let version = probe_version(git, root);
     let Some(version) = version else {
@@ -78,9 +119,11 @@ pub fn inspect(git: &GitContext, root: &Path) -> Result<LfsOverview, String> {
             installed: false,
             version: None,
             filter_configured,
+            repo_configured,
             tracked_patterns: root_rules,
             status_entries: Vec::new(),
             tracked_files: Vec::new(),
+            locks: Vec::new(),
         });
     };
 
@@ -113,24 +156,55 @@ pub fn inspect(git: &GitContext, root: &Path) -> Result<LfsOverview, String> {
     } else {
         Vec::new()
     };
+    let locks = list_local_locks(git, root);
 
     Ok(LfsOverview {
         installed: true,
         version: Some(version),
         filter_configured,
+        repo_configured,
         tracked_patterns,
         status_entries,
         tracked_files,
+        locks,
     })
 }
 
-pub fn install_local(git: &GitContext, root: &Path) -> Result<(), String> {
-    git::run(git, root, &["lfs", "install", "--local"]).map(|_| ())
+pub fn install_local_with_options(
+    git: &GitContext,
+    root: &Path,
+    options: InstallOptions,
+) -> Result<(), String> {
+    let mut args = vec!["lfs", "install", "--local"];
+    if options.force {
+        args.push("--force");
+    }
+    if options.skip_smudge {
+        args.push("--skip-smudge");
+    }
+    git::run(git, root, &args).map(|_| ())
 }
 
-pub fn track(git: &GitContext, root: &Path, pattern: &str) -> Result<(), String> {
-    let pattern = validate_pattern(pattern)?;
-    git::run(git, root, &["lfs", "track", "--", pattern]).map(|_| ())
+pub fn track_patterns(
+    git: &GitContext,
+    root: &Path,
+    patterns: &[String],
+    options: TrackOptions,
+) -> Result<(), String> {
+    if patterns.is_empty() {
+        return Err("Enter a file path or pattern to track with Git LFS.".into());
+    }
+    let validated: Vec<&str> = patterns
+        .iter()
+        .map(|pattern| validate_pattern(pattern))
+        .collect::<Result<_, _>>()?;
+    let mut args = vec!["lfs", "track"];
+    if options.lockable {
+        args.push("--lockable");
+    }
+    args.push("--");
+    args.extend(validated);
+    git::run(git, root, &args).map(|_| ())
 }
 
 pub fn untrack(git: &GitContext, root: &Path, pattern: &str) -> Result<(), String> {
@@ -138,18 +212,133 @@ pub fn untrack(git: &GitContext, root: &Path, pattern: &str) -> Result<(), Strin
     git::run(git, root, &["lfs", "untrack", "--", pattern]).map(|_| ())
 }
 
-pub fn suggest_pattern_for_path(path: &str) -> String {
-    let normalized = path.trim().replace('\\', "/");
+pub fn lock_files(
+    git: &GitContext,
+    root: &Path,
+    paths: &[String],
+    cancel: &AtomicBool,
+) -> Result<usize, String> {
+    let validated = validate_paths(paths, "Select at least one file to lock with Git LFS.")?;
+    for path in &validated {
+        git::run_controlled(
+            git,
+            root,
+            &["lfs", "lock", "--", path.as_str()],
+            LFS_NETWORK_TIMEOUT,
+            Some(cancel),
+        )?;
+    }
+    Ok(validated.len())
+}
+
+pub fn unlock_files(
+    git: &GitContext,
+    root: &Path,
+    paths: &[String],
+    force: bool,
+    cancel: &AtomicBool,
+) -> Result<usize, String> {
+    let validated = validate_paths(paths, "Select at least one file to unlock in Git LFS.")?;
+    for path in &validated {
+        let mut args = vec!["lfs", "unlock"];
+        if force {
+            args.push("--force");
+        }
+        args.push("--");
+        args.push(path.as_str());
+        git::run_controlled(git, root, &args, LFS_NETWORK_TIMEOUT, Some(cancel))?;
+    }
+    Ok(validated.len())
+}
+
+pub fn preview_prune(
+    git: &GitContext,
+    root: &Path,
+    recent: bool,
+    cancel: &AtomicBool,
+) -> Result<String, String> {
+    let mut args = vec!["lfs", "prune", "--dry-run"];
+    if recent {
+        args.push("--recent");
+    }
+    let output = git::text(git::run_controlled(
+        git,
+        root,
+        &args,
+        LFS_NETWORK_TIMEOUT,
+        Some(cancel),
+    )?)?;
+    Ok(output.trim().to_owned())
+}
+
+pub fn prune(
+    git: &GitContext,
+    root: &Path,
+    options: PruneOptions,
+    cancel: &AtomicBool,
+) -> Result<String, String> {
+    let mut args = vec!["lfs", "prune"];
+    if options.recent {
+        args.push("--recent");
+    }
+    if options.verify_remote {
+        args.push("--verify-remote");
+    }
+    let output = git::text(git::run_controlled(
+        git,
+        root,
+        &args,
+        LFS_NETWORK_TIMEOUT,
+        Some(cancel),
+    )?)?;
+    Ok(output.trim().to_owned())
+}
+
+pub fn extension_pattern_for_path(path: &str) -> Option<String> {
+    let normalized = normalize_repo_path(path);
     let file_name = Path::new(&normalized)
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or(normalized.as_str());
-    if let Some((stem, ext)) = file_name.rsplit_once('.') {
-        if !stem.is_empty() && !ext.is_empty() && !ext.chars().any(char::is_whitespace) {
-            return format!("*.{ext}");
-        }
+    let (stem, ext) = file_name.rsplit_once('.')?;
+    if !stem.is_empty() && !ext.is_empty() && !ext.chars().any(char::is_whitespace) {
+        Some(format!("*.{ext}"))
+    } else {
+        None
     }
-    normalized
+}
+
+pub fn shared_extension_pattern(paths: &[String]) -> Option<String> {
+    let mut iter = paths.iter();
+    let first = extension_pattern_for_path(iter.next()?)?;
+    if iter.all(|path| extension_pattern_for_path(path).as_deref() == Some(first.as_str())) {
+        Some(first)
+    } else {
+        None
+    }
+}
+
+pub fn suggest_pattern_for_path(path: &str) -> String {
+    extension_pattern_for_path(path).unwrap_or_else(|| normalize_repo_path(path))
+}
+
+fn normalize_repo_path(path: &str) -> String {
+    path.trim().replace('\\', "/")
+}
+
+fn validate_paths(paths: &[String], empty_message: &str) -> Result<Vec<String>, String> {
+    if paths.is_empty() {
+        return Err(empty_message.into());
+    }
+    let mut result = Vec::with_capacity(paths.len());
+    for raw in paths {
+        let path = normalize_repo_path(raw);
+        if path.is_empty() || path.chars().any(char::is_control) {
+            return Err("Invalid file path for Git LFS operation.".into());
+        }
+        result.push(path);
+    }
+    Ok(result)
 }
 
 fn probe_version(git: &GitContext, root: &Path) -> Option<String> {
@@ -161,6 +350,111 @@ fn probe_version(git: &GitContext, root: &Path) -> Option<String> {
     } else {
         Some(line.to_owned())
     }
+}
+
+fn is_repo_lfs_configured(git: &GitContext, root: &Path) -> Result<bool, String> {
+    if !read_root_gitattributes(root).is_empty() {
+        return Ok(true);
+    }
+    if let Ok(local_config) = git::run(git, root, &["config", "--local", "--null", "--list"]) {
+        if has_lfs_filter_config(&local_config) {
+            return Ok(true);
+        }
+    }
+    if let Some(common_dir) = resolve_git_dir(git, root, "--git-common-dir") {
+        if common_dir.join("lfs").is_dir() {
+            return Ok(true);
+        }
+        if hook_uses_lfs(&common_dir.join("hooks").join("pre-push")) {
+            return Ok(true);
+        }
+    }
+    if let Some(git_dir) = resolve_git_dir(git, root, "--git-dir") {
+        if git_dir.join("lfs").is_dir() || hook_uses_lfs(&git_dir.join("hooks").join("pre-push")) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn resolve_git_dir(git: &GitContext, root: &Path, flag: &str) -> Option<PathBuf> {
+    let bytes = git::run(git, root, &["rev-parse", flag]).ok()?;
+    let text = git::text(bytes).ok()?;
+    let raw = text.lines().next()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(raw);
+    Some(if path.is_absolute() {
+        path
+    } else {
+        root.join(path)
+    })
+}
+
+fn hook_uses_lfs(path: &Path) -> bool {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() || metadata.len() > HOOK_SCAN_LIMIT {
+        return false;
+    }
+    let Ok(content) = fs::read_to_string(path) else {
+        return false;
+    };
+    content.contains("git-lfs") || content.contains("git lfs")
+}
+
+fn list_local_locks(git: &GitContext, root: &Path) -> Vec<LfsLockEntry> {
+    let Ok(bytes) = git::run(git, root, &["lfs", "locks", "--local", "--json"]) else {
+        return Vec::new();
+    };
+    let Ok(text) = git::text(bytes) else {
+        return Vec::new();
+    };
+    parse_locks_json(&text)
+}
+
+#[derive(Deserialize)]
+struct RawLockOwner {
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RawLockEntry {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    owner: Option<RawLockOwner>,
+    #[serde(default)]
+    locked_at: String,
+}
+
+fn parse_locks_json(output: &str) -> Vec<LfsLockEntry> {
+    let trimmed = output.trim();
+    if trimmed.is_empty() || trimmed == "null" {
+        return Vec::new();
+    }
+    let Ok(raw) = serde_json::from_str::<Vec<RawLockEntry>>(trimmed) else {
+        return Vec::new();
+    };
+    raw.into_iter()
+        .filter_map(|entry| {
+            let path = normalize_repo_path(&entry.path);
+            if path.is_empty() {
+                return None;
+            }
+            Some(LfsLockEntry {
+                id: entry.id,
+                path,
+                owner: entry.owner.map(|owner| owner.name).unwrap_or_default(),
+                locked_at: entry.locked_at,
+            })
+        })
+        .collect()
 }
 
 fn validate_pattern(pattern: &str) -> Result<&str, String> {
@@ -536,6 +830,43 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 - videos/demo (
         assert_eq!(suggest_pattern_for_path("archive.tar.gz"), "*.gz");
         assert_eq!(suggest_pattern_for_path("Makefile"), "Makefile");
         assert_eq!(suggest_pattern_for_path(".env"), ".env");
+        assert_eq!(
+            shared_extension_pattern(&["a/one.psd".into(), "b/two.psd".into()]),
+            Some("*.psd".into())
+        );
+        assert_eq!(
+            shared_extension_pattern(&["a/one.psd".into(), "b/two.png".into()]),
+            None
+        );
+        assert_eq!(shared_extension_pattern(&[]), None);
+    }
+
+    #[test]
+    fn parses_local_locks_json() {
+        let json = r#"[
+            {"id":"101","path":"assets\\hero.psd","owner":{"name":"Alice"},"locked_at":"2026-11-29T10:00:00Z"},
+            {"id":"102","path":"docs/manual.pdf"}
+        ]"#;
+        assert_eq!(
+            parse_locks_json(json),
+            vec![
+                LfsLockEntry {
+                    id: "101".into(),
+                    path: "assets/hero.psd".into(),
+                    owner: "Alice".into(),
+                    locked_at: "2026-11-29T10:00:00Z".into(),
+                },
+                LfsLockEntry {
+                    id: "102".into(),
+                    path: "docs/manual.pdf".into(),
+                    owner: String::new(),
+                    locked_at: String::new(),
+                },
+            ]
+        );
+        assert!(parse_locks_json("[]").is_empty());
+        assert!(parse_locks_json("null").is_empty());
+        assert!(parse_locks_json("not json").is_empty());
     }
 
     #[test]
@@ -557,6 +888,7 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 - videos/demo (
         repo.git(&["commit", "-m", "add gitattributes"]);
 
         let overview = inspect(&SYSTEM_GIT, &repo.0).unwrap();
+        assert!(overview.repo_configured);
         assert!(overview
             .tracked_patterns
             .iter()
@@ -565,17 +897,21 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 - videos/demo (
 
     #[cfg(unix)]
     #[test]
-    fn end_to_end_inspect_install_track_and_untrack_with_git_wrapper() {
+    fn end_to_end_smartgit_lfs_operations_with_git_wrapper() {
         use std::os::unix::fs::PermissionsExt;
 
         let repo = TempRepo::new();
         repo.write("README.md", "hello\n");
-        repo.git(&["add", "README.md"]);
+        std::fs::create_dir_all(repo.0.join("assets")).unwrap();
+        repo.write("assets/hero.psd", "binary\n");
+        repo.git(&["add", "README.md", "assets/hero.psd"]);
         repo.git(&["commit", "-m", "initial"]);
 
         let real_git = crate::git::find_executable().expect("git in PATH");
         let wrapper_repo = TempRepo::new();
         let wrapper = wrapper_repo.0.join("git-wrapper");
+        let log_file = wrapper_repo.0.join("lfs-calls.log");
+        let locks_file = wrapper_repo.0.join("locks.txt");
         let script = format!(
             r#"#!/bin/sh
 export GIT_CONFIG_GLOBAL=/dev/null
@@ -602,6 +938,7 @@ done
 if [ "$found_lfs" -eq 1 ]; then
     sub="$1"
     shift
+    printf '%s %s\n' "$sub" "$*" >> "{log}"
     case "$sub" in
         version)
             echo "git-lfs/3.5.1 (test)"
@@ -627,8 +964,25 @@ if [ "$found_lfs" -eq 1 ]; then
                 echo "Listing excluded patterns"
                 exit 0
             fi
-            if [ "$1" = "--" ]; then shift; fi
-            printf '%s filter=lfs diff=lfs merge=lfs -text\n' "$1" >> .gitattributes
+            extra=""
+            while [ "$#" -gt 0 ]; do
+                case "$1" in
+                    --lockable)
+                        extra=" lockable"
+                        shift
+                        ;;
+                    --)
+                        shift
+                        break
+                        ;;
+                    *)
+                        break
+                        ;;
+                esac
+            done
+            for pat in "$@"; do
+                printf '%s filter=lfs diff=lfs merge=lfs -text%s\n' "$pat" "$extra" >> .gitattributes
+            done
             exit 0
             ;;
         untrack)
@@ -637,6 +991,50 @@ if [ "$found_lfs" -eq 1 ]; then
                 grep -v -F "$1 filter=lfs" .gitattributes > .gitattributes.tmp || true
                 mv .gitattributes.tmp .gitattributes
             fi
+            exit 0
+            ;;
+        lock)
+            if [ "$1" = "--" ]; then shift; fi
+            printf '%s\n' "$1" >> "{locks}"
+            echo "Locked $1"
+            exit 0
+            ;;
+        unlock)
+            if [ "$1" = "--force" ]; then shift; fi
+            if [ "$1" = "--" ]; then shift; fi
+            if [ -f "{locks}" ]; then
+                grep -v -F -x "$1" "{locks}" > "{locks}.tmp" || true
+                mv "{locks}.tmp" "{locks}"
+            fi
+            echo "Unlocked $1"
+            exit 0
+            ;;
+        locks)
+            if [ -f "{locks}" ] && [ -s "{locks}" ]; then
+                printf '['
+                first=1
+                while IFS= read -r path; do
+                    if [ "$first" -eq 0 ]; then printf ','; fi
+                    first=0
+                    printf '{{"id":"1","path":"%s","owner":{{"name":"Alice"}},"locked_at":"2026-11-29T10:00:00Z"}}' "$path"
+                done < "{locks}"
+                printf ']\n'
+            else
+                echo '[]'
+            fi
+            exit 0
+            ;;
+        prune)
+            case " $* " in
+                *" --dry-run "*)
+                    echo "4 local objects, 2 retained, done."
+                    echo "2 files would be pruned (12.5 MB)"
+                    ;;
+                *)
+                    echo "4 local objects, 2 retained, done."
+                    echo "Deleting objects: 100% (2/2), done."
+                    ;;
+            esac
             exit 0
             ;;
         status)
@@ -651,7 +1049,9 @@ if [ "$found_lfs" -eq 1 ]; then
 fi
 exec "{git}" "$@"
 "#,
-            git = real_git.display()
+            git = real_git.display(),
+            log = log_file.display(),
+            locks = locks_file.display(),
         );
         fs::write(&wrapper, script).unwrap();
         let mut perms = fs::metadata(&wrapper).unwrap().permissions();
@@ -659,11 +1059,18 @@ exec "{git}" "$@"
         fs::set_permissions(&wrapper, perms).unwrap();
 
         let fake_git = GitContext::new(wrapper.to_string_lossy().into_owned());
+        let cancel = AtomicBool::new(false);
+
+        let before_avail = availability(&fake_git, &repo.0).unwrap();
+        assert!(before_avail.cli_installed);
+        assert!(!before_avail.repo_configured);
+        assert!(before_avail.locked_paths.is_empty());
 
         let before = inspect(&fake_git, &repo.0).unwrap();
         assert!(before.installed);
         assert_eq!(before.version.as_deref(), Some("git-lfs/3.5.1 (test)"));
         assert!(!before.filter_configured);
+        assert!(!before.repo_configured);
         assert!(before.tracked_patterns.is_empty());
         assert_eq!(before.status_entries.len(), 1);
         assert_eq!(before.status_entries[0].path, "assets/hero.psd");
@@ -671,15 +1078,78 @@ exec "{git}" "$@"
         assert_eq!(before.tracked_files[0].state, LfsObjectState::Present);
         assert_eq!(before.tracked_files[0].size.as_deref(), Some("4.2 MB"));
 
-        install_local(&fake_git, &repo.0).unwrap();
-        track(&fake_git, &repo.0, "*.psd").unwrap();
+        install_local_with_options(
+            &fake_git,
+            &repo.0,
+            InstallOptions {
+                force: true,
+                skip_smudge: true,
+            },
+        )
+        .unwrap();
+        let after_install = availability(&fake_git, &repo.0).unwrap();
+        assert!(after_install.repo_configured);
+
+        track_patterns(
+            &fake_git,
+            &repo.0,
+            &["*.psd".into()],
+            TrackOptions { lockable: true },
+        )
+        .unwrap();
         let after_track = inspect(&fake_git, &repo.0).unwrap();
         assert!(after_track.filter_configured);
+        assert!(after_track.repo_configured);
         assert_eq!(after_track.tracked_patterns.len(), 1);
         assert_eq!(after_track.tracked_patterns[0].pattern, "*.psd");
+        assert!(after_track.tracked_patterns[0].lockable);
+
+        assert_eq!(
+            lock_files(&fake_git, &repo.0, &["assets/hero.psd".into()], &cancel).unwrap(),
+            1
+        );
+        let after_lock = availability(&fake_git, &repo.0).unwrap();
+        assert!(after_lock.locked_paths.contains("assets/hero.psd"));
+
+        assert_eq!(
+            unlock_files(
+                &fake_git,
+                &repo.0,
+                &["assets/hero.psd".into()],
+                false,
+                &cancel
+            )
+            .unwrap(),
+            1
+        );
+        let after_unlock = availability(&fake_git, &repo.0).unwrap();
+        assert!(!after_unlock.locked_paths.contains("assets/hero.psd"));
+
+        let dry_run = preview_prune(&fake_git, &repo.0, true, &cancel).unwrap();
+        assert!(dry_run.contains("2 files would be pruned (12.5 MB)"));
+
+        let pruned = prune(
+            &fake_git,
+            &repo.0,
+            PruneOptions {
+                recent: true,
+                verify_remote: true,
+            },
+            &cancel,
+        )
+        .unwrap();
+        assert!(pruned.contains("Deleting objects"));
 
         untrack(&fake_git, &repo.0, "*.psd").unwrap();
         let after_untrack = inspect(&fake_git, &repo.0).unwrap();
         assert!(after_untrack.tracked_patterns.is_empty());
+
+        let log = fs::read_to_string(&log_file).unwrap();
+        assert!(log.contains("install --local --force --skip-smudge"));
+        assert!(log.contains("track --lockable -- *.psd"));
+        assert!(log.contains("lock -- assets/hero.psd"));
+        assert!(log.contains("unlock -- assets/hero.psd"));
+        assert!(log.contains("prune --dry-run --recent"));
+        assert!(log.contains("prune --recent --verify-remote"));
     }
 }
