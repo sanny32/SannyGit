@@ -259,11 +259,44 @@ pub fn button(label: &str) -> Button<'static> {
     Button::new(crate::i18n::tr_msg(label)).min_size(egui::vec2(82.0, 28.0))
 }
 
-pub fn primary(label: &str, palette: Palette) -> Button<'static> {
-    Button::new(RichText::new(crate::i18n::tr_msg(label)).color(palette.on_accent))
-        .min_size(egui::vec2(82.0, 28.0))
-        .fill(palette.accent)
-        .stroke((1.0, palette.accent))
+#[must_use]
+pub struct PrimaryButton {
+    label: String,
+    palette: Palette,
+}
+
+impl egui::Widget for PrimaryButton {
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        let original = ui.visuals().widgets.clone();
+        let corner_radius = original.inactive.corner_radius;
+        {
+            let widgets = &mut ui.visuals_mut().widgets;
+            for (state, color) in [
+                (&mut widgets.noninteractive, self.palette.accent),
+                (&mut widgets.inactive, self.palette.accent),
+                (&mut widgets.hovered, self.palette.accent_hover),
+                (&mut widgets.active, self.palette.accent_active),
+            ] {
+                state.weak_bg_fill = color;
+                state.bg_fill = color;
+                state.bg_stroke = egui::Stroke::new(1.0, color);
+                state.corner_radius = corner_radius;
+            }
+        }
+        let response = ui.add(
+            Button::new(RichText::new(self.label).color(self.palette.on_accent))
+                .min_size(egui::vec2(82.0, 28.0)),
+        );
+        ui.visuals_mut().widgets = original;
+        response
+    }
+}
+
+pub fn primary(label: &str, palette: Palette) -> PrimaryButton {
+    PrimaryButton {
+        label: crate::i18n::tr_msg(label),
+        palette,
+    }
 }
 
 #[cfg(test)]
@@ -611,6 +644,127 @@ mod tests {
                 heights.windows(2).all(|h| (h[0] - h[1]).abs() < 1.0),
                 "Header height changed: {heights:?}"
             );
+        }
+    }
+
+    #[test]
+    fn primary_button_highlights_on_hover_and_press_without_affecting_disabled_or_neighbor_buttons()
+    {
+        use crate::theme::InterfaceStyle;
+
+        fn rect_style(
+            output: &egui::FullOutput,
+            target: egui::Rect,
+        ) -> (egui::Color32, egui::Color32, egui::CornerRadius) {
+            output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(rect)
+                        if (rect.rect.min - target.min).length() < 1.5
+                            && (rect.rect.max - target.max).length() < 1.5 =>
+                    {
+                        Some((rect.fill, rect.stroke.color, rect.corner_radius))
+                    }
+                    _ => None,
+                })
+                .expect("primary button rect missing")
+        }
+
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            for interface in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
+                let palette = interface.palette(theme);
+                assert_ne!(palette.accent, palette.accent_hover);
+                assert_ne!(palette.accent, palette.accent_active);
+                assert_ne!(palette.accent_hover, palette.accent_active);
+
+                let ctx = egui::Context::default();
+                install_fonts(&ctx);
+                theme.apply_style(&ctx, interface);
+
+                let render = |events: Vec<egui::Event>, enabled: bool| {
+                    let mut primary_rect = egui::Rect::NOTHING;
+                    let mut neighbor_rect = egui::Rect::NOTHING;
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(400.0, 200.0),
+                            )),
+                            events,
+                            ..Default::default()
+                        },
+                        |ui| {
+                            egui::CentralPanel::default().show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    primary_rect =
+                                        ui.add_enabled(enabled, primary("OK", palette)).rect;
+                                    neighbor_rect = ui.add(button("Cancel")).rect;
+                                });
+                            });
+                        },
+                    );
+                    output.textures_delta.clear();
+                    (output, primary_rect, neighbor_rect)
+                };
+
+                let (_, rect, _) = render(vec![], true);
+                let (idle_output, _, neighbor_rect) = render(vec![], true);
+                let (idle_fill, idle_stroke, idle_radius) = rect_style(&idle_output, rect);
+                assert_eq!(idle_fill, palette.accent);
+                assert_eq!(idle_stroke, palette.accent);
+
+                let (neighbor_fill, neighbor_stroke, _) = rect_style(&idle_output, neighbor_rect);
+                assert_eq!(neighbor_fill, palette.panel_alt);
+                assert_eq!(neighbor_stroke, palette.border);
+
+                let center = rect.center();
+                render(vec![egui::Event::PointerMoved(center)], true);
+                let (hover_output, _, _) = render(vec![egui::Event::PointerMoved(center)], true);
+                let (hover_fill, hover_stroke, hover_radius) = rect_style(&hover_output, rect);
+                assert_eq!(hover_fill, palette.accent_hover);
+                assert_eq!(hover_stroke, palette.accent_hover);
+                assert_eq!(hover_radius, idle_radius);
+
+                render(
+                    vec![
+                        egui::Event::PointerMoved(center),
+                        egui::Event::PointerButton {
+                            pos: center,
+                            button: egui::PointerButton::Primary,
+                            pressed: true,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    true,
+                );
+                let (active_output, _, _) = render(vec![], true);
+                let (active_fill, active_stroke, active_radius) = rect_style(&active_output, rect);
+                assert_eq!(active_fill, palette.accent_active);
+                assert_eq!(active_stroke, palette.accent_active);
+                assert_eq!(active_radius, idle_radius);
+
+                render(
+                    vec![egui::Event::PointerButton {
+                        pos: center,
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    true,
+                );
+
+                // Disabled primary button stays dimmed accent even under pointer hover/press.
+                render(vec![egui::Event::PointerMoved(egui::Pos2::ZERO)], false);
+                let (disabled_idle, _, _) = render(vec![], false);
+                let (disabled_idle_fill, _, _) = rect_style(&disabled_idle, rect);
+                render(vec![egui::Event::PointerMoved(center)], false);
+                let (disabled_hover, _, _) = render(vec![], false);
+                let (disabled_hover_fill, _, _) = rect_style(&disabled_hover, rect);
+                assert_eq!(disabled_hover_fill, disabled_idle_fill);
+                assert_ne!(disabled_hover_fill, palette.accent_hover);
+                assert_ne!(disabled_hover_fill, palette.accent_active);
+            }
         }
     }
 }
