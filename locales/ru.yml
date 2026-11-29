@@ -27,7 +27,6 @@
 ? 500 commits per page; 10,000 loaded commits maximum. Search applies to loaded history only. More retains existing rows; Reload updates the snapshot.
 : '500 коммитов на страницу; не более 10 000 загруженных коммитов. Поиск охватывает только загруженную историю. Кнопка «Ещё» сохраняет существующие строки; перезагрузка обновляет снимок.'
 A desktop Git client built with Rust and egui.: 'Настольный клиент Git на Rust и egui.'
-A simple Git client: 'Простой клиент Git'
 AI: AI
 AI Provider: 'Провайдер ИИ'
 AI connection failed: 'Не удалось подключиться к ИИ'
@@ -809,9 +808,9 @@ tools:
   light_theme: Светлая тема
   preferences: Настройки…
 toolbar:
-  pull: Получ.
-  sync: Синхр.
-  push: Отпр.
+  pull: Получить
+  sync: Обновить
+  push: Отправить
   stage: В индекс
   unstage: Убрать
   discard: Сброс
@@ -819,7 +818,7 @@ toolbar:
   log: История
   merge: Слияние
   rebase: Ребейз
-  settings: Настр.
+  settings: Настройки
 view:
   refresh: Обновить
 window:

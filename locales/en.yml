@@ -27,7 +27,6 @@
 ? 500 commits per page; 10,000 loaded commits maximum. Search applies to loaded history only. More retains existing rows; Reload updates the snapshot.
 : 500 commits per page; 10,000 loaded commits maximum. Search applies to loaded history only. More retains existing rows; Reload updates the snapshot.
 A desktop Git client built with Rust and egui.: A desktop Git client built with Rust and egui.
-A simple Git client: A simple Git client
 AI: AI
 AI Provider: AI Provider
 AI connection failed: AI connection failed

@@ -206,7 +206,7 @@ fn brand_caption(ui: &mut Ui, palette: Palette) {
     }
     ui.label(title);
     ui.label(
-        RichText::new(crate::i18n::tr_msg("A simple Git client"))
+        RichText::new("A simple Git client")
             .size(ABOUT_CAPTION_FONT_SIZE)
             .color(palette.muted),
     );
