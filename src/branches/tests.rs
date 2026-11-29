@@ -1023,3 +1023,70 @@ fn upstream_delta_preserves_both_sides_of_divergence() {
     assert_eq!(parse_delta(""), Some((0, 0)));
     assert_eq!(parse_delta("gone"), None);
 }
+
+#[test]
+fn load_marks_branches_checked_out_in_other_worktrees_and_switch_rejects_them() {
+    let repo = committed_repo();
+    repo.git(&["branch", "idle"]);
+    let linked = repo.0.join("linked-topic");
+    crate::repository::add_worktree(
+        &SYSTEM_GIT,
+        &repo.0,
+        &linked,
+        "topic",
+        true,
+        &std::sync::atomic::AtomicBool::new(false),
+    )
+    .unwrap();
+
+    let main_refs = load(&SYSTEM_GIT, &repo.0).unwrap().refs;
+    let main_ref = main_refs
+        .iter()
+        .find(|entry| entry.full_name == "refs/heads/main")
+        .unwrap();
+    let topic_ref = main_refs
+        .iter()
+        .find(|entry| entry.full_name == "refs/heads/topic")
+        .unwrap();
+    let idle_ref = main_refs
+        .iter()
+        .find(|entry| entry.full_name == "refs/heads/idle")
+        .unwrap();
+    assert!(main_ref.current);
+    assert!(main_ref.worktree_path.is_none());
+    assert!(!topic_ref.current);
+    let marked_linked = topic_ref
+        .worktree_path
+        .as_deref()
+        .expect("topic should be marked with its linked worktree path");
+    assert_eq!(
+        Path::new(marked_linked).canonicalize().unwrap(),
+        linked.canonicalize().unwrap()
+    );
+    assert!(idle_ref.worktree_path.is_none());
+
+    let err = switch(&SYSTEM_GIT, &repo.0, "refs/heads/topic").unwrap_err();
+    assert!(err.contains("another worktree"), "unexpected error: {err}");
+    assert!(err.contains(marked_linked), "unexpected error: {err}");
+    assert_eq!(git::load(&SYSTEM_GIT, &repo.0).unwrap().branch, "main");
+
+    let linked_refs = load(&SYSTEM_GIT, &linked).unwrap().refs;
+    let main_from_linked = linked_refs
+        .iter()
+        .find(|entry| entry.full_name == "refs/heads/main")
+        .unwrap();
+    let topic_from_linked = linked_refs
+        .iter()
+        .find(|entry| entry.full_name == "refs/heads/topic")
+        .unwrap();
+    assert!(topic_from_linked.current);
+    assert!(topic_from_linked.worktree_path.is_none());
+    let marked_main = main_from_linked
+        .worktree_path
+        .as_deref()
+        .expect("main should be marked when viewed from the linked worktree");
+    assert_eq!(
+        Path::new(marked_main).canonicalize().unwrap(),
+        repo.0.canonicalize().unwrap()
+    );
+}

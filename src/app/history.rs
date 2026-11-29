@@ -658,6 +658,7 @@ mod tests {
             upstream_remote: None,
             upstream_delta: None,
             upstream_gone: false,
+            worktree_path: None,
             tag_subject: None,
             current: true,
             kind: crate::models::RefKind::Local,

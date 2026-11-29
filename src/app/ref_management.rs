@@ -217,6 +217,7 @@ pub struct BranchState {
     pub tag_dialog_open: bool,
     pub(super) last_reset_strategy: crate::branches::ResetStrategy,
     pub remote_checkout: Option<super::RemoteCheckoutDialog>,
+    pub worktree_checkout: Option<super::WorktreeCheckoutDialog>,
     pub ref_dialog: Option<Dialog>,
     pub create_from_commit: Option<String>,
     pub new_branch_name: String,
@@ -249,6 +250,7 @@ impl Default for BranchState {
             tag_dialog_open: false,
             last_reset_strategy: Default::default(),
             remote_checkout: None,
+            worktree_checkout: None,
             ref_dialog: None,
             create_from_commit: None,
             new_branch_name: String::new(),
@@ -322,6 +324,9 @@ impl SannyGitApp {
             }) {
                 None => Some("Select a local branch"),
                 Some(entry) if entry.current => Some("The current branch cannot be deleted"),
+                Some(entry) if entry.worktree_path.is_some() => {
+                    Some("This branch is checked out in another worktree and cannot be deleted.")
+                }
                 Some(_) => None,
             }
         })

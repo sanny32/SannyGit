@@ -1208,6 +1208,7 @@ impl SannyGitApp {
         self.branches.new_tag_name.clear();
         self.branches.new_tag_message.clear();
         self.branches.remote_checkout = None;
+        self.branches.worktree_checkout = None;
         self.network_dialog = None;
         self.stash_dialog = None;
         self.discard_dialog = None;

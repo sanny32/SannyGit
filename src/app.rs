@@ -325,6 +325,12 @@ pub struct RemoteCheckoutDialog {
     pub new_name: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorktreeCheckoutDialog {
+    pub branch: String,
+    pub path: String,
+}
+
 pub struct RenameBranchDialog {
     pub source: String,
     pub name: String,
@@ -661,6 +667,7 @@ impl SannyGitApp {
             || self.abort_merge_dialog.is_some()
             || self.revert_merge_dialog.is_some()
             || self.branches.remote_checkout.is_some()
+            || self.branches.worktree_checkout.is_some()
             || self.branches.branch_dialog_open
             || self.branches.rename_branch_dialog.is_some()
             || self.branches.tag_dialog_open
@@ -1286,6 +1293,7 @@ impl SannyGitApp {
             self.branches.new_tag_name.clear();
             self.branches.new_tag_message.clear();
             self.branches.remote_checkout = None;
+            self.branches.worktree_checkout = None;
             self.network_dialog = None;
             self.stash_dialog = None;
             self.discard_dialog = None;
@@ -1752,6 +1760,18 @@ impl SannyGitApp {
                 return;
             }
         }
+        if let Some(local) = self.branches.entries.iter().find(|r| {
+            r.full_name == self.branches.selected_branch && r.kind == crate::models::RefKind::Local
+        }) {
+            if let Some(path) = &local.worktree_path {
+                self.branches.worktree_checkout = Some(WorktreeCheckoutDialog {
+                    branch: local.name.clone(),
+                    path: path.clone(),
+                });
+                self.error = None;
+                return;
+            }
+        }
         let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         let target = self.branches.selected_branch.clone();
         self.state_current = false;
@@ -1770,6 +1790,20 @@ impl SannyGitApp {
         });
     }
 
+    pub fn open_checked_out_worktree(&mut self, new_window: bool) {
+        if self.busy() {
+            return;
+        }
+        let Some(dialog) = self.branches.worktree_checkout.take() else {
+            return;
+        };
+        if new_window {
+            self.run_repository_job(repositories::Job::NewRepositoryWindow(dialog.path));
+        } else {
+            self.open_repository(dialog.path);
+        }
+    }
+
     pub fn checkout_remote(
         &mut self,
         remote: String,
@@ -1778,6 +1812,24 @@ impl SannyGitApp {
         if let Some(reason) = self.branch_base_blocker() {
             self.error = Some(reason.into());
             return false;
+        }
+        if let crate::branches::RemoteChoice::Local(local) = &choice {
+            if let Some(branch) = self
+                .branches
+                .entries
+                .iter()
+                .find(|r| r.kind == crate::models::RefKind::Local && r.full_name == *local)
+            {
+                if let Some(path) = &branch.worktree_path {
+                    self.branches.remote_checkout = None;
+                    self.branches.worktree_checkout = Some(WorktreeCheckoutDialog {
+                        branch: branch.name.clone(),
+                        path: path.clone(),
+                    });
+                    self.error = None;
+                    return true;
+                }
+            }
         }
         let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         self.state_current = false;
@@ -2957,7 +3009,8 @@ impl eframe::App for SannyGitApp {
             && self.push_up_to.is_none()
             && self.conflict_dialog.is_none()
             && self.abort_merge_dialog.is_none()
-            && self.branches.remote_checkout.is_none();
+            && self.branches.remote_checkout.is_none()
+            && self.branches.worktree_checkout.is_none();
         self.tracking.update(
             root,
             allow_tracking,

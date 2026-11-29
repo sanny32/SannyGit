@@ -23,7 +23,7 @@ instruction to implement every phase.
 | Area | What works |
 | --- | --- |
 | Repository | Add or create, clone, search, close, groups, move between groups, reveal in the file manager, copy path, open in a new window |
-| Worktrees | Add, remove, prune |
+| Worktrees | Add, remove, prune; local branches checked out in another worktree are marked, and checkout offers to open that worktree (in-place or in a new window) |
 | Working tree | Status, unified diff, stage and unstage whole files, ignore, commit and amend, staged-only commit, OpenAI-compatible commit messages |
 | Discard | One regular file or symbolic link, after review, up to 2 MiB |
 | Stash | Save, including untracked files, apply, pop, drop, with a preview |
@@ -47,7 +47,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | SmartGit command | SannyGit |
 | --- | --- |
 | Add or Create, Clone, Search, Close, Settings, Edit Git Config | Present |
-| Add / Remove / Prune Worktree | Present. Branches that belong to another worktree are not marked, and checkout does not open that worktree |
+| Add / Remove / Prune Worktree | Present. Local branches checked out in another worktree are marked, and checkout offers to open that worktree |
 | Mark as Favorite, Rename | Present. Persisted in repository preferences |
 | Open in Terminal, Open in VS Code | Terminal row is disabled. There is no editor command |
 | Select Obsolete Repositories | Absent |

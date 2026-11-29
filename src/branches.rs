@@ -26,7 +26,10 @@ pub fn load(git: &GitContext, root: &Path) -> Result<RefSnapshot, String> {
             "refs/tags/",
         ],
     )?;
-    let refs = parse(&output)?;
+    let mut refs = parse(&output)?;
+    if let Ok(trees) = crate::repository::worktrees(git, root) {
+        mark_other_worktrees(&mut refs, root, &trees);
+    }
     let has_head = !git::run(git, root, &["rev-parse", "--revs-only", "HEAD"])?.is_empty();
     Ok(RefSnapshot { refs, has_head })
 }
@@ -188,6 +191,7 @@ fn parse(bytes: &[u8]) -> Result<Vec<BranchRef>, String> {
                 .then(|| parse_delta(fields[6]))
                 .flatten(),
             upstream_gone: false,
+            worktree_path: None,
             current: fields[4] == "*",
             kind,
         });
@@ -232,6 +236,31 @@ fn mark_missing_upstreams(refs: &mut [BranchRef], upstream_refs: Vec<Option<Stri
             continue;
         };
         entry.upstream_gone = remotes.contains(remote) && !loaded.contains(upstream.as_str());
+    }
+}
+
+fn mark_other_worktrees(
+    refs: &mut [BranchRef],
+    root: &Path,
+    trees: &[crate::repository::Worktree],
+) {
+    let root_text = root.to_string_lossy();
+    let active_canonical = root.canonicalize().ok();
+    for entry in refs
+        .iter_mut()
+        .filter(|entry| entry.kind == RefKind::Local && !entry.current)
+    {
+        entry.worktree_path = trees
+            .iter()
+            .find(|tree| {
+                !tree.bare
+                    && tree.branch.as_deref() == Some(entry.name.as_str())
+                    && !crate::repository::same_path(&tree.path, &root_text)
+                    && active_canonical.as_ref().is_none_or(|active| {
+                        Path::new(&tree.path).canonicalize().ok().as_ref() != Some(active)
+                    })
+            })
+            .map(|tree| tree.path.clone());
     }
 }
 
@@ -342,6 +371,12 @@ pub fn switch(git: &GitContext, root: &Path, full_name: &str) -> Result<(), Stri
         return Err("This branch is already checked out.".into());
     }
     if target.kind == RefKind::Local {
+        if let Some(path) = &target.worktree_path {
+            return Err(format!(
+                "Branch '{}' is already checked out in another worktree ({path}). Open that worktree instead.",
+                target.name
+            ));
+        }
         if let Some(reason) = name_hint(&target.name) {
             return Err(reason.into());
         }

@@ -10,6 +10,8 @@
 '%{count} changes': '%{count} changes'
 '%{count} files selected': '%{count} files selected'
 '%{count} staged': '%{count} staged'
+'%{name} (worktree)': '%{name} (worktree)'
+'%{name} (worktree: %{path})': '%{name} (worktree: %{path})'
 '(%{count} files)': '(%{count} files)'
 '* if repository commit references non-pushed submodule commit': '* if repository commit references non-pushed submodule commit'
 ? '*.lock
@@ -219,6 +221,7 @@ Do you want to push changes up to this commit?: Do you want to push changes up t
 Don't create local branch (detached HEAD): Don't create local branch (detached HEAD)
 Don't show again: Don't show again
 Double-click the file to open Conflict Solver: Double-click the file to open Conflict Solver
+Double-click to open worktree: Double-click to open worktree
 Double-clicking a local file: Double-clicking a local file
 Download remote branches and tags without changing your working tree.: Download remote branches and tags without changing your working tree.
 Drag the graph column separator to show more lanes.: Drag the graph column separator to show more lanes.
@@ -401,11 +404,14 @@ Only available when the reviewed remote branch is not an ancestor of the local b
 Only obsolete administrative metadata is removed; working directories are not deleted.: Only obsolete administrative metadata is removed; working directories are not deleted.
 Open: Open
 Open File: Open File
+Open Worktree: Open Worktree
+Open Worktree…: Open Worktree…
 Open a repository and wait for the current operation: Open a repository and wait for the current operation
 Open a repository and wait until its history is loaded: Open a repository and wait until its history is loaded
 Open and refresh a repository with commits; wait for the current operation: Open and refresh a repository with commits; wait for the current operation
 Open and refresh a repository; wait for the current operation: Open and refresh a repository; wait for the current operation
 Open directory chooser: Open directory chooser
+Open in New Window: Open in New Window
 Open in Terminal: Open in Terminal
 Open repository: Open repository
 Open the history of the current branch: Open the history of the current branch
@@ -413,6 +419,8 @@ Open the history of this file: Open the history of this file
 OpenAI API: OpenAI API
 OpenAI-compatible API or local server: OpenAI-compatible API or local server
 Opening an external terminal is not implemented yet: Opening an external terminal is not implemented yet
+Opening will add and open this worktree in the repository list.: Opening will add and open this worktree in the repository list.
+Opening will switch the active repository to this worktree.: Opening will switch the active repository to this worktree.
 Operation failed: Operation failed
 Operation failed; inspect the current state before retrying: Operation failed; inspect the current state before retrying
 Operation in progress…: Operation in progress…
@@ -677,6 +685,8 @@ The selected branch must have a tracked branch: The selected branch must have a 
 The selected lines are removed from the working tree. Other changes in the file stay.: The selected lines are removed from the working tree. Other changes in the file stay.
 The source remote is no longer configured: The source remote is no longer configured
 Theirs: Theirs
+This branch is already checked out in another worktree.: This branch is already checked out in another worktree.
+This branch is checked out in another worktree and cannot be deleted.: This branch is checked out in another worktree and cannot be deleted.
 This commit cannot be pushed without rewriting the remote branch.: This commit cannot be pushed without rewriting the remote branch.
 This commit is not on the current branch.: This commit is not on the current branch.
 This file has no editable text. Use Take Ours or Take Theirs from the file menu.: This file has no editable text. Use Take Ours or Take Theirs from the file menu.
@@ -717,6 +727,8 @@ Warnings and errors: Warnings and errors
 What do you want to do?: What do you want to do?
 What is sent when you generate a commit message.: What is sent when you generate a commit message.
 Working Tree: Working Tree
+'Worktree:': 'Worktree:'
+'Worktree: %{path}': 'Worktree: %{path}'
 Worktrees updated: Worktrees updated
 Yesterday: Yesterday
 Your changes in Conflict Solver will be lost.: Your changes in Conflict Solver will be lost.
