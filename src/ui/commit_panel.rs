@@ -32,21 +32,21 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         ui.add_enabled_ui(!app.busy(), |ui| {
             eframe::egui::ComboBox::from_id_salt("commit.contents")
                 .width(98.0)
-                .selected_text(crate::i18n::tr_msg(app.commit.contents.label()))
+                .selected_text(crate::i18n::tr_msg(app.workspace.commit.contents.label()))
                 .show_ui(ui, |ui| {
                     for mode in [
                         crate::git::CommitContents::All,
                         crate::git::CommitContents::Staged,
                     ] {
                         ui.selectable_value(
-                            &mut app.commit.contents,
+                            &mut app.workspace.commit.contents,
                             mode,
                             crate::i18n::tr_msg(mode.label()),
                         );
                     }
                 });
         });
-        let staged = app.changes.iter().filter(|c| c.staged).count();
+        let staged = app.workspace.changes.iter().filter(|c| c.staged).count();
         ui.label(
             RichText::new(crate::i18n::tr_args(
                 "%{count} staged",
@@ -64,7 +64,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 "Commit contents and message options",
                 || {
                     let mut entries = Vec::new();
-                    if app.commit.generating_message {
+                    if app.workspace.commit.generating_message {
                         entries.push(Entry::item(
                             "Cancel generation",
                             true,
@@ -83,7 +83,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     );
                     entries.push(Entry::item(
                         "Repository AI settings…",
-                        app.repositories.get(app.selected_repository).is_some(),
+                        app.repository_list
+                            .repositories
+                            .get(app.repository_list.selected_repository)
+                            .is_some(),
                         MessageAction::Settings,
                     ));
                     entries
@@ -97,7 +100,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             }
 
             let blocker = app.generate_commit_message_blocker();
-            let generating = app.commit.generating_message;
+            let generating = app.workspace.commit.generating_message;
             if icons::action(
                 ui,
                 if generating {
@@ -109,7 +112,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             )
             .help_text(if generating {
                 crate::i18n::tr_msg("Cancel commit message generation")
-            } else if app.commit.contents == crate::git::CommitContents::All {
+            } else if app.workspace.commit.contents == crate::git::CommitContents::All {
                 crate::i18n::tr_msg(
                     "Generate a commit message from all changes, including new files",
                 )
@@ -150,15 +153,15 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 let response = ui.add(
-                                    TextEdit::multiline(&mut app.commit.message)
+                                    TextEdit::multiline(&mut app.workspace.commit.message)
                                         .id(eframe::egui::Id::unique("commit.message"))
                                         .frame(Frame::NONE.inner_margin(Margin::symmetric(6, 4)))
                                         .desired_rows(1)
                                         .desired_width(f32::INFINITY)
                                         .min_size(Vec2::new(0.0, editor_height)),
                                 );
-                                if app.commit.message.trim().is_empty() {
-                                    app.commit.last_generation_tokens = None;
+                                if app.workspace.commit.message.trim().is_empty() {
+                                    app.workspace.commit.last_generation_tokens = None;
                                 }
                                 response
                             })
@@ -175,16 +178,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     border,
                     StrokeKind::Inside,
                 );
-                if app.commit.generating_message {
+                if app.workspace.commit.generating_message {
                     let time = ui.input(|input| input.time);
                     draw_generation_animation(ui, editor.response.rect, time, palette);
-                } else if app.preferences.show_commit_token_usage {
-                    if let Some(usage) = app.commit.last_generation_tokens {
+                } else if app.settings.preferences.show_commit_token_usage {
+                    if let Some(usage) = app.workspace.commit.last_generation_tokens {
                         draw_token_usage_badge(
                             ui,
                             editor.response.rect,
                             usage,
-                            app.commit.session_generation_tokens,
+                            app.workspace.commit.session_generation_tokens,
                             palette,
                         );
                     }
@@ -193,7 +196,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let blocker = app.amend_blocker();
-                let mut amend = app.commit.amend;
+                let mut amend = app.workspace.commit.amend;
                 if ui.add_enabled(
                     blocker.is_none(),
                     eframe::egui::Checkbox::new(
@@ -208,12 +211,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let blocker = app.commit_blocker();
-                    let label = crate::i18n::tr_msg(if app.commit.amend { "Amend" } else { "Commit" });
-                    let response = if app.interface_style == crate::theme::InterfaceStyle::Modern {
+                    let label = crate::i18n::tr_msg(if app.workspace.commit.amend { "Amend" } else { "Commit" });
+                    let response = if app.settings.interface_style == crate::theme::InterfaceStyle::Modern {
                         ui.add_enabled(
                             blocker.is_none(),
                             super::controls::dialog_style::primary(
-                                if app.commit.amend { "✓  Amend" } else { "✓  Commit" },
+                                if app.workspace.commit.amend { "✓  Amend" } else { "✓  Commit" },
                                 palette,
                             ),
                         )
@@ -224,7 +227,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         )
                     };
                     if response
-                        .help_text(crate::i18n::tr_msg(match (app.commit.amend, app.commit.contents) {
+                        .help_text(crate::i18n::tr_msg(match (app.workspace.commit.amend, app.workspace.commit.contents) {
                             (false, crate::git::CommitContents::All) => "Commit all changes, including new files",
                             (false, crate::git::CommitContents::Staged) => "Commit staged changes only; preserve unstaged changes",
                             (true, crate::git::CommitContents::All) => "Replace the last commit with this message and all changes, including new files",
@@ -442,9 +445,9 @@ mod tests {
             crate::theme::install_fonts(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
-            app.commit.message = "Keep this draft in place.".into();
-            app.commit.last_generation_tokens = Some(usage);
-            app.commit.session_generation_tokens = 5_000;
+            app.workspace.commit.message = "Keep this draft in place.".into();
+            app.workspace.commit.last_generation_tokens = Some(usage);
+            app.workspace.commit.session_generation_tokens = 5_000;
             let render = |app: &mut SannyGitApp| {
                 let mut output = context.run_ui(
                     RawInput {
@@ -482,9 +485,9 @@ mod tests {
                     )
                 })
             };
-            app.preferences.show_commit_token_usage = true;
+            app.settings.preferences.show_commit_token_usage = true;
             let shown = render(&mut app);
-            app.preferences.show_commit_token_usage = false;
+            app.settings.preferences.show_commit_token_usage = false;
             let hidden = render(&mut app);
             assert!(badge_visible(&shown), "token badge missing in {theme:?}");
             assert!(
@@ -496,8 +499,8 @@ mod tests {
                 message_pos(&hidden),
                 "hiding token counts moved the message in {theme:?}"
             );
-            assert_eq!(app.commit.last_generation_tokens, Some(usage));
-            assert_eq!(app.commit.session_generation_tokens, 5_000);
+            assert_eq!(app.workspace.commit.last_generation_tokens, Some(usage));
+            assert_eq!(app.workspace.commit.session_generation_tokens, 5_000);
         }
     }
 
@@ -514,7 +517,7 @@ mod tests {
                     egui_extras::install_image_loaders(&context);
                     theme.apply_style(&context, style);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
+                    app.settings.interface_style = style;
                     let short_draft = "Existing draft\n\nKeep this text readable.";
                     let merge_draft = format!(
                         "Merge branch 'feature'\n\n# Conflicts:\n{}",
@@ -528,20 +531,20 @@ mod tests {
                         .enumerate()
                     {
                         let draft = if frame < 4 { short_draft } else { &merge_draft };
-                        app.commit.message = draft.into();
+                        app.workspace.commit.message = draft.into();
                         let typed = frame == 3;
                         if typed {
                             context.memory_mut(|memory| {
                                 memory.request_focus(egui::Id::unique("commit.message"));
                             });
                         }
-                        app.commit.contents = if frame % 2 == 0 {
+                        app.workspace.commit.contents = if frame % 2 == 0 {
                             crate::git::CommitContents::All
                         } else {
                             crate::git::CommitContents::Staged
                         };
-                        app.commit.generating_message = generating;
-                        app.commit.amend = generating;
+                        app.workspace.commit.generating_message = generating;
+                        app.workspace.commit.amend = generating;
                         let input = egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                             time: Some(frame as f64 * 0.75),
@@ -567,13 +570,13 @@ mod tests {
                         });
                         output.textures_delta.clear();
                         if typed {
-                            assert_eq!(app.commit.message, format!("{draft} More text."));
+                            assert_eq!(app.workspace.commit.message, format!("{draft} More text."));
                             let text_pos = output
                                 .shapes
                                 .iter()
                                 .find_map(|shape| match &shape.shape {
                                     Shape::Text(text)
-                                        if text.galley.job.text == app.commit.message =>
+                                        if text.galley.job.text == app.workspace.commit.message =>
                                     {
                                         Some(text.pos)
                                     }
@@ -590,7 +593,7 @@ mod tests {
                                 memory.surrender_focus(egui::Id::unique("commit.message"));
                             });
                         } else {
-                            assert_eq!(app.commit.message, draft);
+                            assert_eq!(app.workspace.commit.message, draft);
                         }
                     }
                 }

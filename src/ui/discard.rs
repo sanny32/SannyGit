@@ -6,9 +6,9 @@ use eframe::egui::{self, RichText};
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
-    let current = app.state_current;
+    let current = app.view_is_current();
     let palette = app.palette();
-    let Some(dialog) = app.discard_dialog.as_mut() else {
+    let Some(dialog) = app.dialogs.discard_dialog.as_mut() else {
         return;
     };
     let mut cancel = false;
@@ -25,7 +25,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     };
     let description = if multiple && removing {
         "Delete the selected tracked files from the working tree and stage their removal. Local edits and any conflict stages for these paths will be lost."
-    } else if multiple && app.merging {
+    } else if multiple && app.workspace.merging {
         "Restore staged and conflicted paths to HEAD, restore unstaged edits from the index, and delete untracked files. Paths absent from HEAD may be removed."
     } else if multiple {
         "Restore tracked files from the index and permanently delete untracked files. Unstaged edits are lost; staged contents are preserved. Review every selected path before confirming."
@@ -90,7 +90,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     match dialog_style::DialogOutcome::from_actions(cancel, submit.then_some(()), reload) {
-        dialog_style::DialogOutcome::Closed => app.discard_dialog = None,
+        dialog_style::DialogOutcome::Closed => app.dialogs.discard_dialog = None,
         dialog_style::DialogOutcome::Submitted(()) => app.confirm_discard(),
         dialog_style::DialogOutcome::Reload => app.reload_discard(),
         dialog_style::DialogOutcome::Open => {}
@@ -119,10 +119,10 @@ mod tests {
                 dialog.paths.push("another/selected/path".into());
                 let prepared = dialog.prepared.take();
                 let mut app = SannyGitApp::with_theme(theme);
-                app.discard_dialog = Some(dialog);
+                app.dialogs.discard_dialog = Some(dialog);
                 let mut baseline = None;
                 for stage in 0..4 {
-                    let dialog = app.discard_dialog.as_mut().unwrap();
+                    let dialog = app.dialogs.discard_dialog.as_mut().unwrap();
                     dialog.prepared = if stage == 0 { None } else { prepared.clone() };
                     dialog.running = stage == 2;
                     dialog.error = (stage == 3).then(|| "Failure details ".repeat(100));
@@ -166,13 +166,13 @@ mod tests {
                         let (_repo, dialog) = crate::mock_data::discard_dialog(&SYSTEM_GIT, action);
                         let prepared = dialog.prepared.clone();
                         let mut app = SannyGitApp::with_theme(theme);
-                        app.interface_style = style;
-                        app.state_current = true;
-                        app.discard_dialog = Some(dialog);
+                        app.settings.interface_style = style;
+                        app.set_view_current(true);
+                        app.dialogs.discard_dialog = Some(dialog);
                         let mut baseline = None;
                         let mut buttons = None;
                         for stage in 0..6 {
-                            let dialog = app.discard_dialog.as_mut().unwrap();
+                            let dialog = app.dialogs.discard_dialog.as_mut().unwrap();
                             match stage {
                                 0 => dialog.prepared = None,
                                 1 => dialog.prepared = prepared.clone(),
@@ -268,12 +268,12 @@ mod tests {
             let index = repo.git(&["ls-files", "--stage"]);
             let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
             let snapshot = crate::git::load(&SYSTEM_GIT, &repo.0).unwrap();
-            app.repositories.push(snapshot.repository);
-            app.changes = snapshot.changes;
-            app.selected_repository = 0;
-            app.selection.active = 0;
-            app.state_current = true;
-            app.discard_dialog = Some(dialog);
+            app.repository_list.repositories.push(snapshot.repository);
+            app.workspace.changes = snapshot.changes;
+            app.repository_list.selected_repository = 0;
+            app.workspace.selection.active = 0;
+            app.set_view_current(true);
+            app.dialogs.discard_dialog = Some(dialog);
             let render = |app: &mut SannyGitApp, events| {
                 let mut output = ctx.run_ui(
                     egui::RawInput {
@@ -317,7 +317,7 @@ mod tests {
                     ],
                 );
             }
-            assert!(app.discard_dialog.is_none());
+            assert!(app.dialogs.discard_dialog.is_none());
             assert!(!app.busy());
             assert_eq!(std::fs::read(path).unwrap(), bytes);
             assert_eq!(repo.git(&["ls-files", "--stage"]), index);

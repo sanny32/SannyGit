@@ -115,7 +115,7 @@ fn main() -> eframe::Result<()> {
             #[cfg(target_os = "windows")]
             if let Err(error) = native_window::prepare_root_presentation(&creation_context.egui_ctx)
             {
-                app.error = Some(error.to_string());
+                app.workspace.error = Some(error.to_string());
             }
             Ok(Box::new(app))
         }),

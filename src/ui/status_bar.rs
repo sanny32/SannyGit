@@ -25,7 +25,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let status = if app.tag_patch_pending() {
         crate::i18n::tr_msg("Exporting patch…")
     } else {
-        crate::i18n::tr_msg(&app.status)
+        crate::i18n::tr_msg(&app.workspace.status)
     };
     Panel::bottom("working_tree.v3.status")
         .exact_size(HEIGHT)
@@ -56,7 +56,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 ui.separator();
                 ui.label(crate::i18n::tr_args(
                     "%{count} changes",
-                    &[("count", &app.changes.len().to_string())],
+                    &[("count", &app.workspace.changes.len().to_string())],
                 ));
                 ui.separator();
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -73,7 +73,11 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         }
                         ui.separator();
                     }
-                    if let Some(repository) = app.repositories.get(app.selected_repository) {
+                    if let Some(repository) = app
+                        .repository_list
+                        .repositories
+                        .get(app.repository_list.selected_repository)
+                    {
                         ui.scope(|ui| {
                             ui.set_max_width(ui.available_width() * 0.45);
                             ui.add(Label::new(&repository.path).truncate());
@@ -83,7 +87,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         let show_cancel =
-                            app.background_progress_only && app.manager.cancel.is_some();
+                            app.workspace.background_progress_only && app.manager.cancel.is_some();
                         let reserve = if show_cancel {
                             CANCEL_MESSAGE_GAP + CANCEL_SIZE.x
                         } else {
@@ -110,7 +114,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 }
 
 fn show_operation_cancel(ui: &mut Ui, app: &mut SannyGitApp) {
-    if !(app.background_progress_only && app.manager.cancel.is_some()) {
+    if !(app.workspace.background_progress_only && app.manager.cancel.is_some()) {
         return;
     }
     let palette = app.palette();
@@ -130,23 +134,28 @@ fn show_operation_cancel(ui: &mut Ui, app: &mut SannyGitApp) {
 
 fn open_ai_settings(app: &mut SannyGitApp) {
     let path = app
+        .repository_list
         .repositories
-        .get(app.selected_repository)
+        .get(app.repository_list.selected_repository)
         .map(|repository| repository.path.clone());
     let overrides = path.as_ref().is_some_and(|path| {
-        app.repository_llm_configs.contains_key(path)
-            || app.repository_llm_instructions.contains_key(path)
+        app.settings.repository_llm_configs.contains_key(path)
+            || app.settings.repository_llm_instructions.contains_key(path)
     });
     if overrides {
         app.open_repository_llm_settings();
     } else {
         app.open_settings();
-        app.settings_window.page = SettingsPage::Llm;
+        app.settings.settings_window.page = SettingsPage::Llm;
     }
 }
 
 fn connection_indicator(app: &SannyGitApp) -> Option<(Icon, String)> {
-    let path = &app.repositories.get(app.selected_repository)?.path;
+    let path = &app
+        .repository_list
+        .repositories
+        .get(app.repository_list.selected_repository)?
+        .path;
     // The chosen provider is already in the saved settings. Startup must not
     // read the API key or the provider session to decide which icon to show.
     // An open settings dialog may already have copied its draft into the live
@@ -160,8 +169,8 @@ fn connection_indicator(app: &SannyGitApp) -> Option<(Icon, String)> {
         // Login, logout, and the one-shot session check own this state.
         // Painting must not read the credential store to decide the icon.
         let signed_in = match config.subscription_provider {
-            SubscriptionProvider::ChatGpt => app.settings_window.chatgpt_status,
-            SubscriptionProvider::Copilot => app.settings_window.copilot_status,
+            SubscriptionProvider::ChatGpt => app.settings.settings_window.chatgpt_status,
+            SubscriptionProvider::Copilot => app.settings.settings_window.copilot_status,
         } == AiConnectionStatus::Connected;
         if !signed_in {
             return None;
@@ -207,8 +216,8 @@ mod tests {
     }
 
     fn open_repository(app: &mut SannyGitApp, path: &str) {
-        app.repositories = vec![repository(path)];
-        app.selected_repository = 0;
+        app.repository_list.repositories = vec![repository(path)];
+        app.repository_list.selected_repository = 0;
         app.branches.current_branch = "main".into();
     }
 
@@ -218,8 +227,8 @@ mod tests {
             let context = Context::default();
             let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
             open_repository(&mut app, "/project");
-            app.llm_config.chatgpt_subscription = true;
-            app.llm_config.subscription_provider = provider;
+            app.settings.llm_config.chatgpt_subscription = true;
+            app.settings.llm_config.subscription_provider = provider;
 
             let reads = crate::llm::CREDENTIAL_READS.with(|reads| reads.get());
             context
@@ -232,11 +241,11 @@ mod tests {
             );
 
             assert!(matches!(
-                app.settings_window.chatgpt_status,
+                app.settings.settings_window.chatgpt_status,
                 AiConnectionStatus::Unknown
             ));
             assert!(matches!(
-                app.settings_window.copilot_status,
+                app.settings.settings_window.copilot_status,
                 AiConnectionStatus::Unknown
             ));
             assert!(connection_indicator(&app).is_none());
@@ -251,9 +260,9 @@ mod tests {
         ThemeChoice::Light.apply(&context);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         open_repository(&mut app, r"D:\repositories\example");
-        app.llm_config.chatgpt_subscription = true;
-        app.llm_config.subscription_provider = SubscriptionProvider::Copilot;
-        app.settings_window.copilot_status = AiConnectionStatus::SignedOut;
+        app.settings.llm_config.chatgpt_subscription = true;
+        app.settings.llm_config.subscription_provider = SubscriptionProvider::Copilot;
+        app.settings.settings_window.copilot_status = AiConnectionStatus::SignedOut;
         let mut output = context.run_ui(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(980.0, 220.0))),
@@ -270,8 +279,8 @@ mod tests {
     #[test]
     fn indicator_follows_the_saved_provider_for_the_open_repository() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.llm_config.chatgpt_subscription = true;
-        app.llm_config.subscription_provider = SubscriptionProvider::Copilot;
+        app.settings.llm_config.chatgpt_subscription = true;
+        app.settings.llm_config.subscription_provider = SubscriptionProvider::Copilot;
         assert!(connection_indicator(&app).is_none());
 
         open_repository(&mut app, "/project");
@@ -284,28 +293,28 @@ mod tests {
             AiConnectionStatus::ChangingSession,
             AiConnectionStatus::Failed,
         ] {
-            app.settings_window.copilot_status = status;
-            app.settings_window.chatgpt_status = AiConnectionStatus::Connected;
+            app.settings.settings_window.copilot_status = status;
+            app.settings.settings_window.chatgpt_status = AiConnectionStatus::Connected;
             assert_eq!(connection_indicator(&app), None);
         }
-        app.settings_window.copilot_status = AiConnectionStatus::Connected;
+        app.settings.settings_window.copilot_status = AiConnectionStatus::Connected;
         assert_eq!(connection_indicator(&app), copilot);
         assert_eq!(
             crate::llm::CREDENTIAL_READS.with(|reads| reads.get()),
             reads
         );
 
-        app.llm_config.subscription_provider = SubscriptionProvider::ChatGpt;
-        app.settings_window.chatgpt_status = AiConnectionStatus::SignedOut;
-        app.settings_window.copilot_status = AiConnectionStatus::Connected;
+        app.settings.llm_config.subscription_provider = SubscriptionProvider::ChatGpt;
+        app.settings.settings_window.chatgpt_status = AiConnectionStatus::SignedOut;
+        app.settings.settings_window.copilot_status = AiConnectionStatus::Connected;
         assert_eq!(connection_indicator(&app), None);
-        app.settings_window.chatgpt_status = AiConnectionStatus::Connected;
+        app.settings.settings_window.chatgpt_status = AiConnectionStatus::Connected;
         assert_eq!(
             connection_indicator(&app),
             Some((Icon::OpenAi, "OpenAI (ChatGPT)".into()))
         );
 
-        app.repository_llm_configs.insert(
+        app.settings.repository_llm_configs.insert(
             "/project".into(),
             Config {
                 endpoint: "http://localhost:11434/v1/chat/completions".into(),
@@ -324,19 +333,19 @@ mod tests {
     fn indicator_keeps_the_applied_connection_until_settings_are_saved() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         open_repository(&mut app, "/project");
-        app.llm_config.chatgpt_subscription = true;
-        app.llm_config.subscription_provider = SubscriptionProvider::Copilot;
-        app.settings_window.copilot_status = AiConnectionStatus::Connected;
+        app.settings.llm_config.chatgpt_subscription = true;
+        app.settings.llm_config.subscription_provider = SubscriptionProvider::Copilot;
+        app.settings.settings_window.copilot_status = AiConnectionStatus::Connected;
         let applied = Some((Icon::GitHub, "GitHub Copilot".into()));
         assert_eq!(connection_indicator(&app), applied);
 
         app.open_repository_llm_settings();
-        app.settings_window.llm.config.chatgpt_subscription = false;
-        app.settings_window.llm.config.endpoint =
+        app.settings.settings_window.llm.config.chatgpt_subscription = false;
+        app.settings.settings_window.llm.config.endpoint =
             "http://localhost:1234/v1/chat/completions".into();
-        app.settings_window.llm.config.model = "google/gemma-4-e2b".into();
+        app.settings.settings_window.llm.config.model = "google/gemma-4-e2b".into();
         app.sync_global_ai_connection_from_draft();
-        app.settings_window.llm_repositories.insert(
+        app.settings.settings_window.llm_repositories.insert(
             "/project".into(),
             crate::app::LlmSettings {
                 config: Config {
@@ -347,31 +356,35 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert!(!app.llm_config.chatgpt_subscription);
+        assert!(!app.settings.llm_config.chatgpt_subscription);
         assert_eq!(connection_indicator(&app), applied);
 
-        app.settings_window.llm.config.chatgpt_subscription = true;
-        app.settings_window.llm.config.subscription_provider = SubscriptionProvider::ChatGpt;
-        app.settings_window.chatgpt_status = AiConnectionStatus::Connected;
+        app.settings.settings_window.llm.config.chatgpt_subscription = true;
+        app.settings
+            .settings_window
+            .llm
+            .config
+            .subscription_provider = SubscriptionProvider::ChatGpt;
+        app.settings.settings_window.chatgpt_status = AiConnectionStatus::Connected;
         app.sync_global_ai_connection_from_draft();
         assert_eq!(
-            app.llm_config.subscription_provider,
+            app.settings.llm_config.subscription_provider,
             SubscriptionProvider::ChatGpt
         );
         assert_eq!(connection_indicator(&app), applied);
 
         app.discard_unsaved_global_ai_connection();
-        assert!(app.llm_config.chatgpt_subscription);
+        assert!(app.settings.llm_config.chatgpt_subscription);
         assert_eq!(
-            app.llm_config.subscription_provider,
+            app.settings.llm_config.subscription_provider,
             SubscriptionProvider::Copilot
         );
         assert_eq!(connection_indicator(&app), applied);
 
         app.open_repository_llm_settings();
-        app.settings_window.llm.config.chatgpt_subscription = false;
+        app.settings.settings_window.llm.config.chatgpt_subscription = false;
         app.sync_global_ai_connection_from_draft();
-        app.repository_llm_configs.insert(
+        app.settings.repository_llm_configs.insert(
             "/project".into(),
             Config {
                 endpoint: "http://localhost:1234/v1/chat/completions".into(),
@@ -392,7 +405,7 @@ mod tests {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         open_repository(&mut app, "/project");
         let reads = crate::llm::CREDENTIAL_READS.with(|reads| reads.get());
-        assert!(app.llm_config.api_key.is_empty());
+        assert!(app.settings.llm_config.api_key.is_empty());
         assert_eq!(
             connection_indicator(&app),
             Some((Icon::Code, "OpenAI (gpt-4.1-mini)".into()))
@@ -402,36 +415,36 @@ mod tests {
             reads
         );
 
-        app.llm_config.api_key = "  ".into();
+        app.settings.llm_config.api_key = "  ".into();
         assert_eq!(
             connection_indicator(&app),
             Some((Icon::Code, "OpenAI (gpt-4.1-mini)".into()))
         );
 
-        app.llm_config.endpoint = "https://api.kimi.ai/coding/v1/chat/completions".into();
-        app.llm_config.model = "kimi-for-coding".into();
+        app.settings.llm_config.endpoint = "https://api.kimi.ai/coding/v1/chat/completions".into();
+        app.settings.llm_config.model = "kimi-for-coding".into();
         assert_eq!(
             connection_indicator(&app),
             Some((Icon::Code, "Kimi (kimi-for-coding)".into()))
         );
 
-        app.llm_config.endpoint = "http://127.0.0.1:1234/v1/chat/completions".into();
-        app.llm_config.model.clear();
+        app.settings.llm_config.endpoint = "http://127.0.0.1:1234/v1/chat/completions".into();
+        app.settings.llm_config.model.clear();
         assert_eq!(
             connection_indicator(&app),
             Some((Icon::Code, "OpenAI-compatible API".into()))
         );
 
-        app.llm_config.endpoint = "http://localhost:11434/v1/chat/completions".into();
+        app.settings.llm_config.endpoint = "http://localhost:11434/v1/chat/completions".into();
         assert_eq!(
             connection_indicator(&app),
             Some((Icon::Code, "Ollama (local)".into()))
         );
 
-        app.llm_config.api_key.clear();
-        app.llm_config.endpoint = crate::llm::DEFAULT_ENDPOINT.into();
-        app.llm_config.model = crate::llm::DEFAULT_MODEL.into();
-        app.repository_llm_configs.insert(
+        app.settings.llm_config.api_key.clear();
+        app.settings.llm_config.endpoint = crate::llm::DEFAULT_ENDPOINT.into();
+        app.settings.llm_config.model = crate::llm::DEFAULT_MODEL.into();
+        app.settings.repository_llm_configs.insert(
             "/project".into(),
             Config {
                 endpoint: "https://api.example.test/v1/chat/completions".into(),
@@ -445,8 +458,8 @@ mod tests {
             Some((Icon::Code, "OpenAI-compatible API (custom-model)".into()))
         );
 
-        app.repositories.push(repository("/other"));
-        app.selected_repository = 1;
+        app.repository_list.repositories.push(repository("/other"));
+        app.repository_list.selected_repository = 1;
         assert_eq!(
             connection_indicator(&app),
             Some((Icon::Code, "OpenAI (gpt-4.1-mini)".into()))
@@ -480,9 +493,9 @@ mod tests {
             let mut app = SannyGitApp::with_theme(theme);
             let path = r"D:\repositories\example".to_owned();
             open_repository(&mut app, &path);
-            app.llm_config.chatgpt_subscription = true;
-            app.llm_config.subscription_provider = SubscriptionProvider::Copilot;
-            app.settings_window.copilot_status = AiConnectionStatus::Connected;
+            app.settings.llm_config.chatgpt_subscription = true;
+            app.settings.llm_config.subscription_provider = SubscriptionProvider::Copilot;
+            app.settings.settings_window.copilot_status = AiConnectionStatus::Connected;
             let size = Vec2::new(980.0, 220.0);
             let mut output = context.run_ui(
                 RawInput {
@@ -510,21 +523,22 @@ mod tests {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         open_repository(&mut app, "/project");
         open_ai_settings(&mut app);
-        assert!(app.settings_window.open);
-        assert_eq!(app.settings_window.page, SettingsPage::Llm);
-        assert!(app.settings_window.llm_repository.is_none());
+        assert!(app.settings.settings_window.open);
+        assert_eq!(app.settings.settings_window.page, SettingsPage::Llm);
+        assert!(app.settings.settings_window.llm_repository.is_none());
 
-        app.repository_llm_instructions
+        app.settings
+            .repository_llm_instructions
             .insert("/project".into(), "Project instructions".into());
         open_ai_settings(&mut app);
         assert_eq!(
-            app.settings_window.llm_repository.as_deref(),
+            app.settings.settings_window.llm_repository.as_deref(),
             Some("/project")
         );
-        assert_eq!(app.settings_window.page, SettingsPage::Llm);
+        assert_eq!(app.settings.settings_window.page, SettingsPage::Llm);
 
-        app.repository_llm_instructions.clear();
-        app.repository_llm_configs.insert(
+        app.settings.repository_llm_instructions.clear();
+        app.settings.repository_llm_configs.insert(
             "/other".into(),
             Config {
                 model: "repo-model".into(),
@@ -532,13 +546,13 @@ mod tests {
             },
         );
         open_ai_settings(&mut app);
-        assert!(app.settings_window.llm_repository.is_none());
+        assert!(app.settings.settings_window.llm_repository.is_none());
 
-        app.repositories.push(repository("/other"));
-        app.selected_repository = 1;
+        app.repository_list.repositories.push(repository("/other"));
+        app.repository_list.selected_repository = 1;
         open_ai_settings(&mut app);
         assert_eq!(
-            app.settings_window.llm_repository.as_deref(),
+            app.settings.settings_window.llm_repository.as_deref(),
             Some("/other")
         );
     }
@@ -551,9 +565,9 @@ mod tests {
         ThemeChoice::Light.apply(&context);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         open_repository(&mut app, r"D:\repositories\example");
-        app.llm_config.chatgpt_subscription = true;
-        app.llm_config.subscription_provider = SubscriptionProvider::Copilot;
-        app.settings_window.copilot_status = AiConnectionStatus::Connected;
+        app.settings.llm_config.chatgpt_subscription = true;
+        app.settings.llm_config.subscription_provider = SubscriptionProvider::Copilot;
+        app.settings.settings_window.copilot_status = AiConnectionStatus::Connected;
         let size = Vec2::new(980.0, 220.0);
         let render = |app: &mut SannyGitApp, events| {
             let mut output = context.run_ui(
@@ -587,9 +601,9 @@ mod tests {
                 ],
             );
         }
-        assert!(app.settings_window.open);
-        assert_eq!(app.settings_window.page, SettingsPage::Llm);
-        assert!(app.settings_window.llm_repository.is_none());
+        assert!(app.settings.settings_window.open);
+        assert_eq!(app.settings.settings_window.page, SettingsPage::Llm);
+        assert!(app.settings.settings_window.llm_repository.is_none());
     }
 
     fn text_rects(shapes: &[ClippedShape], expected: &str) -> Vec<Rect> {
@@ -620,15 +634,15 @@ mod tests {
                     theme.apply(&ctx);
                     theme.apply_style(&ctx, style);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
-                    app.repositories.push(Repository {
+                    app.settings.interface_style = style;
+                    app.repository_list.repositories.push(Repository {
                         name: "Test".into(),
                         path: "D:/repositories/example".into(),
                     });
-                    app.selected_repository = 0;
+                    app.repository_list.selected_repository = 0;
                     app.branches.current_branch = "main".into();
-                    app.status = "Syncing with remote…".into();
-                    app.background_progress_only = true;
+                    app.workspace.status = "Syncing with remote…".into();
+                    app.workspace.background_progress_only = true;
                     app.manager.cancel = Some(Arc::new(AtomicBool::new(false)));
 
                     let render = |app: &mut SannyGitApp, events: Vec<Event>| {
@@ -734,13 +748,14 @@ mod tests {
                             .is_some_and(|cancel| cancel.load(Ordering::Relaxed)),
                         "Clicking the cross did not cancel"
                     );
-                    assert_eq!(app.status, "Cancelling operation…");
+                    assert_eq!(app.workspace.status, "Cancelling operation…");
 
                     app.manager.cancel = Some(Arc::new(AtomicBool::new(false)));
-                    app.background_progress_only = true;
-                    app.status = "Pull in progress…".repeat(12);
+                    app.workspace.background_progress_only = true;
+                    app.workspace.status = "Pull in progress…".repeat(12);
                     let output = render(&mut app, vec![]);
-                    let messages = text_rects(&output.shapes, &crate::i18n::tr_msg(&app.status));
+                    let messages =
+                        text_rects(&output.shapes, &crate::i18n::tr_msg(&app.workspace.status));
                     assert_eq!(messages.len(), 1);
                     let cancel = ctx
                         .data(|data| data.get_temp::<Rect>(super::operation_cancel_id()))
@@ -754,8 +769,8 @@ mod tests {
                     assert!(window.contains_rect(cancel));
 
                     app.manager.cancel = None;
-                    app.background_progress_only = false;
-                    app.status = "Idle".into();
+                    app.workspace.background_progress_only = false;
+                    app.workspace.status = "Idle".into();
                     let output = render(&mut app, vec![]);
                     assert!(text_rects(&output.shapes, "Syncing with remote…").is_empty());
                     let idle = text_rects(&output.shapes, &crate::i18n::tr_msg("Idle"));

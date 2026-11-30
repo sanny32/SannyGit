@@ -17,13 +17,17 @@ pub struct Dialog {
 impl SannyGitApp {
     pub fn open_push_up_to(&mut self, commit: String) {
         if self.busy()
-            || !self.state_current
+            || !self.view_is_current()
             || !self.branches.current
             || !branches::is_commit_id(&commit)
         {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let Some(branch) = self.branches.entries.iter().find(|entry| {
@@ -33,13 +37,14 @@ impl SannyGitApp {
         };
         let root = repository.path.clone();
         let subject = self
+            .workspace
             .history
             .commits
             .iter()
             .find(|entry| entry.hash == commit)
             .map(|entry| entry.subject().to_owned())
             .unwrap_or_else(|| commit.chars().take(12).collect());
-        self.push_up_to = Some(Dialog {
+        self.dialogs.push_up_to = Some(Dialog {
             root: root.clone(),
             commit: commit.clone(),
             subject,
@@ -53,7 +58,7 @@ impl SannyGitApp {
             root: root.clone(),
             result: remotes::preview_push_up_to(git, std::path::Path::new(&root), &commit),
         }) {
-            self.push_up_to = None;
+            self.dialogs.push_up_to = None;
         }
     }
 
@@ -63,6 +68,7 @@ impl SannyGitApp {
         result: Result<remotes::PushUpToPreview, String>,
     ) {
         let Some(dialog) = self
+            .dialogs
             .push_up_to
             .as_mut()
             .filter(|dialog| crate::repository::same_path(&dialog.root, &root))
@@ -98,15 +104,16 @@ impl SannyGitApp {
     }
 
     pub fn submit_push_up_to(&mut self) {
-        if self.busy() || !self.state_current {
+        if !self.allows(super::Action::MutateCurrent) {
             return;
         }
-        let Some(dialog) = &self.push_up_to else {
+        let Some(dialog) = &self.dialogs.push_up_to else {
             return;
         };
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|repository| crate::repository::same_path(&repository.path, &dialog.root))
         {
             return;
@@ -134,7 +141,7 @@ impl SannyGitApp {
             snapshot: crate::git::load(git, &root),
         });
         if started {
-            self.push_up_to = None;
+            self.dialogs.push_up_to = None;
         }
         self.finish_operation_launch(launch, started);
     }
@@ -177,7 +184,7 @@ mod tests {
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.branches.current = true;
         app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
-        app.history.commits = vec![crate::models::Commit::new(
+        app.workspace.history.commits = vec![crate::models::Commit::new(
             "middle",
             String::new(),
             String::new(),
@@ -187,10 +194,10 @@ mod tests {
             0,
         )];
         app.open_push_up_to("abc".into());
-        assert!(app.push_up_to.is_none() && !app.busy());
+        assert!(app.dialogs.push_up_to.is_none() && !app.busy());
         app.open_push_up_to(middle.clone());
         wait(&mut app);
-        let Some(dialog) = app.push_up_to.as_ref() else {
+        let Some(dialog) = app.dialogs.push_up_to.as_ref() else {
             panic!("push dialog did not open");
         };
         assert!(dialog.error.is_none(), "{:?}", dialog.error);
@@ -200,11 +207,11 @@ mod tests {
         };
         assert!(preview.fast_forward);
         app.submit_push_up_to();
-        assert!(app.push_up_to.is_none() && app.busy());
-        assert_eq!(app.status, "Pushing commits…");
+        assert!(app.dialogs.push_up_to.is_none() && app.busy());
+        assert_eq!(app.workspace.status, "Pushing commits…");
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert_eq!(app.status, "Commits pushed");
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert_eq!(app.workspace.status, "Commits pushed");
         assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), tip);
         assert_eq!(
             repo.git(&["rev-parse", "refs/remotes/origin/main"]).trim(),
@@ -223,7 +230,7 @@ mod tests {
         app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
         app.open_push_up_to(middle.clone());
         wait(&mut app);
-        let Some(dialog) = app.push_up_to.as_ref() else {
+        let Some(dialog) = app.dialogs.push_up_to.as_ref() else {
             panic!("push dialog did not open for a contained commit");
         };
         assert!(dialog.error.is_none(), "{:?}", dialog.error);
@@ -232,7 +239,7 @@ mod tests {
             .as_ref()
             .is_some_and(|preview| preview.already_pushed && !preview.fast_forward));
         app.submit_push_up_to();
-        assert!(app.push_up_to.is_some() && !app.busy());
+        assert!(app.dialogs.push_up_to.is_some() && !app.busy());
     }
 
     #[test]
@@ -257,7 +264,7 @@ mod tests {
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.branches.current = true;
         app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
-        app.history.commits = vec![crate::models::Commit::new(
+        app.workspace.history.commits = vec![crate::models::Commit::new(
             "rewritten",
             String::new(),
             String::new(),
@@ -268,7 +275,11 @@ mod tests {
         )];
         app.open_push_up_to(rewritten.clone());
         wait(&mut app);
-        let dialog = app.push_up_to.as_ref().expect("push dialog did not open");
+        let dialog = app
+            .dialogs
+            .push_up_to
+            .as_ref()
+            .expect("push dialog did not open");
         assert!(!dialog.force_with_lease);
         assert!(dialog
             .preview
@@ -277,7 +288,7 @@ mod tests {
 
         // Without opt-in, submit refuses to start a push.
         app.submit_push_up_to();
-        assert!(app.push_up_to.is_some() && !app.busy());
+        assert!(app.dialogs.push_up_to.is_some() && !app.busy());
         assert_eq!(
             crate::git::text(
                 crate::git::run(&SYSTEM_GIT, &origin, &["rev-parse", "refs/heads/main"]).unwrap()
@@ -288,12 +299,12 @@ mod tests {
         );
 
         // After opting in, submit runs --force-with-lease and updates both remote and tracking ref.
-        app.push_up_to.as_mut().unwrap().force_with_lease = true;
+        app.dialogs.push_up_to.as_mut().unwrap().force_with_lease = true;
         app.submit_push_up_to();
-        assert!(app.push_up_to.is_none() && app.busy());
+        assert!(app.dialogs.push_up_to.is_none() && app.busy());
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert_eq!(app.status, "Commits pushed");
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert_eq!(app.workspace.status, "Commits pushed");
         assert_eq!(
             crate::git::text(
                 crate::git::run(&SYSTEM_GIT, &origin, &["rev-parse", "refs/heads/main"]).unwrap()

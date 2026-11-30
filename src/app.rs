@@ -4,13 +4,13 @@ pub(crate) mod settings;
 use crate::app::tasks::TaskHandle;
 use crate::git::GitContext;
 mod operation;
+mod state;
 mod tasks;
 use operation::OperationKind;
+pub(crate) use state::Action;
 mod commit;
 mod commit_ops;
 mod compare;
-mod sequencer;
-use commit::CommitState;
 pub mod conflict;
 pub mod discard;
 mod errors;
@@ -18,6 +18,7 @@ mod file_selection;
 pub mod merge;
 pub mod ref_management;
 mod remotes;
+mod sequencer;
 pub mod stash;
 pub use remotes::RemoteDialog;
 pub mod diff_actions;
@@ -38,7 +39,7 @@ pub use repositories::{
 #[cfg(test)]
 use std::sync::mpsc;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -170,7 +171,7 @@ enum WorkerResult {
 
 use crate::{
     git, logging,
-    models::{ChangeFile, Repository},
+    models::Repository,
     theme::{InterfaceStyle, Palette, ThemeChoice},
     ui,
 };
@@ -368,67 +369,14 @@ pub struct SannyGitApp {
     native_menu: Option<crate::native_menu::NativeMenu>,
     #[cfg(target_os = "macos")]
     pub(crate) pending_native_edit_events: Vec<eframe::egui::Event>,
-    pub theme: ThemeChoice,
-    pub preferences: crate::preferences::Preferences,
-    pub interface_style: InterfaceStyle,
-    pub settings_window: SettingsWindow,
-    pub llm_config: crate::llm::Config,
-    pub repository_llm_configs: BTreeMap<String, crate::llm::Config>,
-    pub repository_llm_instructions: BTreeMap<String, String>,
-    pub llm_models: ModelCatalog,
-    pub about_dialog: bool,
-    pub welcome_open: bool,
-    pub(crate) welcome_action: WelcomeAction,
-    pub(crate) welcome_repository: Option<String>,
-    welcome_pending: bool,
-    applied_interface_style: InterfaceStyle,
-    pub repositories: Vec<Repository>,
     pub branches: ref_management::BranchState,
-    pub network_dialog: Option<remotes::RemoteDialog>,
-    pub background_progress_only: bool,
-    pub stash_dialog: Option<stash::Dialog>,
-    pub ignore_dialog: Option<file_selection::IgnoreDialog>,
-    pub discard_dialog: Option<discard::Dialog>,
-    pub merge_dialog: Option<merge::Dialog>,
-    pub push_up_to: Option<push_up_to::Dialog>,
-    pub conflict_dialog: Option<conflict::Dialog>,
-    pub abort_merge_dialog: Option<String>,
-    pub revert_merge_dialog: Option<commit_ops::RevertMergeDialog>,
-    pub skip_push_confirmation: bool,
-    pub changes: Vec<ChangeFile>,
-    pub history: history::View,
-    tag_log: Option<history::View>,
-    pub selected_repository: usize,
-    pub selection: file_selection::FileSelection,
-    pub change_filter: ChangeFilter,
-    pub commit: CommitState,
-    pub repository_path: String,
-    pub open_dialog: bool,
-    pub error: Option<String>,
-    pub error_dialogs: errors::ErrorDialogs,
-    /// Never replace unreadable settings with the defaults used for this session.
-    persistence_load_failed: bool,
-    pub status: String,
-    worker: Option<TaskHandle<WorkerResult>>,
-    /// Commit-message generation. It reads a patch and calls the model, so it
-    /// must not take the mutation worker or cancel diff and history reads.
-    generation_worker: Option<TaskHandle<WorkerResult>>,
-    /// Open and reveal requests started while a commit message is generating.
-    external_reader: Option<TaskHandle<WorkerResult>>,
-    /// Active external merge tool processes that trigger a repository refresh on exit.
-    external_merge_watchers: Vec<(String, TaskHandle<()>)>,
-    index_repaint: Option<eframe::egui::Context>,
-    diff_worker: Option<TaskHandle<WorkerResult>>,
-    diff_refresh_pending: bool,
-    working_tree: working_tree::Monitor,
-    loaded_diff: Option<usize>,
-    pub diff_preview: Option<crate::models::DiffPreview>,
-    pub diff_line_selection: BTreeSet<usize>,
-    pub diff_discard: Option<crate::hunk::Request>,
-    pub rename_dialog: Option<diff_actions::RenamePathDialog>,
-    pub state_current: bool,
-    pub merging: bool,
-    pub sequencing: crate::git::Sequencing,
+    pub(crate) workspace: state::WorkspaceState,
+    pub(crate) dialogs: state::DialogsState,
+    pub(crate) settings: state::SettingsState,
+    pub(crate) repository_list: state::RepositoryListState,
+    /// Commit-message generation stays on [`TasksState::generation_worker`] so
+    /// it does not take the mutation worker or cancel diff and history reads.
+    tasks: state::TasksState,
 }
 
 pub(crate) fn clipboard_message(message: String) -> String {
@@ -476,16 +424,16 @@ impl SannyGitApp {
         theme.select(&creation_context.egui_ctx, preferences.follow_system_theme);
 
         let mut app = Self::with_theme(theme);
-        app.index_repaint = Some(creation_context.egui_ctx.clone());
-        app.preferences = preferences;
-        crate::i18n::activate(app.preferences.language);
-        if let Err(error) = logging::configure(app.preferences.log_level) {
-            app.error = Some(error);
+        app.tasks.index_repaint = Some(creation_context.egui_ctx.clone());
+        app.settings.preferences = preferences;
+        crate::i18n::activate(app.settings.preferences.language);
+        if let Err(error) = logging::configure(app.settings.preferences.log_level) {
+            app.workspace.error = Some(error);
         }
         if let Some(error) = persistence_error {
-            app.persistence_load_failed = true;
+            app.settings.persistence_load_failed = true;
             logging::record(logging::Level::Error, format_args!("{error}"));
-            app.error_dialogs.pending.push_back(format!(
+            app.workspace.error_dialogs.pending.push_back(format!(
                 "{error}\nSettings will not be saved in this session to preserve the existing files. Repair the settings file and restart SannyGit."
             ));
         }
@@ -493,27 +441,27 @@ impl SannyGitApp {
             logging::Level::Info,
             format_args!("SannyGit {} started", env!("CARGO_PKG_VERSION")),
         );
-        app.welcome_pending = app.preferences.show_welcome;
-        app.interface_style = interface_style;
-        app.applied_interface_style = interface_style;
-        app.skip_push_confirmation = saved.skip_push_confirmation;
+        app.dialogs.welcome_pending = app.settings.preferences.show_welcome;
+        app.settings.interface_style = interface_style;
+        app.settings.applied_interface_style = interface_style;
+        app.settings.skip_push_confirmation = saved.skip_push_confirmation;
         app.branches.last_reset_strategy = saved.reset_strategy;
         app.tracking.auto_fetch = saved.auto_fetch;
-        app.llm_config = saved.llm_config;
-        app.repository_llm_configs = saved.repository_llm_configs;
-        app.repository_llm_instructions = saved.repository_llm_instructions;
-        app.llm_models = saved.llm_models;
-        app.commit.commit_drafts = saved.commit_drafts;
+        app.settings.llm_config = saved.llm_config;
+        app.settings.repository_llm_configs = saved.repository_llm_configs;
+        app.settings.repository_llm_instructions = saved.repository_llm_instructions;
+        app.settings.llm_models = saved.llm_models;
+        app.workspace.commit.commit_drafts = saved.commit_drafts;
         app.refresh_llm_models(&creation_context.egui_ctx);
         #[cfg(target_os = "macos")]
         {
             app.native_menu = crate::native_menu::NativeMenu::new(
                 &creation_context.egui_ctx,
-                app.preferences.language,
+                app.settings.preferences.language,
             );
         }
         if !saved.repository_paths.is_empty() {
-            app.repositories = saved
+            app.repository_list.repositories = saved
                 .repository_paths
                 .into_iter()
                 .map(|path| Repository {
@@ -540,21 +488,27 @@ impl SannyGitApp {
     }
 
     fn remember_commit_draft(&mut self) {
-        if let Some(repo) = self.repositories.get(self.selected_repository) {
-            self.commit.remember(&repo.path);
+        if let Some(repo) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        {
+            self.workspace.commit.remember(&repo.path);
         }
     }
 
     fn load_commit_draft(&mut self) {
         let path = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repo| repo.path.as_str());
-        self.commit.load(path);
+        self.workspace.commit.load(path);
     }
 
     fn restore_active_repository(&mut self, path: String) {
         if self
+            .repository_list
             .repositories
             .iter()
             .any(|repository| crate::repository::same_path(&repository.path, &path))
@@ -571,138 +525,134 @@ impl SannyGitApp {
             native_menu: None,
             #[cfg(target_os = "macos")]
             pending_native_edit_events: Vec::new(),
-            theme,
-            preferences: crate::preferences::Preferences {
-                follow_system_theme: false,
-                ..Default::default()
-            },
-            interface_style: InterfaceStyle::default(),
-            settings_window: SettingsWindow::new(theme),
-            llm_config: crate::llm::Config::default(),
-            repository_llm_configs: BTreeMap::new(),
-            repository_llm_instructions: BTreeMap::new(),
-            llm_models: ModelCatalog::default(),
-            about_dialog: false,
-            welcome_open: false,
-            welcome_action: WelcomeAction::Reopen,
-            welcome_repository: None,
-            welcome_pending: false,
-            applied_interface_style: InterfaceStyle::default(),
-            repositories: Vec::new(),
             branches: Default::default(),
-            network_dialog: None,
-            background_progress_only: false,
-            stash_dialog: None,
-            ignore_dialog: None,
-            discard_dialog: None,
-            merge_dialog: None,
-            push_up_to: None,
-            conflict_dialog: None,
-            abort_merge_dialog: None,
-            revert_merge_dialog: None,
-            skip_push_confirmation: false,
-            changes: Vec::new(),
-            history: history::View::default(),
-            tag_log: None,
-            selected_repository: usize::MAX,
-            selection: Default::default(),
-            change_filter: ChangeFilter::All,
-            commit: CommitState::default(),
-            repository_path: String::new(),
-            open_dialog: false,
-            error: None,
-            error_dialogs: Default::default(),
-            persistence_load_failed: false,
-            status: "Ready".into(),
-            worker: None,
-            generation_worker: None,
-            external_reader: None,
-            external_merge_watchers: Vec::new(),
-            index_repaint: None,
-            diff_worker: None,
-            diff_refresh_pending: false,
-            working_tree: working_tree::Monitor::default(),
-            loaded_diff: None,
-            diff_preview: None,
-            diff_line_selection: BTreeSet::new(),
-            diff_discard: None,
-            rename_dialog: None,
-            state_current: false,
-            merging: false,
-            sequencing: crate::git::Sequencing::None,
+            workspace: state::WorkspaceState::new(),
+            dialogs: state::DialogsState::new(),
+            settings: state::SettingsState::new(theme),
+            repository_list: state::RepositoryListState::new(),
+            tasks: state::TasksState::default(),
         };
-        crate::i18n::activate(app.preferences.language);
+        crate::i18n::activate(app.settings.preferences.language);
         app
     }
     pub fn selected_diff(&self) -> Option<&crate::models::DiffPreview> {
-        (self.loaded_diff == Some(self.selection.active))
-            .then_some(self.diff_preview.as_ref())
+        (self.workspace.loaded_diff == Some(self.workspace.selection.active))
+            .then_some(self.workspace.diff_preview.as_ref())
             .flatten()
     }
 
     #[cfg(test)]
     pub(crate) fn show_diff_preview_for_test(&mut self, preview: crate::models::DiffPreview) {
-        self.loaded_diff = Some(self.selection.active);
-        self.diff_preview = Some(preview);
+        self.workspace.loaded_diff = Some(self.workspace.selection.active);
+        self.workspace.diff_preview = Some(preview);
     }
 
     fn refresh_llm_models(&mut self, context: &eframe::egui::Context) {
         // Cloud endpoints usually require authentication. Keep their cached
         // models until a key is available, without reading the OS key store.
-        if !self.llm_config.chatgpt_subscription
-            && (self.llm_config.is_local() || !self.llm_config.api_key.trim().is_empty())
+        if !self.settings.llm_config.chatgpt_subscription
+            && (self.settings.llm_config.is_local()
+                || !self.settings.llm_config.api_key.trim().is_empty())
         {
-            self.llm_models
-                .load_at_startup(&self.llm_config, None, context);
+            self.settings
+                .llm_models
+                .load_at_startup(&self.settings.llm_config, None, context);
         }
-        for (path, config) in &self.repository_llm_configs {
+        for (path, config) in &self.settings.repository_llm_configs {
             if !config.chatgpt_subscription
                 && (config.is_local() || !config.api_key.trim().is_empty())
             {
-                self.llm_models.load_at_startup(config, Some(path), context);
+                self.settings
+                    .llm_models
+                    .load_at_startup(config, Some(path), context);
             }
         }
     }
 
+    pub(crate) fn view_is_current(&self) -> bool {
+        self.workspace.view_readiness.is_current()
+    }
+
+    pub(crate) fn set_view_current(&mut self, current: bool) {
+        self.workspace.view_readiness = state::ViewReadiness::from_current(current);
+    }
+
+    pub(crate) fn readiness(&self) -> state::Readiness {
+        let generating = self.workspace.commit.generating_message;
+        let worker = self.tasks.worker.is_some();
+        if self.view_is_current() {
+            state::Readiness::Current { generating, worker }
+        } else {
+            state::Readiness::Stale { generating, worker }
+        }
+    }
+
+    pub(crate) fn repository_open(&self) -> bool {
+        self.repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_some()
+    }
+
+    /// One place for the combinations of freshness, the mutation worker and generation.
+    pub(crate) fn allows(&self, action: Action) -> bool {
+        let readiness = self.readiness();
+        let open = self.repository_open();
+        let idle = !readiness.is_busy();
+        let read = !readiness.blocks_reads();
+        let current = readiness.is_current();
+        let refs = self.branches.current;
+        match action {
+            Action::Idle => idle,
+            Action::MutateCurrent => idle && current,
+            Action::MutateOpen => idle && current && open,
+            Action::RefsCurrent => idle && current && refs,
+            Action::RefsReady => idle && current && refs && open,
+            Action::ViewsReady => read && current && refs && open,
+            Action::Refresh => read && open,
+        }
+    }
+
     pub fn busy(&self) -> bool {
-        self.worker.is_some() || self.commit.generating_message
+        self.readiness().is_busy()
     }
 
     /// A mutation owns the main worker. Commit-message generation does not
     /// block actions that only read files, diffs, or history.
     pub fn blocks_reads(&self) -> bool {
-        self.worker.is_some()
+        self.readiness().blocks_reads()
     }
 
     /// A modal dialog owns interaction with the main window. Secondary windows
     /// like commit details and Conflict Solver remain independent.
     pub fn modal_dialog_open(&self) -> bool {
-        self.settings_window.open
-            || self.welcome_open
-            || self.about_dialog
-            || (!self.background_progress_only && self.operation_dialog_open())
-            || self.error.is_some()
-            || !self.error_dialogs.pending.is_empty()
+        self.settings.settings_window.open
+            || self.dialogs.welcome_open
+            || self.dialogs.about_dialog
+            || (!self.workspace.background_progress_only && self.operation_dialog_open())
+            || self.workspace.error.is_some()
+            || !self.workspace.error_dialogs.pending.is_empty()
     }
 
     fn operation_dialog_open(&self) -> bool {
-        self.open_dialog
+        self.repository_list.open_dialog
             || self.manager.dialog.is_some()
-            || (self.network_dialog.is_some() && !self.remote_confirmation_hidden())
-            || self.stash_dialog.is_some()
-            || self.discard_dialog.is_some()
-            || self.diff_discard.is_some()
-            || self.rename_dialog.is_some()
-            || self.ignore_dialog.is_some()
+            || (self.dialogs.network_dialog.is_some() && !self.remote_confirmation_hidden())
+            || self.dialogs.stash_dialog.is_some()
+            || self.dialogs.discard_dialog.is_some()
+            || self.dialogs.diff_discard.is_some()
+            || self.dialogs.rename_dialog.is_some()
+            || self.dialogs.ignore_dialog.is_some()
             || self.branches.ref_dialog.is_some()
-            || self.merge_dialog.is_some()
-            || self.push_up_to.is_some()
+            || self.dialogs.merge_dialog.is_some()
+            || self.dialogs.push_up_to.is_some()
             || self
+                .dialogs
                 .conflict_dialog
                 .as_ref()
                 .is_some_and(|dialog| dialog.action != crate::conflict::Action::Edit)
-            || self.abort_merge_dialog.is_some()
-            || self.revert_merge_dialog.is_some()
+            || self.dialogs.abort_merge_dialog.is_some()
+            || self.dialogs.revert_merge_dialog.is_some()
             || self.branches.remote_checkout.is_some()
             || self.branches.worktree_checkout.is_some()
             || self.branches.branch_dialog_open
@@ -718,21 +668,22 @@ impl SannyGitApp {
         refresh_branches: bool,
     ) -> OperationLaunch {
         let root = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repository| PathBuf::from(&repository.path))
             .unwrap_or_default();
         let launch = OperationLaunch {
             root,
-            previous_state: self.state_current,
+            previous_state: self.view_is_current(),
             previous_branches: refresh_branches.then_some(self.branches.current),
         };
-        self.state_current = false;
+        self.set_view_current(false);
         if refresh_branches {
             self.branches.current = false;
         }
-        self.error = None;
-        self.status = status.into();
+        self.workspace.error = None;
+        self.workspace.status = status.into();
         launch
     }
 
@@ -742,17 +693,19 @@ impl SannyGitApp {
         status: impl Into<String>,
         refresh_branches: bool,
     ) -> Option<OperationLaunch> {
-        self.repositories.get(self.selected_repository)?;
+        self.repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)?;
         Some(self.mark_operation(status, refresh_branches))
     }
 
     fn finish_operation_launch(&mut self, launch: OperationLaunch, started: bool) -> bool {
         if !started {
-            self.state_current = launch.previous_state;
+            self.set_view_current(launch.previous_state);
             if let Some(current) = launch.previous_branches {
                 self.branches.current = current;
             }
-            self.background_progress_only = false;
+            self.workspace.background_progress_only = false;
             self.manager.cancel = None;
         }
         started
@@ -764,7 +717,7 @@ impl SannyGitApp {
     ) -> bool {
         let started = self.start_worker(job);
         if started {
-            self.background_progress_only = true;
+            self.workspace.background_progress_only = true;
         }
         started
     }
@@ -779,11 +732,11 @@ impl SannyGitApp {
             self.branches.pending = true;
         }
         // A user operation supersedes any in-flight automatic read.
-        self.working_tree.invalidate();
+        self.workspace.working_tree.invalidate();
         self.tracking.cancel();
         // Drop the previous worker before the replacement observes `manager.cancel`.
         // A shared flag would otherwise be raised by that drop and abort the new job.
-        let previous = self.worker.take();
+        let previous = self.tasks.worker.take();
         if previous.as_ref().is_some_and(|task| {
             self.manager
                 .cancel
@@ -793,20 +746,21 @@ impl SannyGitApp {
             self.manager.cancel = None;
         }
         drop(previous);
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context =
+            crate::git::GitContext::new(self.settings.preferences.git_executable.clone());
         match TaskHandle::spawn(
             "sannygit-worker",
-            self.index_repaint.clone(),
+            self.tasks.index_repaint.clone(),
             self.manager.cancel.clone(),
             move |cancel| job(&git_context.with_cancel(cancel)),
         ) {
             Ok(worker) => {
-                self.worker = Some(worker);
+                self.tasks.worker = Some(worker);
                 true
             }
             Err(error) => {
-                self.error = Some(format!("Cannot start background worker: {error}"));
-                self.status = "Operation failed".into();
+                self.workspace.error = Some(format!("Cannot start background worker: {error}"));
+                self.workspace.status = "Operation failed".into();
                 false
             }
         }
@@ -826,10 +780,11 @@ impl SannyGitApp {
         cancel: Option<Arc<AtomicBool>>,
         job: impl FnOnce(&GitContext) -> T + Send + 'static,
     ) -> Result<TaskHandle<T>, String> {
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context =
+            crate::git::GitContext::new(self.settings.preferences.git_executable.clone());
         TaskHandle::spawn(
             "sannygit-view",
-            repaint.or_else(|| self.index_repaint.clone()),
+            repaint.or_else(|| self.tasks.index_repaint.clone()),
             cancel,
             move |cancel| job(&git_context.with_cancel(cancel)),
         )
@@ -837,15 +792,15 @@ impl SannyGitApp {
     }
 
     fn invalidate_view_reads(&mut self) {
-        self.history.invalidate_reads();
-        if let Some(view) = &mut self.tag_log {
+        self.workspace.history.invalidate_reads();
+        if let Some(view) = &mut self.workspace.tag_log {
             view.invalidate_reads();
         }
-        if self.diff_worker.take().is_some() {
+        if self.tasks.diff_worker.take().is_some() {
             if self.selected_diff().is_some() {
-                self.diff_refresh_pending = true;
+                self.tasks.diff_refresh_pending = true;
             } else {
-                self.loaded_diff = None;
+                self.workspace.loaded_diff = None;
             }
         }
     }
@@ -856,27 +811,29 @@ impl SannyGitApp {
 
     fn poll_view_reads(&mut self) {
         self.poll_history_reads();
-        if self.tag_log.is_some() {
+        if self.workspace.tag_log.is_some() {
             self.with_history_window(|app| app.poll_history_reads());
         }
-        if let Some(result) = Self::poll_reader(&mut self.diff_worker) {
+        if let Some(result) = Self::poll_reader(&mut self.tasks.diff_worker) {
             match result {
                 Ok(result) => self.apply_worker_result(result),
-                Err(error) => self.error = Some(error),
+                Err(error) => self.workspace.error = Some(error),
             }
         }
-        if let Some(result) = Self::poll_reader(&mut self.external_reader) {
+        if let Some(result) = Self::poll_reader(&mut self.tasks.external_reader) {
             match result {
                 Ok(result) => self.apply_worker_result(result),
-                Err(error) => self.error = Some(error),
+                Err(error) => self.workspace.error = Some(error),
             }
         }
         let mut refresh_after_merge = false;
         let current_repo = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repository| repository.path.clone());
-        self.external_merge_watchers
+        self.tasks
+            .external_merge_watchers
             .retain(|(repo_path, receiver)| match receiver.poll_next() {
                 Some(Ok(())) | Some(Err(())) => {
                     if current_repo.as_deref() == Some(repo_path.as_str()) {
@@ -892,20 +849,20 @@ impl SannyGitApp {
     }
 
     fn poll_history_reads(&mut self) {
-        if let Some(result) = Self::poll_reader(&mut self.history.history_worker) {
+        if let Some(result) = Self::poll_reader(&mut self.workspace.history.history_worker) {
             match result {
                 Ok(result) => self.apply_worker_result(result),
                 Err(error) => {
-                    self.history.history_loading = false;
-                    self.history.history_session.cancel = None;
-                    self.history.history_error = Some(error);
+                    self.workspace.history.history_loading = false;
+                    self.workspace.history.history_session.cancel = None;
+                    self.workspace.history.history_error = Some(error);
                 }
             }
         }
-        if let Some(result) = Self::poll_reader(&mut self.history.commit_preview_worker) {
+        if let Some(result) = Self::poll_reader(&mut self.workspace.history.commit_preview_worker) {
             match result {
                 Ok(result) => self.apply_worker_result(result),
-                Err(error) => self.history.commit_preview_error = Some(error),
+                Err(error) => self.workspace.history.commit_preview_error = Some(error),
             }
         }
     }
@@ -936,7 +893,12 @@ impl SannyGitApp {
             | MenuAction::GitFlowConfigure
             | MenuAction::RepositorySettings
             | MenuAction::EditRepositoryConfig => {
-                !self.busy() && self.repositories.get(self.selected_repository).is_some()
+                !self.busy()
+                    && self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                        .is_some()
             }
             MenuAction::LfsInstall => self.lfs_install_blocker().is_none(),
             MenuAction::LfsTrack => self.lfs_track_blocker().is_none(),
@@ -985,8 +947,9 @@ impl SannyGitApp {
                 !self.busy()
                     && self.manager.worktree_availability.as_ref().is_some_and(
                         |(path, remove, prune)| {
-                            self.repositories
-                                .get(self.selected_repository)
+                            self.repository_list
+                                .repositories
+                                .get(self.repository_list.selected_repository)
                                 .is_some_and(|r| crate::repository::same_path(&r.path, path))
                                 && if action == MenuAction::RemoveWorktree {
                                     *remove
@@ -1006,17 +969,12 @@ impl SannyGitApp {
             | MenuAction::Close
             | MenuAction::Exit
             | MenuAction::About => true,
-            MenuAction::Refresh | MenuAction::ReloadHistory => {
-                !self.blocks_reads() && self.repositories.get(self.selected_repository).is_some()
-            }
+            MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),
             MenuAction::Unstage => self.selected_staging_allowed(false),
             MenuAction::Commit => self.commit_blocker().is_none(),
             MenuAction::CreateBranch => {
-                !self.busy()
-                    && self.state_current
-                    && self.branches.current
-                    && self.branches.branch_head_exists
+                self.allows(Action::RefsCurrent) && self.branches.branch_head_exists
             }
             MenuAction::SwitchBranch => self.switch_branch_blocker().is_none(),
             MenuAction::RenameBranch => self
@@ -1129,7 +1087,7 @@ impl SannyGitApp {
             MenuAction::EditUserConfig => {
                 self.run_repository_job(RepositoryJob::EditConfig { global: true })
             }
-            MenuAction::Open => self.open_dialog = true,
+            MenuAction::Open => self.repository_list.open_dialog = true,
             MenuAction::Refresh => self.refresh(),
             MenuAction::Stage => self.set_selected_staged(true),
             MenuAction::Unstage => self.set_selected_staged(false),
@@ -1150,17 +1108,17 @@ impl SannyGitApp {
             MenuAction::ReloadHistory => self.reload_history(),
             MenuAction::Preferences => self.open_settings(),
             MenuAction::LightTheme => {
-                self.preferences.follow_system_theme = false;
-                self.theme = ThemeChoice::Light;
+                self.settings.preferences.follow_system_theme = false;
+                self.settings.theme = ThemeChoice::Light;
             }
             MenuAction::DarkTheme => {
-                self.preferences.follow_system_theme = false;
-                self.theme = ThemeChoice::Dark;
+                self.settings.preferences.follow_system_theme = false;
+                self.settings.theme = ThemeChoice::Dark;
             }
             MenuAction::Close | MenuAction::Exit => {
                 context.send_viewport_cmd(eframe::egui::ViewportCommand::Close)
             }
-            MenuAction::About => self.about_dialog = true,
+            MenuAction::About => self.dialogs.about_dialog = true,
         }
         context.request_repaint();
     }
@@ -1194,7 +1152,7 @@ impl SannyGitApp {
                 else {
                     return true;
                 };
-                let bindings: &ShortcutBindings = &self.preferences.shortcuts;
+                let bindings: &ShortcutBindings = &self.settings.preferences.shortcuts;
                 if !editing && crate::ui::branch_shortcut_handles(self, *key, *modifiers) {
                     return true;
                 }
@@ -1223,54 +1181,70 @@ impl SannyGitApp {
     }
 
     fn finish_startup(&mut self) {
-        if self.welcome_pending && !self.busy() && self.error.is_none() {
-            self.welcome_open = self.preferences.show_welcome
-                && self.repositories.get(self.selected_repository).is_none();
-            self.welcome_pending = false;
+        if self.dialogs.welcome_pending && !self.busy() && self.workspace.error.is_none() {
+            self.dialogs.welcome_open = self.settings.preferences.show_welcome
+                && self
+                    .repository_list
+                    .repositories
+                    .get(self.repository_list.selected_repository)
+                    .is_none();
+            self.dialogs.welcome_pending = false;
         }
     }
 
     pub fn palette(&self) -> Palette {
-        self.interface_style.palette(self.theme)
+        self.settings.interface_style.palette(self.settings.theme)
     }
 
     pub fn open_settings(&mut self) {
-        if self.settings_window.chatgpt_models_reader.is_none() {
-            self.settings_window.chatgpt_models_attempted = false;
+        if self
+            .settings
+            .settings_window
+            .chatgpt_models_reader
+            .is_none()
+        {
+            self.settings.settings_window.chatgpt_models_attempted = false;
         }
-        if !std::mem::take(&mut self.settings_window.resume_after_ai_action) {
+        if !std::mem::take(&mut self.settings.settings_window.resume_after_ai_action) {
             self.load_settings_draft();
         }
-        self.settings_window.llm_repository = None;
-        self.settings_window.initial_position_set = false;
-        self.settings_window.initial_position = None;
-        self.settings_window.needs_reveal = true;
-        self.settings_window.open = true;
+        self.settings.settings_window.llm_repository = None;
+        self.settings.settings_window.initial_position_set = false;
+        self.settings.settings_window.initial_position = None;
+        self.settings.settings_window.needs_reveal = true;
+        self.settings.settings_window.open = true;
     }
 
     fn load_settings_draft(&mut self) {
-        self.settings_window.shortcut_filter.clear();
-        self.settings_window.shortcut_selected = None;
-        self.settings_window.shortcut_assign_text.clear();
-        self.settings_window.shortcut_pending = None;
-        self.settings_window.shortcut_conflict = None;
-        self.settings_window.preferences = self.preferences.clone();
-        if self.settings_window.preferences.git_executable.is_empty() {
+        self.settings.settings_window.shortcut_filter.clear();
+        self.settings.settings_window.shortcut_selected = None;
+        self.settings.settings_window.shortcut_assign_text.clear();
+        self.settings.settings_window.shortcut_pending = None;
+        self.settings.settings_window.shortcut_conflict = None;
+        self.settings.settings_window.preferences = self.settings.preferences.clone();
+        if self
+            .settings
+            .settings_window
+            .preferences
+            .git_executable
+            .is_empty()
+        {
             if let Some(path) = git::find_executable() {
-                self.settings_window.preferences.git_executable =
+                self.settings.settings_window.preferences.git_executable =
                     path.to_string_lossy().into_owned();
             }
         }
-        self.settings_window.interface_style = self.interface_style;
-        self.settings_window.theme = self.theme;
-        self.settings_window.auto_fetch = self.tracking.auto_fetch;
-        self.settings_window.skip_push_confirmation = self.skip_push_confirmation;
-        self.settings_window.restore_all_confirmations = false;
-        self.settings_window.llm = LlmSettings {
-            config: self.llm_config.clone(),
+        self.settings.settings_window.interface_style = self.settings.interface_style;
+        self.settings.settings_window.theme = self.settings.theme;
+        self.settings.settings_window.auto_fetch = self.tracking.auto_fetch;
+        self.settings.settings_window.skip_push_confirmation = self.settings.skip_push_confirmation;
+        self.settings.settings_window.restore_all_confirmations = false;
+        self.settings.settings_window.llm = LlmSettings {
+            config: self.settings.llm_config.clone(),
             ..Default::default()
         };
-        self.settings_window.llm_repositories = self
+        self.settings.settings_window.llm_repositories = self
+            .settings
             .repository_llm_configs
             .iter()
             .map(|(path, config)| {
@@ -1283,18 +1257,21 @@ impl SannyGitApp {
                 )
             })
             .collect();
-        self.settings_window.llm_instructions = self.repository_llm_instructions.clone();
+        self.settings.settings_window.llm_instructions =
+            self.settings.repository_llm_instructions.clone();
         // The prompt tab tracks overrides by their dedicated map entry; mirror
         // per-repository configs saved before the instructions were split out.
-        for (path, config) in &self.repository_llm_configs {
-            if config.instructions != self.llm_config.instructions {
-                self.settings_window
+        for (path, config) in &self.settings.repository_llm_configs {
+            if config.instructions != self.settings.llm_config.instructions {
+                self.settings
+                    .settings_window
                     .llm_instructions
                     .entry(path.clone())
                     .or_insert_with(|| config.instructions.clone());
             }
         }
-        self.settings_window.global_ai_connection_snapshot = Some((&self.llm_config).into());
+        self.settings.settings_window.global_ai_connection_snapshot =
+            Some((&self.settings.llm_config).into());
     }
 
     pub(crate) fn strip_repository_connection_mode(
@@ -1324,44 +1301,51 @@ impl SannyGitApp {
     }
 
     pub(crate) fn sync_global_ai_connection_from_draft(&mut self) {
-        let draft = &self.settings_window.llm.config;
-        self.llm_config.chatgpt_subscription = draft.chatgpt_subscription;
-        self.llm_config.subscription_provider = draft.subscription_provider;
+        let draft = &self.settings.settings_window.llm.config;
+        self.settings.llm_config.chatgpt_subscription = draft.chatgpt_subscription;
+        self.settings.llm_config.subscription_provider = draft.subscription_provider;
         if draft.chatgpt_subscription {
-            self.llm_config
+            self.settings
+                .llm_config
                 .subscription_models
                 .clone_from(&draft.subscription_models);
         }
-        for config in self.repository_llm_configs.values_mut() {
-            Self::strip_repository_connection_mode(config, &self.llm_config);
+        for config in self.settings.repository_llm_configs.values_mut() {
+            Self::strip_repository_connection_mode(config, &self.settings.llm_config);
         }
     }
 
     pub(crate) fn revert_global_ai_connection(&mut self) {
-        let Some(snapshot) = self.settings_window.global_ai_connection_snapshot.clone() else {
+        let Some(snapshot) = self
+            .settings
+            .settings_window
+            .global_ai_connection_snapshot
+            .clone()
+        else {
             return;
         };
-        self.llm_config.chatgpt_subscription = snapshot.chatgpt_subscription;
-        self.llm_config.subscription_provider = snapshot.subscription_provider;
-        self.llm_config.subscription_models = snapshot.subscription_models;
-        for config in self.repository_llm_configs.values_mut() {
-            Self::strip_repository_connection_mode(config, &self.llm_config);
+        self.settings.llm_config.chatgpt_subscription = snapshot.chatgpt_subscription;
+        self.settings.llm_config.subscription_provider = snapshot.subscription_provider;
+        self.settings.llm_config.subscription_models = snapshot.subscription_models;
+        for config in self.settings.repository_llm_configs.values_mut() {
+            Self::strip_repository_connection_mode(config, &self.settings.llm_config);
         }
     }
 
     pub(crate) fn discard_unsaved_global_ai_connection(&mut self) {
         self.revert_global_ai_connection();
-        self.settings_window.global_ai_connection_snapshot = None;
+        self.settings.settings_window.global_ai_connection_snapshot = None;
     }
 
     pub(crate) fn commit_global_ai_connection_session(&mut self) {
-        self.settings_window.global_ai_connection_snapshot = None;
+        self.settings.settings_window.global_ai_connection_snapshot = None;
     }
 
     /// Subscription mode captured when settings opened. While this is set, the
     /// live config may already follow the dialog draft.
     pub(crate) fn applied_ai_connection(&self) -> Option<(bool, crate::llm::SubscriptionProvider)> {
-        self.settings_window
+        self.settings
+            .settings_window
             .global_ai_connection_snapshot
             .as_ref()
             .map(|snapshot| {
@@ -1374,16 +1358,17 @@ impl SannyGitApp {
 
     pub fn open_repository_llm_settings(&mut self) {
         let Some(path) = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repository| repository.path.clone())
         else {
             return;
         };
-        self.settings_window.resume_after_ai_action = false;
+        self.settings.settings_window.resume_after_ai_action = false;
         self.open_settings();
-        self.settings_window.page = SettingsPage::Llm;
-        self.settings_window.llm_repository = Some(path);
+        self.settings.settings_window.page = SettingsPage::Llm;
+        self.settings.settings_window.llm_repository = Some(path);
     }
 
     pub fn refresh(&mut self) {
@@ -1397,79 +1382,84 @@ impl SannyGitApp {
         self.invalidate_view_reads();
         self.branches.worker = None;
         let same_branch = self.branches.current_branch == snapshot.branch;
-        let same_repository =
-            self.repositories
-                .get(self.selected_repository)
-                .is_some_and(|repository| {
-                    crate::repository::same_path(&repository.path, &snapshot.repository.path)
-                });
+        let same_repository = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_some_and(|repository| {
+                crate::repository::same_path(&repository.path, &snapshot.repository.path)
+            });
         if same_repository && same_branch {
             self.tracking.refresh();
         } else {
             self.tracking.branch_changed();
         }
-        self.state_current = true;
+        self.set_view_current(true);
         let selected = self
+            .workspace
             .changes
-            .get(self.selection.active)
+            .get(self.workspace.selection.active)
             .map(|c| c.path.clone());
         let existing_repository = self
+            .repository_list
             .repositories
             .iter()
             .position(|r| crate::repository::same_path(&r.path, &snapshot.repository.path));
         let new_repository = existing_repository.is_none();
         let index = existing_repository.unwrap_or_else(|| {
-            self.repositories.push(snapshot.repository);
-            self.repositories.len() - 1
+            self.repository_list.repositories.push(snapshot.repository);
+            self.repository_list.repositories.len() - 1
         });
-        let same_repository = self.selected_repository == index;
+        let same_repository = self.repository_list.selected_repository == index;
         if !same_repository {
             self.remember_commit_draft();
-            self.working_tree.refs_token = None;
+            self.workspace.working_tree.refs_token = None;
         }
-        self.selected_repository = index;
+        self.repository_list.selected_repository = index;
         if !same_repository {
-            self.manager.highlighted_repository = Some(self.repositories[index].path.clone());
+            self.manager.highlighted_repository =
+                Some(self.repository_list.repositories[index].path.clone());
         }
         if new_repository {
-            let path = self.repositories[index].path.clone();
+            let path = self.repository_list.repositories[index].path.clone();
             self.assign_group(&path, self.manager.preferences.selected_group.clone());
         }
-        let branch_path = self.repositories[index].path.clone();
+        let branch_path = self.repository_list.repositories[index].path.clone();
         self.remember_repository_branch(&branch_path, &snapshot.branch);
         self.branches.current_branch = snapshot.branch;
         self.branches.head_commit = snapshot.head;
         let retained_diff = if same_repository && same_branch && self.selected_diff().is_some() {
-            self.changes
-                .get_mut(self.selection.active)
+            self.workspace
+                .changes
+                .get_mut(self.workspace.selection.active)
                 .map(|change| std::mem::take(&mut change.diff))
         } else {
             None
         };
-        self.changes = snapshot.changes;
+        self.workspace.changes = snapshot.changes;
         self.update_commit_contents_after_refresh(!same_repository);
         let retained_selection = if same_repository {
-            selected.and_then(|path| self.changes.iter().position(|c| c.path == path))
+            selected.and_then(|path| self.workspace.changes.iter().position(|c| c.path == path))
         } else {
             None
         };
-        self.selection.active = retained_selection
-            .or_else(|| (!self.changes.is_empty()).then_some(0))
+        self.workspace.selection.active = retained_selection
+            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
             .unwrap_or(usize::MAX);
         if let (Some(index), Some(diff)) = (retained_selection, retained_diff) {
-            self.loaded_diff = Some(index);
-            self.changes[index].diff = diff;
-            self.diff_refresh_pending = true;
+            self.workspace.loaded_diff = Some(index);
+            self.workspace.changes[index].diff = diff;
+            self.tasks.diff_refresh_pending = true;
         } else {
-            self.loaded_diff = None;
-            self.diff_preview = None;
-            self.diff_refresh_pending = false;
-            self.diff_line_selection.clear();
+            self.workspace.loaded_diff = None;
+            self.workspace.diff_preview = None;
+            self.tasks.diff_refresh_pending = false;
+            self.workspace.diff_line_selection.clear();
         }
-        self.open_dialog = false;
+        self.repository_list.open_dialog = false;
         if !same_repository {
-            self.selection.paths.clear();
-            self.selection.anchor = None;
+            self.workspace.selection.paths.clear();
+            self.workspace.selection.anchor = None;
         }
         self.retain_change_selection();
         self.branches.current = false;
@@ -1480,16 +1470,16 @@ impl SannyGitApp {
         if !same_repository {
             self.reset_for_repository_change();
             self.load_commit_draft();
-            self.history.reveal_head_on_reload();
-        } else if self.tag_log.is_some() {
+            self.workspace.history.reveal_head_on_reload();
+        } else if self.workspace.tag_log.is_some() {
             self.with_history_window(|app| app.queue_history_reload());
         }
-        self.sequencing = snapshot.sequencing;
+        self.workspace.sequencing = snapshot.sequencing;
         self.update_merge_message(snapshot.merging, snapshot.merge_message, same_repository);
-        if self.preferences.show_ignored_files {
-            self.working_tree.read_soon();
+        if self.settings.preferences.show_ignored_files {
+            self.workspace.working_tree.read_soon();
         }
-        self.status = if self.changes.is_empty() {
+        self.workspace.status = if self.workspace.changes.is_empty() {
             "Working tree clean"
         } else {
             "Ready"
@@ -1518,30 +1508,30 @@ impl SannyGitApp {
         self.branches.new_tag_message.clear();
         self.branches.remote_checkout = None;
         self.branches.worktree_checkout = None;
-        self.network_dialog = None;
-        self.stash_dialog = None;
-        self.discard_dialog = None;
-        self.diff_discard = None;
-        self.rename_dialog = None;
-        self.ignore_dialog = None;
+        self.dialogs.network_dialog = None;
+        self.dialogs.stash_dialog = None;
+        self.dialogs.discard_dialog = None;
+        self.dialogs.diff_discard = None;
+        self.dialogs.rename_dialog = None;
+        self.dialogs.ignore_dialog = None;
         self.branches.ref_dialog = None;
-        self.merge_dialog = None;
-        self.push_up_to = None;
+        self.dialogs.merge_dialog = None;
+        self.dialogs.push_up_to = None;
         if !self.conflict_solver_open() {
-            self.conflict_dialog = None;
+            self.dialogs.conflict_dialog = None;
         }
-        self.abort_merge_dialog = None;
-        self.revert_merge_dialog = None;
+        self.dialogs.abort_merge_dialog = None;
+        self.dialogs.revert_merge_dialog = None;
         self.branches.new_branch_name.clear();
-        self.history.commits.clear();
-        self.history.history_session.clear_view();
-        self.history.history_edges.clear();
-        self.history.history_max_lane = 0;
-        self.history.history_truncated = false;
-        self.history.selected_commit = None;
-        self.history.commit_details_open = false;
-        self.history.commit_preview_error = None;
-        self.history.journal_filter.clear();
+        self.workspace.history.commits.clear();
+        self.workspace.history.history_session.clear_view();
+        self.workspace.history.history_edges.clear();
+        self.workspace.history.history_max_lane = 0;
+        self.workspace.history.history_truncated = false;
+        self.workspace.history.selected_commit = None;
+        self.workspace.history.commit_details_open = false;
+        self.workspace.history.commit_preview_error = None;
+        self.workspace.history.journal_filter.clear();
     }
 
     fn update_merge_message(
@@ -1551,34 +1541,44 @@ impl SannyGitApp {
         same_repository: bool,
     ) {
         if !same_repository {
-            self.commit.merge_default_message = None;
-        } else if self.merging
+            self.workspace.commit.merge_default_message = None;
+        } else if self.workspace.merging
             && !merging
-            && self.commit.merge_default_message.take().as_ref() == Some(&self.commit.message)
+            && self.workspace.commit.merge_default_message.take().as_ref()
+                == Some(&self.workspace.commit.message)
         {
-            self.commit.message.clear();
+            self.workspace.commit.message.clear();
         }
-        if merging && (!self.merging || !same_repository) && self.commit.message.is_empty() {
+        if merging
+            && (!self.workspace.merging || !same_repository)
+            && self.workspace.commit.message.is_empty()
+        {
             if let Some(message) = message {
-                self.commit.message.clone_from(&message);
-                self.commit.merge_default_message = Some(message);
+                self.workspace.commit.message.clone_from(&message);
+                self.workspace.commit.merge_default_message = Some(message);
             }
         }
-        self.merging = merging;
+        self.workspace.merging = merging;
     }
 
     fn update_commit_contents_after_refresh(&mut self, opening_repository: bool) {
-        if !self.preferences.staged_only_after_staging {
+        if !self.settings.preferences.staged_only_after_staging {
             return;
         }
-        if !self.changes.iter().any(|change| change.staged) {
-            self.commit.contents = git::CommitContents::All;
+        if !self.workspace.changes.iter().any(|change| change.staged) {
+            self.workspace.commit.contents = git::CommitContents::All;
         } else if opening_repository {
-            self.commit.contents = git::CommitContents::Staged;
+            self.workspace.commit.contents = git::CommitContents::Staged;
         }
     }
     pub fn reload_refs(&mut self) {
-        if self.blocks_reads() || self.repositories.get(self.selected_repository).is_none() {
+        if self.blocks_reads()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
+        {
             return;
         }
         // Keep the last successful snapshot usable during this read-only refresh.
@@ -1589,20 +1589,26 @@ impl SannyGitApp {
 
     fn load_refs(&mut self) {
         if self.blocks_reads()
-            || self.history.history_pending
+            || self.workspace.history.history_pending
             || self.branches.worker.is_some()
             || !self.branches.pending
         {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
         self.branches.pending = false;
-        match self.spawn_reader(self.index_repaint.clone(), move |git| WorkerResult::Refs {
-            result: crate::branches::load(git, &PathBuf::from(&path)),
-            path,
+        match self.spawn_reader(self.tasks.index_repaint.clone(), move |git| {
+            WorkerResult::Refs {
+                result: crate::branches::load(git, &PathBuf::from(&path)),
+                path,
+            }
         }) {
             Ok(receiver) => self.branches.worker = Some(receiver),
             Err(error) => self.ref_read_failed(error),
@@ -1617,10 +1623,16 @@ impl SannyGitApp {
 
     pub fn copy_commit_message(&mut self, ctx: &eframe::egui::Context, hash: String) {
         if let Some(message) = self
+            .workspace
             .history
             .commits
             .iter()
-            .chain(self.tag_log.iter().flat_map(|view| view.commits.iter()))
+            .chain(
+                self.workspace
+                    .tag_log
+                    .iter()
+                    .flat_map(|view| view.commits.iter()),
+            )
             .find(|commit| commit.hash == hash)
             .map(|commit| commit.message.clone())
         {
@@ -1630,7 +1642,11 @@ impl SannyGitApp {
         if !crate::branches::is_commit_id(&hash) {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let root = PathBuf::from(&repository.path);
@@ -1640,13 +1656,17 @@ impl SannyGitApp {
             Ok(reader) => self.branches.commit_message_reader = Some(reader),
             Err(error) => {
                 self.branches.commit_message_reader = None;
-                self.error = Some(error);
+                self.workspace.error = Some(error);
             }
         }
     }
 
     pub fn copy_tag_message(&mut self, ctx: &eframe::egui::Context, oid: String) {
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let root = PathBuf::from(&repository.path);
@@ -1656,7 +1676,7 @@ impl SannyGitApp {
             Ok(reader) => self.branches.tag_message_reader = Some(reader),
             Err(error) => {
                 self.branches.tag_message_reader = None;
-                self.error = Some(error);
+                self.workspace.error = Some(error);
             }
         }
     }
@@ -1677,7 +1697,7 @@ impl SannyGitApp {
     ) {
         match result {
             Ok(Ok(message)) => copy_to_clipboard(ctx, message),
-            Ok(Err(error)) | Err(error) => self.error = Some(error),
+            Ok(Err(error)) | Err(error) => self.workspace.error = Some(error),
         }
     }
 
@@ -1694,7 +1714,11 @@ impl SannyGitApp {
         if self.tag_patch_pending() {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let root = PathBuf::from(&repository.path);
@@ -1704,21 +1728,21 @@ impl SannyGitApp {
             Ok(reader) => {
                 self.branches.tag_patch_reader = Some(reader);
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => self.workspace.error = Some(error),
         }
     }
 
     fn poll_tag_patch(&mut self) {
         match Self::poll_reader(&mut self.branches.tag_patch_reader) {
             Some(Ok(Ok(path))) => {
-                self.status = crate::i18n::tr_args(
+                self.workspace.status = crate::i18n::tr_args(
                     "Patch exported to %{path}",
                     &[("path", &path.display().to_string())],
                 );
             }
             Some(Ok(Err(error)) | Err(error)) => {
-                self.status = "Patch export failed".into();
-                self.error = Some(error);
+                self.workspace.status = "Patch export failed".into();
+                self.workspace.error = Some(error);
             }
             None => {}
         }
@@ -1742,11 +1766,11 @@ impl SannyGitApp {
     }
 
     fn branch_base_blocker(&self) -> Option<&'static str> {
-        if self.busy() {
+        if !self.allows(Action::Idle) {
             Some("Wait for the current operation to finish")
-        } else if self.repositories.get(self.selected_repository).is_none() {
+        } else if !self.repository_open() {
             Some("Open a repository first")
-        } else if !self.state_current || !self.branches.current {
+        } else if !self.allows(Action::RefsReady) {
             Some("Refresh the repository and branches before continuing")
         } else {
             None
@@ -1803,7 +1827,7 @@ impl SannyGitApp {
                 .unwrap_or_default()
                 .into(),
         });
-        self.error = None;
+        self.workspace.error = None;
     }
 
     pub fn rename_branch_blocker(&self) -> Option<&'static str> {
@@ -1938,7 +1962,7 @@ impl SannyGitApp {
                 let current = local.current;
                 self.branches.selected_branch = local.full_name.clone();
                 if current {
-                    self.status = "Local branch already checked out".into();
+                    self.workspace.status = "Local branch already checked out".into();
                     return;
                 }
             } else {
@@ -1959,7 +1983,7 @@ impl SannyGitApp {
                         .unwrap_or(&remote.name)
                         .into(),
                 });
-                self.error = None;
+                self.workspace.error = None;
                 return;
             }
         }
@@ -1971,7 +1995,7 @@ impl SannyGitApp {
                     branch: local.name.clone(),
                     path: path.clone(),
                 });
-                self.error = None;
+                self.workspace.error = None;
                 return;
             }
         }
@@ -2013,7 +2037,7 @@ impl SannyGitApp {
         choice: crate::branches::RemoteChoice,
     ) -> bool {
         if let Some(reason) = self.branch_base_blocker() {
-            self.error = Some(reason.into());
+            self.workspace.error = Some(reason.into());
             return false;
         }
         if let crate::branches::RemoteChoice::Local(local) = &choice {
@@ -2029,7 +2053,7 @@ impl SannyGitApp {
                         branch: branch.name.clone(),
                         path: path.clone(),
                     });
-                    self.error = None;
+                    self.workspace.error = None;
                     return true;
                 }
             }
@@ -2079,23 +2103,26 @@ impl SannyGitApp {
     }
 
     fn clear_commit_preview(&mut self) {
-        self.history.commit_preview_worker = None;
-        self.history.commit_preview = None;
-        self.history.commit_preview_error = None;
-        self.history.loaded_commit = None;
-        self.history.commit_files = None;
-        self.history.selected_commit_file = None;
-        self.history.loaded_commit_file = None;
-        self.history.comparing_with = None;
-        self.history.commit_preview_generation =
-            self.history.commit_preview_generation.wrapping_add(1);
+        self.workspace.history.commit_preview_worker = None;
+        self.workspace.history.commit_preview = None;
+        self.workspace.history.commit_preview_error = None;
+        self.workspace.history.loaded_commit = None;
+        self.workspace.history.commit_files = None;
+        self.workspace.history.selected_commit_file = None;
+        self.workspace.history.loaded_commit_file = None;
+        self.workspace.history.comparing_with = None;
+        self.workspace.history.commit_preview_generation = self
+            .workspace
+            .history
+            .commit_preview_generation
+            .wrapping_add(1);
     }
 
     pub(crate) fn load_commit_preview(&mut self) {
         if self.blocks_reads()
-            || self.history.commit_preview_worker.is_some()
-            || !self.history.commit_details_open
-            || self.history.comparing_with.is_some()
+            || self.workspace.history.commit_preview_worker.is_some()
+            || !self.workspace.history.commit_details_open
+            || self.workspace.history.comparing_with.is_some()
         {
             return;
         }
@@ -2103,93 +2130,117 @@ impl SannyGitApp {
     }
 
     pub fn select_commit(&mut self, hash: String) {
-        if !self.history.commits.iter().any(|c| c.hash == hash) {
+        if !self
+            .workspace
+            .history
+            .commits
+            .iter()
+            .any(|c| c.hash == hash)
+        {
             return;
         }
-        if self.history.selected_commit.as_ref() != Some(&hash) {
+        if self.workspace.history.selected_commit.as_ref() != Some(&hash) {
             self.clear_commit_preview();
         }
-        self.history.selected_commit = Some(hash);
-        self.history.commit_details_open = true;
+        self.workspace.history.selected_commit = Some(hash);
+        self.workspace.history.commit_details_open = true;
     }
 
     pub fn select_commit_file(&mut self, path: String) {
         if !self
+            .workspace
             .history
             .commit_files
             .as_ref()
             .is_some_and(|files| files.iter().any(|f| f.path == path))
-            || self.history.selected_commit_file.as_ref() == Some(&path)
+            || self.workspace.history.selected_commit_file.as_ref() == Some(&path)
         {
             return;
         }
-        self.history.selected_commit_file = Some(path);
-        self.history.commit_preview_worker = None;
-        self.history.commit_preview = None;
-        self.history.commit_preview_error = None;
-        self.history.loaded_commit_file = None;
-        self.history.commit_preview_generation =
-            self.history.commit_preview_generation.wrapping_add(1);
+        self.workspace.history.selected_commit_file = Some(path);
+        self.workspace.history.commit_preview_worker = None;
+        self.workspace.history.commit_preview = None;
+        self.workspace.history.commit_preview_error = None;
+        self.workspace.history.loaded_commit_file = None;
+        self.workspace.history.commit_preview_generation = self
+            .workspace
+            .history
+            .commit_preview_generation
+            .wrapping_add(1);
     }
 
     pub fn retry_commit_preview(&mut self) {
         if self.blocks_reads() {
             return;
         }
-        self.history.commit_preview_worker = None;
-        if self.history.commit_files.is_none() {
-            self.history.loaded_commit = None;
+        self.workspace.history.commit_preview_worker = None;
+        if self.workspace.history.commit_files.is_none() {
+            self.workspace.history.loaded_commit = None;
         }
-        self.history.loaded_commit_file = None;
-        self.history.commit_preview_error = None;
-        self.history.commit_preview_generation =
-            self.history.commit_preview_generation.wrapping_add(1);
+        self.workspace.history.loaded_commit_file = None;
+        self.workspace.history.commit_preview_error = None;
+        self.workspace.history.commit_preview_generation = self
+            .workspace
+            .history
+            .commit_preview_generation
+            .wrapping_add(1);
     }
 
     fn load_commit_preview_inner(&mut self) {
-        let Some(hash) = self.history.selected_commit.clone() else {
+        let Some(hash) = self.workspace.history.selected_commit.clone() else {
             return;
         };
-        let Some(commit) = self.history.commits.iter().find(|c| c.hash == hash) else {
+        let Some(commit) = self
+            .workspace
+            .history
+            .commits
+            .iter()
+            .find(|c| c.hash == hash)
+        else {
             return;
         };
         let parent = commit.parents.first().cloned();
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
         let root = PathBuf::from(&path);
-        let generation = self.history.commit_preview_generation;
-        if self.history.loaded_commit.as_ref() != Some(&hash) {
-            self.history.loaded_commit = Some(hash.clone());
+        let generation = self.workspace.history.commit_preview_generation;
+        if self.workspace.history.loaded_commit.as_ref() != Some(&hash) {
+            self.workspace.history.loaded_commit = Some(hash.clone());
             match self.spawn_reader(None, move |git| WorkerResult::CommitFiles {
                 result: crate::history::files(git, &root, &hash, parent.as_deref()),
                 path,
                 hash,
                 generation,
             }) {
-                Ok(receiver) => self.history.commit_preview_worker = Some(receiver),
-                Err(error) => self.history.commit_preview_error = Some(error),
+                Ok(receiver) => self.workspace.history.commit_preview_worker = Some(receiver),
+                Err(error) => self.workspace.history.commit_preview_error = Some(error),
             }
             return;
         }
         let Some(file) = self
+            .workspace
             .history
             .commit_files
             .as_ref()
             .and_then(|files| {
-                files
-                    .iter()
-                    .find(|file| Some(&file.path) == self.history.selected_commit_file.as_ref())
+                files.iter().find(|file| {
+                    Some(&file.path) == self.workspace.history.selected_commit_file.as_ref()
+                })
             })
             .cloned()
         else {
             return;
         };
-        if self.history.loaded_commit_file.as_ref() == Some(&file.path) {
+        if self.workspace.history.loaded_commit_file.as_ref() == Some(&file.path) {
             return;
         }
-        self.history.loaded_commit_file = Some(file.path.clone());
+        self.workspace.history.loaded_commit_file = Some(file.path.clone());
         match self.spawn_reader(None, move |git| WorkerResult::CommitPatch {
             result: crate::history::file_patch(git, &root, &hash, parent.as_deref(), &file)
                 .map(|patch| crate::models::DiffPreview::new(&patch)),
@@ -2198,22 +2249,26 @@ impl SannyGitApp {
             hash,
             generation,
         }) {
-            Ok(receiver) => self.history.commit_preview_worker = Some(receiver),
-            Err(error) => self.history.commit_preview_error = Some(error),
+            Ok(receiver) => self.workspace.history.commit_preview_worker = Some(receiver),
+            Err(error) => self.workspace.history.commit_preview_error = Some(error),
         }
     }
 
     pub fn staging_allowed(&self, index: usize, staged: bool) -> bool {
         !self.busy()
-            && self.state_current
-            && self.repositories.get(self.selected_repository).is_some()
-            && self.changes.get(index).is_some_and(|c| {
+            && self.view_is_current()
+            && self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some()
+            && self.workspace.changes.get(index).is_some_and(|c| {
                 if c.kind == crate::models::ChangeKind::Conflicted {
-                    self.merging && staged
+                    self.workspace.merging && staged
                 } else if staged {
                     c.unstaged
                 } else {
-                    !self.merging && c.staged
+                    !self.workspace.merging && c.staged
                 }
             })
     }
@@ -2222,19 +2277,24 @@ impl SannyGitApp {
         if !self.staging_allowed(index, staged) {
             return;
         }
-        self.update_index(vec![self.changes[index].path.clone()], staged);
+        self.update_index(vec![self.workspace.changes[index].path.clone()], staged);
     }
 
     pub fn amend_blocker(&self) -> Option<&'static str> {
         if self.busy() {
             Some("Wait for the current operation to finish")
-        } else if self.repositories.get(self.selected_repository).is_none() {
+        } else if self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_none()
+        {
             Some("Open a repository first")
-        } else if self.commit.amend {
+        } else if self.workspace.commit.amend {
             None
-        } else if !self.state_current || !self.branches.current {
+        } else if !self.view_is_current() || !self.branches.current {
             Some("Refresh the repository before amending")
-        } else if self.merging {
+        } else if self.workspace.merging {
             Some("Finish the merge before amending")
         } else if !self.branches.branch_head_exists {
             Some("There is no commit to amend")
@@ -2244,47 +2304,60 @@ impl SannyGitApp {
     }
 
     pub fn set_amend(&mut self, enabled: bool) {
-        if self.amend_blocker().is_some() || enabled == self.commit.amend {
+        if self.amend_blocker().is_some() || enabled == self.workspace.commit.amend {
             return;
         }
         if !enabled {
-            self.commit.cancel_amend();
+            self.workspace.commit.cancel_amend();
             return;
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
-        self.error = None;
-        self.status = "Loading last commit message…".into();
+        let root = PathBuf::from(
+            &self.repository_list.repositories[self.repository_list.selected_repository].path,
+        );
+        self.workspace.error = None;
+        self.workspace.status = "Loading last commit message…".into();
         self.start_worker(move |git| WorkerResult::AmendMessage(git::amend_message(git, &root)));
     }
 
     pub fn commit_blocker(&self) -> Option<&'static str> {
         if self.busy() {
             Some("Wait for the current operation to finish")
-        } else if self.repositories.get(self.selected_repository).is_none() {
+        } else if self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_none()
+        {
             Some("Open a repository first")
-        } else if !self.state_current {
+        } else if !self.view_is_current() {
             Some("Refresh the repository before committing")
         } else if self
+            .workspace
             .changes
             .iter()
             .any(|c| c.kind == crate::models::ChangeKind::Conflicted)
         {
             Some("Resolve all conflicts before committing")
-        } else if self.commit.amend && self.commit.amend_head.is_none() {
+        } else if self.workspace.commit.amend && self.workspace.commit.amend_head.is_none() {
             Some("Load the last commit before amending")
-        } else if self.merging && self.commit.amend {
+        } else if self.workspace.merging && self.workspace.commit.amend {
             Some("Turn off Amend to finish the merge")
-        } else if self.changes.is_empty() && !self.commit.amend && !self.merging {
+        } else if self.workspace.changes.is_empty()
+            && !self.workspace.commit.amend
+            && !self.workspace.merging
+        {
             Some("There are no changes to commit")
-        } else if self.commit.contents == git::CommitContents::Staged
-            && !self.commit.amend
-            && !self.merging
-            && !self.changes.iter().any(|c| c.staged)
+        } else if self.workspace.commit.contents == git::CommitContents::Staged
+            && !self.workspace.commit.amend
+            && !self.workspace.merging
+            && !self.workspace.changes.iter().any(|c| c.staged)
         {
             Some("There are no staged changes to commit")
-        } else if self.commit.message.trim().is_empty() {
+        } else if self.workspace.commit.message.trim().is_empty() {
             Some("Enter a commit message")
-        } else if self.commit.message.contains('\0') || self.commit.message.len() > 65_536 {
+        } else if self.workspace.commit.message.contains('\0')
+            || self.workspace.commit.message.len() > 65_536
+        {
             Some("Use a message without NUL characters and no larger than 64 KiB")
         } else {
             None
@@ -2295,9 +2368,14 @@ impl SannyGitApp {
         if self.commit_blocker().is_some() {
             return;
         }
-        let message = self.commit.message.clone();
-        let contents = self.commit.contents;
-        let amend_head = self.commit.amend_head.clone().filter(|_| self.commit.amend);
+        let message = self.workspace.commit.message.clone();
+        let contents = self.workspace.commit.contents;
+        let amend_head = self
+            .workspace
+            .commit
+            .amend_head
+            .clone()
+            .filter(|_| self.workspace.commit.amend);
         let Some(launch) = self.begin_operation(
             if amend_head.is_some() {
                 "Amending last commit…"
@@ -2334,17 +2412,22 @@ impl SannyGitApp {
     pub fn generate_commit_message_blocker(&self) -> Option<&'static str> {
         if self.busy() {
             Some("Wait for the current operation to finish")
-        } else if self.repositories.get(self.selected_repository).is_none() {
+        } else if self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_none()
+        {
             Some("Open a repository first")
-        } else if !self.state_current {
+        } else if !self.view_is_current() {
             Some("Refresh the repository before generating a message")
-        } else if self.commit.amend && self.commit.amend_head.is_none() {
+        } else if self.workspace.commit.amend && self.workspace.commit.amend_head.is_none() {
             Some("Load the last commit before generating a message")
-        } else if self.commit.contents == git::CommitContents::Staged
-            && !self.changes.iter().any(|c| c.staged)
+        } else if self.workspace.commit.contents == git::CommitContents::Staged
+            && !self.workspace.changes.iter().any(|c| c.staged)
         {
             Some("There are no staged changes to describe")
-        } else if self.changes.is_empty() {
+        } else if self.workspace.changes.is_empty() {
             Some("There are no changes to describe")
         } else {
             None
@@ -2352,23 +2435,24 @@ impl SannyGitApp {
     }
 
     pub fn effective_llm_config(&self, path: &str) -> &crate::llm::Config {
-        self.repository_llm_configs
+        self.settings
+            .repository_llm_configs
             .get(path)
-            .unwrap_or(&self.llm_config)
+            .unwrap_or(&self.settings.llm_config)
     }
 
     pub fn effective_generation_config(&self, path: &str) -> crate::llm::Config {
         let mut config = self.effective_llm_config(path).clone();
-        if let Some(instructions) = self.repository_llm_instructions.get(path) {
+        if let Some(instructions) = self.settings.repository_llm_instructions.get(path) {
             config.instructions.clone_from(instructions);
         }
-        config.chatgpt_subscription = self.llm_config.chatgpt_subscription;
-        config.subscription_provider = self.llm_config.subscription_provider;
+        config.chatgpt_subscription = self.settings.llm_config.chatgpt_subscription;
+        config.subscription_provider = self.settings.llm_config.subscription_provider;
         if config.chatgpt_subscription {
             if config.subscription_models.is_empty() {
                 config
                     .subscription_models
-                    .clone_from(&self.llm_config.subscription_models);
+                    .clone_from(&self.settings.llm_config.subscription_models);
             }
         } else {
             config.subscription_models.clear();
@@ -2380,9 +2464,14 @@ impl SannyGitApp {
         if self.generate_commit_message_blocker().is_some() {
             return;
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
-        let path = self.repositories[self.selected_repository].path.clone();
+        let root = PathBuf::from(
+            &self.repository_list.repositories[self.repository_list.selected_repository].path,
+        );
+        let path = self.repository_list.repositories[self.repository_list.selected_repository]
+            .path
+            .clone();
         let repository_scope = self
+            .settings
             .repository_llm_configs
             .contains_key(&path)
             .then_some(path.clone());
@@ -2391,21 +2480,26 @@ impl SannyGitApp {
             .then(|| crate::llm::request_endpoint(&config))
             .transpose();
         if let Err(error) = endpoint {
-            self.error = Some(error);
+            self.workspace.error = Some(error);
             return;
         }
-        let panel_contents = self.commit.contents;
+        let panel_contents = self.workspace.commit.contents;
         let contents = config.generation_scope.resolve(panel_contents);
-        let head = self.commit.amend_head.clone().filter(|_| self.commit.amend);
+        let head = self
+            .workspace
+            .commit
+            .amend_head
+            .clone()
+            .filter(|_| self.workspace.commit.amend);
         let patch_options = git::CommitPatchOptions::from(&config);
         let include_branch = config.include_branch_in_prompt;
-        self.error = None;
-        self.status = "Generating commit message…".into();
+        self.workspace.error = None;
+        self.workspace.status = "Generating commit message…".into();
         let cancel = Arc::new(AtomicBool::new(false));
-        self.commit.generation_cancel = Some(cancel.clone());
+        self.workspace.commit.generation_cancel = Some(cancel.clone());
         match self.spawn_reader_with_cancel(
             None,
-            self.commit.generation_cancel.clone(),
+            self.workspace.commit.generation_cancel.clone(),
             move |git| {
                 let branch = if include_branch {
                     git::run(git, &root, &["branch", "--show-current"])
@@ -2442,13 +2536,13 @@ impl SannyGitApp {
             },
         ) {
             Ok(receiver) => {
-                self.generation_worker = Some(receiver);
-                self.commit.generating_message = true;
+                self.tasks.generation_worker = Some(receiver);
+                self.workspace.commit.generating_message = true;
             }
             Err(error) => {
-                self.commit.generation_cancel = None;
-                self.error = Some(error);
-                self.status = "Could not generate commit message".into();
+                self.workspace.commit.generation_cancel = None;
+                self.workspace.error = Some(error);
+                self.workspace.status = "Could not generate commit message".into();
             }
         }
     }
@@ -2468,11 +2562,11 @@ impl SannyGitApp {
             WorkerResult::CopilotConnection { sign_in, result }
         }) {
             self.sync_global_ai_connection_from_draft();
-            self.settings_window.copilot_status_reader = None;
-            self.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
-            self.settings_window.open = false;
-            self.settings_window.resume_after_ai_action = true;
-            self.status = if sign_in {
+            self.settings.settings_window.copilot_status_reader = None;
+            self.settings.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
+            self.settings.settings_window.open = false;
+            self.settings.settings_window.resume_after_ai_action = true;
+            self.workspace.status = if sign_in {
                 "Complete GitHub Copilot sign-in in your browser".into()
             } else {
                 "Disconnecting GitHub Copilot…".into()
@@ -2499,24 +2593,24 @@ impl SannyGitApp {
             WorkerResult::AiConnection { sign_in, result }
         }) {
             self.sync_global_ai_connection_from_draft();
-            self.settings_window.chatgpt_status_reader = None;
-            self.settings_window.chatgpt_models.clear();
-            self.settings_window.chatgpt_models_reader = None;
-            self.settings_window.chatgpt_models_attempted = false;
-            self.settings_window.chatgpt_status = AiConnectionStatus::ChangingSession;
-            self.settings_window.open = false;
-            self.settings_window.resume_after_ai_action = true;
-            self.status = status.into();
+            self.settings.settings_window.chatgpt_status_reader = None;
+            self.settings.settings_window.chatgpt_models.clear();
+            self.settings.settings_window.chatgpt_models_reader = None;
+            self.settings.settings_window.chatgpt_models_attempted = false;
+            self.settings.settings_window.chatgpt_status = AiConnectionStatus::ChangingSession;
+            self.settings.settings_window.open = false;
+            self.settings.settings_window.resume_after_ai_action = true;
+            self.workspace.status = status.into();
         }
     }
 
     /// Start one background session check when the saved subscription mode has
     /// not been confirmed yet. Later frames only collect that result.
     fn refresh_visible_subscription_session(&mut self, ctx: &eframe::egui::Context) {
-        if !self.llm_config.chatgpt_subscription {
+        if !self.settings.llm_config.chatgpt_subscription {
             return;
         }
-        self.update_ai_connection_status(ctx, self.llm_config.subscription_provider);
+        self.update_ai_connection_status(ctx, self.settings.llm_config.subscription_provider);
     }
 
     pub fn update_ai_connection_status(
@@ -2531,13 +2625,13 @@ impl SannyGitApp {
         };
         let started = matches!(
             match provider {
-                ChatGpt => self.settings_window.chatgpt_status,
-                Copilot => self.settings_window.copilot_status,
+                ChatGpt => self.settings.settings_window.chatgpt_status,
+                Copilot => self.settings.settings_window.copilot_status,
             },
             AiConnectionStatus::Unknown
         )
         .then(|| self.spawn_reader(Some(ctx.clone()), move |_| check()));
-        let window = &mut self.settings_window;
+        let window = &mut self.settings.settings_window;
         let (status, reader) = match provider {
             ChatGpt => (
                 &mut window.chatgpt_status,
@@ -2572,7 +2666,7 @@ impl SannyGitApp {
             Ok(true) => AiConnectionStatus::Connected,
             Ok(false) => AiConnectionStatus::SignedOut,
             Err(error) => {
-                self.error = Some(error);
+                self.workspace.error = Some(error);
                 AiConnectionStatus::Failed
             }
         };
@@ -2580,98 +2674,104 @@ impl SannyGitApp {
 
     pub fn update_chatgpt_models(&mut self, ctx: &eframe::egui::Context) {
         self.update_ai_connection_status(ctx, crate::llm::SubscriptionProvider::ChatGpt);
-        if self.settings_window.chatgpt_status != AiConnectionStatus::Connected {
+        if self.settings.settings_window.chatgpt_status != AiConnectionStatus::Connected {
             return;
         }
-        if let Some(reader) = &self.settings_window.chatgpt_models_reader {
+        if let Some(reader) = &self.settings.settings_window.chatgpt_models_reader {
             let result = match reader.poll_next() {
                 Some(Ok(result)) => result,
                 None => return,
                 Some(Err(())) => Err("Could not load ChatGPT models".into()),
             };
-            self.settings_window.chatgpt_models_reader = None;
+            self.settings.settings_window.chatgpt_models_reader = None;
             match result {
-                Ok(models) => self.settings_window.chatgpt_models = models,
-                Err(error) => self.error = Some(error),
+                Ok(models) => self.settings.settings_window.chatgpt_models = models,
+                Err(error) => self.workspace.error = Some(error),
             }
-        } else if !self.settings_window.chatgpt_models_attempted {
-            self.settings_window.chatgpt_models_attempted = true;
+        } else if !self.settings.settings_window.chatgpt_models_attempted {
+            self.settings.settings_window.chatgpt_models_attempted = true;
             match self.spawn_reader(Some(ctx.clone()), |_| crate::llm::chatgpt::list_models()) {
-                Ok(reader) => self.settings_window.chatgpt_models_reader = Some(reader),
-                Err(error) => self.error = Some(error),
+                Ok(reader) => self.settings.settings_window.chatgpt_models_reader = Some(reader),
+                Err(error) => self.workspace.error = Some(error),
             }
         }
     }
 
     pub fn cancel_commit_message_generation(&mut self) {
-        if !self.commit.generating_message {
+        if !self.workspace.commit.generating_message {
             return;
         }
-        if let Some(cancel) = self.commit.generation_cancel.take() {
+        if let Some(cancel) = self.workspace.commit.generation_cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         // Discard the receiver as well: a completed or late response from this
         // generation must never overwrite the draft or a subsequent operation.
-        self.generation_worker = None;
-        self.commit.generating_message = false;
-        self.status = "Commit message generation cancelled".into();
+        self.tasks.generation_worker = None;
+        self.workspace.commit.generating_message = false;
+        self.workspace.status = "Commit message generation cancelled".into();
     }
 
     fn poll_worker(&mut self) {
-        if let Some(result) = Self::poll_reader(&mut self.generation_worker) {
+        if let Some(result) = Self::poll_reader(&mut self.tasks.generation_worker) {
             match result {
                 Ok(result) => self.apply_worker_result(result),
                 Err(error) => {
-                    self.commit.generating_message = false;
-                    self.commit.generation_cancel = None;
-                    self.error = Some(error);
-                    self.status = "Could not generate commit message".into();
+                    self.workspace.commit.generating_message = false;
+                    self.workspace.commit.generation_cancel = None;
+                    self.workspace.error = Some(error);
+                    self.workspace.status = "Could not generate commit message".into();
                 }
             }
         }
-        let Some(receiver) = &self.worker else {
+        let Some(receiver) = &self.tasks.worker else {
             return;
         };
         let result = match receiver.poll_next() {
             Some(Ok(result)) => result,
             None => return,
             Some(Err(())) => {
-                self.worker = None;
-                if self.settings_window.chatgpt_status == AiConnectionStatus::ChangingSession {
-                    self.settings_window.chatgpt_status = AiConnectionStatus::Unknown;
+                self.tasks.worker = None;
+                if self.settings.settings_window.chatgpt_status
+                    == AiConnectionStatus::ChangingSession
+                {
+                    self.settings.settings_window.chatgpt_status = AiConnectionStatus::Unknown;
                 }
-                if self.settings_window.copilot_status == AiConnectionStatus::ChangingSession {
-                    self.settings_window.copilot_status = AiConnectionStatus::Unknown;
+                if self.settings.settings_window.copilot_status
+                    == AiConnectionStatus::ChangingSession
+                {
+                    self.settings.settings_window.copilot_status = AiConnectionStatus::Unknown;
                 }
-                self.background_progress_only = false;
-                self.commit.generating_message = false;
-                self.commit.generation_cancel = None;
+                self.workspace.background_progress_only = false;
+                self.workspace.commit.generating_message = false;
+                self.workspace.commit.generation_cancel = None;
                 self.manager.cancel = None;
-                self.error = Some("Background worker stopped unexpectedly".into());
+                self.workspace.error = Some("Background worker stopped unexpectedly".into());
                 if self.branches.loading && !self.branches.pending {
                     self.branches.loading = false;
                     self.branches.current = false;
-                    self.branches.error = self.error.clone();
+                    self.branches.error = self.workspace.error.clone();
                 }
-                if self.history.history_loading && !self.history.history_pending {
-                    self.history.history_loading = false;
-                    self.history.history_session.cancel = None;
-                    self.history.history_error = self.error.clone();
-                }
-                if self.history.commit_details_open
-                    && self.history.loaded_commit.is_some()
-                    && self.history.commit_preview.is_none()
+                if self.workspace.history.history_loading && !self.workspace.history.history_pending
                 {
-                    self.history.commit_preview_error = self.error.clone();
+                    self.workspace.history.history_loading = false;
+                    self.workspace.history.history_session.cancel = None;
+                    self.workspace.history.history_error = self.workspace.error.clone();
                 }
-                self.status = "Operation failed".into();
+                if self.workspace.history.commit_details_open
+                    && self.workspace.history.loaded_commit.is_some()
+                    && self.workspace.history.commit_preview.is_none()
+                {
+                    self.workspace.history.commit_preview_error = self.workspace.error.clone();
+                }
+                self.workspace.status = "Operation failed".into();
                 self.finish_discard(false);
                 if self
+                    .dialogs
                     .conflict_dialog
                     .as_ref()
                     .is_some_and(|dialog| dialog.review.is_none())
                 {
-                    self.conflict_dialog = None;
+                    self.dialogs.conflict_dialog = None;
                 }
                 self.ref_worker_failed();
                 if self.remote_confirmation_hidden() {
@@ -2684,8 +2784,8 @@ impl SannyGitApp {
             result,
             WorkerResult::IndexPathsUpdated { .. } | WorkerResult::IndexDiffUpdated { .. }
         ) {
-            self.worker = None;
-            self.background_progress_only = false;
+            self.tasks.worker = None;
+            self.workspace.background_progress_only = false;
         }
         self.apply_worker_result(result);
     }
@@ -2719,11 +2819,11 @@ impl SannyGitApp {
             }
             WorkerResult::IndexFinished { staged, outcome } => {
                 if let Err(error) = outcome {
-                    self.state_current = false;
-                    self.status = "Operation failed".into();
+                    self.set_view_current(false);
+                    self.workspace.status = "Operation failed".into();
                     // Refresh clears a stale error, so put this failure back afterwards.
                     self.refresh_working_tree();
-                    self.error = Some(error);
+                    self.workspace.error = Some(error);
                 } else {
                     let event = if staged {
                         "Index staged"
@@ -2731,7 +2831,7 @@ impl SannyGitApp {
                         "Index unstaged"
                     };
                     logging::record(logging::Level::Info, format_args!("{event}"));
-                    self.state_current = true;
+                    self.set_view_current(true);
                     // Reconcile a clean worktree without blocking the checkbox.
                     self.refresh_working_tree();
                 }
@@ -2745,8 +2845,8 @@ impl SannyGitApp {
             WorkerResult::RevertMergeParents(result) => match result {
                 Ok(dialog) => self.apply_revert_merge_parents(dialog),
                 Err(error) => {
-                    self.error = Some(error);
-                    self.status = "Could not prepare revert".into();
+                    self.workspace.error = Some(error);
+                    self.workspace.status = "Could not prepare revert".into();
                 }
             },
             WorkerResult::CommitCompare {
@@ -2794,12 +2894,12 @@ impl SannyGitApp {
             } => self.apply_commit_patch(path, file, hash, generation, result),
             WorkerResult::AmendMessage(result) => match result {
                 Ok((head, message)) => {
-                    self.commit.begin_amend(head, message);
-                    self.status = "Ready to amend last commit".into();
+                    self.workspace.commit.begin_amend(head, message);
+                    self.workspace.status = "Ready to amend last commit".into();
                 }
                 Err(error) => {
-                    self.error = Some(error);
-                    self.status = "Could not load last commit".into();
+                    self.workspace.error = Some(error);
+                    self.workspace.status = "Could not load last commit".into();
                 }
             },
             WorkerResult::CommitMessage {
@@ -2807,11 +2907,11 @@ impl SannyGitApp {
                 config,
                 repository,
             } => {
-                self.commit.generating_message = false;
-                self.commit.generation_cancel = None;
+                self.workspace.commit.generating_message = false;
+                self.workspace.commit.generation_cancel = None;
                 let current = match repository.as_deref() {
-                    Some(path) => self.repository_llm_configs.get_mut(path),
-                    None => Some(&mut self.llm_config),
+                    Some(path) => self.settings.repository_llm_configs.get_mut(path),
+                    None => Some(&mut self.settings.llm_config),
                 };
                 if let Some(current) = current {
                     // Keep an unlocked key for this session, including after network
@@ -2833,62 +2933,63 @@ impl SannyGitApp {
                             logging::Level::Info,
                             format_args!("Commit message generated"),
                         );
-                        self.commit.message = generation.message;
+                        self.workspace.commit.message = generation.message;
                         if let Some(usage) = generation.usage {
-                            self.commit.last_generation_tokens = Some(usage);
-                            self.commit.session_generation_tokens = self
+                            self.workspace.commit.last_generation_tokens = Some(usage);
+                            self.workspace.commit.session_generation_tokens = self
+                                .workspace
                                 .commit
                                 .session_generation_tokens
                                 .saturating_add(u64::from(usage.total));
                         }
-                        self.status = "Commit message generated".into();
+                        self.workspace.status = "Commit message generated".into();
                     }
                     Err(error) => {
-                        self.error = Some(error);
-                        self.status = "Could not generate commit message".into();
+                        self.workspace.error = Some(error);
+                        self.workspace.status = "Could not generate commit message".into();
                     }
                 }
             }
             WorkerResult::AiConnection { sign_in, result } => match result {
                 Ok(status) => {
-                    self.settings_window.chatgpt_status = if sign_in {
+                    self.settings.settings_window.chatgpt_status = if sign_in {
                         AiConnectionStatus::Connected
                     } else {
                         AiConnectionStatus::SignedOut
                     };
                     self.sync_global_ai_connection_from_draft();
-                    self.status = status;
+                    self.workspace.status = status;
                 }
                 Err(error) => {
-                    self.settings_window.chatgpt_status = AiConnectionStatus::Unknown;
-                    self.error = Some(error);
-                    self.status = "AI connection failed".into();
+                    self.settings.settings_window.chatgpt_status = AiConnectionStatus::Unknown;
+                    self.workspace.error = Some(error);
+                    self.workspace.status = "AI connection failed".into();
                 }
             },
             WorkerResult::CopilotConnection { sign_in, result } => match result {
                 Ok(status) => {
-                    self.settings_window.copilot_status = if sign_in {
+                    self.settings.settings_window.copilot_status = if sign_in {
                         AiConnectionStatus::Connected
                     } else {
                         AiConnectionStatus::SignedOut
                     };
                     self.sync_global_ai_connection_from_draft();
-                    self.status = status;
+                    self.workspace.status = status;
                 }
                 Err(error) => {
-                    self.settings_window.copilot_status = AiConnectionStatus::Unknown;
-                    self.error = Some(error);
-                    self.status = "GitHub Copilot connection failed".into();
+                    self.settings.settings_window.copilot_status = AiConnectionStatus::Unknown;
+                    self.workspace.error = Some(error);
+                    self.workspace.status = "GitHub Copilot connection failed".into();
                 }
             },
             WorkerResult::Repository(Ok(snapshot)) => {
                 logging::record(logging::Level::Info, format_args!("Repository opened"));
                 self.apply_snapshot(snapshot);
-                self.history.reveal_head_on_reload();
+                self.workspace.history.reveal_head_on_reload();
             }
             WorkerResult::Repository(Err(error)) => {
-                self.error = Some(error);
-                self.status = "Could not load repository; previous view retained".into();
+                self.workspace.error = Some(error);
+                self.workspace.status = "Could not load repository; previous view retained".into();
             }
             WorkerResult::Operation {
                 committed,
@@ -2930,18 +3031,18 @@ impl SannyGitApp {
                         | OperationKind::Rebase
                 )) && operation_succeeded
                 {
-                    self.merge_dialog = None;
+                    self.dialogs.merge_dialog = None;
                 }
                 if operation_succeeded
                     && success == OperationKind::FileStaged
-                    && self.preferences.staged_only_after_staging
+                    && self.settings.preferences.staged_only_after_staging
                 {
-                    self.commit.contents = git::CommitContents::Staged;
+                    self.workspace.commit.contents = git::CommitContents::Staged;
                 }
                 if operation_succeeded && success.is_stash() {
-                    self.stash_dialog = None;
+                    self.dialogs.stash_dialog = None;
                 } else if success.is_stash() {
-                    if let Some(dialog) = &mut self.stash_dialog {
+                    if let Some(dialog) = &mut self.dialogs.stash_dialog {
                         dialog.invalidate_preview();
                         dialog.entries_current = false;
                         dialog.reload_pending = true;
@@ -2963,23 +3064,24 @@ impl SannyGitApp {
                 ) {
                     self.manager.cancel = None;
                     if outcome.is_ok() {
-                        let checked_upstream = self.network_dialog.as_ref().is_some_and(|dialog| {
-                            dialog.set_upstream
-                                || self.tracking.status.as_ref().is_some_and(|status| {
-                                    status.remote.as_deref() == Some(dialog.remote.as_str())
-                                        && (success == OperationKind::Fetch
-                                            || status.remote_ref.as_deref()
-                                                == Some(
-                                                    format!("refs/heads/{}", dialog.branch)
-                                                        .as_str(),
-                                                ))
-                                })
-                        });
+                        let checked_upstream =
+                            self.dialogs.network_dialog.as_ref().is_some_and(|dialog| {
+                                dialog.set_upstream
+                                    || self.tracking.status.as_ref().is_some_and(|status| {
+                                        status.remote.as_deref() == Some(dialog.remote.as_str())
+                                            && (success == OperationKind::Fetch
+                                                || status.remote_ref.as_deref()
+                                                    == Some(
+                                                        format!("refs/heads/{}", dialog.branch)
+                                                            .as_str(),
+                                                    ))
+                                    })
+                            });
                         if checked_upstream {
                             self.tracking.checked = true;
                             self.tracking.error = None;
                         }
-                        self.network_dialog = None;
+                        self.dialogs.network_dialog = None;
                     }
                 }
                 if outcome.is_ok() && success == OperationKind::BranchRenamed {
@@ -3005,7 +3107,7 @@ impl SannyGitApp {
                     self.branches.new_tag_message.clear();
                 }
                 if committed {
-                    self.commit.finish_commit();
+                    self.workspace.commit.finish_commit();
                     self.remember_commit_draft();
                 }
                 if outcome.is_ok() && success.creates_branch() {
@@ -3019,28 +3121,29 @@ impl SannyGitApp {
                     Ok(snapshot) => {
                         self.apply_snapshot(snapshot);
                         if operation_succeeded {
-                            self.history.reveal_head_on_reload();
+                            self.workspace.history.reveal_head_on_reload();
                         }
                         None
                     }
                     Err(error) => {
-                        self.state_current = false;
+                        self.set_view_current(false);
                         Some(format!("Could not refresh repository: {error}. Refresh before further operations."))
                     }
                 };
                 match outcome {
                     Ok(()) => {
-                        self.status = if success == OperationKind::Pull
-                            && self.sequencing == git::Sequencing::Merge
+                        self.workspace.status = if success == OperationKind::Pull
+                            && self.workspace.sequencing == git::Sequencing::Merge
                         {
                             "Pull started. Resolve conflicts in the working tree".into()
                         } else {
                             success.message().into()
                         };
-                        self.error = refresh_error.map(|error| format!("{success}. {error}"));
+                        self.workspace.error =
+                            refresh_error.map(|error| format!("{success}. {error}"));
                     }
                     Err(error) => {
-                        self.status = if cancellation_requested {
+                        self.workspace.status = if cancellation_requested {
                             "Cancellation requested; verify local and remote state before retrying"
                         } else {
                             "Operation failed"
@@ -3053,18 +3156,19 @@ impl SannyGitApp {
                         } else {
                             error
                         };
-                        self.error = Some(match refresh_error {
+                        self.workspace.error = Some(match refresh_error {
                             Some(refresh) => format!("{error}\n{refresh}"),
                             None => error,
                         });
                     }
                 }
-                if !self.state_current {
-                    self.status
+                if !self.view_is_current() {
+                    self.workspace
+                        .status
                         .push_str("; refresh required before further operations");
                 }
                 if operation_succeeded && success == OperationKind::IgnoreUpdated {
-                    self.ignore_dialog = None;
+                    self.dialogs.ignore_dialog = None;
                 }
                 if discarding {
                     self.finish_discard(operation_succeeded);
@@ -3075,13 +3179,13 @@ impl SannyGitApp {
                         OperationKind::ConflictResolved | OperationKind::ConflictRecreated
                     )
                 {
-                    self.conflict_dialog = None;
+                    self.dialogs.conflict_dialog = None;
                 }
                 if managing_refs {
                     self.finish_ref_operation(success, operation_succeeded);
                 }
                 if hidden_remote {
-                    self.network_dialog = None;
+                    self.dialogs.network_dialog = None;
                 }
             }
             WorkerResult::Diff { index, result } => self.apply_selected_diff(index, result),
@@ -3090,38 +3194,47 @@ impl SannyGitApp {
 
     fn load_selected_diff(&mut self, context: &eframe::egui::Context) {
         if self.blocks_reads()
-            || (!self.diff_refresh_pending && self.loaded_diff == Some(self.selection.active))
+            || (!self.tasks.diff_refresh_pending
+                && self.workspace.loaded_diff == Some(self.workspace.selection.active))
         {
             return;
         }
-        let Some(change) = self.changes.get(self.selection.active) else {
+        let Some(change) = self.workspace.changes.get(self.workspace.selection.active) else {
             return;
         };
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let root = PathBuf::from(&repository.path);
         let path = change.path.clone();
         let kind = change.kind;
         let original_path = change.original_path.clone();
-        let index = self.selection.active;
+        let index = self.workspace.selection.active;
         let retain_preview = self.selected_diff().is_some();
-        self.diff_refresh_pending = false;
+        self.tasks.diff_refresh_pending = false;
         if !retain_preview {
-            self.diff_preview = None;
-            if let Some(previous) = self.loaded_diff.and_then(|i| self.changes.get_mut(i)) {
+            self.workspace.diff_preview = None;
+            if let Some(previous) = self
+                .workspace
+                .loaded_diff
+                .and_then(|i| self.workspace.changes.get_mut(i))
+            {
                 previous.diff = String::new();
             }
         }
-        self.loaded_diff = Some(index);
-        self.diff_worker = None;
+        self.workspace.loaded_diff = Some(index);
+        self.tasks.diff_worker = None;
         if !retain_preview
-            && self.error.is_none()
-            && !self.commit.generating_message
-            && !self.status.starts_with("Push ")
-            && !self.status.starts_with("Stash ")
+            && self.workspace.error.is_none()
+            && !self.workspace.commit.generating_message
+            && !self.workspace.status.starts_with("Push ")
+            && !self.workspace.status.starts_with("Stash ")
             && !matches!(
-                self.status.as_str(),
+                self.workspace.status.as_str(),
                 "Commit created"
                     | "Pull complete"
                     | "Index updated"
@@ -3151,9 +3264,9 @@ impl SannyGitApp {
                     | "File renamed"
             )
         {
-            self.status = "Loading diff…".into();
+            self.workspace.status = "Loading diff…".into();
         }
-        let ignore_whitespace = self.preferences.diff_ignore_whitespace;
+        let ignore_whitespace = self.settings.preferences.diff_ignore_whitespace;
         match self.spawn_reader(Some(context.clone()), move |git| WorkerResult::Diff {
             index,
             result: git::file_diff(
@@ -3169,8 +3282,8 @@ impl SannyGitApp {
                 (patch, preview)
             }),
         }) {
-            Ok(receiver) => self.diff_worker = Some(receiver),
-            Err(error) => self.error = Some(error),
+            Ok(receiver) => self.tasks.diff_worker = Some(receiver),
+            Err(error) => self.workspace.error = Some(error),
         }
     }
 }
@@ -3181,25 +3294,28 @@ impl eframe::App for SannyGitApp {
     }
 
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
-        crate::i18n::activate(self.preferences.language);
+        crate::i18n::activate(self.settings.preferences.language);
         #[cfg(target_os = "windows")]
         if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
-            self.error = Some(error.to_string());
+            self.workspace.error = Some(error.to_string());
         }
         crate::branding::sync_main_window_title(
             ui.ctx(),
-            self.repositories.get(self.selected_repository),
+            self.repository_list
+                .repositories
+                .get(self.repository_list.selected_repository),
         );
-        self.llm_models.update();
-        if self.preferences.follow_system_theme {
-            self.theme = ThemeChoice::from_system(ui.ctx(), self.theme);
+        self.settings.llm_models.update();
+        if self.settings.preferences.follow_system_theme {
+            self.settings.theme = ThemeChoice::from_system(ui.ctx(), self.settings.theme);
         }
-        if self.applied_interface_style != self.interface_style {
-            self.interface_style.apply(ui.ctx());
-            self.applied_interface_style = self.interface_style;
+        if self.settings.applied_interface_style != self.settings.interface_style {
+            self.settings.interface_style.apply(ui.ctx());
+            self.settings.applied_interface_style = self.settings.interface_style;
         }
-        self.theme
-            .select(ui.ctx(), self.preferences.follow_system_theme);
+        self.settings
+            .theme
+            .select(ui.ctx(), self.settings.preferences.follow_system_theme);
         ui.set_style(ui.ctx().global_style());
         self.poll_worker();
         self.refresh_visible_subscription_session(ui.ctx());
@@ -3215,36 +3331,37 @@ impl eframe::App for SannyGitApp {
         self.update_gitflow_availability(ui.ctx());
         self.update_lfs_availability(ui.ctx());
         let root = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|r| PathBuf::from(&r.path));
         let allow_tracking = !self.busy()
             && !self.branches.pending
             && !self.branches.loading
-            && !self.history.history_pending
-            && !self.history.history_loading
-            && self.state_current
-            && !self.open_dialog
-            && !self.welcome_open
+            && !self.workspace.history.history_pending
+            && !self.workspace.history.history_loading
+            && self.view_is_current()
+            && !self.repository_list.open_dialog
+            && !self.dialogs.welcome_open
             && self.manager.dialog.is_none()
-            && self.network_dialog.is_none()
-            && self.stash_dialog.is_none()
-            && self.discard_dialog.is_none()
-            && self.diff_discard.is_none()
-            && self.rename_dialog.is_none()
-            && self.ignore_dialog.is_none()
+            && self.dialogs.network_dialog.is_none()
+            && self.dialogs.stash_dialog.is_none()
+            && self.dialogs.discard_dialog.is_none()
+            && self.dialogs.diff_discard.is_none()
+            && self.dialogs.rename_dialog.is_none()
+            && self.dialogs.ignore_dialog.is_none()
             && self.branches.ref_dialog.is_none()
-            && self.merge_dialog.is_none()
-            && self.push_up_to.is_none()
-            && self.conflict_dialog.is_none()
-            && self.abort_merge_dialog.is_none()
+            && self.dialogs.merge_dialog.is_none()
+            && self.dialogs.push_up_to.is_none()
+            && self.dialogs.conflict_dialog.is_none()
+            && self.dialogs.abort_merge_dialog.is_none()
             && self.branches.remote_checkout.is_none()
             && self.branches.worktree_checkout.is_none();
         self.tracking.update(
             root,
             allow_tracking,
-            !self.busy() && self.state_current,
-            &self.preferences.git_executable,
+            self.allows(Action::MutateCurrent),
+            &self.settings.preferences.git_executable,
             ui.ctx(),
         );
         if self.tracking.refs_changed {
@@ -3252,7 +3369,7 @@ impl eframe::App for SannyGitApp {
             self.branches.pending = true;
             self.branches.loading = true;
             self.branches.current = false;
-            if self.history.history_all_branches {
+            if self.workspace.history.history_all_branches {
                 self.queue_history_reload();
             }
         }
@@ -3265,7 +3382,7 @@ impl eframe::App for SannyGitApp {
                 |menu| (menu.take_actions(), menu.take_edit_events()),
             );
             // Settings viewports live outside the main egui viewport on macOS.
-            if self.settings_window.open {
+            if self.settings.settings_window.open {
                 self.pending_native_edit_events.extend(edit_events);
             } else {
                 ui.input_mut(|input| input.events.extend(edit_events));
@@ -3284,7 +3401,7 @@ impl eframe::App for SannyGitApp {
         self.load_refs();
         self.load_history();
         self.load_commit_preview();
-        if self.tag_log.is_some() {
+        if self.workspace.tag_log.is_some() {
             self.with_history_window(|app| {
                 app.load_history();
                 app.load_commit_preview();
@@ -3293,7 +3410,7 @@ impl eframe::App for SannyGitApp {
         self.check_working_tree(ui.ctx());
         #[cfg(target_os = "macos")]
         {
-            let language = self.preferences.language;
+            let language = self.settings.preferences.language;
             if let Some(menu) = &mut self.native_menu {
                 menu.update_language(language);
             }
@@ -3302,12 +3419,12 @@ impl eframe::App for SannyGitApp {
             }
         }
         if self.busy()
-            || self.external_reader.is_some()
+            || self.tasks.external_reader.is_some()
             || self.branches.worker.is_some()
-            || self.history.history_worker.is_some()
-            || self.diff_worker.is_some()
-            || self.history.commit_preview_worker.is_some()
-            || self.tag_log.as_ref().is_some_and(|view| {
+            || self.workspace.history.history_worker.is_some()
+            || self.tasks.diff_worker.is_some()
+            || self.workspace.history.commit_preview_worker.is_some()
+            || self.workspace.tag_log.as_ref().is_some_and(|view| {
                 view.history_worker.is_some() || view.commit_preview_worker.is_some()
             })
         {
@@ -3323,33 +3440,33 @@ impl eframe::App for SannyGitApp {
         #[cfg(target_os = "linux")]
         crate::native_window::shutdown();
         self.close_tag_log();
-        if let Some(cancel) = &self.commit.generation_cancel {
+        if let Some(cancel) = &self.workspace.commit.generation_cancel {
             cancel.store(true, Ordering::Relaxed);
         }
-        if let Some(cancel) = &self.history.history_session.cancel {
+        if let Some(cancel) = &self.workspace.history.history_session.cancel {
             crate::git::signal_cancel(cancel);
         }
         self.tracking.cancel();
         if let Some(cancel) = &self.manager.cancel {
             crate::git::signal_cancel(cancel);
-            if let Some(receiver) = &self.worker {
+            if let Some(receiver) = &self.tasks.worker {
                 let _ = receiver.recv_timeout(std::time::Duration::from_secs(3));
             }
         }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        if self.persistence_load_failed {
+        if self.settings.persistence_load_failed {
             return;
         }
         self.remember_commit_draft();
-        self.llm_models.update();
+        self.settings.llm_models.update();
         if let Err(error) = crate::persistence::save(self, storage) {
             logging::record(logging::Level::Error, format_args!("{error}"));
-            if !self.error_dialogs.pending.contains(&error) {
-                self.error_dialogs.pending.push_back(error);
+            if !self.workspace.error_dialogs.pending.contains(&error) {
+                self.workspace.error_dialogs.pending.push_back(error);
             }
-            if let Some(ctx) = &self.index_repaint {
+            if let Some(ctx) = &self.tasks.index_repaint {
                 ctx.request_repaint();
             }
         }
@@ -3359,29 +3476,31 @@ impl eframe::App for SannyGitApp {
 impl SannyGitApp {
     pub(crate) fn persistable_state(&self) -> crate::persistence::Loaded {
         let paths: Vec<String> = self
+            .repository_list
             .repositories
             .iter()
             .map(|repo| repo.path.clone())
             .collect();
         let active = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repo| repo.path.clone());
         crate::persistence::Loaded {
-            preferences: self.preferences.clone(),
-            saved_theme: Some(self.theme),
-            interface_style: self.interface_style,
-            skip_push_confirmation: self.skip_push_confirmation,
+            preferences: self.settings.preferences.clone(),
+            saved_theme: Some(self.settings.theme),
+            interface_style: self.settings.interface_style,
+            skip_push_confirmation: self.settings.skip_push_confirmation,
             auto_fetch: self.tracking.auto_fetch,
             reset_strategy: self.branches.last_reset_strategy,
-            llm_config: self.llm_config.clone(),
-            repository_llm_configs: self.repository_llm_configs.clone(),
-            repository_llm_instructions: self.repository_llm_instructions.clone(),
-            llm_models: self.llm_models.clone(),
+            llm_config: self.settings.llm_config.clone(),
+            repository_llm_configs: self.settings.repository_llm_configs.clone(),
+            repository_llm_instructions: self.settings.repository_llm_instructions.clone(),
+            llm_models: self.settings.llm_models.clone(),
             repository_paths: paths,
             repository_preferences: self.manager.preferences.clone(),
             active_repository: active,
-            commit_drafts: self.commit.commit_drafts.clone(),
+            commit_drafts: self.workspace.commit.commit_drafts.clone(),
         }
     }
 }

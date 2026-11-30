@@ -182,27 +182,30 @@ fn load(
 
 impl SannyGitApp {
     pub fn abort_merge_allowed(&self) -> bool {
-        self.merging
-            && self.state_current
-            && !self.busy()
-            && self.repositories.get(self.selected_repository).is_some()
+        self.workspace.merging && self.allows(super::Action::MutateOpen)
     }
 
     pub fn open_abort_merge(&mut self) {
         if self.abort_merge_allowed() {
-            self.abort_merge_dialog =
-                Some(self.repositories[self.selected_repository].path.clone());
+            self.dialogs.abort_merge_dialog = Some(
+                self.repository_list.repositories[self.repository_list.selected_repository]
+                    .path
+                    .clone(),
+            );
         }
     }
 
     pub fn confirm_abort_merge(&mut self) {
-        let Some(root) = self.abort_merge_dialog.take() else {
+        let Some(root) = self.dialogs.abort_merge_dialog.take() else {
             return;
         };
-        if !self.abort_merge_allowed() || self.repositories[self.selected_repository].path != root {
+        if !self.abort_merge_allowed()
+            || self.repository_list.repositories[self.repository_list.selected_repository].path
+                != root
+        {
             return;
         }
-        let (status, success) = match self.sequencing {
+        let (status, success) = match self.workspace.sequencing {
             crate::git::Sequencing::CherryPick => {
                 ("Aborting cherry-pick…", OperationKind::CherryPickAborted)
             }
@@ -227,7 +230,9 @@ impl SannyGitApp {
     }
 
     pub fn merge_allowed(&self) -> bool {
-        !self.merging && self.branch_base_blocker().is_none() && self.branches.branch_head_exists
+        !self.workspace.merging
+            && self.branch_base_blocker().is_none()
+            && self.branches.branch_head_exists
     }
 
     pub fn open_merge(&mut self) {
@@ -267,8 +272,10 @@ impl SannyGitApp {
         if !self.merge_allowed() {
             return;
         }
-        let root = self.repositories[self.selected_repository].path.clone();
-        self.merge_dialog = Some(Dialog {
+        let root = self.repository_list.repositories[self.repository_list.selected_repository]
+            .path
+            .clone();
+        self.dialogs.merge_dialog = Some(Dialog {
             operation,
             root: root.clone(),
             snapshot: None,
@@ -285,12 +292,13 @@ impl SannyGitApp {
             result: load(git, Path::new(&root), operation, tag.as_deref()),
             root,
         }) {
-            self.merge_dialog = None;
+            self.dialogs.merge_dialog = None;
         }
     }
 
     pub(super) fn apply_merge_details(&mut self, root: String, result: Result<Snapshot, String>) {
         let Some(dialog) = self
+            .dialogs
             .merge_dialog
             .as_mut()
             .filter(|dialog| crate::repository::same_path(&dialog.root, &root))
@@ -348,7 +356,7 @@ impl SannyGitApp {
                     });
                 }
             }
-            Err(error) => self.error = Some(error),
+            Err(error) => self.workspace.error = Some(error),
         }
     }
 
@@ -364,7 +372,7 @@ impl SannyGitApp {
         if self.busy() {
             return;
         }
-        let Some(dialog) = &self.merge_dialog else {
+        let Some(dialog) = &self.dialogs.merge_dialog else {
             return;
         };
         if !matches!(
@@ -454,7 +462,7 @@ impl SannyGitApp {
             }
         });
         if started && close_when_started {
-            self.merge_dialog = None;
+            self.dialogs.merge_dialog = None;
         }
         self.finish_operation_launch(launch, started);
     }
@@ -512,7 +520,7 @@ mod tests {
         assert!(app.menu_action_enabled(crate::menu::MenuAction::Rebase));
         app.open_rebase();
         wait(&mut app);
-        let dialog = app.merge_dialog.as_mut().unwrap();
+        let dialog = app.dialogs.merge_dialog.as_mut().unwrap();
         assert_eq!(dialog.operation, Operation::Rebase);
         assert!(dialog.include_head && dialog.shown.contains("refs/heads/main"));
         assert_eq!(dialog.snapshot.as_ref().unwrap().head, before);
@@ -521,21 +529,26 @@ mod tests {
         repo.write("untracked", "keep\n");
         app.submit_rebase();
         wait(&mut app);
-        assert!(app.error.as_ref().unwrap().contains("local changes"));
+        assert!(app
+            .workspace
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("local changes"));
         assert_eq!(
-            app.merge_dialog.as_ref().unwrap().selected.as_ref(),
+            app.dialogs.merge_dialog.as_ref().unwrap().selected.as_ref(),
             Some(&target)
         );
         assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
         // The failed operation preserved the new file; remove our fixture file
         // to retry the same reviewed selection with a clean working tree.
         std::fs::remove_file(repo.0.join("untracked")).unwrap();
-        app.error = None;
+        app.workspace.error = None;
         app.submit_rebase();
         wait(&mut app);
-        assert!(app.error.is_none());
-        assert!(app.merge_dialog.is_none());
-        assert_eq!(app.status, "Rebase complete");
+        assert!(app.workspace.error.is_none());
+        assert!(app.dialogs.merge_dialog.is_none());
+        assert_eq!(app.workspace.status, "Rebase complete");
         assert_eq!(
             repo.git(&["show", "-s", "--format=%P", "HEAD"]).trim(),
             target
@@ -576,8 +589,8 @@ mod tests {
         for name in ["lightweight", "annotated"] {
             app.open_merge_tag(format!("refs/tags/{name}"));
             wait(&mut app);
-            assert!(app.error.is_none(), "{:?}", app.error);
-            let dialog = app.merge_dialog.as_ref().unwrap();
+            assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+            let dialog = app.dialogs.merge_dialog.as_ref().unwrap();
             let tag = dialog.snapshot.as_ref().unwrap().tag.as_ref().unwrap();
             assert_eq!(tag.commit, target);
             assert!(tag.fast_forward);
@@ -588,7 +601,7 @@ mod tests {
         repo.git(&["tag", "-f", "annotated", &before]);
         app.submit_merge(merge::Mode::Commit);
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert_eq!(
             repo.git(&["show", "-s", "--format=%P", "HEAD"]).trim(),
             format!("{before} {target}")
@@ -615,7 +628,7 @@ mod tests {
         app.branches.branch_head_exists = true;
         app.open_fast_forward("refs/tags/release".into());
         wait(&mut app);
-        let dialog = app.merge_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.merge_dialog.as_ref().unwrap();
         assert!(dialog.fast_forward_only);
         assert!(
             dialog
@@ -633,9 +646,9 @@ mod tests {
             assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
         }
         app.submit_merge(merge::Mode::FastForward);
-        assert!(app.merge_dialog.is_none());
+        assert!(app.dialogs.merge_dialog.is_none());
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), target);
         assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "main");
         assert_eq!(std::fs::read(repo.0.join("untracked")).unwrap(), b"keep\n");
@@ -674,15 +687,15 @@ mod tests {
             app.branches.selected_branch = "refs/remotes/origin/dev".into();
             app.open_merge();
             wait(&mut app);
-            let dialog = app.merge_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.merge_dialog.as_ref().unwrap();
             assert!(dialog.visible().contains(&target));
             assert_eq!(dialog.selected.as_ref(), Some(&target));
             assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
             app.submit_merge(mode);
             wait(&mut app);
 
-            assert!(app.error.is_none(), "{:?}", app.error);
-            assert!(app.merge_dialog.is_none());
+            assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+            assert!(app.dialogs.merge_dialog.is_none());
             match mode {
                 merge::Mode::Commit => {
                     assert_eq!(
@@ -696,11 +709,12 @@ mod tests {
                 }
                 merge::Mode::WorkingTree => {
                     assert_eq!(
-                        app.commit.message,
+                        app.workspace.commit.message,
                         "Merge remote-tracking branch 'origin/dev'"
                     );
                     assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
                     assert!(app
+                        .workspace
                         .changes
                         .iter()
                         .any(|file| file.path == "feature" && file.staged));
@@ -709,6 +723,7 @@ mod tests {
                 merge::Mode::Squash => {
                     assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
                     assert!(app
+                        .workspace
                         .changes
                         .iter()
                         .any(|file| file.path == "feature" && file.staged));
@@ -745,23 +760,25 @@ mod tests {
         app.branches.branch_head_exists = true;
         app.open_merge();
         wait(&mut app);
-        app.merge_dialog.as_mut().unwrap().selected = Some(target.clone());
+        app.dialogs.merge_dialog.as_mut().unwrap().selected = Some(target.clone());
         app.submit_merge(merge::Mode::WorkingTree);
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert!(app.merge_dialog.is_none() && app.merging);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert!(app.dialogs.merge_dialog.is_none() && app.workspace.merging);
         let message = "Merge branch 'feature'";
         let draft = format!("{message}\n\n# Conflicts:\n#\tdiscard\n#\tedit\n#\tremove");
-        assert_eq!(app.commit.message, draft);
+        assert_eq!(app.workspace.commit.message, draft);
         assert!(app
+            .workspace
             .changes
             .iter()
             .any(|file| file.path == "clean" && file.staged));
         assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
 
         for (path, remove) in [("discard", false), ("remove", true)] {
-            app.selection.paths.clear();
-            app.selection.active = app
+            app.workspace.selection.paths.clear();
+            app.workspace.selection.active = app
+                .workspace
                 .changes
                 .iter()
                 .position(|file| file.path == path)
@@ -772,13 +789,13 @@ mod tests {
                 app.open_discard();
             }
             wait(&mut app);
-            let dialog = app.discard_dialog.as_mut().unwrap();
+            let dialog = app.dialogs.discard_dialog.as_mut().unwrap();
             assert!(dialog.prepared.is_some(), "{:?}", dialog.error);
             dialog.confirmed = true;
             app.confirm_discard();
             wait(&mut app);
-            assert!(app.error.is_none(), "{:?}", app.error);
-            assert!(app.discard_dialog.is_none());
+            assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+            assert!(app.dialogs.discard_dialog.is_none());
         }
         assert_eq!(
             std::fs::read_to_string(repo.0.join("discard")).unwrap(),
@@ -786,21 +803,25 @@ mod tests {
         );
         assert!(!repo.0.join("remove").exists());
         repo.write("edit", "resolved\n");
-        app.commit.message.push_str("\n\nResolved merge");
-        app.selection.paths.clear();
-        app.selection.active = app
+        app.workspace.commit.message.push_str("\n\nResolved merge");
+        app.workspace.selection.paths.clear();
+        app.workspace.selection.active = app
+            .workspace
             .changes
             .iter()
             .position(|file| file.path == "edit")
             .unwrap();
         app.set_selected_staged(true);
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert_eq!(app.commit.message, format!("{draft}\n\nResolved merge"));
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert_eq!(
+            app.workspace.commit.message,
+            format!("{draft}\n\nResolved merge")
+        );
         app.create_commit();
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert!(!app.merging);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert!(!app.workspace.merging);
         assert_eq!(
             repo.git(&["show", "-s", "--format=%B", "HEAD"]).trim(),
             format!("{message}\n\nResolved merge")
@@ -827,20 +848,20 @@ mod tests {
 
         let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        assert_eq!(app.commit.message, "Merge branch 'feature'");
+        assert_eq!(app.workspace.commit.message, "Merge branch 'feature'");
         app.remember_commit_draft();
-        assert!(app.commit.commit_drafts.is_empty());
+        assert!(app.workspace.commit.commit_drafts.is_empty());
         app.open_abort_merge();
         assert!(app.modal_dialog_open());
         assert!(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap().merging);
         app.confirm_abort_merge();
         wait(&mut app);
 
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert!(app.abort_merge_dialog.is_none() && !app.merging);
-        assert!(app.commit.message.is_empty());
-        assert!(app.changes.is_empty());
-        assert_eq!(app.status, "Merge aborted");
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert!(app.dialogs.abort_merge_dialog.is_none() && !app.workspace.merging);
+        assert!(app.workspace.commit.message.is_empty());
+        assert!(app.workspace.changes.is_empty());
+        assert_eq!(app.workspace.status, "Merge aborted");
         assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
         assert!(!repo.0.join("feature").exists());
     }
@@ -881,18 +902,24 @@ mod tests {
         app.branches.current = true;
         app.branches.branch_head_exists = true;
         app.open_merge_commit("abc".into());
-        assert!(app.merge_dialog.is_none() && !app.busy());
+        assert!(app.dialogs.merge_dialog.is_none() && !app.busy());
         app.open_merge_commit("a".repeat(40));
         wait(&mut app);
-        assert!(app.error.as_deref().unwrap().contains("Could not resolve"));
-        app.error = None;
-        app.merge_dialog = None;
+        assert!(app
+            .workspace
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("Could not resolve"));
+        app.workspace.error = None;
+        app.dialogs.merge_dialog = None;
 
         app.open_merge_commit(before.clone());
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert!(
-            app.merge_dialog
+            app.dialogs
+                .merge_dialog
                 .as_ref()
                 .unwrap()
                 .snapshot
@@ -906,11 +933,12 @@ mod tests {
         app.submit_merge(merge::Mode::Commit);
         assert!(!app.busy());
         assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
-        app.merge_dialog = None;
+        app.dialogs.merge_dialog = None;
 
         app.open_merge_commit(feature.clone());
         wait(&mut app);
         let tag = app
+            .dialogs
             .merge_dialog
             .as_ref()
             .unwrap()
@@ -924,8 +952,8 @@ mod tests {
         assert!(!tag.fast_forward && !tag.already_merged);
         app.submit_merge(merge::Mode::Commit);
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert!(app.merge_dialog.is_none());
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert!(app.dialogs.merge_dialog.is_none());
         assert_eq!(
             repo.git(&["show", "-s", "--format=%P", "HEAD"]).trim(),
             format!("{before} {feature}")
@@ -960,14 +988,15 @@ mod tests {
         wait(&mut app);
         app.submit_rebase();
         assert!(!app.busy());
-        assert!(app.merge_dialog.is_some());
+        assert!(app.dialogs.merge_dialog.is_some());
         assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
-        app.merge_dialog = None;
+        app.dialogs.merge_dialog = None;
 
         app.open_rebase_commit(target.clone());
         wait(&mut app);
         assert_eq!(
-            app.merge_dialog
+            app.dialogs
+                .merge_dialog
                 .as_ref()
                 .unwrap()
                 .snapshot
@@ -981,12 +1010,17 @@ mod tests {
         );
         repo.write("dirty", "keep\n");
         app.submit_rebase();
-        assert!(app.merge_dialog.is_none() && app.busy());
+        assert!(app.dialogs.merge_dialog.is_none() && app.busy());
         wait(&mut app);
-        assert!(app.error.as_deref().unwrap().contains("local changes"));
+        assert!(app
+            .workspace
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("local changes"));
         assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
         std::fs::remove_file(repo.0.join("dirty")).unwrap();
-        app.error = None;
+        app.workspace.error = None;
         // The refused rebase refreshed the working tree and marked refs stale.
         app.branches.current = true;
 
@@ -994,8 +1028,8 @@ mod tests {
         wait(&mut app);
         app.submit_rebase();
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert!(app.merge_dialog.is_none());
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert!(app.dialogs.merge_dialog.is_none());
         assert_eq!(
             repo.git(&["show", "-s", "--format=%P", "HEAD"]).trim(),
             target

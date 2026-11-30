@@ -4,9 +4,9 @@ use eframe::egui::{self, RichText};
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
-    let current = app.state_current;
+    let current = app.view_is_current();
     let palette = app.palette();
-    let Some(dialog) = &mut app.ignore_dialog else {
+    let Some(dialog) = &mut app.dialogs.ignore_dialog else {
         return;
     };
     let mut cancel = false;
@@ -111,7 +111,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     if !busy && (cancel || response.should_close()) {
-        app.ignore_dialog = None;
+        app.dialogs.ignore_dialog = None;
     } else if submit {
         app.confirm_ignore();
     }
@@ -130,18 +130,18 @@ mod tests {
                 install_fonts(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.repositories = crate::mock_data::repositories();
-                app.changes = crate::mock_data::changes();
-                app.selected_repository = 0;
-                app.selection.active = 0;
-                app.changes[0].kind = crate::models::ChangeKind::Untracked;
-                app.state_current = true;
+                app.repository_list.repositories = crate::mock_data::repositories();
+                app.workspace.changes = crate::mock_data::changes();
+                app.repository_list.selected_repository = 0;
+                app.workspace.selection.active = 0;
+                app.workspace.changes[0].kind = crate::models::ChangeKind::Untracked;
+                app.set_view_current(true);
                 app.open_ignore_dialog();
                 assert!(!app.busy());
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
                 let mut baseline = None;
                 for use_pattern in [false, true] {
-                    let dialog = app.ignore_dialog.as_mut().unwrap();
+                    let dialog = app.dialogs.ignore_dialog.as_mut().unwrap();
                     dialog.use_pattern = use_pattern;
                     dialog.use_parent = !use_pattern;
                     for _ in 0..3 {

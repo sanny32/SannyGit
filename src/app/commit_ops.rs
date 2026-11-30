@@ -64,7 +64,9 @@ impl SannyGitApp {
         if !self.merge_allowed() || !branches::is_commit_id(&commit) {
             return;
         }
-        let root = self.repositories[self.selected_repository].path.clone();
+        let root = self.repository_list.repositories[self.repository_list.selected_repository]
+            .path
+            .clone();
         let expected_head = self.branches.head_commit.clone();
         let expected_branch = self.branches.current_branch.clone();
         if self.start_worker(move |git| {
@@ -80,20 +82,24 @@ impl SannyGitApp {
                 Err(error) => WorkerResult::RevertMergeParents(Err(error)),
             }
         }) {
-            self.status = "Checking revert…".into();
+            self.workspace.status = "Checking revert…".into();
         }
     }
 
     pub(super) fn apply_revert_merge_parents(&mut self, dialog: RevertMergeDialog) {
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         if repository.path != dialog.root {
             return;
         }
         if dialog.parents.len() > 1 {
-            self.revert_merge_dialog = Some(dialog);
-            self.status = "Ready".into();
+            self.dialogs.revert_merge_dialog = Some(dialog);
+            self.workspace.status = "Ready".into();
             return;
         }
         self.run_revert(
@@ -105,7 +111,7 @@ impl SannyGitApp {
     }
 
     pub fn confirm_revert_merge_parent(&mut self, parent: u8) {
-        let Some(dialog) = self.revert_merge_dialog.take() else {
+        let Some(dialog) = self.dialogs.revert_merge_dialog.take() else {
             return;
         };
         if parent == 0 || parent as usize > dialog.parents.len() {

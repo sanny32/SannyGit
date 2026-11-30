@@ -333,8 +333,9 @@ fn submodules_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
     let repository_root = app
+        .repository_list
         .repositories
-        .get(app.selected_repository)
+        .get(app.repository_list.selected_repository)
         .map(|repository| std::path::PathBuf::from(&repository.path));
     let mut close = false;
     let mut job = None;
@@ -649,7 +650,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         super::gitflow_dialog::show(ui.ctx(), app, kind);
         return;
     }
-    if app.network_dialog.is_some() {
+    if app.dialogs.network_dialog.is_some() {
         super::remote_dialog::show(ui.ctx(), app);
         return;
     }
@@ -681,7 +682,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         search_dialog(ui.ctx(), app);
         return;
     }
-    if app.busy() && app.manager.cancel.is_some() && !app.background_progress_only {
+    if app.busy() && app.manager.cancel.is_some() && !app.workspace.background_progress_only {
         Window::new(crate::i18n::tr_msg("Repository operation"))
             .anchor(
                 eframe::egui::Align2::CENTER_CENTER,
@@ -693,7 +694,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(crate::i18n::tr_msg(&app.status));
+                    ui.label(crate::i18n::tr_msg(&app.workspace.status));
                 });
                 if ui.button(crate::i18n::tr_msg("Cancel operation")).clicked() {
                     app.cancel_repository_job();
@@ -753,7 +754,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 Dialog::Clone => {},
                 Dialog::Search => {},
                 Dialog::Worktrees => {
-                    let active = app.repositories.get(app.selected_repository).map(|r| r.path.as_str());
+                    let active = app.repository_list.repositories.get(app.repository_list.selected_repository).map(|r| r.path.as_str());
                     ScrollArea::vertical().id_salt("repository.worktrees").max_height(180.0).show(ui, |ui| {
                         for tree in &app.manager.worktrees {
                             let label = format!("{}  {}{}{}{}", tree.path, tree.branch.as_deref().unwrap_or("detached"), if tree.main { " [main]" } else { "" }, if tree.locked { " [locked]" } else { "" }, if tree.prunable { " [missing]" } else { "" });
@@ -1002,7 +1003,7 @@ fn settings_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                                     });
                             });
                             ui.label(RichText::new(crate::i18n::tr_msg("Leave a field empty to use the inherited Git setting.")).small().color(palette.muted));
-                        } else if app.error.is_none() {
+                        } else if app.workspace.error.is_none() {
                             ui.horizontal(|ui| {
                                 ui.spinner();
                                 ui.label(crate::i18n::tr_msg("Loading repository settings…"));
@@ -1129,8 +1130,8 @@ mod removal_tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.repositories = crate::mock_data::repositories();
-                let path = app.repositories[0].path.clone();
+                app.repository_list.repositories = crate::mock_data::repositories();
+                let path = app.repository_list.repositories[0].path.clone();
                 app.request_remove_repository(path);
                 for _ in 0..4 {
                     let mut output = ctx.run_ui(
@@ -1164,7 +1165,7 @@ mod removal_tests {
                 output.textures_delta.clear();
                 assert!(app.manager.dialog.is_none());
                 assert!(app.manager.repository_to_remove.is_none());
-                assert_eq!(app.repositories.len(), 4);
+                assert_eq!(app.repository_list.repositories.len(), 4);
             }
         }
     }
@@ -1305,7 +1306,7 @@ mod search_tests {
                     } else {
                         "C:/work/project-main".into()
                     };
-                    app.error = long.then(|| "Creation failed ".repeat(100));
+                    app.workspace.error = long.then(|| "Creation failed ".repeat(100));
                     for _ in 0..4 {
                         let mut output = ctx.run_ui(
                             egui::RawInput {

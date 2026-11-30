@@ -8,14 +8,14 @@ fn repository_instructions_are_editable_with_global_model_settings() {
         crate::theme::install_fonts(&ctx);
         theme.apply(&ctx);
         let mut app = SannyGitApp::with_theme(theme);
-        app.repositories = vec![crate::models::Repository {
+        app.repository_list.repositories = vec![crate::models::Repository {
             name: "Project".into(),
             path: "/project".into(),
         }];
-        app.selected_repository = 0;
-        app.llm_config.instructions = "Global generation text".into();
+        app.repository_list.selected_repository = 0;
+        app.settings.llm_config.instructions = "Global generation text".into();
         app.open_repository_llm_settings();
-        let original = app.llm_config.clone();
+        let original = app.settings.llm_config.clone();
         let reads = crate::llm::CREDENTIAL_READS.with(|reads| reads.get());
         let render = |app: &mut SannyGitApp, events| {
             let mut output = ctx.run_ui(
@@ -88,17 +88,17 @@ fn repository_instructions_are_editable_with_global_model_settings() {
         }
         render(&mut app, vec![Event::Text("custom".into())]);
         app.apply_settings().unwrap();
-        assert!(app.repository_llm_configs.is_empty());
+        assert!(app.settings.repository_llm_configs.is_empty());
         assert!(app
             .effective_generation_config("/project")
             .instructions
             .contains("custom"));
-        assert_eq!(app.llm_config, original);
+        assert_eq!(app.settings.llm_config, original);
         assert_eq!(
             crate::llm::CREDENTIAL_READS.with(|reads| reads.get()),
             reads
         );
-        app.llm_config.model = "updated-global-model".into();
+        app.settings.llm_config.model = "updated-global-model".into();
         assert_eq!(
             app.effective_generation_config("/project").model,
             "updated-global-model"
@@ -108,7 +108,7 @@ fn repository_instructions_are_editable_with_global_model_settings() {
             .instructions
             .contains("custom"));
         app.open_repository_llm_settings();
-        app.settings_window.llm_instructions.clear();
+        app.settings.settings_window.llm_instructions.clear();
         app.apply_settings().unwrap();
         assert_eq!(
             app.effective_generation_config("/project").instructions,
@@ -124,16 +124,16 @@ fn repository_prompt_tab_restores_global_instructions_without_touching_model_set
         crate::theme::install_fonts(&context);
         theme.apply(&context);
         let mut app = SannyGitApp::with_theme(theme);
-        app.repositories = vec![crate::models::Repository {
+        app.repository_list.repositories = vec![crate::models::Repository {
             name: "Project".into(),
             path: "/project".into(),
         }];
-        app.selected_repository = 0;
-        app.llm_config.store_api_key = false;
-        app.llm_config.instructions = "Global instructions".into();
+        app.repository_list.selected_repository = 0;
+        app.settings.llm_config.store_api_key = false;
+        app.settings.llm_config.instructions = "Global instructions".into();
         // A repository config saved without a separate instructions override
         // still surfaces its custom prompt on the Prompt tab.
-        app.repository_llm_configs.insert(
+        app.settings.repository_llm_configs.insert(
             "/project".into(),
             crate::llm::Config {
                 model: "project-model".into(),
@@ -144,7 +144,8 @@ fn repository_prompt_tab_restores_global_instructions_without_touching_model_set
         );
         app.open_repository_llm_settings();
         assert!(
-            app.settings_window
+            app.settings
+                .settings_window
                 .llm_instructions
                 .contains_key("/project"),
             "Custom repository instructions must mark a prompt override"
@@ -198,13 +199,16 @@ fn repository_prompt_tab_restores_global_instructions_without_touching_model_set
             "Missing custom instructions ({theme:?})"
         );
         output.textures_delta.clear();
-        app.settings_window.llm_instructions.remove("/project");
+        app.settings
+            .settings_window
+            .llm_instructions
+            .remove("/project");
         app.apply_settings().unwrap();
-        assert!(app.repository_llm_instructions.is_empty());
+        assert!(app.settings.repository_llm_instructions.is_empty());
         let config = app.effective_generation_config("/project");
         assert_eq!(config.instructions, "Global instructions");
         assert_eq!(config.model, "project-model");
-        assert!(app.repository_llm_configs.contains_key("/project"));
+        assert!(app.settings.repository_llm_configs.contains_key("/project"));
     }
 }
 
@@ -223,20 +227,21 @@ fn settings_position_centers_on_main_window() {
 #[test]
 fn reset_repository_settings_draft_disables_when_matching_defaults() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = vec![crate::models::Repository {
+    app.repository_list.repositories = vec![crate::models::Repository {
         name: "Project".into(),
         path: "/projects/example".into(),
     }];
-    app.selected_repository = 0;
-    let path = app.repositories[0].path.clone();
-    app.repository_llm_configs.insert(
+    app.repository_list.selected_repository = 0;
+    let path = app.repository_list.repositories[0].path.clone();
+    app.settings.repository_llm_configs.insert(
         path.clone(),
         crate::llm::Config {
             model: "project-model".into(),
             ..Default::default()
         },
     );
-    app.repository_llm_instructions
+    app.settings
+        .repository_llm_instructions
         .insert(path.clone(), "Project instructions".into());
     app.open_repository_llm_settings();
     assert!(repository_settings_differ_from_defaults(&app, &path));
@@ -245,7 +250,7 @@ fn reset_repository_settings_draft_disables_when_matching_defaults() {
         !repository_settings_differ_from_defaults(&app, &path),
         "Reset should disable while overrides remain on disk until OK"
     );
-    assert!(app.repository_llm_configs.contains_key(&path));
+    assert!(app.settings.repository_llm_configs.contains_key(&path));
 }
 
 #[test]
@@ -257,14 +262,14 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             egui_extras::install_image_loaders(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
-            app.repositories = vec![crate::models::Repository {
+            app.repository_list.repositories = vec![crate::models::Repository {
                 name: "Project".into(),
                 path: "/projects/example".into(),
             }];
-            app.selected_repository = 0;
-            app.llm_config.store_api_key = false;
-            app.llm_config.instructions = "Global instructions".into();
-            let path = app.repositories[0].path.clone();
+            app.repository_list.selected_repository = 0;
+            app.settings.llm_config.store_api_key = false;
+            app.settings.llm_config.instructions = "Global instructions".into();
+            let path = app.repository_list.repositories[0].path.clone();
             let render = |app: &mut SannyGitApp, events| {
                 context.run_ui(
                     RawInput {
@@ -306,7 +311,7 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             };
             app.open_repository_llm_settings();
             assert_eq!(
-                app.settings_window.llm_repository.as_deref(),
+                app.settings.settings_window.llm_repository.as_deref(),
                 Some(path.as_str())
             );
             let mut output = render(&mut app, vec![]);
@@ -338,17 +343,23 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             }
             output.textures_delta.clear();
             render(&mut app, vec![]);
-            let draft = app.settings_window.llm_repositories.get_mut(&path).unwrap();
+            let draft = app
+                .settings
+                .settings_window
+                .llm_repositories
+                .get_mut(&path)
+                .unwrap();
             draft.config.model = "project-model".into();
-            app.settings_window
+            app.settings
+                .settings_window
                 .llm_instructions
                 .insert(path.clone(), "Project instructions".into());
             assert_eq!(
-                app.settings_window.llm.config.instructions,
+                app.settings.settings_window.llm.config.instructions,
                 "Global instructions"
             );
             // Saving the repository form must not apply unrelated preferences.
-            app.settings_window.theme = if theme == ThemeChoice::Light {
+            app.settings.settings_window.theme = if theme == ThemeChoice::Light {
                 ThemeChoice::Dark
             } else {
                 ThemeChoice::Light
@@ -366,10 +377,11 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
                 app.effective_llm_config("/another").instructions,
                 "Global instructions"
             );
-            assert_eq!(app.theme, theme);
+            assert_eq!(app.settings.theme, theme);
 
             app.open_repository_llm_settings();
-            app.settings_window
+            app.settings
+                .settings_window
                 .llm_repositories
                 .get_mut(&path)
                 .unwrap()
@@ -382,14 +394,19 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             );
 
             app.open_repository_llm_settings();
-            let global = app.llm_config.clone();
-            let draft = app.settings_window.llm_repositories.get_mut(&path).unwrap();
+            let global = app.settings.llm_config.clone();
+            let draft = app
+                .settings
+                .settings_window
+                .llm_repositories
+                .get_mut(&path)
+                .unwrap();
             draft.config.endpoint = global.endpoint;
             draft.config.model = global.model;
             draft.config.store_api_key = global.store_api_key;
             app.apply_settings().unwrap();
-            assert!(!app.repository_llm_configs.contains_key(&path));
-            assert_eq!(app.effective_llm_config(&path), &app.llm_config);
+            assert!(!app.settings.repository_llm_configs.contains_key(&path));
+            assert_eq!(app.effective_llm_config(&path), &app.settings.llm_config);
         }
     }
 }
@@ -397,7 +414,7 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
 #[test]
 fn global_ai_connection_mode_persists_and_applies_to_repositories() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repository_llm_configs.insert(
+    app.settings.repository_llm_configs.insert(
         "/project".into(),
         crate::llm::Config {
             endpoint: "http://localhost:11434/v1/chat/completions".into(),
@@ -407,30 +424,38 @@ fn global_ai_connection_mode_persists_and_applies_to_repositories() {
         },
     );
     app.open_settings();
-    app.settings_window.llm.config.chatgpt_subscription = true;
-    app.settings_window.llm.config.subscription_provider =
-        crate::llm::SubscriptionProvider::Copilot;
+    app.settings.settings_window.llm.config.chatgpt_subscription = true;
+    app.settings
+        .settings_window
+        .llm
+        .config
+        .subscription_provider = crate::llm::SubscriptionProvider::Copilot;
     use crate::llm::chatgpt::PROVIDER_ID;
-    app.settings_window.llm.config.subscription_models.insert(
-        PROVIDER_ID.into(),
-        crate::llm::SubscriptionModelSettings {
-            model: "gpt-test".into(),
-            reasoning_effort: "low".into(),
-        },
-    );
+    app.settings
+        .settings_window
+        .llm
+        .config
+        .subscription_models
+        .insert(
+            PROVIDER_ID.into(),
+            crate::llm::SubscriptionModelSettings {
+                model: "gpt-test".into(),
+                reasoning_effort: "low".into(),
+            },
+        );
     app.apply_settings().unwrap();
-    assert!(app.llm_config.chatgpt_subscription);
+    assert!(app.settings.llm_config.chatgpt_subscription);
     assert_eq!(
-        app.llm_config.subscription_provider,
+        app.settings.llm_config.subscription_provider,
         crate::llm::SubscriptionProvider::Copilot
     );
     assert_eq!(
-        app.llm_config.subscription_models[&PROVIDER_ID.to_owned()].model,
+        app.settings.llm_config.subscription_models[&PROVIDER_ID.to_owned()].model,
         "gpt-test"
     );
 
     let restored: crate::llm::Config =
-        serde_json::from_str(&serde_json::to_string(&app.llm_config).unwrap()).unwrap();
+        serde_json::from_str(&serde_json::to_string(&app.settings.llm_config).unwrap()).unwrap();
     assert!(restored.chatgpt_subscription);
     assert_eq!(
         restored.subscription_provider,
@@ -458,13 +483,17 @@ fn global_ai_connection_mode_persists_and_applies_to_repositories() {
 fn global_ai_provider_applies_without_ok_and_cancel_restores_it() {
     use crate::llm::SubscriptionProvider;
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.llm_config.chatgpt_subscription = true;
-    app.llm_config.subscription_provider = SubscriptionProvider::ChatGpt;
+    app.settings.llm_config.chatgpt_subscription = true;
+    app.settings.llm_config.subscription_provider = SubscriptionProvider::ChatGpt;
     app.open_settings();
-    app.settings_window.llm.config.subscription_provider = SubscriptionProvider::Copilot;
+    app.settings
+        .settings_window
+        .llm
+        .config
+        .subscription_provider = SubscriptionProvider::Copilot;
     app.sync_global_ai_connection_from_draft();
     assert_eq!(
-        app.llm_config.subscription_provider,
+        app.settings.llm_config.subscription_provider,
         SubscriptionProvider::Copilot
     );
     assert_eq!(
@@ -475,12 +504,12 @@ fn global_ai_provider_applies_without_ok_and_cancel_restores_it() {
 
     app.discard_unsaved_global_ai_connection();
     assert_eq!(
-        app.llm_config.subscription_provider,
+        app.settings.llm_config.subscription_provider,
         SubscriptionProvider::ChatGpt
     );
 
     let restored: crate::llm::Config =
-        serde_json::from_str(&serde_json::to_string(&app.llm_config).unwrap()).unwrap();
+        serde_json::from_str(&serde_json::to_string(&app.settings.llm_config).unwrap()).unwrap();
     assert_eq!(
         restored.subscription_provider,
         SubscriptionProvider::ChatGpt
@@ -490,21 +519,25 @@ fn global_ai_provider_applies_without_ok_and_cancel_restores_it() {
 #[test]
 fn global_preferences_leave_repository_overrides_unchanged() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.llm_config.store_api_key = false;
+    app.settings.llm_config.store_api_key = false;
     let custom = crate::llm::Config {
         instructions: "Project instructions".into(),
         store_api_key: false,
         ..Default::default()
     };
-    app.repository_llm_configs
+    app.settings
+        .repository_llm_configs
         .insert("/project".into(), custom.clone());
     app.open_settings();
-    assert!(app.settings_window.llm_repository.is_none());
-    app.settings_window.llm.config.instructions = "New global instructions".into();
+    assert!(app.settings.settings_window.llm_repository.is_none());
+    app.settings.settings_window.llm.config.instructions = "New global instructions".into();
     // Even a modified repository draft cannot be applied from global preferences.
-    app.settings_window.llm_repositories.clear();
+    app.settings.settings_window.llm_repositories.clear();
     app.apply_settings().unwrap();
-    assert_eq!(app.llm_config.instructions, "New global instructions");
+    assert_eq!(
+        app.settings.llm_config.instructions,
+        "New global instructions"
+    );
     assert_eq!(app.effective_llm_config("/project"), &custom);
 }
 
@@ -517,10 +550,13 @@ fn model_accepts_dropdown_selection_and_custom_text() {
             egui_extras::install_image_loaders(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
-            app.settings_window.page = SettingsPage::Llm;
-            app.settings_window.llm.config.model = "custom-model".into();
-            app.settings_window.llm.config.api_key = "keep-key".into();
-            let models = app.llm_models.entry(&app.settings_window.llm.config, None);
+            app.settings.settings_window.page = SettingsPage::Llm;
+            app.settings.settings_window.llm.config.model = "custom-model".into();
+            app.settings.settings_window.llm.config.api_key = "keep-key".into();
+            let models = app
+                .settings
+                .llm_models
+                .entry(&app.settings.settings_window.llm.config, None);
             models.options = vec![crate::llm::DEFAULT_MODEL.into()];
             models.attempted = true;
             let render = |app: &mut SannyGitApp, events| {
@@ -585,7 +621,7 @@ fn model_accepts_dropdown_selection_and_custom_text() {
             output.textures_delta.clear();
             click(&mut app, option);
             assert_eq!(
-                app.settings_window.llm.config.model,
+                app.settings.settings_window.llm.config.model,
                 crate::llm::DEFAULT_MODEL
             );
             let mut output = render(&mut app, vec![]);
@@ -594,8 +630,14 @@ fn model_accepts_dropdown_selection_and_custom_text() {
             click(&mut app, editor);
             let mut output = render(&mut app, vec![Event::Text("-custom".into())]);
             output.textures_delta.clear();
-            assert!(app.settings_window.llm.config.model.contains("-custom"));
-            assert_eq!(app.settings_window.llm.config.api_key, "keep-key");
+            assert!(app
+                .settings
+                .settings_window
+                .llm
+                .config
+                .model
+                .contains("-custom"));
+            assert_eq!(app.settings.settings_window.llm.config.api_key, "keep-key");
         }
     }
 }
@@ -607,8 +649,8 @@ fn endpoint_accepts_typed_text_and_clears_the_previous_providers_key() {
         crate::theme::install_fonts(&context);
         theme.apply(&context);
         let mut app = SannyGitApp::with_theme(theme);
-        app.settings_window.page = SettingsPage::Llm;
-        app.settings_window.llm.config.api_key = "previous-key".into();
+        app.settings.settings_window.page = SettingsPage::Llm;
+        app.settings.settings_window.llm.config.api_key = "previous-key".into();
         let render = |app: &mut SannyGitApp, events| {
             context.run_ui(
                 RawInput {
@@ -648,8 +690,14 @@ fn endpoint_accepts_typed_text_and_clears_the_previous_providers_key() {
         }
         let mut output = render(&mut app, vec![Event::Text("custom".into())]);
         output.textures_delta.clear();
-        assert!(app.settings_window.llm.config.endpoint.contains("custom"));
-        assert!(app.settings_window.llm.config.api_key.is_empty());
+        assert!(app
+            .settings
+            .settings_window
+            .llm
+            .config
+            .endpoint
+            .contains("custom"));
+        assert!(app.settings.settings_window.llm.config.api_key.is_empty());
     }
 }
 
@@ -717,7 +765,7 @@ fn clicking_tree_labels_and_row_backgrounds_selects_the_page() {
                     output.textures_delta.clear();
                 }
                 assert_eq!(
-                    app.settings_window.page, page,
+                    app.settings.settings_window.page, page,
                     "Click on {label}, background={background}, theme={theme:?}"
                 );
             }
@@ -809,7 +857,7 @@ fn interface_style_dropdown_updates_the_draft_in_both_themes() {
         theme.apply(&context);
         let mut app = SannyGitApp::with_theme(theme);
         app.open_settings();
-        app.settings_window.page = SettingsPage::Appearance;
+        app.settings.settings_window.page = SettingsPage::Appearance;
         let render = |app: &mut SannyGitApp, events| {
             let mut output = context.run_ui(
                 RawInput {
@@ -853,19 +901,31 @@ fn interface_style_dropdown_updates_the_draft_in_both_themes() {
             let output = render(app, vec![]);
             click(
                 app,
-                text_center(&output.shapes, app.settings_window.interface_style.label()),
+                text_center(
+                    &output.shapes,
+                    app.settings.settings_window.interface_style.label(),
+                ),
             );
             let output = render(app, vec![]);
             click(app, text_center(&output.shapes, label));
         };
 
         select_style(&mut app, "Classic");
-        assert_eq!(app.settings_window.interface_style, InterfaceStyle::Classic);
+        assert_eq!(
+            app.settings.settings_window.interface_style,
+            InterfaceStyle::Classic
+        );
         select_style(&mut app, "Modern");
-        assert_eq!(app.settings_window.interface_style, InterfaceStyle::Modern);
+        assert_eq!(
+            app.settings.settings_window.interface_style,
+            InterfaceStyle::Modern
+        );
         select_style(&mut app, "Classic");
-        assert_eq!(app.settings_window.interface_style, InterfaceStyle::Classic);
-        assert_eq!(app.interface_style, InterfaceStyle::Modern);
+        assert_eq!(
+            app.settings.settings_window.interface_style,
+            InterfaceStyle::Classic
+        );
+        assert_eq!(app.settings.interface_style, InterfaceStyle::Modern);
     }
 }
 
@@ -877,17 +937,18 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         egui_extras::install_image_loaders(&context);
         ThemeChoice::Light.apply(&context);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.interface_style = InterfaceStyle::Classic;
-        app.theme = ThemeChoice::Light;
+        app.settings.interface_style = InterfaceStyle::Classic;
+        app.settings.theme = ThemeChoice::Light;
         app.open_settings();
-        app.settings_window.interface_style = InterfaceStyle::Modern;
-        app.settings_window.theme = ThemeChoice::Dark;
-        app.settings_window.preferences.git_executable = "/custom Git/git".into();
-        app.settings_window.preferences.show_welcome = false;
-        app.settings_window.preferences.file_double_click =
+        app.settings.settings_window.interface_style = InterfaceStyle::Modern;
+        app.settings.settings_window.theme = ThemeChoice::Dark;
+        app.settings.settings_window.preferences.git_executable = "/custom Git/git".into();
+        app.settings.settings_window.preferences.show_welcome = false;
+        app.settings.settings_window.preferences.file_double_click =
             crate::preferences::FileDoubleClick::ToggleStage;
-        app.settings_window.preferences.date_format = crate::preferences::DateFormat::DayMonthYear;
-        app.settings_window.preferences.log_level = Level::Off;
+        app.settings.settings_window.preferences.date_format =
+            crate::preferences::DateFormat::DayMonthYear;
+        app.settings.settings_window.preferences.log_level = Level::Off;
         let render = |app: &mut SannyGitApp, events| {
             context.run_ui(
                 RawInput {
@@ -926,31 +987,31 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
             );
             output.textures_delta.clear();
         }
-        assert!(!app.settings_window.open);
+        assert!(!app.settings.settings_window.open);
         let (style, theme) = if button == "OK" {
             (InterfaceStyle::Modern, ThemeChoice::Dark)
         } else {
             (InterfaceStyle::Classic, ThemeChoice::Light)
         };
-        assert_eq!(app.interface_style, style);
-        assert_eq!(app.theme, theme);
+        assert_eq!(app.settings.interface_style, style);
+        assert_eq!(app.settings.theme, theme);
         assert_eq!(
-            app.preferences.git_executable,
+            app.settings.preferences.git_executable,
             if button == "OK" {
                 "/custom Git/git"
             } else {
                 ""
             }
         );
-        assert_eq!(app.preferences.show_welcome, button != "OK");
+        assert_eq!(app.settings.preferences.show_welcome, button != "OK");
         let log_level = if button == "OK" {
             Level::Off
         } else {
             Level::Info
         };
-        assert_eq!(app.preferences.log_level, log_level);
+        assert_eq!(app.settings.preferences.log_level, log_level);
         assert_eq!(
-            app.preferences.file_double_click,
+            app.settings.preferences.file_double_click,
             if button == "OK" {
                 crate::preferences::FileDoubleClick::ToggleStage
             } else {
@@ -958,7 +1019,7 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
             }
         );
         assert_eq!(
-            app.preferences.date_format,
+            app.settings.preferences.date_format,
             if button == "OK" {
                 crate::preferences::DateFormat::DayMonthYear
             } else {
@@ -966,9 +1027,12 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
             }
         );
         app.open_settings();
-        assert_eq!(app.settings_window.interface_style, style);
-        assert_eq!(app.settings_window.theme, theme);
-        assert_eq!(app.settings_window.preferences.log_level, log_level);
+        assert_eq!(app.settings.settings_window.interface_style, style);
+        assert_eq!(app.settings.settings_window.theme, theme);
+        assert_eq!(
+            app.settings.settings_window.preferences.log_level,
+            log_level
+        );
     }
 }
 
@@ -1032,7 +1096,7 @@ fn logging_path_shares_a_row_with_its_label_and_copy_button() {
             crate::theme::install_fonts(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
-            app.settings_window.page = SettingsPage::Logging;
+            app.settings.settings_window.page = SettingsPage::Logging;
             let mut output = context.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
@@ -1082,8 +1146,8 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
         egui_extras::install_image_loaders(&context);
         theme.apply(&context);
         let mut app = SannyGitApp::with_theme(theme);
-        app.settings_window.page = SettingsPage::Llm;
-        let config = &mut app.settings_window.llm.config;
+        app.settings.settings_window.page = SettingsPage::Llm;
+        let config = &mut app.settings.settings_window.llm.config;
         config.chatgpt_subscription = true;
         config.subscription_provider = crate::llm::SubscriptionProvider::Copilot;
         for size in [Vec2::new(680.0, 380.0), PREFERENCES_SIZE] {
@@ -1091,7 +1155,7 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
                 (AiConnectionStatus::SignedOut, "Sign in", "Sign out"),
                 (AiConnectionStatus::Connected, "Sign out", "Sign in"),
             ] {
-                app.settings_window.copilot_status = status;
+                app.settings.settings_window.copilot_status = status;
                 let mut output = context.run_ui(
                     RawInput {
                         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
@@ -1122,16 +1186,16 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
 #[test]
 fn restore_all_confirmations_clears_skips_on_ok_and_reopens_unchecked() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.skip_push_confirmation = true;
-    app.preferences.skip_sync_confirmation = true;
+    app.settings.skip_push_confirmation = true;
+    app.settings.preferences.skip_sync_confirmation = true;
     app.open_settings();
-    assert!(!app.settings_window.restore_all_confirmations);
-    app.settings_window.restore_all_confirmations = true;
+    assert!(!app.settings.settings_window.restore_all_confirmations);
+    app.settings.settings_window.restore_all_confirmations = true;
     app.apply_settings().unwrap();
-    assert!(!app.skip_push_confirmation);
-    assert!(!app.preferences.skip_sync_confirmation);
+    assert!(!app.settings.skip_push_confirmation);
+    assert!(!app.settings.preferences.skip_sync_confirmation);
     app.open_settings();
-    assert!(!app.settings_window.restore_all_confirmations);
+    assert!(!app.settings.settings_window.restore_all_confirmations);
 }
 
 #[test]
@@ -1143,12 +1207,12 @@ fn settings_pages_share_shell_geometry_and_background() {
             egui_extras::install_image_loaders(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
-            app.repositories = vec![crate::models::Repository {
+            app.repository_list.repositories = vec![crate::models::Repository {
                 name: "Project".into(),
                 path: "/project".into(),
             }];
-            app.selected_repository = 0;
-            app.settings_window.llm_repository = Some("/project".into());
+            app.repository_list.selected_repository = 0;
+            app.settings.settings_window.llm_repository = Some("/project".into());
             let mut reference = None;
             let mut language_left = None;
             let mut footer_position = None;
@@ -1168,7 +1232,7 @@ fn settings_pages_share_shell_geometry_and_background() {
                 (true, SettingsPage::CommitMessages, "Commit messages"),
                 (true, SettingsPage::CommitContext, "Context"),
             ] {
-                app.settings_window.page = page;
+                app.settings.settings_window.page = page;
                 let mut output = context.run_ui(
                     RawInput {
                         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
@@ -1266,7 +1330,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::CommitContext, "Patch size:"),
             (SettingsPage::KeyboardShortcuts, "Assign"),
         ] {
-            app.settings_window.page = page;
+            app.settings.settings_window.page = page;
             let mut output = context.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(680.0, 380.0))),
@@ -1331,19 +1395,19 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 for label in ["Model:", "API key:"] {
                     assert!((text_left(&output.shapes, label).unwrap() - left).abs() < 0.5);
                 }
-                app.settings_window.llm.config.chatgpt_subscription = true;
-                app.settings_window.chatgpt_models = vec![crate::llm::chatgpt::Model {
+                app.settings.settings_window.llm.config.chatgpt_subscription = true;
+                app.settings.settings_window.chatgpt_models = vec![crate::llm::chatgpt::Model {
                     slug: "model-fixture".into(),
                     display_name: "Fixture Model".into(),
                     reasoning_efforts: vec!["low".into(), "high".into()],
                     input_cost_rank: u32::MAX,
                 }];
-                app.settings_window.chatgpt_models_attempted = true;
+                app.settings.settings_window.chatgpt_models_attempted = true;
                 for (status, action, hidden_action) in [
                     (AiConnectionStatus::SignedOut, "Sign in", "Sign out"),
                     (AiConnectionStatus::Connected, "Sign out", "Sign in"),
                 ] {
-                    app.settings_window.chatgpt_status = status;
+                    app.settings.settings_window.chatgpt_status = status;
                     let mut provider = context.run_ui(
                         RawInput {
                             screen_rect: Some(Rect::from_min_size(
@@ -1383,7 +1447,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 ));
                 assert!(visible_text(
                     &output.shapes,
-                    &app.settings_window.llm.config.instructions
+                    &app.settings.settings_window.llm.config.instructions
                 ));
             }
             if page == SettingsPage::CommitContext {
@@ -1427,8 +1491,8 @@ fn llm_error_shows_once_in_a_modal_in_both_themes() {
             crate::theme::install_fonts(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
-            app.settings_window.page = SettingsPage::Llm;
-            app.settings_window.llm.secret_error = Some(error.into());
+            app.settings.settings_window.page = SettingsPage::Llm;
+            app.settings.settings_window.llm.secret_error = Some(error.into());
             let render = |app: &mut SannyGitApp, time, events| {
                 let mut output = context.run_ui(
                     RawInput {
@@ -1475,19 +1539,20 @@ fn opening_and_applying_llm_settings_never_reads_saved_credentials() {
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
             let path = "/projects/example".to_owned();
-            app.repositories = vec![crate::models::Repository {
+            app.repository_list.repositories = vec![crate::models::Repository {
                 name: "Project".into(),
                 path: path.clone(),
             }];
-            app.selected_repository = 0;
-            app.repository_llm_configs
-                .insert(path.clone(), app.llm_config.clone());
+            app.repository_list.selected_repository = 0;
+            app.settings
+                .repository_llm_configs
+                .insert(path.clone(), app.settings.llm_config.clone());
             let reads_before = crate::llm::CREDENTIAL_READS.with(|reads| reads.get());
             if repository {
                 app.open_repository_llm_settings();
             } else {
                 app.open_settings();
-                app.settings_window.page = SettingsPage::Llm;
+                app.settings.settings_window.page = SettingsPage::Llm;
             }
             for _ in 0..2 {
                 let mut output = context.run_ui(
@@ -1509,9 +1574,13 @@ fn opening_and_applying_llm_settings_never_reads_saved_credentials() {
                 output.textures_delta.clear();
             }
             let draft = if repository {
-                app.settings_window.llm_repositories.get_mut(&path).unwrap()
+                app.settings
+                    .settings_window
+                    .llm_repositories
+                    .get_mut(&path)
+                    .unwrap()
             } else {
-                &mut app.settings_window.llm
+                &mut app.settings.settings_window.llm
             };
             assert!(draft.config.api_key.is_empty());
             assert!(draft.secret_error.is_none());
@@ -1520,7 +1589,7 @@ fn opening_and_applying_llm_settings_never_reads_saved_credentials() {
             let config = if repository {
                 app.effective_llm_config(&path)
             } else {
-                &app.llm_config
+                &app.settings.llm_config
             };
             assert_eq!(config.model, "new-model");
             assert_eq!(
@@ -1548,7 +1617,7 @@ fn shortcut_table_uses_text_edit_background() {
         theme.apply(&context);
         let mut app = SannyGitApp::with_theme(theme);
         let palette = app.palette();
-        app.settings_window.page = SettingsPage::KeyboardShortcuts;
+        app.settings.settings_window.page = SettingsPage::KeyboardShortcuts;
         let mut edit_background = egui::Color32::TRANSPARENT;
         let mut output = context.run_ui(
             RawInput {
@@ -1596,7 +1665,7 @@ fn shortcut_editor_sits_above_the_footer() {
         theme.apply(&context);
         for size in [PREFERENCES_SIZE, Vec2::new(680.0, 380.0)] {
             let mut app = SannyGitApp::with_theme(theme);
-            app.settings_window.page = SettingsPage::KeyboardShortcuts;
+            app.settings.settings_window.page = SettingsPage::KeyboardShortcuts;
             let mut output = context.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
@@ -1646,8 +1715,8 @@ fn shortcut_table_renders_spaced_modifier_glyphs() {
         crate::theme::install_fonts(&context);
         theme.apply(&context);
         let mut app = SannyGitApp::with_theme(theme);
-        app.settings_window.page = SettingsPage::KeyboardShortcuts;
-        app.settings_window.shortcut_filter = "Settings".into();
+        app.settings.settings_window.page = SettingsPage::KeyboardShortcuts;
+        app.settings.settings_window.shortcut_filter = "Settings".into();
         let mut output = context.run_ui(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
@@ -1673,7 +1742,7 @@ fn shortcut_columns_resize_and_keep_their_widths() {
     crate::theme::install_fonts(&context);
     ThemeChoice::Light.apply(&context);
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.settings_window.page = SettingsPage::KeyboardShortcuts;
+    app.settings.settings_window.page = SettingsPage::KeyboardShortcuts;
     let render = |app: &mut SannyGitApp, events| {
         let mut output = context.run_ui(
             RawInput {

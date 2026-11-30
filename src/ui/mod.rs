@@ -157,7 +157,7 @@ fn sidebar_contents(ui: &mut Ui, app: &mut SannyGitApp) -> eframe::egui::Rect {
 }
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
-    crate::i18n::activate(app.preferences.language);
+    crate::i18n::activate(app.settings.preferences.language);
     #[cfg(target_os = "windows")]
     crate::native_window::repair_root_focus(ui.ctx(), app.modal_dialog_open());
     // Rows that are scrolled out of view do not rebuild their menu. Close any
@@ -173,7 +173,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     toolbar::show(ui, app);
     settings::show(ui, app);
-    if !app.background_progress_only {
+    if !app.workspace.background_progress_only {
         repository_dialogs::show(ui, app);
         stash::show(ui.ctx(), app);
         discard::show(ui.ctx(), app);
@@ -219,12 +219,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             sidebar_contents(ui, app);
         });
 
-    if app.interface_style == crate::theme::InterfaceStyle::Modern {
+    if app.settings.interface_style == crate::theme::InterfaceStyle::Modern {
         modern_workspace(ui, app);
-        if !app.settings_window.open
+        if !app.settings.settings_window.open
             && (context.embed_viewports()
                 || (!app.history_window().commit_details_open
-                    && !app.about_dialog
+                    && !app.dialogs.about_dialog
                     && !app.conflict_solver_open()))
         {
             show_errors(ui, app);
@@ -285,10 +285,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }))
                 .show(ui, |ui| diff_view::show(ui, app));
         });
-    if !app.settings_window.open
+    if !app.settings.settings_window.open
         && (context.embed_viewports()
             || (!app.history_window().commit_details_open
-                && !app.about_dialog
+                && !app.dialogs.about_dialog
                 && !app.conflict_solver_open()))
     {
         show_errors(ui, app);
@@ -299,18 +299,19 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
     use crate::app::WelcomeAction;
     use eframe::egui::{Button, RichText, ScrollArea};
 
-    if !app.welcome_open {
+    if !app.dialogs.welcome_open {
         return;
     }
-    if app.repositories.is_empty() && app.welcome_action == WelcomeAction::Reopen {
-        app.welcome_action = WelcomeAction::Add;
-    }
-    if !app
-        .repositories
-        .iter()
-        .any(|repository| app.welcome_repository.as_deref() == Some(repository.path.as_str()))
+    if app.repository_list.repositories.is_empty()
+        && app.dialogs.welcome_action == WelcomeAction::Reopen
     {
-        app.welcome_repository = app
+        app.dialogs.welcome_action = WelcomeAction::Add;
+    }
+    if !app.repository_list.repositories.iter().any(|repository| {
+        app.dialogs.welcome_repository.as_deref() == Some(repository.path.as_str())
+    }) {
+        app.dialogs.welcome_repository = app
+            .repository_list
             .repositories
             .first()
             .map(|repository| repository.path.clone());
@@ -323,18 +324,18 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
             ui.spacing_mut().item_spacing.y = 6.0;
             ui.add_enabled_ui(!busy, |ui| {
                 ui.radio_value(
-                    &mut app.welcome_action,
+                    &mut app.dialogs.welcome_action,
                     WelcomeAction::Add,
                     crate::i18n::tr_msg("Add an existing local or create a new repository"),
                 );
                 ui.radio_value(
-                    &mut app.welcome_action,
+                    &mut app.dialogs.welcome_action,
                     WelcomeAction::Clone,
                     crate::i18n::tr_msg("Clone existing repository"),
                 );
-                ui.add_enabled_ui(!app.repositories.is_empty(), |ui| {
+                ui.add_enabled_ui(!app.repository_list.repositories.is_empty(), |ui| {
                     ui.radio_value(
-                        &mut app.welcome_action,
+                        &mut app.dialogs.welcome_action,
                         WelcomeAction::Reopen,
                         crate::i18n::tr_msg("Reopen previously used repository:"),
                     );
@@ -354,13 +355,13 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| {
                                     ui.spacing_mut().item_spacing.y = 0.0;
-                                    if app.repositories.is_empty() {
+                                    if app.repository_list.repositories.is_empty() {
                                         ui.label(RichText::new(crate::i18n::tr_msg("No previously used repositories")).color(palette.muted));
                                     }
-                                    for repository in &app.repositories {
+                                    for repository in &app.repository_list.repositories {
                                         ui.push_id(&repository.path, |ui| {
-                                            let selected = app.welcome_action == WelcomeAction::Reopen
-                                                && app.welcome_repository.as_deref() == Some(repository.path.as_str());
+                                            let selected = app.dialogs.welcome_action == WelcomeAction::Reopen
+                                                && app.dialogs.welcome_repository.as_deref() == Some(repository.path.as_str());
                                             let response = ui.add_sized(
                                                 [ui.available_width(), 24.0],
                                                 Button::selectable(selected, (
@@ -370,8 +371,8 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
                                                 )).gap(5.0).truncate(),
                                             ).on_hover_text(&repository.path);
                                             if response.clicked() {
-                                                app.welcome_action = WelcomeAction::Reopen;
-                                                app.welcome_repository = Some(repository.path.clone());
+                                                app.dialogs.welcome_action = WelcomeAction::Reopen;
+                                                app.dialogs.welcome_repository = Some(repository.path.clone());
                                             }
                                             accept |= response.double_clicked();
                                         });
@@ -384,29 +385,29 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
         dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
             ui.horizontal(|ui| {
                 ui.checkbox(
-                    &mut app.preferences.show_welcome,
+                    &mut app.settings.preferences.show_welcome,
                     crate::i18n::tr_msg("Show this dialog if no repository was opened"),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let can_accept = !busy && (app.welcome_action != WelcomeAction::Reopen
-                        || app.welcome_repository.is_some());
+                    let can_accept = !busy && (app.dialogs.welcome_action != WelcomeAction::Reopen
+                        || app.dialogs.welcome_repository.is_some());
                     accept |= ui.add_enabled(can_accept, dialog_style::primary("OK", palette)).dialog_accept();
                     if ui.add(dialog_style::button("Close")).dialog_cancel() {
-                        app.welcome_open = false;
+                        app.dialogs.welcome_open = false;
                     }
                 });
             });
         });
     });
     if accept && !busy {
-        app.welcome_open = false;
-        match app.welcome_action {
-            WelcomeAction::Add => app.open_dialog = true,
+        app.dialogs.welcome_open = false;
+        match app.dialogs.welcome_action {
+            WelcomeAction::Add => app.repository_list.open_dialog = true,
             WelcomeAction::Clone => {
                 app.handle_menu_action(crate::menu::MenuAction::Clone, ui.ctx())
             }
             WelcomeAction::Reopen => {
-                if let Some(path) = app.welcome_repository.clone() {
+                if let Some(path) = app.dialogs.welcome_repository.clone() {
                     app.open_repository(path);
                 }
             }
@@ -433,7 +434,7 @@ fn modern_workspace(ui: &mut Ui, app: &mut SannyGitApp) {
 fn show_errors(ui: &mut Ui, app: &mut SannyGitApp) {
     app.collect_errors();
     let palette = app.palette();
-    if let Some(error) = app.error_dialogs.pending.front().cloned() {
+    if let Some(error) = app.workspace.error_dialogs.pending.front().cloned() {
         let (summary, details) = error
             .split_once("\n\nGit diagnostic:\n")
             .map_or((error.as_str(), None), |(summary, details)| {
@@ -510,8 +511,8 @@ mod tests {
                     (Some(Action::Ours), false),
                     (None, false),
                 ] {
-                    app.open_dialog = open_dialog;
-                    app.conflict_dialog =
+                    app.repository_list.open_dialog = open_dialog;
+                    app.dialogs.conflict_dialog =
                         action.map(|action| Dialog::new(Default::default(), "file".into(), action));
                     let modal = open_dialog || action == Some(Action::Ours);
                     let mut output = ctx.run_ui(
@@ -547,15 +548,15 @@ mod tests {
                     theme.apply(&ctx);
                     ctx.set_zoom_factor(zoom);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.welcome_open = true;
-                    app.repositories = crate::mock_data::repositories();
+                    app.dialogs.welcome_open = true;
+                    app.repository_list.repositories = crate::mock_data::repositories();
                     let mut initial = None;
                     for action in [
                         WelcomeAction::Reopen,
                         WelcomeAction::Add,
                         WelcomeAction::Clone,
                     ] {
-                        app.welcome_action = action;
+                        app.dialogs.welcome_action = action;
                         for _ in 0..3 {
                             let mut output = ctx.run_ui(
                                 RawInput {
@@ -604,7 +605,7 @@ mod tests {
                     egui_extras::install_image_loaders(&ctx);
                     theme.apply_style(&ctx, style);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
+                    app.settings.interface_style = style;
                     let mut render = |events| {
                         let mut output = ctx.run_ui(
                             RawInput {
@@ -673,7 +674,7 @@ mod tests {
                 crate::theme::install_fonts(&ctx);
                 theme.apply_style(&ctx, crate::theme::InterfaceStyle::Modern);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.interface_style = crate::theme::InterfaceStyle::Modern;
+                app.settings.interface_style = crate::theme::InterfaceStyle::Modern;
                 let render = |app: &mut SannyGitApp, events| {
                     let mut sidebar_id = None;
                     let mut output = ctx.run_ui(
@@ -787,10 +788,10 @@ mod tests {
                 crate::theme::install_fonts(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.repositories = crate::mock_data::repositories();
-                app.selected_repository = 0;
-                app.changes = crate::mock_data::changes();
-                app.history.commits = crate::mock_data::commits();
+                app.repository_list.repositories = crate::mock_data::repositories();
+                app.repository_list.selected_repository = 0;
+                app.workspace.changes = crate::mock_data::changes();
+                app.workspace.history.commits = crate::mock_data::commits();
                 app.branches.entries = crate::mock_data::refs();
                 app.branches.current_branch = "main".into();
                 let render = |app: &mut SannyGitApp, events: Vec<Event>| {
@@ -864,13 +865,13 @@ mod tests {
                 );
                 assert!(before.len() >= 5);
                 // Simulate the loading/empty view of another repository.
-                app.selected_repository = 1;
-                app.changes.clear();
-                app.history.commits.clear();
+                app.repository_list.selected_repository = 1;
+                app.workspace.changes.clear();
+                app.workspace.history.commits.clear();
                 app.branches.entries.clear();
                 app.branches.current_branch.clear();
                 app.branches.loading = true;
-                app.history.history_loading = true;
+                app.workspace.history.history_loading = true;
                 for _ in 0..10 {
                     let after = render(&mut app, vec![]);
                     assert_eq!(before.len(), after.len());
@@ -917,10 +918,10 @@ mod tests {
                 rects
             };
             let mut app = SannyGitApp::with_theme(theme);
-            app.repositories = crate::mock_data::repositories();
-            app.selected_repository = 0;
-            app.changes = crate::mock_data::changes();
-            app.history.commits = crate::mock_data::commits();
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.repository_list.selected_repository = 0;
+            app.workspace.changes = crate::mock_data::changes();
+            app.workspace.history.commits = crate::mock_data::commits();
             let ctx = Context::default();
             crate::theme::install_fonts(&ctx);
             egui_extras::install_image_loaders(&ctx);
@@ -979,10 +980,10 @@ mod tests {
             restored_ctx.memory_mut(|memory| *memory = restored_memory);
             theme.apply(&restored_ctx);
             let mut restored_app = SannyGitApp::with_theme(theme);
-            restored_app.repositories = crate::mock_data::repositories();
-            restored_app.selected_repository = 0;
-            restored_app.changes = crate::mock_data::changes();
-            restored_app.history.commits = crate::mock_data::commits();
+            restored_app.repository_list.repositories = crate::mock_data::repositories();
+            restored_app.repository_list.selected_repository = 0;
+            restored_app.workspace.changes = crate::mock_data::changes();
+            restored_app.workspace.history.commits = crate::mock_data::commits();
             for _ in 0..3 {
                 render(&restored_ctx, &mut restored_app, vec![]);
             }
@@ -1014,7 +1015,7 @@ mod tests {
                     crate::theme::install_fonts(&ctx);
                     theme.apply_style(&ctx, style);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
+                    app.settings.interface_style = style;
                     let render = |app: &mut SannyGitApp, events| {
                         let mut output = ctx.run_ui(
                             RawInput {
@@ -1045,7 +1046,7 @@ mod tests {
                     let (before, _) = render(&mut app, vec![]);
                     let summary = "Untracked files overlap paths in the selected commit.";
                     let details = "\".github/workflows/build-test.yml\"";
-                    app.error = Some(format!("{summary}\n\nGit diagnostic:\n{details}"));
+                    app.workspace.error = Some(format!("{summary}\n\nGit diagnostic:\n{details}"));
                     for _ in 0..3 {
                         render(&mut app, vec![]);
                     }
@@ -1096,13 +1097,16 @@ mod tests {
                             modifiers: Modifiers::NONE,
                         }],
                     );
-                    assert!(app.error.is_none(), "OK did not dismiss the error dialog");
+                    assert!(
+                        app.workspace.error.is_none(),
+                        "OK did not dismiss the error dialog"
+                    );
                     let (_, output) = render(&mut app, vec![]);
                     assert!(!output.shapes.iter().any(|shape| {
                         matches!(&shape.shape, eframe::egui::Shape::Text(text)
                     if text.galley.job.text == "Attention required")
                     }));
-                    app.commit.message = "Keep this draft".into();
+                    app.workspace.commit.message = "Keep this draft".into();
                     for diagnostic in [
                     "fatal: unable to access 'https://alice:hunter2@example.invalid/repo?auth=abc123': connection refused".to_owned(),
                     format!("{}\nAPI-Key: unlabelled-value", "ordinary text ".repeat(5_000)),
@@ -1110,13 +1114,13 @@ mod tests {
                     let error = crate::git::diagnostics::CommandError::exited(
                         "status", Some(128), diagnostic.as_bytes(),
                     ).to_string();
-                    app.error = Some(error.clone());
+                    app.workspace.error = Some(error.clone());
                     for _ in 0..3 {
                         render(&mut app, vec![]);
                     }
                     let (panels, output) = render(&mut app, vec![]);
                     assert_eq!(panels, before);
-                    assert_eq!(app.commit.message, "Keep this draft");
+                    assert_eq!(app.workspace.commit.message, "Keep this draft");
                     let shown = output.shapes.iter().filter_map(|shape| match &shape.shape {
                         eframe::egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
                         _ => None,

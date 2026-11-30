@@ -54,8 +54,9 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) -> [Rect; 4] {
             super::header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
                 let default_name = crate::i18n::tr_msg("Working Tree");
                 let name = app
+                    .repository_list
                     .repositories
-                    .get(app.selected_repository)
+                    .get(app.repository_list.selected_repository)
                     .map_or(default_name.as_str(), |repository| repository.name.as_str());
                 ui.heading(name);
                 ui.label(crate::i18n::tr_msg("›"));
@@ -115,7 +116,7 @@ mod tests {
                 crate::theme::install_fonts(&ctx);
                 theme.apply_style(&ctx, InterfaceStyle::Modern);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.interface_style = InterfaceStyle::Modern;
+                app.settings.interface_style = InterfaceStyle::Modern;
                 let bounds = Rect::from_min_size(pos2(0.0, 0.0), size);
                 let mut rects = [Rect::NOTHING; 4];
                 let mut pointer = bounds.min;
@@ -159,7 +160,7 @@ mod tests {
                         crate::theme::install_fonts(&ctx);
                         theme.apply_style(&ctx, InterfaceStyle::Modern);
                         let mut app = SannyGitApp::with_theme(theme);
-                        app.interface_style = InterfaceStyle::Modern;
+                        app.settings.interface_style = InterfaceStyle::Modern;
                         let bounds = Rect::from_min_size(pos2(0.0, 0.0), size);
                         let render = |app: &mut SannyGitApp, events| {
                             let mut rects = [Rect::NOTHING; 4];
@@ -239,7 +240,7 @@ mod tests {
                             assert!((after[1].height() - before[1].height() - growth).abs() < 1.0);
                             assert!((after[3].height() - before[3].height() + growth).abs() < 1.0);
                         }
-                        app.history.history_loading = true;
+                        app.workspace.history.history_loading = true;
                         app.branches.loading = true;
                         for _ in 0..5 {
                             assert_eq!(render(&mut app, vec![]), after);

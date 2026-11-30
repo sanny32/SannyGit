@@ -471,8 +471,9 @@ fn git_sides(review: &Review) -> [Option<&str>; 2] {
 
 impl SannyGitApp {
     pub fn conflict_solver_open(&self) -> bool {
-        !self.background_progress_only
+        !self.workspace.background_progress_only
             && self
+                .dialogs
                 .conflict_dialog
                 .as_ref()
                 .is_some_and(|dialog| dialog.action == Action::Edit)
@@ -480,10 +481,10 @@ impl SannyGitApp {
 
     pub fn can_open_conflict(&self, index: usize, action: Action) -> bool {
         !self.busy()
-            && self.conflict_dialog.is_none()
-            && self.state_current
+            && self.dialogs.conflict_dialog.is_none()
+            && self.view_is_current()
             && self.selected_change_indices().len() == 1
-            && self.changes.get(index).is_some_and(|change| {
+            && self.workspace.changes.get(index).is_some_and(|change| {
                 change.kind == ChangeKind::Conflicted
                     || (action == Action::Recreate && change.staged)
             })
@@ -493,11 +494,15 @@ impl SannyGitApp {
         if !self.can_open_conflict(index, action) {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let root = PathBuf::from(&repository.path);
-        let path = self.changes[index].path.clone();
+        let path = self.workspace.changes[index].path.clone();
         let reviewed_path = path.clone();
         let reviewed_root = root.clone();
         if self.start_worker(move |git| {
@@ -505,12 +510,12 @@ impl SannyGitApp {
                 conflict::prepare(git, &reviewed_root, &reviewed_path, action).map(Box::new),
             )
         }) {
-            self.conflict_dialog = Some(Dialog::new(root, path, action));
+            self.dialogs.conflict_dialog = Some(Dialog::new(root, path, action));
         }
     }
 
     pub(super) fn finish_conflict_review(&mut self, result: Result<Box<Review>, String>) {
-        let Some(dialog) = &mut self.conflict_dialog else {
+        let Some(dialog) = &mut self.dialogs.conflict_dialog else {
             return;
         };
         match result {
@@ -518,8 +523,8 @@ impl SannyGitApp {
                 dialog.set_review(Arc::from(review));
             }
             Err(error) => {
-                self.conflict_dialog = None;
-                self.error = Some(error);
+                self.dialogs.conflict_dialog = None;
+                self.workspace.error = Some(error);
             }
         }
     }
@@ -529,8 +534,10 @@ impl SannyGitApp {
             return;
         }
         let (Some(dialog), Some(repository)) = (
-            &self.conflict_dialog,
-            self.repositories.get(self.selected_repository),
+            &self.dialogs.conflict_dialog,
+            self.repository_list
+                .repositories
+                .get(self.repository_list.selected_repository),
         ) else {
             return;
         };

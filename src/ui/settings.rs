@@ -23,15 +23,15 @@ const PREFERENCES_SIZE: Vec2 = egui::vec2(790.0, 456.0);
 const AI_ACTION_BUTTON_MIN_WIDTH: f32 = 86.0;
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
-    if !app.settings_window.open {
+    if !app.settings.settings_window.open {
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-        if !app.about_dialog {
+        if !app.dialogs.about_dialog {
             crate::native_window::end_modal(ui.ctx());
         }
         return;
     }
     let ctx = ui.ctx();
-    if app.settings_window.llm_repository.is_some() {
+    if app.settings.settings_window.llm_repository.is_some() {
         let title = crate::i18n::tr_msg("Repository AI Settings");
         settings_viewport(
             ctx,
@@ -55,7 +55,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 #[cfg(target_os = "windows")]
 fn store_presentation_error(app: &mut SannyGitApp, result: Result<(), impl ToString>) {
     if let Err(error) = result {
-        app.error = Some(error.to_string());
+        app.workspace.error = Some(error.to_string());
     }
 }
 
@@ -67,14 +67,14 @@ fn settings_viewport(
     repository: bool,
 ) {
     let min_size = [680.0, 380.0];
-    if !app.settings_window.initial_position_set {
-        app.settings_window.initial_position = ctx.input(|input| {
+    if !app.settings.settings_window.initial_position_set {
+        app.settings.settings_window.initial_position = ctx.input(|input| {
             let viewport = input.viewport();
             viewport
                 .outer_rect
                 .map(|outer| centered_position(outer, viewport.inner_rect, PREFERENCES_SIZE))
         });
-        app.settings_window.initial_position_set = true;
+        app.settings.settings_window.initial_position_set = true;
     }
     let builder = crate::theme::native_viewport()
         .with_title(title)
@@ -86,7 +86,7 @@ fn settings_viewport(
         .with_maximize_button(false);
     #[cfg(target_os = "linux")]
     let builder = builder.with_window_type(egui::X11WindowType::Dialog);
-    let builder = match app.settings_window.initial_position {
+    let builder = match app.settings.settings_window.initial_position {
         Some(position) => builder.with_position(position),
         None => builder,
     };
@@ -99,9 +99,9 @@ fn settings_viewport(
         }
 
         #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-        if app.settings_window.needs_reveal && class == egui::ViewportClass::Immediate {
+        if app.settings.settings_window.needs_reveal && class == egui::ViewportClass::Immediate {
             if let Err(error) = crate::native_window::begin_modal(ui.ctx(), title) {
-                app.error = Some(format!(
+                app.workspace.error = Some(format!(
                     "Cannot attach settings to the main window: {error}"
                 ));
                 close_without_saving(ui.ctx(), app);
@@ -119,8 +119,8 @@ fn settings_viewport(
         } else {
             window_contents(ui, app);
         }
-        if app.settings_window.open
-            && app.settings_window.needs_reveal
+        if app.settings.settings_window.open
+            && app.settings.settings_window.needs_reveal
             && class == egui::ViewportClass::Immediate
         {
             // Immediate viewports process this command after painting and swapping the frame.
@@ -130,13 +130,13 @@ fn settings_viewport(
                 crate::native_window::prepare_child_presentation(ui.ctx(), title),
             );
             ui.ctx().send_viewport_cmd(ViewportCommand::Visible(true));
-            app.settings_window.needs_reveal = false;
+            app.settings.settings_window.needs_reveal = false;
         }
     });
 }
 
 fn escape_pressed(ctx: &egui::Context, app: &SannyGitApp) -> bool {
-    app.error_dialogs.pending.is_empty()
+    app.workspace.error_dialogs.pending.is_empty()
         && !Popup::is_any_open(ctx)
         && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape))
 }
@@ -156,7 +156,7 @@ fn finish_close(ctx: &egui::Context, app: &mut SannyGitApp) {
     crate::native_window::cancel_first_presentation(ctx);
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     crate::native_window::end_modal(ctx);
-    app.settings_window.open = false;
+    app.settings.settings_window.open = false;
     if ctx.viewport_id() != ViewportId::ROOT {
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
@@ -232,9 +232,13 @@ fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
     footer(ui, app, palette, false);
     navigation(ui, app, palette);
-    settings_page_panel(ui, palette, app.settings_window.page, false, |ui| {
-        page(ui, app, palette)
-    });
+    settings_page_panel(
+        ui,
+        palette,
+        app.settings.settings_window.page,
+        false,
+        |ui| page(ui, app, palette),
+    );
     super::show_errors(ui, app);
 }
 
@@ -244,7 +248,7 @@ fn repository_window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
     footer(ui, app, palette, true);
     repository_navigation(ui, app, palette);
-    settings_page_panel(ui, palette, app.settings_window.page, true, |ui| {
+    settings_page_panel(ui, palette, app.settings.settings_window.page, true, |ui| {
         repository_page(ui, app, palette)
     });
     super::show_errors(ui, app);
@@ -302,10 +306,10 @@ fn repository_navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
 
 fn repository_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     ui.style_mut().wrap_mode = Some(TextWrapMode::Wrap);
-    let Some(path) = app.settings_window.llm_repository.clone() else {
+    let Some(path) = app.settings.settings_window.llm_repository.clone() else {
         return;
     };
-    match app.settings_window.page {
+    match app.settings.settings_window.page {
         SettingsPage::Llm => repository_ai_page(ui, app, palette, &path),
         SettingsPage::CommitMessages => {
             heading(ui, &crate::i18n::tr_msg("Commit messages"));
@@ -316,7 +320,7 @@ fn repository_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             commit_context_page(
                 ui,
                 palette,
-                &mut app.settings_window.llm.config,
+                &mut app.settings.settings_window.llm.config,
                 "repository.commit_context",
             );
         }
@@ -335,7 +339,7 @@ fn footer(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, repository: bool
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 if repository {
-                    if let Some(path) = app.settings_window.llm_repository.clone() {
+                    if let Some(path) = app.settings.settings_window.llm_repository.clone() {
                         let enabled = repository_settings_differ_from_defaults(app, &path);
                         if ui
                             .add_enabled(
@@ -377,8 +381,8 @@ fn footer(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, repository: bool
 }
 
 fn repository_settings_differ_from_defaults(app: &SannyGitApp, path: &str) -> bool {
-    let window = &app.settings_window;
-    let global = &app.llm_config;
+    let window = &app.settings.settings_window;
+    let global = &app.settings.llm_config;
     if window.llm_instructions.contains_key(path) {
         return true;
     }
@@ -393,16 +397,16 @@ fn repository_settings_differ_from_defaults(app: &SannyGitApp, path: &str) -> bo
 }
 
 fn reset_repository_settings_draft(app: &mut SannyGitApp, path: &str) {
-    let window = &mut app.settings_window;
+    let window = &mut app.settings.settings_window;
     window.llm_instructions.remove(path);
     window.llm_repositories.remove(path);
-    let mut config = app.llm_config.clone();
-    SannyGitApp::strip_repository_connection_mode(&mut config, &app.llm_config);
+    let mut config = app.settings.llm_config.clone();
+    SannyGitApp::strip_repository_connection_mode(&mut config, &app.settings.llm_config);
     insert_repository_llm_draft(app, path, config);
 }
 
 fn insert_repository_llm_draft(app: &mut SannyGitApp, path: &str, config: crate::llm::Config) {
-    app.settings_window.llm_repositories.insert(
+    app.settings.settings_window.llm_repositories.insert(
         path.to_owned(),
         crate::app::LlmSettings {
             config,
@@ -548,21 +552,21 @@ fn section(
     let mut state =
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
     let color = app.palette().text;
-    let response = selectable_row(ui, app.settings_window.page == page, 23.0, |ui| {
+    let response = selectable_row(ui, app.settings.settings_window.page == page, 23.0, |ui| {
         state.show_toggle_button(ui, icons::collapsing_icon);
         ui.spacing_mut().item_spacing.x = NAV_ICON_GAP;
         icons::paint(ui, nav_icon(page), color, NAV_ICON_SIZE);
         ui.label(crate::i18n::tr_msg(title));
     });
     if response.clicked() {
-        app.settings_window.page = page;
+        app.settings.settings_window.page = page;
     }
     state.show_body_unindented(ui, |ui| contents(ui, app));
 }
 
 fn leaf(ui: &mut Ui, app: &mut SannyGitApp, page: SettingsPage, label: &str) {
     let label = crate::i18n::tr_msg(label);
-    let selected = app.settings_window.page == page;
+    let selected = app.settings.settings_window.page == page;
     let offset = nav_title_offset(ui);
     let color = app.palette().text;
     let response = selectable_row(ui, selected, 23.0, |ui| {
@@ -575,13 +579,13 @@ fn leaf(ui: &mut Ui, app: &mut SannyGitApp, page: SettingsPage, label: &str) {
         egui::WidgetInfo::selected(egui::Role::Button, true, selected, label.clone())
     });
     if response.clicked() {
-        app.settings_window.page = page;
+        app.settings.settings_window.page = page;
     }
 }
 
 fn entry(ui: &mut Ui, app: &mut SannyGitApp, page: SettingsPage, label: &str) {
     let label = crate::i18n::tr_msg(label);
-    let selected = app.settings_window.page == page;
+    let selected = app.settings.settings_window.page == page;
     let offset = nav_title_offset(ui) + NAV_ICON_SIZE + NAV_ICON_GAP + tree_step(ui);
     let response = selectable_row(ui, selected, 23.0, |ui| {
         ui.add_space(offset);
@@ -591,25 +595,25 @@ fn entry(ui: &mut Ui, app: &mut SannyGitApp, page: SettingsPage, label: &str) {
         egui::WidgetInfo::selected(egui::Role::Button, true, selected, label.clone())
     });
     if response.clicked() {
-        app.settings_window.page = page;
+        app.settings.settings_window.page = page;
     }
 }
 
 fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     ui.style_mut().wrap_mode = Some(TextWrapMode::Wrap);
-    match app.settings_window.page {
+    match app.settings.settings_window.page {
         SettingsPage::General => {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, &crate::i18n::tr_msg("User Interface"));
             ui.horizontal(|ui| {
                 form_label(ui, "Language:");
                 egui::ComboBox::from_id_salt("preferences.language")
-                    .selected_text(app.settings_window.preferences.language.label())
+                    .selected_text(app.settings.settings_window.preferences.language.label())
                     .width(150.0)
                     .show_ui(ui, |ui| {
                         for language in crate::preferences::Language::ALL {
                             ui.selectable_value(
-                                &mut app.settings_window.preferences.language,
+                                &mut app.settings.settings_window.preferences.language,
                                 language,
                                 language.label(),
                             );
@@ -626,11 +630,11 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             ui.add_space(4.0);
             group(ui, palette, &crate::i18n::tr_msg("Behavior"), |ui| {
                 ui.checkbox(
-                    &mut app.settings_window.preferences.show_welcome,
+                    &mut app.settings.settings_window.preferences.show_welcome,
                     crate::i18n::tr_msg("Show welcome dialog if no repository is reopened"),
                 );
                 ui.checkbox(
-                    &mut app.settings_window.preferences.staged_only_after_staging,
+                    &mut app.settings.settings_window.preferences.staged_only_after_staging,
                     crate::i18n::tr_msg("Use Staged only when opening or staging files"),
                 )
                 .help_text(crate::i18n::tr_msg("Use only staged changes for commits and message generation when opening a repository with staged files or after staging a file. Switch back to All changes when the index is empty."));
@@ -642,12 +646,12 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 &crate::i18n::tr_msg("Double-clicking a local file"),
                 |ui| {
                     ui.radio_value(
-                        &mut app.settings_window.preferences.file_double_click,
+                        &mut app.settings.settings_window.preferences.file_double_click,
                         crate::preferences::FileDoubleClick::ShowDiff,
                         crate::i18n::tr_msg("Show changes in the diff panel"),
                     );
                     ui.radio_value(
-                        &mut app.settings_window.preferences.file_double_click,
+                        &mut app.settings.settings_window.preferences.file_double_click,
                         crate::preferences::FileDoubleClick::ToggleStage,
                         crate::i18n::tr_msg("Stage or unstage changes"),
                     );
@@ -655,12 +659,16 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             );
             ui.add_space(4.0);
             group(ui, palette, &crate::i18n::tr_msg("Confirmations"), |ui| {
-                let restore_enabled = app.settings_window.skip_push_confirmation
-                    || app.settings_window.preferences.skip_sync_confirmation;
+                let restore_enabled = app.settings.settings_window.skip_push_confirmation
+                    || app
+                        .settings
+                        .settings_window
+                        .preferences
+                        .skip_sync_confirmation;
                 ui.add_enabled(
                     restore_enabled,
                     egui::Checkbox::new(
-                        &mut app.settings_window.restore_all_confirmations,
+                        &mut app.settings.settings_window.restore_all_confirmations,
                         crate::i18n::tr_msg("Restore all confirmation dialogs"),
                     ),
                 )
@@ -679,7 +687,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                     .spacing([12.0, 6.0])
                     .show(ui, |ui| {
                         form_label(ui, &crate::i18n::tr_msg("Interface style:"));
-                        let style = &mut app.settings_window.interface_style;
+                        let style = &mut app.settings.settings_window.interface_style;
                         egui::ComboBox::from_id_salt("preferences.interface_style")
                             .selected_text(crate::i18n::tr_msg(style.label()))
                             .width(150.0)
@@ -696,34 +704,44 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                         form_label(ui, &crate::i18n::tr_msg("Color theme:"));
                         egui::ComboBox::from_id_salt("preferences.theme")
                             .selected_text(crate::i18n::tr_msg(
-                                if app.settings_window.preferences.follow_system_theme {
+                                if app.settings.settings_window.preferences.follow_system_theme {
                                     "Automatic (system)"
                                 } else {
-                                    app.settings_window.theme.label()
+                                    app.settings.settings_window.theme.label()
                                 },
                             ))
                             .width(150.0)
                             .show_ui(ui, |ui| {
                                 if ui
                                     .selectable_label(
-                                        app.settings_window.preferences.follow_system_theme,
+                                        app.settings
+                                            .settings_window
+                                            .preferences
+                                            .follow_system_theme,
                                         crate::i18n::tr_msg("Automatic (system)"),
                                     )
                                     .clicked()
                                 {
-                                    app.settings_window.preferences.follow_system_theme = true;
+                                    app.settings.settings_window.preferences.follow_system_theme =
+                                        true;
                                 }
                                 for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
                                     if ui
                                         .selectable_label(
-                                            !app.settings_window.preferences.follow_system_theme
-                                                && app.settings_window.theme == theme,
+                                            !app.settings
+                                                .settings_window
+                                                .preferences
+                                                .follow_system_theme
+                                                && app.settings.settings_window.theme == theme,
                                             crate::i18n::tr_msg(theme.label()),
                                         )
                                         .clicked()
                                     {
-                                        app.settings_window.preferences.follow_system_theme = false;
-                                        app.settings_window.theme = theme;
+                                        app.settings
+                                            .settings_window
+                                            .preferences
+                                            .follow_system_theme = false;
+                                        app.settings.settings_window.theme = theme;
                                     }
                                 }
                             });
@@ -735,7 +753,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             use crate::preferences::{DateFormat, TimeFormat};
             heading(ui, &crate::i18n::tr_msg("Date & Time"));
             group(ui, palette, &crate::i18n::tr_msg("Commit dates"), |ui| {
-                let preferences = &mut app.settings_window.preferences;
+                let preferences = &mut app.settings.settings_window.preferences;
                 egui::Grid::new("preferences.date_time")
                     .spacing([12.0, 6.0])
                     .show(ui, |ui| {
@@ -801,7 +819,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                         ui.label(crate::i18n::tr_msg(text));
                     });
                 };
-                let level = &mut app.settings_window.preferences.log_level;
+                let level = &mut app.settings.settings_window.preferences.log_level;
                 ui.horizontal(|ui| {
                     label(ui, "Log level:");
                     egui::ComboBox::from_id_salt("preferences.logging.level")
@@ -844,7 +862,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             group(ui, palette, &crate::i18n::tr_msg("Command"), |ui| {
                 ui.label(crate::i18n::tr_msg("Path to Git executable:"));
                 ui.horizontal(|ui| {
-                    let value = &mut app.settings_window.preferences.git_executable;
+                    let value = &mut app.settings.settings_window.preferences.git_executable;
                     ui.add_sized(
                         [ui.available_width() - 34.0, ui.spacing().interact_size.y],
                         singleline(value),
@@ -868,7 +886,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             heading(ui, &crate::i18n::tr_msg("Remote"));
             group(ui, palette, &crate::i18n::tr_msg("Automatic fetch"), |ui| {
                 ui.checkbox(
-                    &mut app.settings_window.auto_fetch,
+                    &mut app.settings.settings_window.auto_fetch,
                     crate::i18n::tr_msg("Fetch the upstream repository every 60 seconds"),
                 );
                 ui.label(
@@ -886,7 +904,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 ui,
                 palette,
                 "External diff tool",
-                &mut app.settings_window.preferences.external_diff_tool,
+                &mut app.settings.settings_window.preferences.external_diff_tool,
                 "Choose external diff tool",
                 "Placeholders: ${leftFile}, ${rightFile}",
                 crate::preferences::ExternalTool::DEFAULT_DIFF_ARGUMENTS,
@@ -896,7 +914,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 ui,
                 palette,
                 "External merge tool",
-                &mut app.settings_window.preferences.external_merge_tool,
+                &mut app.settings.settings_window.preferences.external_merge_tool,
                 "Choose external merge tool",
                 "Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}",
                 crate::preferences::ExternalTool::DEFAULT_MERGE_ARGUMENTS,
@@ -908,14 +926,14 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         SettingsPage::CommitMessages => {
             heading(ui, &crate::i18n::tr_msg("Commit messages"));
             ui.checkbox(
-                &mut app.settings_window.preferences.show_commit_token_usage,
+                &mut app.settings.settings_window.preferences.show_commit_token_usage,
                 crate::i18n::tr_msg("Show token counts after generation"),
             )
             .help_text(crate::i18n::tr_msg(
                 "On the commit message, show input and output tokens for the last generation and the total for this session.",
             ));
             ui.add_space(6.0);
-            instructions_form(ui, &mut app.settings_window.llm, palette, true);
+            instructions_form(ui, &mut app.settings.settings_window.llm, palette, true);
         }
         SettingsPage::KeyboardShortcuts => {
             keyboard_shortcuts_page(ui, app, palette);
@@ -925,7 +943,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             commit_context_page(
                 ui,
                 palette,
-                &mut app.settings_window.llm.config,
+                &mut app.settings.settings_window.llm.config,
                 "preferences.commit_context",
             );
         }
@@ -1085,8 +1103,8 @@ fn remember_shortcut(
     ui: &Ui,
     shortcut: Option<eframe::egui::KeyboardShortcut>,
 ) {
-    app.settings_window.shortcut_pending = shortcut;
-    app.settings_window.shortcut_assign_text = shortcut
+    app.settings.settings_window.shortcut_pending = shortcut;
+    app.settings.settings_window.shortcut_assign_text = shortcut
         .map(|shortcut| crate::shortcuts::format_shortcut_text(ui.ctx(), shortcut))
         .unwrap_or_default();
 }
@@ -1098,16 +1116,21 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
     let assign_id = ui.scope_id().with("preferences.shortcuts.assign");
     heading(ui, &crate::i18n::tr_msg("Keyboard Shortcuts"));
     ui.add(
-        singleline(&mut app.settings_window.shortcut_filter)
+        singleline(&mut app.settings.settings_window.shortcut_filter)
             .hint_text(crate::i18n::tr_msg("Filter"))
             .desired_width(ui.available_width()),
     );
     ui.add_space(4.0);
-    let filter = app.settings_window.shortcut_filter.trim().to_lowercase();
+    let filter = app
+        .settings
+        .settings_window
+        .shortcut_filter
+        .trim()
+        .to_lowercase();
     let column_width = (ui.available_width() - 12.0).max(120.0);
     let columns = shortcut_column_widths(ui, column_width);
     let bar_height = ui.spacing().interact_size.y + 8.0;
-    let conflict_height = if app.settings_window.shortcut_conflict.is_some() {
+    let conflict_height = if app.settings.settings_window.shortcut_conflict.is_some() {
         56.0
     } else {
         0.0
@@ -1136,9 +1159,9 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                         {
                             continue;
                         }
-                        let selected =
-                            app.settings_window.shortcut_selected.as_deref() == Some(command.id);
-                        let shortcuts = &app.settings_window.preferences.shortcuts;
+                        let selected = app.settings.settings_window.shortcut_selected.as_deref()
+                            == Some(command.id);
+                        let shortcuts = &app.settings.settings_window.preferences.shortcuts;
                         let effective = shortcuts.effective(command.id);
                         let shortcut_text = effective
                             .map(|shortcut| format_shortcut_text(ui.ctx(), shortcut))
@@ -1164,19 +1187,22 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                             ui.memory_mut(|memory| memory.request_focus(assign_id));
                         }
                         if response.clicked() {
-                            app.settings_window.shortcut_conflict = None;
-                            app.settings_window.shortcut_selected = Some(command.id.to_owned());
+                            app.settings.settings_window.shortcut_conflict = None;
+                            app.settings.settings_window.shortcut_selected =
+                                Some(command.id.to_owned());
                             remember_shortcut(app, ui, effective);
                         }
                     }
                 });
         });
     let conflict = app
+        .settings
         .settings_window
         .shortcut_conflict
         .clone()
         .filter(|conflict| {
-            app.settings_window.shortcut_selected.as_deref() == Some(conflict.command_id.as_str())
+            app.settings.settings_window.shortcut_selected.as_deref()
+                == Some(conflict.command_id.as_str())
         });
     if let Some(conflict) = conflict.as_ref() {
         ui.add_space(4.0);
@@ -1205,23 +1231,23 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
         ));
         ui.horizontal(|ui| {
             if ui.button(crate::i18n::tr_msg("Clear Others")).clicked() {
-                app.settings_window.preferences.shortcuts.assign_resolving(
-                    &conflict.command_id,
-                    conflict.shortcut,
-                    true,
-                );
-                app.settings_window.shortcut_conflict = None;
+                app.settings
+                    .settings_window
+                    .preferences
+                    .shortcuts
+                    .assign_resolving(&conflict.command_id, conflict.shortcut, true);
+                app.settings.settings_window.shortcut_conflict = None;
             }
             if ui.button(crate::i18n::tr_msg("Keep Others")).clicked() {
-                app.settings_window.preferences.shortcuts.assign_resolving(
-                    &conflict.command_id,
-                    conflict.shortcut,
-                    false,
-                );
-                app.settings_window.shortcut_conflict = None;
+                app.settings
+                    .settings_window
+                    .preferences
+                    .shortcuts
+                    .assign_resolving(&conflict.command_id, conflict.shortcut, false);
+                app.settings.settings_window.shortcut_conflict = None;
             }
             if ui.button(crate::i18n::tr_msg("Cancel")).clicked() {
-                app.settings_window.shortcut_conflict = None;
+                app.settings.settings_window.shortcut_conflict = None;
             }
         });
     }
@@ -1229,7 +1255,7 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
     ui.horizontal(|ui| {
         ui.label(crate::i18n::tr_msg("Shortcut:"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let selected = app.settings_window.shortcut_selected.is_some();
+            let selected = app.settings.settings_window.shortcut_selected.is_some();
             let button = |ui: &mut Ui, enabled: bool, label: &str| {
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.add_sized(
@@ -1243,12 +1269,12 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
             let clear = button(ui, selected, "Clear");
             let assign_button = button(
                 ui,
-                selected && app.settings_window.shortcut_pending.is_some(),
+                selected && app.settings.settings_window.shortcut_pending.is_some(),
                 "Assign",
             );
             let assign = ui.add_sized(
                 Vec2::new(ui.available_width(), ui.spacing().interact_size.y),
-                singleline(&mut app.settings_window.shortcut_assign_text).id(assign_id),
+                singleline(&mut app.settings.settings_window.shortcut_assign_text).id(assign_id),
             );
             if assign.has_focus() {
                 let captured = ui.input_mut(|input| {
@@ -1273,16 +1299,17 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                     captured
                 });
                 if let Some(shortcut) = captured {
-                    app.settings_window.shortcut_conflict = None;
+                    app.settings.settings_window.shortcut_conflict = None;
                     remember_shortcut(app, ui, Some(shortcut));
                 }
             }
             if assign_button.clicked() {
                 if let (Some(id), Some(shortcut)) = (
-                    app.settings_window.shortcut_selected.clone(),
-                    app.settings_window.shortcut_pending,
+                    app.settings.settings_window.shortcut_selected.clone(),
+                    app.settings.settings_window.shortcut_pending,
                 ) {
                     let others = app
+                        .settings
                         .settings_window
                         .preferences
                         .shortcuts
@@ -1291,13 +1318,14 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                         .map(str::to_owned)
                         .collect::<Vec<_>>();
                     if others.is_empty() {
-                        app.settings_window
+                        app.settings
+                            .settings_window
                             .preferences
                             .shortcuts
                             .assign(&id, Some(shortcut));
-                        app.settings_window.shortcut_conflict = None;
+                        app.settings.settings_window.shortcut_conflict = None;
                     } else {
-                        app.settings_window.shortcut_conflict = Some(ShortcutConflict {
+                        app.settings.settings_window.shortcut_conflict = Some(ShortcutConflict {
                             command_id: id,
                             shortcut,
                             others,
@@ -1306,17 +1334,30 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                 }
             }
             if clear.clicked() {
-                if let Some(id) = app.settings_window.shortcut_selected.clone() {
-                    app.settings_window.preferences.shortcuts.assign(&id, None);
-                    app.settings_window.shortcut_conflict = None;
+                if let Some(id) = app.settings.settings_window.shortcut_selected.clone() {
+                    app.settings
+                        .settings_window
+                        .preferences
+                        .shortcuts
+                        .assign(&id, None);
+                    app.settings.settings_window.shortcut_conflict = None;
                     remember_shortcut(app, ui, None);
                 }
             }
             if reset.clicked() {
-                if let Some(id) = app.settings_window.shortcut_selected.clone() {
-                    app.settings_window.preferences.shortcuts.reset(&id);
-                    app.settings_window.shortcut_conflict = None;
-                    let shortcut = app.settings_window.preferences.shortcuts.effective(&id);
+                if let Some(id) = app.settings.settings_window.shortcut_selected.clone() {
+                    app.settings
+                        .settings_window
+                        .preferences
+                        .shortcuts
+                        .reset(&id);
+                    app.settings.settings_window.shortcut_conflict = None;
+                    let shortcut = app
+                        .settings
+                        .settings_window
+                        .preferences
+                        .shortcuts
+                        .effective(&id);
                     remember_shortcut(app, ui, shortcut);
                 }
             }
@@ -1325,16 +1366,25 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
 }
 
 fn ensure_repository_model_draft(app: &mut SannyGitApp, path: &str) {
-    if app.settings_window.llm_repositories.contains_key(path) {
+    if app
+        .settings
+        .settings_window
+        .llm_repositories
+        .contains_key(path)
+    {
         return;
     }
     let mut config = app.effective_llm_config(path).clone();
-    SannyGitApp::strip_repository_connection_mode(&mut config, &app.settings_window.llm.config);
+    SannyGitApp::strip_repository_connection_mode(
+        &mut config,
+        &app.settings.settings_window.llm.config,
+    );
     insert_repository_llm_draft(app, path, config);
 }
 
 fn repository_ai_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, path: &str) {
     let name = app
+        .repository_list
         .repositories
         .iter()
         .find(|repository| crate::repository::same_path(&repository.path, path))
@@ -1359,7 +1409,7 @@ fn repository_llm_prompt_tab(
     path: Option<&str>,
     palette: Palette,
 ) {
-    let window = &mut app.settings_window;
+    let window = &mut app.settings.settings_window;
     let global = window.llm.config.instructions.clone();
     let Some(path) = path else {
         let mut instructions = global;
@@ -1418,7 +1468,7 @@ fn ai_page(
     let section_gap = ui.spacing().item_spacing.y;
     ui.add_space(section_gap);
 
-    let subscription_mode = app.settings_window.llm.config.chatgpt_subscription;
+    let subscription_mode = app.settings.settings_window.llm.config.chatgpt_subscription;
     let provider_label = crate::i18n::tr_msg("AI Provider");
     let provider_description = crate::i18n::tr_msg("Sign in with your AI Provider account");
     let api_label = crate::i18n::tr_msg("OpenAI API");
@@ -1426,7 +1476,7 @@ fn ai_page(
     ui.columns(2, |columns| {
         connection_choice(
             &mut columns[0],
-            &mut app.settings_window.llm.config.chatgpt_subscription,
+            &mut app.settings.settings_window.llm.config.chatgpt_subscription,
             true,
             Icon::Sparkles,
             (provider_label.as_str(), provider_description.as_str()),
@@ -1434,31 +1484,36 @@ fn ai_page(
         );
         connection_choice(
             &mut columns[1],
-            &mut app.settings_window.llm.config.chatgpt_subscription,
+            &mut app.settings.settings_window.llm.config.chatgpt_subscription,
             false,
             Icon::Code,
             (api_label.as_str(), api_description.as_str()),
             palette,
         );
     });
-    if app.settings_window.llm.config.chatgpt_subscription != subscription_mode {
+    if app.settings.settings_window.llm.config.chatgpt_subscription != subscription_mode {
         app.sync_global_ai_connection_from_draft();
     }
-    let subscription = app.settings_window.llm.config.chatgpt_subscription;
+    let subscription = app.settings.settings_window.llm.config.chatgpt_subscription;
     ui.separator();
     ui.add_space(section_gap);
     let idle = !app.busy();
     if subscription {
         use crate::llm::SubscriptionProvider;
-        let provider = app.settings_window.llm.config.subscription_provider;
+        let provider = app
+            .settings
+            .settings_window
+            .llm
+            .config
+            .subscription_provider;
         let status = match provider {
             SubscriptionProvider::ChatGpt => {
                 app.update_chatgpt_models(ui.ctx());
-                app.settings_window.chatgpt_status
+                app.settings.settings_window.chatgpt_status
             }
             SubscriptionProvider::Copilot => {
                 app.update_ai_connection_status(ui.ctx(), provider);
-                app.settings_window.copilot_status
+                app.settings.settings_window.copilot_status
             }
         };
         let connected = status == AiConnectionStatus::Connected;
@@ -1471,7 +1526,7 @@ fn ai_page(
             ) && (provider == SubscriptionProvider::ChatGpt
                 || connected
                 || crate::llm::copilot::can_sign_in());
-        let chatgpt_models = std::mem::take(&mut app.settings_window.chatgpt_models);
+        let chatgpt_models = std::mem::take(&mut app.settings.settings_window.chatgpt_models);
         let connection_clicked = subscription_provider(
             ui,
             app,
@@ -1480,7 +1535,7 @@ fn ai_page(
             connected,
             &chatgpt_models,
         );
-        app.settings_window.chatgpt_models = chatgpt_models;
+        app.settings.settings_window.chatgpt_models = chatgpt_models;
         if connection_clicked {
             match provider {
                 SubscriptionProvider::ChatGpt => {
@@ -1496,7 +1551,13 @@ fn ai_page(
             status,
             AiConnectionStatus::SignedOut | AiConnectionStatus::Failed
         ) {
-            let instructions = match app.settings_window.llm.config.subscription_provider {
+            let instructions = match app
+                .settings
+                .settings_window
+                .llm
+                .config
+                .subscription_provider
+            {
                 SubscriptionProvider::ChatGpt => branding::SIGN_IN_CHATGPT,
                 SubscriptionProvider::Copilot if crate::llm::copilot::can_sign_in() => {
                     branding::SIGN_IN_COPILOT
@@ -1511,9 +1572,10 @@ fn ai_page(
             use crate::llm::SubscriptionProvider;
             if provider == SubscriptionProvider::ChatGpt {
                 ensure_repository_model_draft(app, path);
-                let window = &mut app.settings_window;
+                let window = &mut app.settings.settings_window;
                 let Some(draft) = window.llm_repositories.get_mut(path) else {
-                    app.error = Some("Could not prepare repository model settings.".into());
+                    app.workspace.error =
+                        Some("Could not prepare repository model settings.".into());
                     return;
                 };
                 ui.add_space(section_gap);
@@ -1525,19 +1587,26 @@ fn ai_page(
     match repository {
         None => llm_api_form(
             ui,
-            &mut app.settings_window.llm,
+            &mut app.settings.settings_window.llm,
             palette,
             None,
-            &mut app.llm_models,
+            &mut app.settings.llm_models,
             false,
         ),
         Some(path) => {
             ensure_repository_model_draft(app, path);
-            let Some(draft) = app.settings_window.llm_repositories.get_mut(path) else {
-                app.error = Some("Could not prepare repository model settings.".into());
+            let Some(draft) = app.settings.settings_window.llm_repositories.get_mut(path) else {
+                app.workspace.error = Some("Could not prepare repository model settings.".into());
                 return;
             };
-            llm_api_form(ui, draft, palette, Some(path), &mut app.llm_models, false);
+            llm_api_form(
+                ui,
+                draft,
+                palette,
+                Some(path),
+                &mut app.settings.llm_models,
+                false,
+            );
         }
     }
 }
@@ -1551,7 +1620,7 @@ fn subscription_provider(
     models: &[crate::llm::chatgpt::Model],
 ) -> bool {
     let mut clicked = false;
-    let config = &mut app.settings_window.llm.config;
+    let config = &mut app.settings.settings_window.llm.config;
     let previous_provider = config.subscription_provider;
     Frame::new().inner_margin(Margin::ZERO).show(ui, |ui| {
         use crate::llm::SubscriptionProvider::{ChatGpt, Copilot};

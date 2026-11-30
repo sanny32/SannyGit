@@ -12,7 +12,7 @@ use eframe::egui::{self, Button, ComboBox, RichText};
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
-    let current = app.state_current;
+    let current = app.workspace.view_readiness.is_current();
     let Some(dialog) = app.branches.ref_dialog.as_ref() else {
         return;
     };
@@ -216,7 +216,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     | Kind::Branch { .. } => {}
                 }
                 let message = if dialog.running {
-                    app.status.as_str()
+                    app.workspace.status.as_str()
                 } else if dialog.status.is_empty() {
                     if let Kind::Remotes(editor) = &dialog.kind {
                         editor
@@ -562,7 +562,7 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp) {
             };
             dialog_style::button_row(ui, |ui| {
                 submit = ui.add_enabled(
-                    !busy && app.state_current && ready,
+                    !busy && app.workspace.view_readiness.is_current() && ready,
                     dialog_style::primary(primary_label, palette),
                 ).clicked();
                 close = ui.add_enabled(!busy, dialog_style::button("Cancel")).dialog_close();
@@ -725,7 +725,9 @@ fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp) {
                     } else {
                         submit = ui
                             .add_enabled(
-                                !busy && app.state_current && prepared.is_some(),
+                                !busy
+                                    && app.workspace.view_readiness.is_current()
+                                    && prepared.is_some(),
                                 dialog_style::primary("Delete", palette),
                             )
                             .clicked();
@@ -760,7 +762,7 @@ fn show_tag_reset(ctx: &egui::Context, app: &mut SannyGitApp) {
     else {
         return;
     };
-    let enabled = !busy && app.state_current && prepared.is_some();
+    let enabled = !busy && app.workspace.view_readiness.is_current() && prepared.is_some();
     let target = reset_target_text(source, prepared.as_ref());
     let mut close = false;
     let mut reload = false;
@@ -878,7 +880,7 @@ fn show_advanced_reset(ctx: &egui::Context, app: &mut SannyGitApp) {
     ctx.data_mut(|data| {
         data.remove::<bool>(egui::Id::unique("ref.tag.reset.choose_changes"));
     });
-    let enabled = !busy && app.state_current && prepared.is_some();
+    let enabled = !busy && app.workspace.view_readiness.is_current() && prepared.is_some();
     let target = reset_target_text(source, prepared.as_ref());
     let mut close = false;
     let mut reload = false;
@@ -1206,7 +1208,7 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.state_current = true;
+                app.set_view_current(true);
                 app.branches.ref_dialog = Some(Dialog {
                     root: repo.0.to_string_lossy().into_owned(),
                     kind: Kind::DeleteTag {
@@ -1341,7 +1343,7 @@ mod tests {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.state_current = true;
+            app.set_view_current(true);
             let refusal = "The branch is not fully merged into the current HEAD, or its ancestry could not be verified. Force deletion is not available.";
             app.branches.ref_dialog = Some(Dialog {
                 root: "D:/repos/example".into(),
@@ -1481,8 +1483,8 @@ mod tests {
                             RefDialogFixture::Remotes => "remote.manager",
                         };
                         let mut app = SannyGitApp::with_theme(theme);
-                        app.interface_style = style;
-                        app.state_current = true;
+                        app.settings.interface_style = style;
+                        app.set_view_current(true);
                         app.branches.ref_dialog = Some(dialog);
                         let mut baseline = None;
                         let mut buttons = None;
@@ -1495,7 +1497,7 @@ mod tests {
                             } else {
                                 None
                             };
-                            app.status = "Operation in progress…".into();
+                            app.workspace.status = "Operation in progress…".into();
                             match &mut dialog.kind {
                                 Kind::Delete { source, prepared } => {
                                     *prepared = if stage == 0 {
@@ -1653,12 +1655,14 @@ mod tests {
             let refs = repo.git(&["show-ref"]);
             let config = repo.git(&["config", "--local", "--list"]);
             let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-            app.state_current = true;
-            app.repositories.push(crate::models::Repository {
-                name: "Fixture".into(),
-                path: dialog.root.clone(),
-            });
-            app.selected_repository = 0;
+            app.set_view_current(true);
+            app.repository_list
+                .repositories
+                .push(crate::models::Repository {
+                    name: "Fixture".into(),
+                    path: dialog.root.clone(),
+                });
+            app.repository_list.selected_repository = 0;
             app.branches.ref_dialog = Some(dialog);
             let render = |app: &mut SannyGitApp, events| {
                 let mut output = ctx.run_ui(

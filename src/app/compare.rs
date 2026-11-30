@@ -5,23 +5,39 @@ use std::path::PathBuf;
 impl SannyGitApp {
     pub fn open_file_log(&mut self, file: String) {
         if self.blocks_reads()
-            || self.repositories.get(self.selected_repository).is_none()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
             || file.is_empty()
         {
             return;
         }
         let tag = format!("file:{file}");
-        if self.tag_log.as_ref().and_then(|view| view.tag.as_ref()) == Some(&tag) {
+        if self
+            .workspace
+            .tag_log
+            .as_ref()
+            .and_then(|view| view.tag.as_ref())
+            == Some(&tag)
+        {
             self.with_history_window(|app| {
-                if let Some(hash) = app.history.commits.first().map(|c| c.hash.clone()) {
+                if let Some(hash) = app
+                    .workspace
+                    .history
+                    .commits
+                    .first()
+                    .map(|c| c.hash.clone())
+                {
                     app.select_commit(hash);
                 }
             });
             return;
         }
         self.close_tag_log();
-        self.history.commit_details_open = false;
-        self.tag_log = Some(super::history::View {
+        self.workspace.history.commit_details_open = false;
+        self.workspace.tag_log = Some(super::history::View {
             tag: Some(tag),
             commit_details_open: true,
             ..Default::default()
@@ -31,26 +47,29 @@ impl SannyGitApp {
 
     pub fn set_comparison_commit(&mut self, commit: String) {
         if crate::branches::is_commit_id(&commit) {
-            self.history.comparison_commit = Some(commit);
-            self.status = "Comparison commit set".into();
+            self.workspace.history.comparison_commit = Some(commit);
+            self.workspace.status = "Comparison commit set".into();
         }
     }
 
     pub fn clear_commit_comparison(&mut self) {
-        self.history.comparison_commit = None;
-        if self.history.comparing_with.take().is_some() {
-            self.history.commit_preview = None;
-            self.history.commit_preview_error = None;
-            self.history.commit_preview_generation =
-                self.history.commit_preview_generation.wrapping_add(1);
-            if self.history.commit_details_open {
+        self.workspace.history.comparison_commit = None;
+        if self.workspace.history.comparing_with.take().is_some() {
+            self.workspace.history.commit_preview = None;
+            self.workspace.history.commit_preview_error = None;
+            self.workspace.history.commit_preview_generation = self
+                .workspace
+                .history
+                .commit_preview_generation
+                .wrapping_add(1);
+            if self.workspace.history.commit_details_open {
                 self.load_commit_preview();
             }
         }
     }
 
     pub fn compare_selected_with_head(&mut self) {
-        let Some(to) = self.history.selected_commit.clone() else {
+        let Some(to) = self.workspace.history.selected_commit.clone() else {
             return;
         };
         let from = self.branches.head_commit.clone();
@@ -61,10 +80,10 @@ impl SannyGitApp {
     }
 
     pub fn compare_selected_with_marker(&mut self) {
-        let Some(from) = self.history.comparison_commit.clone() else {
+        let Some(from) = self.workspace.history.comparison_commit.clone() else {
             return;
         };
-        let Some(to) = self.history.selected_commit.clone() else {
+        let Some(to) = self.workspace.history.selected_commit.clone() else {
             return;
         };
         if to.eq_ignore_ascii_case(&from) {
@@ -74,24 +93,31 @@ impl SannyGitApp {
     }
 
     pub(super) fn start_commit_compare(&mut self, from: String, to: String) {
-        self.history.commit_preview_worker = None;
-        self.history.commit_preview = None;
-        self.history.commit_preview_error = None;
-        self.history.commit_files = None;
-        self.history.selected_commit_file = None;
-        self.history.loaded_commit = None;
-        self.history.loaded_commit_file = None;
-        self.history.comparing_with = Some(from.clone());
-        self.history.selected_commit = Some(to.clone());
-        self.history.commit_details_open = true;
-        self.history.commit_preview_generation =
-            self.history.commit_preview_generation.wrapping_add(1);
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        self.workspace.history.commit_preview_worker = None;
+        self.workspace.history.commit_preview = None;
+        self.workspace.history.commit_preview_error = None;
+        self.workspace.history.commit_files = None;
+        self.workspace.history.selected_commit_file = None;
+        self.workspace.history.loaded_commit = None;
+        self.workspace.history.loaded_commit_file = None;
+        self.workspace.history.comparing_with = Some(from.clone());
+        self.workspace.history.selected_commit = Some(to.clone());
+        self.workspace.history.commit_details_open = true;
+        self.workspace.history.commit_preview_generation = self
+            .workspace
+            .history
+            .commit_preview_generation
+            .wrapping_add(1);
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
         let root = PathBuf::from(&path);
-        let generation = self.history.commit_preview_generation;
+        let generation = self.workspace.history.commit_preview_generation;
         let from_for_diff = from.clone();
         let to_for_diff = to.clone();
         match self.spawn_reader(None, move |git| {
@@ -105,8 +131,8 @@ impl SannyGitApp {
                 result: patch,
             }
         }) {
-            Ok(receiver) => self.history.commit_preview_worker = Some(receiver),
-            Err(error) => self.history.commit_preview_error = Some(error),
+            Ok(receiver) => self.workspace.history.commit_preview_worker = Some(receiver),
+            Err(error) => self.workspace.history.commit_preview_error = Some(error),
         }
     }
 
@@ -119,21 +145,22 @@ impl SannyGitApp {
         result: Result<DiffPreview, String>,
     ) {
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|repo| crate::repository::same_path(&repo.path, &path))
-            || self.history.commit_preview_generation != generation
-            || self.history.comparing_with.as_deref() != Some(from.as_str())
-            || self.history.selected_commit.as_deref() != Some(to.as_str())
+            || self.workspace.history.commit_preview_generation != generation
+            || self.workspace.history.comparing_with.as_deref() != Some(from.as_str())
+            || self.workspace.history.selected_commit.as_deref() != Some(to.as_str())
         {
             return;
         }
         match result {
             Ok(preview) => {
-                self.history.commit_preview = Some(preview);
-                self.history.commit_preview_error = None;
+                self.workspace.history.commit_preview = Some(preview);
+                self.workspace.history.commit_preview_error = None;
             }
-            Err(error) => self.history.commit_preview_error = Some(error),
+            Err(error) => self.workspace.history.commit_preview_error = Some(error),
         }
     }
 }

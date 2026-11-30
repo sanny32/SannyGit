@@ -43,7 +43,7 @@ impl RemoteDialog {
 
 impl SannyGitApp {
     pub fn remote_confirmation_hidden(&self) -> bool {
-        self.network_dialog.as_ref().is_some_and(|dialog| {
+        self.dialogs.network_dialog.as_ref().is_some_and(|dialog| {
             self.skip_remote_confirmation(dialog.operation)
                 && (dialog.state.is_none() || dialog.can_skip_confirmation())
         })
@@ -51,32 +51,31 @@ impl SannyGitApp {
 
     fn skip_remote_confirmation(&self, operation: Operation) -> bool {
         match operation {
-            Operation::Push => self.skip_push_confirmation,
-            Operation::Sync => self.preferences.skip_sync_confirmation,
+            Operation::Push => self.settings.skip_push_confirmation,
+            Operation::Sync => self.settings.preferences.skip_sync_confirmation,
             _ => false,
         }
     }
 
     pub(super) fn finish_hidden_remote(&mut self) {
-        self.network_dialog = None;
+        self.dialogs.network_dialog = None;
     }
 
     pub fn remote_allowed(&self) -> bool {
-        !self.busy()
-            && self.state_current
-            && self.repositories.get(self.selected_repository).is_some()
+        self.allows(super::Action::MutateOpen)
     }
 
     pub fn open_remote(&mut self, operation: Operation) {
         if !self.remote_allowed() {
             return;
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
-        let defaults = self
-            .manager
-            .preferences
-            .pull_defaults
-            .get(&self.repositories[self.selected_repository].path);
+        let root = PathBuf::from(
+            &self.repository_list.repositories[self.repository_list.selected_repository].path,
+        );
+        let defaults =
+            self.manager.preferences.pull_defaults.get(
+                &self.repository_list.repositories[self.repository_list.selected_repository].path,
+            );
         let mut dialog = RemoteDialog {
             operation,
             state: None,
@@ -97,9 +96,9 @@ impl SannyGitApp {
         if let Some(state) = self.known_remote_state(&root) {
             fill_remote_dialog(&mut dialog, state, defaults);
         }
-        self.network_dialog = Some(dialog);
-        self.error = None;
-        self.status = "Loading remotes…".into();
+        self.dialogs.network_dialog = Some(dialog);
+        self.workspace.error = None;
+        self.workspace.status = "Loading remotes…".into();
         if !self.start_worker(move |git| WorkerResult::RemoteInfo {
             operation,
             result: remotes::load(git, &root),
@@ -114,21 +113,23 @@ impl SannyGitApp {
         operation: Operation,
         result: Result<State, String>,
     ) {
-        self.status = "Ready".into();
+        self.workspace.status = "Ready".into();
         let skip = self.skip_remote_confirmation(operation);
         match result {
             Ok(state) => {
                 if let Some(dialog) = self
+                    .dialogs
                     .network_dialog
                     .as_mut()
                     .filter(|d| d.operation == operation)
                 {
-                    let defaults =
-                        self.repositories
-                            .get(self.selected_repository)
-                            .and_then(|repository| {
-                                self.manager.preferences.pull_defaults.get(&repository.path)
-                            });
+                    let defaults = self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                        .and_then(|repository| {
+                            self.manager.preferences.pull_defaults.get(&repository.path)
+                        });
                     fill_remote_dialog(dialog, state, defaults);
                     if skip && dialog.can_skip_confirmation() {
                         self.run_remote();
@@ -136,7 +137,7 @@ impl SannyGitApp {
                 }
             }
             Err(error) => {
-                self.error = Some(error);
+                self.workspace.error = Some(error);
                 if self.remote_confirmation_hidden() {
                     self.finish_hidden_remote();
                 }
@@ -150,6 +151,7 @@ impl SannyGitApp {
 
     pub fn run_pull_fetch_only(&mut self) {
         if self
+            .dialogs
             .network_dialog
             .as_ref()
             .is_some_and(|dialog| dialog.operation == Operation::Pull)
@@ -162,7 +164,7 @@ impl SannyGitApp {
         if !self.remote_allowed() {
             return;
         }
-        let Some(dialog) = &self.network_dialog else {
+        let Some(dialog) = &self.dialogs.network_dialog else {
             return;
         };
         let Some(state) = &dialog.state else {
@@ -201,7 +203,9 @@ impl SannyGitApp {
             None
         };
         if dialog.operation == Operation::Pull {
-            let path = self.repositories[self.selected_repository].path.clone();
+            let path = self.repository_list.repositories[self.repository_list.selected_repository]
+                .path
+                .clone();
             if dialog.pull.remember {
                 self.manager.preferences.pull_defaults.insert(
                     path,
@@ -218,8 +222,8 @@ impl SannyGitApp {
         let cancel = Arc::new(AtomicBool::new(false));
         if skip_confirmation {
             match operation {
-                Operation::Push => self.skip_push_confirmation = true,
-                Operation::Sync => self.preferences.skip_sync_confirmation = true,
+                Operation::Push => self.settings.skip_push_confirmation = true,
+                Operation::Sync => self.settings.preferences.skip_sync_confirmation = true,
                 _ => {}
             }
         }
@@ -277,7 +281,7 @@ impl SannyGitApp {
         } else {
             self.finish_operation_launch(launch, true);
             if operation == Operation::Pull {
-                self.network_dialog = None;
+                self.dialogs.network_dialog = None;
             }
         }
     }
@@ -511,10 +515,12 @@ mod tests {
         source.git(&["tag", "release"]);
 
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories.push(crate::models::Repository {
-            name: "Test".into(),
-            path: repo.0.to_string_lossy().into_owned(),
-        });
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Test".into(),
+                path: repo.0.to_string_lossy().into_owned(),
+            });
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.open_remote(Operation::Pull);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -523,14 +529,21 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
             app.poll_worker();
         }
-        assert!(app.network_dialog.as_ref().unwrap().pull.update_tags);
+        assert!(
+            app.dialogs
+                .network_dialog
+                .as_ref()
+                .unwrap()
+                .pull
+                .update_tags
+        );
         app.run_remote();
         while app.busy() {
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(5));
             app.poll_worker();
         }
-        assert_eq!(app.status, "Pull complete");
+        assert_eq!(app.workspace.status, "Pull complete");
         assert!(app.branches.pending);
         app.load_history();
         app.load_refs();
@@ -554,12 +567,14 @@ mod tests {
         repo.git(&["remote", "add", "team", "https://example.test/team"]);
         let path = repo.0.to_string_lossy().into_owned();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories.push(crate::models::Repository {
-            name: "Test".into(),
-            path: path.clone(),
-        });
-        app.selected_repository = 0;
-        app.state_current = true;
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Test".into(),
+                path: path.clone(),
+            });
+        app.repository_list.selected_repository = 0;
+        app.set_view_current(true);
         app.manager.preferences.pull_defaults.insert(
             path.clone(),
             crate::repository::PullDefaults {
@@ -571,20 +586,27 @@ mod tests {
         let saved = serde_json::to_string(&app.manager.preferences).unwrap();
         app.manager.preferences = serde_json::from_str(&saved).unwrap();
         app.open_remote(Operation::Pull);
-        assert_eq!(app.network_dialog.as_ref().unwrap().remote, "team");
-        assert!(app.network_dialog.as_ref().unwrap().state.is_some());
-        assert!(!app.network_dialog.as_ref().unwrap().pull.update_tags);
-        assert!(app.network_dialog.as_ref().unwrap().pull.remember);
+        assert_eq!(app.dialogs.network_dialog.as_ref().unwrap().remote, "team");
+        assert!(app.dialogs.network_dialog.as_ref().unwrap().state.is_some());
+        assert!(
+            !app.dialogs
+                .network_dialog
+                .as_ref()
+                .unwrap()
+                .pull
+                .update_tags
+        );
+        assert!(app.dialogs.network_dialog.as_ref().unwrap().pull.remember);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while app.busy() {
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(5));
             app.poll_worker();
         }
-        let dialog = app.network_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.network_dialog.as_ref().unwrap();
         assert_eq!(dialog.remote, "team");
         assert!(!dialog.pull.more_options);
-        assert!(app.state_current);
+        assert!(app.view_is_current());
         let legacy: crate::repository::BookmarkPreferences =
             serde_json::from_str(r#"{"groups":[],"selected_group":null}"#).unwrap();
         assert!(legacy.pull_defaults.is_empty());
@@ -646,8 +668,8 @@ mod tests {
             ..Default::default()
         };
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.skip_push_confirmation = true;
-        app.network_dialog = Some(RemoteDialog {
+        app.settings.skip_push_confirmation = true;
+        app.dialogs.network_dialog = Some(RemoteDialog {
             operation: Operation::Push,
             state: None,
             remote: String::new(),
@@ -661,7 +683,7 @@ mod tests {
         app.apply_remote_info(Operation::Push, Ok(state));
         assert!(!app.busy());
         assert!(!app.remote_confirmation_hidden());
-        let dialog = app.network_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.network_dialog.as_ref().unwrap();
         assert!(!dialog.can_skip_confirmation());
         assert!(!dialog.force_with_lease);
     }
@@ -669,8 +691,8 @@ mod tests {
     #[test]
     fn skipped_push_hides_loading_and_preserves_configuration_error_for_modal() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.skip_push_confirmation = true;
-        app.network_dialog = Some(RemoteDialog {
+        app.settings.skip_push_confirmation = true;
+        app.dialogs.network_dialog = Some(RemoteDialog {
             operation: Operation::Push,
             state: None,
             remote: String::new(),
@@ -683,16 +705,19 @@ mod tests {
         assert!(app.remote_confirmation_hidden());
         assert!(!app.modal_dialog_open());
         app.apply_remote_info(Operation::Push, Err("Cannot read configuration".into()));
-        assert!(app.network_dialog.is_none());
-        assert_eq!(app.error.as_deref(), Some("Cannot read configuration"));
+        assert!(app.dialogs.network_dialog.is_none());
+        assert_eq!(
+            app.workspace.error.as_deref(),
+            Some("Cannot read configuration")
+        );
         assert!(app.modal_dialog_open());
     }
 
     #[test]
     fn sync_skip_is_independent_and_requires_upstream() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
-        app.skip_push_confirmation = true;
-        app.network_dialog = Some(RemoteDialog {
+        app.settings.skip_push_confirmation = true;
+        app.dialogs.network_dialog = Some(RemoteDialog {
             operation: Operation::Sync,
             state: None,
             remote: String::new(),
@@ -703,7 +728,7 @@ mod tests {
             pull: Default::default(),
         });
         assert!(!app.remote_confirmation_hidden());
-        app.preferences.skip_sync_confirmation = true;
+        app.settings.preferences.skip_sync_confirmation = true;
         assert!(app.remote_confirmation_hidden());
         app.apply_remote_info(
             Operation::Sync,
@@ -714,17 +739,25 @@ mod tests {
             }),
         );
         assert!(!app.remote_confirmation_hidden());
-        assert!(!app.network_dialog.as_ref().unwrap().can_skip_confirmation());
-        app.network_dialog.as_mut().unwrap().state = None;
+        assert!(!app
+            .dialogs
+            .network_dialog
+            .as_ref()
+            .unwrap()
+            .can_skip_confirmation());
+        app.dialogs.network_dialog.as_mut().unwrap().state = None;
         app.apply_remote_info(Operation::Sync, Err("Cannot read configuration".into()));
-        assert!(app.network_dialog.is_none());
-        assert_eq!(app.error.as_deref(), Some("Cannot read configuration"));
+        assert!(app.dialogs.network_dialog.is_none());
+        assert_eq!(
+            app.workspace.error.as_deref(),
+            Some("Cannot read configuration")
+        );
     }
 
     #[test]
     fn remote_dialog_defaults_to_upstream_and_ignores_results_after_cancel() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.network_dialog = Some(RemoteDialog {
+        app.dialogs.network_dialog = Some(RemoteDialog {
             operation: Operation::Push,
             state: None,
             remote: String::new(),
@@ -744,14 +777,14 @@ mod tests {
                 ..Default::default()
             }),
         );
-        let dialog = app.network_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.network_dialog.as_ref().unwrap();
         assert_eq!(dialog.remote, "team");
         assert_eq!(dialog.branch, "remote-name");
-        app.network_dialog = None;
+        app.dialogs.network_dialog = None;
         app.apply_remote_info(Operation::Push, Ok(State::default()));
-        assert!(app.network_dialog.is_none());
+        assert!(app.dialogs.network_dialog.is_none());
         app.apply_remote_info(Operation::Fetch, Err("Cannot read configuration".into()));
-        assert!(app.error.is_some());
+        assert!(app.workspace.error.is_some());
         assert!(!app.busy());
     }
 }

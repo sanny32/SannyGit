@@ -8,7 +8,7 @@ use crate::{
 use eframe::egui::{self, Button, RichText};
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    let Some(dialog) = app.revert_merge_dialog.clone() else {
+    let Some(dialog) = app.dialogs.revert_merge_dialog.clone() else {
         return;
     };
     let palette = app.palette();
@@ -48,7 +48,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     if cancel {
-        app.revert_merge_dialog = None;
+        app.dialogs.revert_merge_dialog = None;
     } else if let Some(parent) = parent {
         app.confirm_revert_merge_parent(parent);
     }

@@ -26,7 +26,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             ui.vertical(|ui| {
                 ui.add_space(3.0);
                 ui.horizontal(|ui| {
-                    changes_title(ui, app.changes.len());
+                    changes_title(ui, app.workspace.changes.len());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         view_action = changes_view_button(ui, app);
                     });
@@ -34,7 +34,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 ui.horizontal(|ui| filters(ui, app, palette));
             });
         } else {
-            changes_title(ui, app.changes.len());
+            changes_title(ui, app.workspace.changes.len());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 view_action = changes_view_button(ui, app);
                 ui.add_space(4.0);
@@ -49,7 +49,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if let Some(action) = view_action {
         apply_view_action(app, action);
     }
-    if app.merging {
+    if app.workspace.merging {
         let banner_palette = Palette {
             header: palette.warning_background,
             panel_radius: 0,
@@ -62,7 +62,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         app.abort_merge_allowed(),
                         eframe::egui::Button::new(crate::i18n::tr_msg("Abort")),
                     )
-                    .help_text(crate::i18n::tr_msg(app.sequencing.abort_help()))
+                    .help_text(crate::i18n::tr_msg(app.workspace.sequencing.abort_help()))
                     .disabled_help_text(crate::i18n::tr_msg(
                         "Wait for the current operation or refresh the working tree",
                     ))
@@ -70,7 +70,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 {
                     app.open_abort_merge();
                 }
-                if app.sequencing.supports_skip()
+                if app.workspace.sequencing.supports_skip()
                     && ui
                         .add_enabled(
                             app.sequencer_skip_allowed(),
@@ -87,7 +87,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     app.skip_sequence();
                 }
                 if matches!(
-                    app.sequencing,
+                    app.workspace.sequencing,
                     crate::git::Sequencing::CherryPick
                         | crate::git::Sequencing::Revert
                         | crate::git::Sequencing::Rebase
@@ -109,15 +109,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     icons::paint(ui, Icon::Warning, palette.warning, 16.0);
                     ui.add(
-                        eframe::egui::Label::new(crate::i18n::tr_msg(app.sequencing.banner()))
-                            .truncate(),
+                        eframe::egui::Label::new(crate::i18n::tr_msg(
+                            app.workspace.sequencing.banner(),
+                        ))
+                        .truncate(),
                     );
                 });
             });
         });
     }
-    let operations_enabled =
-        !app.busy() && app.state_current && app.repositories.get(app.selected_repository).is_some();
+    let operations_enabled = app.allows(crate::app::Action::MutateOpen);
     let mut staging_request = None;
     let mut file_request = None;
     let sort_id = eframe::egui::Id::unique("files.status_sort");
@@ -130,11 +131,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         rank.entry(path.as_str()).or_insert(position);
     }
     let path_rank = |index: usize| {
-        rank.get(app.changes[index].path.as_str())
+        rank.get(app.workspace.changes[index].path.as_str())
             .copied()
             .unwrap_or(usize::MAX)
     };
     let mut visible = app
+        .workspace
         .changes
         .iter()
         .enumerate()
@@ -143,16 +145,18 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .collect::<Vec<_>>();
     if let Some(ascending) = index_sort {
         visible.sort_by(|&left, &right| {
-            let order = app.changes[left].staged.cmp(&app.changes[right].staged);
+            let order = app.workspace.changes[left]
+                .staged
+                .cmp(&app.workspace.changes[right].staged);
             let order = if ascending { order } else { order.reverse() };
             order.then_with(|| path_rank(left).cmp(&path_rank(right)))
         });
     } else if let Some(ascending) = status_sort {
         visible.sort_by(|&left, &right| {
-            let order = app.changes[left]
+            let order = app.workspace.changes[left]
                 .kind
                 .code()
-                .cmp(app.changes[right].kind.code());
+                .cmp(app.workspace.changes[right].kind.code());
             let order = if ascending { order } else { order.reverse() };
             order.then_with(|| path_rank(left).cmp(&path_rank(right)))
         });
@@ -175,15 +179,17 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .data(|data| data.get_temp::<bool>(focus_id))
         .unwrap_or(false);
     let reveal = keyboard_selection(ui, app, &visible, focused && !ui.ctx().text_edit_focused());
-    let collapsed_id =
-        ui.make_persistent_id((app.selected_repository, "files.collapsed_directories"));
+    let collapsed_id = ui.make_persistent_id((
+        app.repository_list.selected_repository,
+        "files.collapsed_directories",
+    ));
     let mut collapsed: Vec<String> = ui
         .data_mut(|data| data.get_persisted(collapsed_id))
         .unwrap_or_default();
-    if app.preferences.changes_group_directories {
+    if app.settings.preferences.changes_group_directories {
         if let Some(position) = reveal {
             if let Some(&index) = visible.get(position) {
-                let key = directory_key(&app.changes[index].path);
+                let key = directory_key(&app.workspace.changes[index].path);
                 if collapsed.iter().any(|item| item == &key) {
                     collapsed.retain(|item| item != &key);
                     ui.data_mut(|data| data.insert_persisted(collapsed_id, collapsed.clone()));
@@ -198,12 +204,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             input.consume_key(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::A)
         })
     {
-        app.selection.paths = visible
+        app.workspace.selection.paths = visible
             .iter()
-            .map(|&i| app.changes[i].path.clone())
+            .map(|&i| app.workspace.changes[i].path.clone())
             .collect();
-        if !visible.contains(&app.selection.active) {
-            app.selection.active = visible.first().copied().unwrap_or(usize::MAX);
+        if !visible.contains(&app.workspace.selection.active) {
+            app.workspace.selection.active = visible.first().copied().unwrap_or(usize::MAX);
         }
     }
     let row_height = 23.0;
@@ -328,16 +334,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         if toggle {
                             toggle_collapsed(&response.ctx, collapsed_id, &key);
                         } else {
-                            app.selection.paths = files
+                            app.workspace.selection.paths = files
                                 .iter()
-                                .map(|&index| app.changes[index].path.clone())
+                                .map(|&index| app.workspace.changes[index].path.clone())
                                 .collect();
-                            app.selection.active = files.first().copied().unwrap_or(usize::MAX);
-                            app.selection.anchor = app
-                                .changes
-                                .get(app.selection.active)
+                            app.workspace.selection.active = files.first().copied().unwrap_or(usize::MAX);
+                            app.workspace.selection.anchor = app
+                                .workspace.changes
+                                .get(app.workspace.selection.active)
                                 .map(|change| change.path.clone());
-                            app.diff_line_selection.clear();
+                            app.workspace.diff_line_selection.clear();
                             response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
                         }
                         response
@@ -350,7 +356,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 let ChangeRow::File(index) = table_rows[row.index()] else {
                     return;
                 };
-                let change = &app.changes[index];
+                let change = &app.workspace.changes[index];
                 let conflicted = change.kind == ChangeKind::Conflicted;
                 let toggle_staged = !change.staged;
                 let can_toggle = app.staging_allowed(index, toggle_staged) && !conflicted;
@@ -365,7 +371,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         crate::i18n::tr_msg("Double-click the file to open Conflict Solver")
                     } else if !operations_enabled {
                         crate::i18n::tr_msg("Wait for the current operation or refresh the repository")
-                    } else if change.staged && app.merging {
+                    } else if change.staged && app.workspace.merging {
                         crate::i18n::tr_msg("Use Discard to restore the pre-merge version of this file")
                     } else if change.staged && change.unstaged {
                         crate::i18n::tr_msg("Some changes are staged. Click to unstage; use Stage to include the remaining changes")
@@ -442,7 +448,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                     click_handled = true;
                 } else if response.secondary_clicked() && !click_handled {
-                    if app.change_is_selected(index) { app.selection.active = index; }
+                    if app.change_is_selected(index) { app.workspace.selection.active = index; }
                     else { app.select_change(index, false, false, &visible); }
                     response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
                     response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
@@ -455,7 +461,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     if conflicted {
                         file_request = Some((index, FileAction::Conflict(crate::conflict::Action::Edit)));
                     } else if can_toggle
-                        && app.preferences.file_double_click == crate::preferences::FileDoubleClick::ToggleStage
+                        && app.settings.preferences.file_double_click == crate::preferences::FileDoubleClick::ToggleStage
                     {
                         staging_request = Some((index, toggle_staged));
                     }
@@ -474,7 +480,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         }
     }
     if let Some((index, action)) = file_request {
-        app.selection.active = index;
+        app.workspace.selection.active = index;
         match action {
             FileAction::ShowChanges => app.select_change(index, false, false, &visible),
             FileAction::LogFile(path) => {
@@ -495,12 +501,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             FileAction::LfsUnlock => app.unlock_selected_lfs_files(),
             FileAction::LfsPrune => app.open_lfs_prune_dialog(),
             FileAction::SelectDirectory | FileAction::SelectRepository => {
-                let change = &app.changes[index];
+                let change = &app.workspace.changes[index];
                 let directory = Path::new(&change.path).parent();
-                app.selection.anchor = Some(change.path.clone());
-                app.selection.paths = visible
+                app.workspace.selection.anchor = Some(change.path.clone());
+                app.workspace.selection.paths = visible
                     .iter()
-                    .map(|&index| &app.changes[index].path)
+                    .map(|&index| &app.workspace.changes[index].path)
                     .filter(|path| {
                         matches!(action, FileAction::SelectRepository)
                             || directory.is_some_and(|dir| Path::new(path).starts_with(dir))
@@ -559,7 +565,7 @@ fn keyboard_selection(
     for (key, extend) in keys {
         let active = visible
             .iter()
-            .position(|&index| index == app.selection.active);
+            .position(|&index| index == app.workspace.selection.active);
         let last = visible.len().saturating_sub(1);
         let position = match key {
             Key::ArrowUp => active
@@ -606,10 +612,13 @@ enum FileAction {
 
 fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<FileAction>> {
     use popup_menu::Entry as E;
-    let Some(change) = app.changes.get(index) else {
+    let Some(change) = app.workspace.changes.get(index) else {
         return Vec::new();
     };
-    let repository = app.repositories.get(app.selected_repository);
+    let repository = app
+        .repository_list
+        .repositories
+        .get(app.repository_list.selected_repository);
     let mut entries = Vec::new();
     if let Some(repository) = repository {
         let path = Path::new(&repository.path).join(&change.path);
@@ -634,7 +643,7 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
             ],
         ));
     }
-    let diff_configured = app.preferences.external_diff_tool.is_configured();
+    let diff_configured = app.settings.preferences.external_diff_tool.is_configured();
     entries.extend([
         E::item("Show Changes", true, FileAction::ShowChanges),
         E::item(
@@ -735,7 +744,7 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
     ]);
     use crate::conflict::Action;
     if change.kind == ChangeKind::Conflicted {
-        let merge_configured = app.preferences.external_merge_tool.is_configured();
+        let merge_configured = app.settings.preferences.external_merge_tool.is_configured();
         entries.push(E::item(
             Action::Edit.label(),
             app.can_open_conflict(index, Action::Edit),
@@ -811,7 +820,7 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
                 selected
                     .iter()
                     .map(|&index| {
-                        let path = &app.changes[index].path;
+                        let path = &app.workspace.changes[index].path;
                         path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned()
                     })
                     .collect::<Vec<_>>()
@@ -825,7 +834,7 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
                     .iter()
                     .map(|&index| {
                         std::path::Path::new(&repository.path)
-                            .join(&app.changes[index].path)
+                            .join(&app.workspace.changes[index].path)
                             .to_string_lossy()
                             .into_owned()
                     })
@@ -838,7 +847,7 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
             Some(
                 selected
                     .iter()
-                    .map(|&index| app.changes[index].path.as_str())
+                    .map(|&index| app.workspace.changes[index].path.as_str())
                     .collect::<Vec<_>>()
                     .join("\n"),
             ),
@@ -911,7 +920,7 @@ fn changes_title(ui: &mut Ui, count: usize) {
 fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     let width_scale = (ui.available_width() / FILTER_WIDTH).min(1.0);
     ui.spacing_mut().item_spacing.x = 0.0;
-    let counts = filter_counts(&app.changes);
+    let counts = filter_counts(&app.workspace.changes);
     for (filter, label, width) in [
         (ChangeFilter::All, "All", 34.0),
         (ChangeFilter::Modified, "Modified", 88.0),
@@ -920,7 +929,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         (ChangeFilter::Conflicted, "Conflicted", 96.0),
     ] {
         let count = counts[filter_index(filter)];
-        let selected = app.change_filter == filter;
+        let selected = app.workspace.change_filter == filter;
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(width * width_scale, 22.0), Sense::click());
         let localized = crate::i18n::tr_msg(label);
@@ -987,7 +996,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             );
         }
         if response.clicked() {
-            app.change_filter = filter;
+            app.workspace.change_filter = filter;
             sync_visible_selection(app);
         }
     }
@@ -1018,12 +1027,15 @@ fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
     use crate::preferences::ChangesScope;
     use popup_menu::Entry as E;
     let mark = |on| if on { "✓ " } else { "" };
-    let scope = app.preferences.changes_scope;
+    let scope = app.settings.preferences.changes_scope;
     vec![
         E::item(
             crate::i18n::tr_args(
                 "%{mark}Group by Directory",
-                &[("mark", mark(app.preferences.changes_group_directories))],
+                &[(
+                    "mark",
+                    mark(app.settings.preferences.changes_group_directories),
+                )],
             ),
             true,
             ViewAction::Group,
@@ -1057,7 +1069,7 @@ fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
         E::item(
             crate::i18n::tr_args(
                 "%{mark}Show Ignored Files",
-                &[("mark", mark(app.preferences.show_ignored_files))],
+                &[("mark", mark(app.settings.preferences.show_ignored_files))],
             ),
             true,
             ViewAction::Ignored,
@@ -1068,19 +1080,22 @@ fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
 fn apply_view_action(app: &mut SannyGitApp, action: ViewAction) {
     match action {
         ViewAction::Group => {
-            app.preferences.changes_group_directories = !app.preferences.changes_group_directories;
+            app.settings.preferences.changes_group_directories =
+                !app.settings.preferences.changes_group_directories;
         }
         ViewAction::Scope(scope) => {
-            app.preferences.changes_scope = scope;
+            app.settings.preferences.changes_scope = scope;
             sync_visible_selection(app);
         }
-        ViewAction::Ignored => app.set_show_ignored_files(!app.preferences.show_ignored_files),
+        ViewAction::Ignored => {
+            app.set_show_ignored_files(!app.settings.preferences.show_ignored_files)
+        }
     }
 }
 
 fn row_visible(app: &SannyGitApp, change: &crate::models::ChangeFile) -> bool {
-    filter_matches(app.change_filter, change.kind)
-        && scope_matches(app.preferences.changes_scope, change)
+    filter_matches(app.workspace.change_filter, change.kind)
+        && scope_matches(app.settings.preferences.changes_scope, change)
 }
 
 fn scope_matches(
@@ -1095,34 +1110,38 @@ fn scope_matches(
 }
 
 fn sync_visible_selection(app: &mut SannyGitApp) {
-    let previous = app.selection.active;
+    let previous = app.workspace.selection.active;
     let visible: Vec<String> = app
+        .workspace
         .changes
         .iter()
         .filter(|change| row_visible(app, change))
         .map(|change| change.path.clone())
         .collect();
     let active_ok = app
+        .workspace
         .changes
-        .get(app.selection.active)
+        .get(app.workspace.selection.active)
         .is_some_and(|change| visible.iter().any(|path| path == &change.path));
-    app.selection
+    app.workspace
+        .selection
         .paths
         .retain(|path| visible.iter().any(|item| item == path));
     if !active_ok {
-        app.selection.active = app
+        app.workspace.selection.active = app
+            .workspace
             .changes
             .iter()
             .position(|change| {
                 visible.iter().any(|path| path == &change.path)
-                    && (app.selection.paths.is_empty()
-                        || app.selection.paths.contains(&change.path))
+                    && (app.workspace.selection.paths.is_empty()
+                        || app.workspace.selection.paths.contains(&change.path))
             })
             .unwrap_or(usize::MAX);
     }
-    app.selection.anchor = None;
-    if app.selection.active != previous {
-        app.diff_line_selection.clear();
+    app.workspace.selection.anchor = None;
+    if app.workspace.selection.active != previous {
+        app.workspace.diff_line_selection.clear();
     }
 }
 
@@ -1135,15 +1154,18 @@ fn directory_key(path: &str) -> String {
 
 /// Preserve row order while the working tree refreshes after staging or unstaging.
 fn sync_display_order(ui: &mut Ui, app: &SannyGitApp) -> Vec<String> {
-    let order_id = ui.make_persistent_id((app.selected_repository, "files.display_order"));
+    let order_id = ui.make_persistent_id((
+        app.repository_list.selected_repository,
+        "files.display_order",
+    ));
     let visible_paths: Vec<String> = app
+        .workspace
         .changes
         .iter()
         .filter(|change| row_visible(app, change))
         .map(|change| change.path.clone())
         .collect();
-    let stored: Vec<String> =
-        ui.data_mut(|data| data.get_persisted(order_id).unwrap_or_default());
+    let stored: Vec<String> = ui.data_mut(|data| data.get_persisted(order_id).unwrap_or_default());
     let mut order = stored.clone();
     if order.is_empty() {
         order.clone_from(&visible_paths);
@@ -1169,13 +1191,13 @@ fn sync_display_order(ui: &mut Ui, app: &SannyGitApp) -> Vec<String> {
 }
 
 fn change_rows(app: &SannyGitApp, visible: &[usize], collapsed: &[String]) -> Vec<ChangeRow> {
-    if !app.preferences.changes_group_directories {
+    if !app.settings.preferences.changes_group_directories {
         return visible.iter().copied().map(ChangeRow::File).collect();
     }
     let mut groups: std::collections::BTreeMap<String, Vec<usize>> =
         std::collections::BTreeMap::new();
     for &index in visible {
-        let key = directory_key(&app.changes[index].path);
+        let key = directory_key(&app.workspace.changes[index].path);
         groups.entry(key).or_default().push(index);
     }
     let mut rows = Vec::new();
@@ -1350,8 +1372,8 @@ mod tests {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.changes = crate::mock_data::changes();
-            let target = app.changes[2].path.clone();
+            app.workspace.changes = crate::mock_data::changes();
+            let target = app.workspace.changes[2].path.clone();
             let label = |output: &eframe::egui::FullOutput, path: &str| -> f32 {
                 output
                     .shapes
@@ -1383,8 +1405,9 @@ mod tests {
             );
             before.textures_delta.clear();
             let y_before = label(&before, &target);
-            app.changes.swap(0, 2);
+            app.workspace.changes.swap(0, 2);
             let staged = app
+                .workspace
                 .changes
                 .iter_mut()
                 .find(|change| change.path == target)
@@ -1416,11 +1439,11 @@ mod tests {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.changes = crate::mock_data::changes();
-            app.changes[0].kind = ChangeKind::Conflicted;
-            app.selection.active = 0;
-            let conflict = app.changes[0].path.clone();
-            let added = app.changes[3].path.clone();
+            app.workspace.changes = crate::mock_data::changes();
+            app.workspace.changes[0].kind = ChangeKind::Conflicted;
+            app.workspace.selection.active = 0;
+            let conflict = app.workspace.changes[0].path.clone();
+            let added = app.workspace.changes[3].path.clone();
             let render = |app: &mut SannyGitApp, events| {
                 let mut output = ctx.run_ui(
                     RawInput {
@@ -1461,12 +1484,12 @@ mod tests {
             let output = render(&mut app, vec![]);
             let output = click(&mut app, find(&output, "Status").unwrap());
             assert!(find(&output, &added).unwrap().y < find(&output, &conflict).unwrap().y);
-            assert_eq!(app.selection.active, 0);
+            assert_eq!(app.workspace.selection.active, 0);
             let output = click(&mut app, find(&output, "Status ↑").unwrap());
             assert!(find(&output, &added).unwrap().y > find(&output, &conflict).unwrap().y);
-            assert_eq!(app.selection.active, 0);
+            assert_eq!(app.workspace.selection.active, 0);
             let output = click(&mut app, find(&output, "Conflicted").unwrap());
-            assert_eq!(app.change_filter, ChangeFilter::Conflicted);
+            assert_eq!(app.workspace.change_filter, ChangeFilter::Conflicted);
             assert!(find(&output, &conflict).is_some());
             assert!(find(&output, &added).is_none());
         }
@@ -1481,9 +1504,9 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.merging = true;
-                app.sequencing = crate::git::Sequencing::Merge;
-                app.interface_style = crate::theme::InterfaceStyle::Modern;
+                app.workspace.merging = true;
+                app.workspace.sequencing = crate::git::Sequencing::Merge;
+                app.settings.interface_style = crate::theme::InterfaceStyle::Modern;
                 let mut output = ctx.run_ui(
                     RawInput {
                         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
@@ -1519,7 +1542,7 @@ mod tests {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.changes = crate::mock_data::changes();
+            app.workspace.changes = crate::mock_data::changes();
             let render = |app: &mut SannyGitApp, mut events: Vec<Event>, modifiers| {
                 events.insert(0, Event::ModifiersChanged(modifiers));
                 let mut output = ctx.run_ui(
@@ -1547,6 +1570,7 @@ mod tests {
             }
             let output = render(&mut app, vec![], Modifiers::NONE);
             let positions: Vec<_> = app
+                .workspace
                 .changes
                 .iter()
                 .map(|change| {
@@ -1618,12 +1642,15 @@ mod tests {
             assert_eq!(app.selected_change_indices(), vec![2]);
             key(&mut app, eframe::egui::Key::Home, Modifiers::NONE);
             key(&mut app, eframe::egui::Key::End, Modifiers::SHIFT);
-            assert_eq!(app.selected_change_indices().len(), app.changes.len());
+            assert_eq!(
+                app.selected_change_indices().len(),
+                app.workspace.changes.len()
+            );
             click(&mut app, 2, PointerButton::Primary, Modifiers::NONE);
             click(&mut app, 4, PointerButton::Primary, Modifiers::SHIFT);
             click(&mut app, 3, PointerButton::Secondary, Modifiers::NONE);
             assert_eq!(app.selected_change_indices(), vec![2, 3, 4]);
-            assert_eq!(app.selection.active, 3);
+            assert_eq!(app.workspace.selection.active, 3);
             assert!(!app.busy());
         }
     }
@@ -1635,9 +1662,9 @@ mod tests {
             install_fonts(&ctx);
             theme.apply_style(&ctx, crate::theme::InterfaceStyle::Classic);
             let mut app = SannyGitApp::with_theme(theme);
-            app.interface_style = crate::theme::InterfaceStyle::Classic;
-            app.changes = crate::mock_data::changes();
-            app.selection.active = 2;
+            app.settings.interface_style = crate::theme::InterfaceStyle::Classic;
+            app.workspace.changes = crate::mock_data::changes();
+            app.workspace.selection.active = 2;
             for _ in 0..3 {
                 let mut output = ctx.run_ui(
                     RawInput {
@@ -1733,11 +1760,11 @@ mod tests {
                     egui_extras::install_image_loaders(&ctx);
                     theme.apply(&ctx);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.repositories = crate::mock_data::repositories();
-                    app.selected_repository = 0;
-                    app.changes = crate::mock_data::changes();
-                    app.selection.active = 1;
-                    app.state_current = false;
+                    app.repository_list.repositories = crate::mock_data::repositories();
+                    app.repository_list.selected_repository = 0;
+                    app.workspace.changes = crate::mock_data::changes();
+                    app.workspace.selection.active = 1;
+                    app.set_view_current(false);
                     let render = |app: &mut SannyGitApp, events| {
                         let mut output = ctx.run_ui(
                             RawInput {
@@ -1774,7 +1801,7 @@ mod tests {
                         render(&mut app, vec![]);
                     }
                     let output = render(&mut app, vec![]);
-                    let y = position(&output, &app.changes[0].path).y;
+                    let y = position(&output, &app.workspace.changes[0].path).y;
                     let pointer = Pos2::new(130.0, y);
                     for pressed in [true, false] {
                         render(
@@ -1790,7 +1817,7 @@ mod tests {
                             ],
                         );
                     }
-                    assert_eq!(app.selection.active, 0);
+                    assert_eq!(app.workspace.selection.active, 0);
                     for _ in 0..3 {
                         render(&mut app, vec![]);
                     }
@@ -1838,18 +1865,18 @@ mod tests {
                     let expected = match action {
                         "Copy Name" => Some("main.rs".to_owned()),
                         "Copy Path" => Some(
-                            std::path::Path::new(&app.repositories[0].path)
-                                .join(&app.changes[0].path)
+                            std::path::Path::new(&app.repository_list.repositories[0].path)
+                                .join(&app.workspace.changes[0].path)
                                 .to_string_lossy()
                                 .into_owned(),
                         ),
-                        "Copy Relative Path" => Some(app.changes[0].path.clone()),
+                        "Copy Relative Path" => Some(app.workspace.changes[0].path.clone()),
                         _ => None,
                     };
                     assert_eq!(copied, expected, "{theme:?} {width} {action}");
                     assert!(!app.busy(), "Disabled operation started a worker");
-                    assert!(app.error.is_none());
-                    assert!(!app.changes[0].staged);
+                    assert!(app.workspace.error.is_none());
+                    assert!(!app.workspace.changes[0].staged);
                 }
             }
         }
@@ -1986,7 +2013,7 @@ mod tests {
                     "file.rs".to_owned(),
                     format!("{}/file.rs", "very-long-directory-name/".repeat(25)),
                 ] {
-                    app.changes = (0..80)
+                    app.workspace.changes = (0..80)
                         .map(|i| crate::models::ChangeFile {
                             path: format!("{i}-{path}"),
                             original_path: None,
@@ -2004,7 +2031,7 @@ mod tests {
                             "Columns moved in {theme:?} at width {width}: {before:?} -> {after:?}"
                         );
                     }
-                    app.changes.clear();
+                    app.workspace.changes.clear();
                     assert_eq!(render(&mut app), empty);
                 }
             }
@@ -2019,8 +2046,8 @@ mod tests {
         egui_extras::install_image_loaders(&ctx);
         ThemeChoice::Light.apply(&ctx);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.preferences.changes_group_directories = true;
-        app.changes = crate::mock_data::changes();
+        app.settings.preferences.changes_group_directories = true;
+        app.workspace.changes = crate::mock_data::changes();
         let folder = "crates/sannygit/src";
         let file = "crates/sannygit/src/main.rs";
         let nested = "crates/sannygit/src/ui/diff_view.rs";
@@ -2105,25 +2132,29 @@ mod tests {
         let output = click(&mut app, Pos2::new(folder_x - 30.0, folder_y));
         let (file_x, file_y) = text_anchor(&output, file);
         click(&mut app, Pos2::new(file_x + 8.0, file_y));
-        assert!(app.selection.paths.contains(file));
-        assert!(!app.selection.paths.contains(folder));
+        assert!(app.workspace.selection.paths.contains(file));
+        assert!(!app.workspace.selection.paths.contains(folder));
         let output = render(&mut app, vec![]);
         let (folder_x, folder_y) = text_anchor(&output, folder);
         click(&mut app, Pos2::new(folder_x + 8.0, folder_y));
-        assert!(app.selection.paths.contains(file));
-        assert!(app.selection.paths.contains("crates/sannygit/src/app.rs"));
-        assert!(!app.selection.paths.contains(nested));
+        assert!(app.workspace.selection.paths.contains(file));
+        assert!(app
+            .workspace
+            .selection
+            .paths
+            .contains("crates/sannygit/src/app.rs"));
+        assert!(!app.workspace.selection.paths.contains(nested));
     }
 
     #[test]
     fn file_context_menu_exposes_external_diff_and_merge_tools() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories = vec![crate::models::Repository {
+        app.repository_list.repositories = vec![crate::models::Repository {
             name: "Demo".into(),
             path: "/tmp/demo".into(),
         }];
-        app.selected_repository = 0;
-        app.changes = vec![
+        app.repository_list.selected_repository = 0;
+        app.workspace.changes = vec![
             crate::models::ChangeFile {
                 path: "src/lib.rs".into(),
                 original_path: None,
@@ -2175,8 +2206,8 @@ mod tests {
             Some(false)
         );
 
-        app.preferences.external_diff_tool.command = "/usr/bin/meld".into();
-        app.preferences.external_merge_tool.command = "/usr/bin/kdiff3".into();
+        app.settings.preferences.external_diff_tool.command = "/usr/bin/meld".into();
+        app.settings.preferences.external_merge_tool.command = "/usr/bin/kdiff3".into();
 
         let modified_menu = file_context_menu(&app, 0);
         assert_eq!(

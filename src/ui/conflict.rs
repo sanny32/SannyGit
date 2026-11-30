@@ -13,7 +13,7 @@ use eframe::egui::{
 };
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    let Some(dialog) = &mut app.conflict_dialog else {
+    let Some(dialog) = &mut app.dialogs.conflict_dialog else {
         return;
     };
     if dialog.action != Action::Edit {
@@ -74,7 +74,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             crate::theme::paint_native_background(ui, palette);
             #[cfg(target_os = "windows")]
             if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
-                app.error = Some(error.to_string());
+                app.workspace.error = Some(error.to_string());
             }
 
             let requested = ui.input(|input| input.viewport().close_requested());
@@ -83,14 +83,14 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 request_close(ui.ctx(), app);
             }
             workspace(ui, app);
-            if let Some(dialog) = &mut app.conflict_dialog {
+            if let Some(dialog) = &mut app.dialogs.conflict_dialog {
                 if !dialog.revealed {
                     dialog.revealed = true;
                     #[cfg(target_os = "windows")]
                     if let Err(error) =
                         crate::native_window::prepare_child_presentation(ui.ctx(), &title)
                     {
-                        app.error = Some(error.to_string());
+                        app.workspace.error = Some(error.to_string());
                     }
                     ui.ctx().send_viewport_cmd(ViewportCommand::Visible(true));
                 }
@@ -101,10 +101,13 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 fn request_close(ctx: &egui::Context, app: &mut SannyGitApp) {
-    if app.busy() || app.error.is_some() || !app.error_dialogs.pending.is_empty() {
+    if app.busy()
+        || app.workspace.error.is_some()
+        || !app.workspace.error_dialogs.pending.is_empty()
+    {
         return;
     }
-    if let Some(dialog) = &mut app.conflict_dialog {
+    if let Some(dialog) = &mut app.dialogs.conflict_dialog {
         if dialog.dirty() {
             dialog.confirm_close = true;
         } else {
@@ -114,7 +117,7 @@ fn request_close(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
-    app.conflict_dialog = None;
+    app.dialogs.conflict_dialog = None;
     if !ctx.embed_viewports() {
         #[cfg(target_os = "windows")]
         crate::native_window::cancel_first_presentation(ctx);
@@ -125,9 +128,12 @@ fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
 fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     let busy = app.busy();
     let palette = app.palette();
-    let external_merge_configured = app.preferences.external_merge_tool.is_configured();
-    let repository = app.repositories.get(app.selected_repository);
-    let Some(dialog) = &mut app.conflict_dialog else {
+    let external_merge_configured = app.settings.preferences.external_merge_tool.is_configured();
+    let repository = app
+        .repository_list
+        .repositories
+        .get(app.repository_list.selected_repository);
+    let Some(dialog) = &mut app.dialogs.conflict_dialog else {
         return;
     };
     let repository_active = repository.is_some_and(|repository| {
@@ -139,8 +145,9 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut save = false;
     let mut external_merge = false;
     let mut discard = false;
-    let blocked =
-        dialog.confirm_close || app.error.is_some() || !app.error_dialogs.pending.is_empty();
+    let blocked = dialog.confirm_close
+        || app.workspace.error.is_some()
+        || !app.workspace.error_dialogs.pending.is_empty();
 
     if !busy && !blocked && !egui::Popup::is_any_open(ui.ctx()) {
         let shortcut = egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
@@ -997,7 +1004,7 @@ fn resolution_controls(ui: &mut Ui, dialog: &mut Dialog, style: ToolbarStyle, bu
 fn confirm_action(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
     let palette = app.palette();
-    let Some(dialog) = &app.conflict_dialog else {
+    let Some(dialog) = &app.dialogs.conflict_dialog else {
         return;
     };
     let mut submit = false;
@@ -1042,6 +1049,6 @@ fn confirm_action(ctx: &egui::Context, app: &mut SannyGitApp) {
     if submit {
         app.apply_conflict();
     } else if close {
-        app.conflict_dialog = None;
+        app.dialogs.conflict_dialog = None;
     }
 }

@@ -104,11 +104,13 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                 if busy {
                                     ui.spinner();
                                     ui.add(
-                                        egui::Label::new(crate::i18n::tr_msg(&app.status))
-                                            .truncate()
-                                            .show_tooltip_when_elided(false),
+                                        egui::Label::new(crate::i18n::tr_msg(
+                                            &app.workspace.status,
+                                        ))
+                                        .truncate()
+                                        .show_tooltip_when_elided(false),
                                     )
-                                    .help_text(crate::i18n::tr_msg(&app.status));
+                                    .help_text(crate::i18n::tr_msg(&app.workspace.status));
                                 }
                             },
                         );
@@ -184,7 +186,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                 .selected(app.manager.clone_form.provider == provider);
                 if ui.add_sized([provider_width, 26.0], button).clicked() {
                     app.manager.clone_form.provider = provider;
-                    app.error = None;
+                    app.workspace.error = None;
                 }
             }
         });
@@ -201,7 +203,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                     )
                     .changed()
                 {
-                    app.error = None;
+                    app.workspace.error = None;
                 }
             }
             ui.label(crate::i18n::tr_msg(if provider == Provider::Url {
@@ -217,7 +219,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                 )
                 .changed()
             {
-                app.error = None;
+                app.workspace.error = None;
             }
             if provider == Provider::Url {
                 ui.horizontal(|ui| {
@@ -335,7 +337,7 @@ mod tests {
                 for provider in Provider::ALL {
                     app.manager.clone_form.provider = provider;
                     for error in [None, Some("Connection failed. ".repeat(100))] {
-                        app.error = error;
+                        app.workspace.error = error;
                         let mut output = egui::FullOutput::default();
                         for _ in 0..3 {
                             output = ctx.run_ui(

@@ -310,8 +310,9 @@ impl SannyGitApp {
         result: Result<crate::models::RefSnapshot, String>,
     ) {
         if self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|r| crate::repository::same_path(&r.path, &path))
         {
             self.branches.apply(result);
@@ -392,8 +393,9 @@ impl SannyGitApp {
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = cancel.clone();
         let Some(root) = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repository| repository.path.clone())
         else {
             return;
@@ -452,17 +454,18 @@ impl SannyGitApp {
             .take()
             .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
         {
-            self.status = "Tag push cancelled".into();
+            self.workspace.status = "Tag push cancelled".into();
             return;
         }
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|repo| crate::repository::same_path(&repo.path, &root))
         {
             return;
         }
-        self.status = match &preferred_remote {
+        self.workspace.status = match &preferred_remote {
             Some(_) => "Choose a remote for the tag",
             None => "No configured remotes",
         }
@@ -491,7 +494,9 @@ impl SannyGitApp {
     }
 
     pub fn ref_reset_allowed(&self) -> bool {
-        self.branches.branch_head_exists && !self.merging && self.branch_base_blocker().is_none()
+        self.branches.branch_head_exists
+            && !self.workspace.merging
+            && self.branch_base_blocker().is_none()
     }
 
     pub fn open_ref_reset(&mut self, source: String) {
@@ -578,7 +583,9 @@ impl SannyGitApp {
     fn open_ref_dialog(&mut self, kind: Kind) {
         let reload_pending = !matches!(kind, Kind::AddTagRemote);
         self.branches.ref_dialog = Some(Dialog {
-            root: self.repositories[self.selected_repository].path.clone(),
+            root: self.repository_list.repositories[self.repository_list.selected_repository]
+                .path
+                .clone(),
             kind,
             confirmed: false,
             running: false,
@@ -586,7 +593,7 @@ impl SannyGitApp {
             error: None,
             status: LOADING_STATUS.into(),
         });
-        self.error = None;
+        self.workspace.error = None;
         self.load_ref_pending();
     }
 
@@ -683,7 +690,7 @@ impl SannyGitApp {
     }
 
     pub fn run_ref_action(&mut self) {
-        if self.busy() || !self.state_current {
+        if !self.allows(super::Action::MutateCurrent) {
             return;
         }
         let Some(dialog) = &mut self.branches.ref_dialog else {
@@ -692,8 +699,9 @@ impl SannyGitApp {
         if !dialog.confirmed
             || dialog.running
             || !self
+                .repository_list
                 .repositories
-                .get(self.selected_repository)
+                .get(self.repository_list.selected_repository)
                 .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
@@ -865,7 +873,7 @@ impl SannyGitApp {
     }
 
     pub fn confirm_tag_reset(&mut self, mode: branches::ResetMode) {
-        if self.busy() || !self.state_current {
+        if !self.allows(super::Action::MutateCurrent) {
             return;
         }
         let Some(dialog) = &mut self.branches.ref_dialog else {
@@ -873,8 +881,9 @@ impl SannyGitApp {
         };
         if dialog.running
             || !self
+                .repository_list
                 .repositories
-                .get(self.selected_repository)
+                .get(self.repository_list.selected_repository)
                 .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
@@ -922,15 +931,16 @@ impl SannyGitApp {
     }
 
     pub fn change_remote(&mut self, remove: bool) {
-        if self.busy() || !self.state_current {
+        if !self.allows(super::Action::MutateCurrent) {
             return;
         }
         let Some(dialog) = &mut self.branches.ref_dialog else {
             return;
         };
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
@@ -1164,7 +1174,7 @@ impl SannyGitApp {
                     editor.keep_draft = true;
                 }
                 dialog.running = false;
-                dialog.error = self.error.clone();
+                dialog.error = self.workspace.error.clone();
                 dialog.reload_pending = true;
             }
         } else if succeeded {
@@ -1178,7 +1188,7 @@ impl SannyGitApp {
         if let Some(dialog) = &mut self.branches.ref_dialog {
             dialog.running = false;
             dialog.confirmed = false;
-            dialog.error = self.error.clone();
+            dialog.error = self.workspace.error.clone();
             if matches!(dialog.kind, Kind::Delete { .. }) {
                 if let Some(error) = dialog.error.clone() {
                     dialog.status = error;
@@ -1246,7 +1256,7 @@ mod tests {
         app.branches.branch_head_exists = refs.has_head;
         app.branches.entries = refs.refs;
         app.branches.current = true;
-        app.commit.message = "Keep commit draft".into();
+        app.workspace.commit.message = "Keep commit draft".into();
         (repo, app)
     }
 
@@ -1282,11 +1292,11 @@ mod tests {
         };
         assert!(!preview.merged);
         app.collect_errors();
-        assert!(app.error_dialogs.pending.is_empty());
+        assert!(app.workspace.error_dialogs.pending.is_empty());
         app.branches.ref_dialog.as_mut().unwrap().confirmed = true;
         app.run_ref_action();
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert!(app.branches.ref_dialog.is_none());
         assert!(repo.git(&["branch", "--list", "topic"]).is_empty());
         assert_eq!(repo.git(&["rev-parse", "--verify", "HEAD"]), head);
@@ -1327,11 +1337,11 @@ mod tests {
             app.run_ref_action();
             assert!(app.busy());
             assert!(app.branches.ref_dialog.is_none());
-            assert_eq!(app.status, progress);
+            assert_eq!(app.workspace.status, progress);
             wait(&mut app);
-            assert!(app.error.is_none(), "{:?}", app.error);
+            assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
             assert!(app.branches.ref_dialog.is_none());
-            assert_eq!(app.status, success);
+            assert_eq!(app.workspace.status, success);
         }
     }
 
@@ -1354,11 +1364,11 @@ mod tests {
         app.branches.ref_dialog.as_mut().unwrap().confirmed = true;
         app.run_ref_action();
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert_eq!(app.status, "Tag deleted");
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert_eq!(app.workspace.status, "Tag deleted");
         assert!(app.branches.ref_dialog.is_none());
         assert!(repo.git(&["tag", "--list", "chosen"]).is_empty());
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -1403,7 +1413,7 @@ mod tests {
         app.confirm_tag_reset(branches::ResetMode::Clean);
         assert!(app.busy());
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert!(app.branches.ref_dialog.is_none());
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"dirty\n");
 
@@ -1444,14 +1454,14 @@ mod tests {
 
         app.confirm_tag_reset(branches::ResetMode::Discard);
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert!(app.branches.ref_dialog.is_none());
-        assert_eq!(app.status, "Reset complete");
+        assert_eq!(app.workspace.status, "Reset complete");
         assert_eq!(
             repo.git(&["rev-parse", "HEAD"]),
             repo.git(&["rev-parse", "refs/tags/chosen"])
         );
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -1467,19 +1477,19 @@ mod tests {
         app.branches.ref_dialog.as_mut().unwrap().confirmed = true;
         app.run_ref_action();
         wait(&mut app);
-        assert!(app.error.as_deref().unwrap().contains("changed"));
+        assert!(app.workspace.error.as_deref().unwrap().contains("changed"));
         assert!(!app.branches.ref_dialog.as_ref().unwrap().confirmed);
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
         app.reload_ref_dialog();
         wait(&mut app);
         app.branches.ref_dialog.as_mut().unwrap().confirmed = true;
         app.run_ref_action();
         wait(&mut app);
-        assert!(app.error.is_none());
+        assert!(app.workspace.error.is_none());
         assert!(app.branches.ref_dialog.is_none());
         assert!(repo.git(&["branch", "--list", "merged"]).is_empty());
-        assert_eq!(app.status, "Branch deleted");
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.status, "Branch deleted");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -1495,7 +1505,7 @@ mod tests {
         app.change_remote(false);
         assert!(app.busy() && !app.modal_dialog_open());
         wait(&mut app);
-        assert!(app.error.is_none());
+        assert!(app.workspace.error.is_none());
         assert!(app.branches.ref_dialog.is_none());
         app.open_remote_manager();
         wait(&mut app);
@@ -1505,14 +1515,14 @@ mod tests {
         }
         app.change_remote(false);
         wait(&mut app);
-        assert!(app.error.is_some());
+        assert!(app.workspace.error.is_some());
         if let Kind::Remotes(editor) = &mut app.branches.ref_dialog.as_mut().unwrap().kind {
             assert!(editor.url.contains("dummy-token"));
             editor.url = "ssh://git@example.test/new.git".into();
         }
         app.change_remote(false);
         wait(&mut app);
-        assert!(app.error.is_none());
+        assert!(app.workspace.error.is_none());
         assert!(app.branches.ref_dialog.is_none());
         app.open_remote_manager();
         wait(&mut app);
@@ -1528,10 +1538,10 @@ mod tests {
         app.change_remote(true);
         assert!(app.busy() && !app.modal_dialog_open());
         wait(&mut app);
-        assert!(app.error.is_none());
+        assert!(app.workspace.error.is_none());
         assert!(app.branches.ref_dialog.is_none());
         assert!(repo.git(&["remote"]).is_empty());
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -1564,14 +1574,14 @@ mod tests {
         app.run_ref_action();
         wait(&mut app);
         assert!(app.branches.ref_dialog.is_none());
-        assert!(app.error.is_none());
-        assert_eq!(app.status, "Tag pushed");
+        assert!(app.workspace.error.is_none());
+        assert_eq!(app.workspace.status, "Tag pushed");
         assert!(
             git::text(git::run(&SYSTEM_GIT, &remote, &["tag", "--list"]).unwrap())
                 .unwrap()
                 .contains("chosen")
         );
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -1592,9 +1602,9 @@ mod tests {
         assert!(app.busy());
         assert!(app.branches.ref_dialog.is_none());
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert!(app.branches.ref_dialog.is_none());
-        assert_eq!(app.status, "Tag pushed");
+        assert_eq!(app.workspace.status, "Tag pushed");
         assert_eq!(
             git::text(
                 git::run(
@@ -1616,7 +1626,7 @@ mod tests {
         app.branches.current = true;
         app.push_selected_tag();
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert!(app.branches.ref_dialog.is_none());
         assert_eq!(
             git::text(git::run(&SYSTEM_GIT, &team, &["tag", "--list"]).unwrap())
@@ -1624,7 +1634,7 @@ mod tests {
                 .trim(),
             "chosen"
         );
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -1679,7 +1689,7 @@ mod tests {
         assert!(!app.branches.tag_dialog_open);
         assert!(app.busy());
         wait(&mut app);
-        assert!(app.error.is_none());
+        assert!(app.workspace.error.is_none());
         assert_eq!(
             repo.git(&["cat-file", "-t", "refs/tags/release"]).trim(),
             "tag"
@@ -1701,6 +1711,7 @@ mod tests {
         app.create_tag(true);
         wait(&mut app);
         assert!(app
+            .workspace
             .error
             .as_deref()
             .unwrap()
@@ -1720,7 +1731,7 @@ mod tests {
         let (repo, mut app) = opened();
         app.open_remote_manager();
         wait(&mut app);
-        app.selected_repository = usize::MAX;
+        app.repository_list.selected_repository = usize::MAX;
         if let Kind::Remotes(editor) = &mut app.branches.ref_dialog.as_mut().unwrap().kind {
             editor.name = "unsafe".into();
             editor.url = "https://example.test/repo".into();
@@ -1755,7 +1766,7 @@ mod tests {
         assert!(app.branches.ref_dialog.is_none() && !app.busy());
         app.open_commit_reset(first.clone());
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         let Kind::Reset {
             source,
             prepared,

@@ -37,14 +37,15 @@ impl SannyGitApp {
             }
             CommitAction::Log(hash) => {
                 if self
+                    .workspace
                     .history
                     .commits
                     .iter()
                     .any(|commit| commit.hash == hash)
                 {
                     self.select_commit(hash.clone());
-                    self.history.commit_details_open = true;
-                    self.history.reveal_commit = Some(hash);
+                    self.workspace.history.commit_details_open = true;
+                    self.workspace.history.reveal_commit = Some(hash);
                 }
             }
             CommitAction::Merge(hash) => self.open_merge_commit(hash),

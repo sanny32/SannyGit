@@ -402,8 +402,9 @@ impl SannyGitApp {
                 Some(Ok(update)) => {
                     self.manager.availability_receiver = None;
                     if self
+                        .repository_list
                         .repositories
-                        .get(self.selected_repository)
+                        .get(self.repository_list.selected_repository)
                         .is_some_and(|r| repository::same_path(&r.path, &update.path))
                     {
                         match update.result {
@@ -413,7 +414,7 @@ impl SannyGitApp {
                             }
                             Err(error) => {
                                 self.manager.worktree_availability = None;
-                                self.error = Some(error);
+                                self.workspace.error = Some(error);
                             }
                         }
                     }
@@ -422,7 +423,7 @@ impl SannyGitApp {
                 Some(Err(())) => {
                     self.manager.availability_receiver = None;
                     self.manager.worktree_availability = None;
-                    self.error = Some("Worktree availability worker disconnected".into());
+                    self.workspace.error = Some("Worktree availability worker disconnected".into());
                 }
             }
         }
@@ -434,11 +435,15 @@ impl SannyGitApp {
         {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
-        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
         let context = context.clone();
         self.manager.availability_checked = Some(Instant::now());
         match TaskHandle::spawn_channel(
@@ -455,7 +460,7 @@ impl SannyGitApp {
             },
         ) {
             Ok(receiver) => self.manager.availability_receiver = Some(receiver),
-            Err(error) => self.error = Some(format!("Cannot inspect worktrees: {error}")),
+            Err(error) => self.workspace.error = Some(format!("Cannot inspect worktrees: {error}")),
         }
     }
 
@@ -466,8 +471,9 @@ impl SannyGitApp {
 
     pub fn current_gitflow_state(&self) -> Option<&GitFlowState> {
         let active_path = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repository| repository.path.as_str())?;
         self.manager
             .gitflow_availability
@@ -482,8 +488,9 @@ impl SannyGitApp {
                 Some(Ok(update)) => {
                     self.manager.gitflow_availability_receiver = None;
                     if self
+                        .repository_list
                         .repositories
-                        .get(self.selected_repository)
+                        .get(self.repository_list.selected_repository)
                         .is_some_and(|r| repository::same_path(&r.path, &update.path))
                     {
                         match update.result {
@@ -511,11 +518,15 @@ impl SannyGitApp {
         {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
-        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
         let context = context.clone();
         self.manager.gitflow_availability_checked = Some(Instant::now());
         if let Ok(receiver) = TaskHandle::spawn_channel(
@@ -541,8 +552,9 @@ impl SannyGitApp {
 
     pub fn current_lfs_availability(&self) -> Option<&LfsAvailability> {
         let active_path = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repository| repository.path.as_str())?;
         self.manager
             .lfs_availability
@@ -557,8 +569,9 @@ impl SannyGitApp {
                 Some(Ok(update)) => {
                     self.manager.lfs_availability_receiver = None;
                     if self
+                        .repository_list
                         .repositories
-                        .get(self.selected_repository)
+                        .get(self.repository_list.selected_repository)
                         .is_some_and(|r| repository::same_path(&r.path, &update.path))
                     {
                         match update.result {
@@ -586,11 +599,15 @@ impl SannyGitApp {
         {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
-        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
         let context = context.clone();
         self.manager.lfs_availability_checked = Some(Instant::now());
         if let Ok(receiver) = TaskHandle::spawn_channel(
@@ -617,7 +634,12 @@ impl SannyGitApp {
     pub fn lfs_install_blocker(&self) -> Option<&'static str> {
         if self.busy() {
             Some("Wait for the current operation to finish")
-        } else if self.repositories.get(self.selected_repository).is_none() {
+        } else if self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_none()
+        {
             Some("Open a repository first")
         } else {
             None
@@ -642,7 +664,7 @@ impl SannyGitApp {
         use crate::models::ChangeKind;
         self.selected_change_indices()
             .into_iter()
-            .filter_map(|index| self.changes.get(index))
+            .filter_map(|index| self.workspace.changes.get(index))
             .filter(|change| {
                 !matches!(
                     change.kind,
@@ -660,7 +682,7 @@ impl SannyGitApp {
             .map(|availability| &availability.locked_paths);
         self.selected_change_indices()
             .into_iter()
-            .filter_map(|index| self.changes.get(index))
+            .filter_map(|index| self.workspace.changes.get(index))
             .filter(|change| {
                 locked.is_some_and(|paths| paths.contains(&change.path))
                     || !matches!(change.kind, ChangeKind::Untracked | ChangeKind::Ignored)
@@ -673,7 +695,7 @@ impl SannyGitApp {
         if let Some(reason) = self.lfs_track_blocker() {
             return Some(reason);
         }
-        if !self.state_current {
+        if !self.view_is_current() {
             return Some("Refresh the working tree before locking files");
         }
         let paths = self.lfs_lock_paths();
@@ -695,7 +717,7 @@ impl SannyGitApp {
         if let Some(reason) = self.lfs_track_blocker() {
             return Some(reason);
         }
-        if !self.state_current {
+        if !self.view_is_current() {
             return Some("Refresh the working tree before unlocking files");
         }
         if self.lfs_unlock_paths().is_empty() {
@@ -706,7 +728,11 @@ impl SannyGitApp {
 
     pub(super) fn invalidate_repository_hosting(&mut self) {
         self.manager.hosting_receiver = None;
-        if let Some(repository) = self.repositories.get(self.selected_repository) {
+        if let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        {
             self.manager.hosting_checked.remove(&repository.path);
         }
     }
@@ -716,6 +742,7 @@ impl SannyGitApp {
             match receiver.poll_next() {
                 Some(Ok(update)) => {
                     if self
+                        .repository_list
                         .repositories
                         .iter()
                         .any(|r| repository::same_path(&r.path, &update.path))
@@ -736,7 +763,7 @@ impl SannyGitApp {
                 }
             }
         }
-        let Some(repository) = self.repositories.iter().find(|r| {
+        let Some(repository) = self.repository_list.repositories.iter().find(|r| {
             self.manager
                 .hosting_checked
                 .get(&r.path)
@@ -750,7 +777,7 @@ impl SannyGitApp {
         self.manager
             .hosting_checked
             .insert(path.clone(), Instant::now());
-        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
         if let Ok(receiver) = TaskHandle::spawn_channel(
             "sannygit-hosting",
             None,
@@ -785,6 +812,7 @@ impl SannyGitApp {
         }
         let now = Instant::now();
         let stale: Vec<(String, u64)> = self
+            .repository_list
             .repositories
             .iter()
             .filter(|repository| {
@@ -813,7 +841,7 @@ impl SannyGitApp {
                 .insert(path.clone(), now);
         }
         let context = context.clone();
-        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
         if let Ok(receiver) = TaskHandle::spawn_channel(
             "sannygit-repository-branches",
             None,
@@ -840,6 +868,7 @@ impl SannyGitApp {
 
     fn apply_repository_branch(&mut self, update: BranchRead) {
         if !self
+            .repository_list
             .repositories
             .iter()
             .any(|r| repository::same_path(&r.path, &update.path))
@@ -857,8 +886,9 @@ impl SannyGitApp {
             return;
         }
         let active = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|repository| repository.path.as_str());
         if active == Some(update.path.as_str()) && !self.branches.current_branch.is_empty() {
             let branch = self.branches.current_branch.clone();
@@ -909,7 +939,7 @@ impl SannyGitApp {
     /// Shows saved branches on the first frame and skips the startup Git read.
     pub(super) fn restore_repository_branches(&mut self) {
         let now = Instant::now();
-        for repository in &self.repositories {
+        for repository in &self.repository_list.repositories {
             let Some(branch) = self
                 .manager
                 .preferences
@@ -930,7 +960,7 @@ impl SannyGitApp {
 
     /// Shows saved icons on the first frame, before Git reports the remote host.
     pub(super) fn restore_repository_icons(&mut self) {
-        for repository in &self.repositories {
+        for repository in &self.repository_list.repositories {
             if let Some(icon) = self
                 .manager
                 .preferences
@@ -969,7 +999,7 @@ impl SannyGitApp {
     }
 
     pub fn open_external_diff(&mut self, index: usize) {
-        let Some(change) = self.changes.get(index) else {
+        let Some(change) = self.workspace.changes.get(index) else {
             return;
         };
         let target = DiffTarget {
@@ -993,8 +1023,9 @@ impl SannyGitApp {
             return;
         }
         let root = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|r| PathBuf::from(&r.path));
         let needs_root = matches!(
             job,
@@ -1032,16 +1063,17 @@ impl SannyGitApp {
         if needs_root && root.is_none() {
             return;
         }
-        let diff_tool = self.preferences.external_diff_tool.clone();
-        let merge_tool = self.preferences.external_merge_tool.clone();
-        let repaint = self.index_repaint.clone();
+        let diff_tool = self.settings.preferences.external_diff_tool.clone();
+        let merge_tool = self.settings.preferences.external_merge_tool.clone();
+        let repaint = self.tasks.index_repaint.clone();
         let repository_path = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|r| r.path.clone())
             .unwrap_or_default();
-        self.error = None;
-        self.status = match &job {
+        self.workspace.error = None;
+        self.workspace.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
             Job::OpenInTerminal(_) => "Opening terminal…",
@@ -1461,20 +1493,20 @@ impl SannyGitApp {
         }) {
             self.manager.cancel = None;
         } else if close_on_start {
-            self.background_progress_only = true;
+            self.workspace.background_progress_only = true;
         }
     }
 
     pub fn cancel_repository_job(&mut self) {
         if let Some(cancel) = &self.manager.cancel {
             git::signal_cancel(cancel);
-            self.status = "Cancelling operation…".into();
+            self.workspace.status = "Cancelling operation…".into();
         }
     }
 
     fn view_job_during_generation(&self, job: &Job) -> bool {
-        self.commit.generating_message
-            && self.worker.is_none()
+        self.workspace.commit.generating_message
+            && self.tasks.worker.is_none()
             && matches!(
                 job,
                 Job::NewWindow
@@ -1489,15 +1521,16 @@ impl SannyGitApp {
 
     fn start_view_job(&mut self, job: Job) {
         let root = self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .map(|r| PathBuf::from(&r.path));
         if matches!(job, Job::ExternalDiff(_)) && root.is_none() {
             return;
         }
-        let diff_tool = self.preferences.external_diff_tool.clone();
-        self.error = None;
-        self.status = match &job {
+        let diff_tool = self.settings.preferences.external_diff_tool.clone();
+        self.workspace.error = None;
+        self.workspace.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
             Job::OpenInTerminal(_) => "Opening terminal…",
@@ -1531,26 +1564,27 @@ impl SannyGitApp {
             };
             WorkerResult::RepositoryTask(Box::new(result))
         }) {
-            Ok(receiver) => self.external_reader = Some(receiver),
+            Ok(receiver) => self.tasks.external_reader = Some(receiver),
             Err(error) => {
-                self.error = Some(error);
-                if self.commit.generating_message {
-                    self.status = "Generating commit message…".into();
+                self.workspace.error = Some(error);
+                if self.workspace.commit.generating_message {
+                    self.workspace.status = "Generating commit message…".into();
                 }
             }
         }
     }
 
     pub(super) fn apply_repository_result(&mut self, message: ResultMessage) {
-        let keep_generation_status = self.commit.generating_message;
+        let keep_generation_status = self.workspace.commit.generating_message;
         self.manager.cancel = None;
-        self.status = "Ready".into();
+        self.workspace.status = "Ready".into();
         let outcome = match message {
             ResultMessage::WorktreeBranches(result) => result.map(|branches| {
                 self.manager.worktree_branch = branches.first().cloned().unwrap_or_default();
                 self.manager.destination = self
+                    .repository_list
                     .repositories
-                    .get(self.selected_repository)
+                    .get(self.repository_list.selected_repository)
                     .map(|repository| {
                         format!(
                             "{}-{}",
@@ -1580,7 +1614,7 @@ impl SannyGitApp {
             }),
             ResultMessage::Window(result) | ResultMessage::Editor(result) => result,
             ResultMessage::ExternalMerge { repository, result } => result.map(|watch| {
-                self.external_merge_watchers.push((
+                self.tasks.external_merge_watchers.push((
                     repository,
                     crate::app::tasks::TaskHandle::from_join(watch.receiver, watch.worker),
                 ));
@@ -1591,9 +1625,9 @@ impl SannyGitApp {
                     format_args!("Repository opened"),
                 );
                 self.apply_snapshot(snapshot);
-                self.history.reveal_head_on_reload();
+                self.workspace.history.reveal_head_on_reload();
                 self.manager.dialog = None;
-                self.status = "Repository opened".into();
+                self.workspace.status = "Repository opened".into();
             }),
             ResultMessage::Search(result) => result.map(|result| {
                 self.manager.search_summary = format!(
@@ -1624,7 +1658,7 @@ impl SannyGitApp {
                     self.manager.prune_preview = None;
                     if changed {
                         self.manager.dialog = None;
-                        self.status = "Worktrees updated".into();
+                        self.workspace.status = "Worktrees updated".into();
                     }
                 })
             }
@@ -1662,7 +1696,7 @@ impl SannyGitApp {
                     if changed {
                         self.manager.dialog = None;
                         if let Some(message) = status {
-                            self.status = message.into();
+                            self.workspace.status = message.into();
                         }
                     }
                 })
@@ -1679,7 +1713,11 @@ impl SannyGitApp {
                 }
                 self.manager.lfs_loaded = true;
                 result.map(|overview| {
-                    if let Some(repository) = self.repositories.get(self.selected_repository) {
+                    if let Some(repository) = self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                    {
                         self.manager.lfs_availability = Some((
                             repository.path.clone(),
                             LfsAvailability {
@@ -1717,7 +1755,7 @@ impl SannyGitApp {
                     if changed {
                         self.manager.dialog = None;
                         if let Some(message) = status {
-                            self.status = message.into();
+                            self.workspace.status = message.into();
                         }
                     }
                 })
@@ -1732,14 +1770,16 @@ impl SannyGitApp {
                     self.apply_repository_snapshot(snapshot, result.is_ok());
                 }
                 if let (Some(repository), Some(availability)) = (
-                    self.repositories.get(self.selected_repository),
+                    self.repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository),
                     availability,
                 ) {
                     self.manager.lfs_availability = Some((repository.path.clone(), availability));
                     self.manager.lfs_availability_checked = Some(Instant::now());
                 }
                 result.map(|count| {
-                    self.status = match (locked, count) {
+                    self.workspace.status = match (locked, count) {
                         (true, 1) => crate::i18n::tr_msg("Git LFS file locked"),
                         (true, count) => crate::i18n::tr_args(
                             "Locked %{count} files in Git LFS",
@@ -1762,7 +1802,7 @@ impl SannyGitApp {
             ResultMessage::LfsPruned(result) => result.map(|output| {
                 self.manager.dialog = None;
                 self.manager.lfs_prune_preview = Some(output);
-                self.status = "Git LFS objects pruned".into();
+                self.workspace.status = "Git LFS objects pruned".into();
             }),
             ResultMessage::GitFlow {
                 result,
@@ -1776,7 +1816,11 @@ impl SannyGitApp {
                 }
                 result.map(|state| {
                     let state = *state;
-                    if let Some(repository) = self.repositories.get(self.selected_repository) {
+                    if let Some(repository) = self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                    {
                         self.manager.gitflow_availability =
                             Some((repository.path.clone(), state.clone()));
                         self.manager.gitflow_availability_checked = Some(Instant::now());
@@ -1826,7 +1870,7 @@ impl SannyGitApp {
                     if changed {
                         self.manager.dialog = None;
                         if let Some(message) = status {
-                            self.status = message;
+                            self.workspace.status = message;
                         }
                     }
                 })
@@ -1834,18 +1878,19 @@ impl SannyGitApp {
             ResultMessage::Settings { result, saved } => result.map(|settings| {
                 self.manager.settings = Some(settings);
                 if saved {
-                    self.history.reveal_head();
+                    self.workspace.history.reveal_head();
                     self.manager.dialog = None;
-                    self.status = "Repository settings saved".into();
+                    self.workspace.status = "Repository settings saved".into();
                 }
             }),
         };
         if let Err(error) = outcome {
-            self.error = Some(error);
-            self.status = "Operation failed; inspect the current state before retrying".into();
+            self.workspace.error = Some(error);
+            self.workspace.status =
+                "Operation failed; inspect the current state before retrying".into();
         }
-        if keep_generation_status && self.commit.generating_message {
-            self.status = "Generating commit message…".into();
+        if keep_generation_status && self.workspace.commit.generating_message {
+            self.workspace.status = "Generating commit message…".into();
         }
     }
 
@@ -1868,7 +1913,7 @@ impl SannyGitApp {
         let paths: Vec<String> = self
             .selected_change_indices()
             .into_iter()
-            .filter_map(|index| self.changes.get(index))
+            .filter_map(|index| self.workspace.changes.get(index))
             .map(|change| change.path.clone())
             .collect();
         let shared_ext = lfs::shared_extension_pattern(&paths);
@@ -1944,7 +1989,13 @@ impl SannyGitApp {
     }
 
     pub fn open_git_flow_dialog(&mut self, kind: GitFlowDialogKind) {
-        if self.busy() || self.repositories.get(self.selected_repository).is_none() {
+        if self.busy()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
+        {
             return;
         }
         let cached = self.current_gitflow_state().cloned();
@@ -1996,12 +2047,12 @@ impl SannyGitApp {
             Ok(snapshot) => {
                 self.apply_snapshot(snapshot);
                 if reveal_head {
-                    self.history.reveal_head_on_reload();
+                    self.workspace.history.reveal_head_on_reload();
                 }
             }
             Err(error) => {
-                self.state_current = false;
-                self.error = Some(format!("Refresh required: {error}"));
+                self.set_view_current(false);
+                self.workspace.error = Some(format!("Refresh required: {error}"));
             }
         }
     }
@@ -2017,7 +2068,7 @@ impl SannyGitApp {
                 .iter()
                 .any(|g| g.name == name)
         {
-            self.error = Some("Enter a unique group name (1–128 bytes).".into());
+            self.workspace.error = Some("Enter a unique group name (1–128 bytes).".into());
             return;
         }
         self.manager
@@ -2030,8 +2081,8 @@ impl SannyGitApp {
         self.manager.preferences.selected_group = Some(name.into());
         self.manager.group_name.clear();
         self.manager.dialog = None;
-        self.error = None;
-        self.status = "Group added".into();
+        self.workspace.error = None;
+        self.workspace.status = "Group added".into();
     }
 
     pub fn open_add_group(&mut self) {
@@ -2040,7 +2091,7 @@ impl SannyGitApp {
         }
         self.manager.group_name.clear();
         self.manager.group_rename_from = None;
-        self.error = None;
+        self.workspace.error = None;
         self.manager.dialog = Some(Dialog::Group);
     }
 
@@ -2057,7 +2108,7 @@ impl SannyGitApp {
         }
         self.manager.group_name = name.clone();
         self.manager.group_rename_from = Some(name);
-        self.error = None;
+        self.workspace.error = None;
         self.manager.dialog = Some(Dialog::RenameGroup);
     }
 
@@ -2071,7 +2122,7 @@ impl SannyGitApp {
         let name = match bookmark_label(&self.manager.group_name) {
             Ok(name) => name.to_owned(),
             Err(error) => {
-                self.error = Some(error.into());
+                self.workspace.error = Some(error.into());
                 return;
             }
         };
@@ -2083,7 +2134,7 @@ impl SannyGitApp {
                 .iter()
                 .any(|group| group.name == name)
         {
-            self.error = Some("Enter a unique group name (1–128 bytes).".into());
+            self.workspace.error = Some("Enter a unique group name (1–128 bytes).".into());
             return;
         }
         if let Some(group) = self
@@ -2101,8 +2152,8 @@ impl SannyGitApp {
         self.manager.group_name.clear();
         self.manager.group_rename_from = None;
         self.manager.dialog = None;
-        self.error = None;
-        self.status = "Group renamed".into();
+        self.workspace.error = None;
+        self.workspace.status = "Group renamed".into();
     }
 
     pub fn open_delete_group(&mut self, name: String) {
@@ -2117,7 +2168,7 @@ impl SannyGitApp {
             return;
         }
         self.manager.group_rename_from = Some(name);
-        self.error = None;
+        self.workspace.error = None;
         self.manager.dialog = Some(Dialog::DeleteGroup);
     }
 
@@ -2136,8 +2187,8 @@ impl SannyGitApp {
             self.manager.preferences.selected_group = None;
         }
         self.manager.dialog = None;
-        self.error = None;
-        self.status = "Group deleted".into();
+        self.workspace.error = None;
+        self.workspace.status = "Group deleted".into();
     }
 
     pub fn move_group(&mut self, name: &str, delta: isize) -> bool {
@@ -2156,8 +2207,8 @@ impl SannyGitApp {
         }
         let group = groups.remove(from);
         groups.insert(dest, group);
-        self.error = None;
-        self.status = "Group order updated".into();
+        self.workspace.error = None;
+        self.workspace.status = "Group order updated".into();
         true
     }
 
@@ -2181,13 +2232,14 @@ impl SannyGitApp {
         }
         let group = groups.remove(from);
         groups.insert(dest, group);
-        self.error = None;
-        self.status = "Group order updated".into();
+        self.workspace.error = None;
+        self.workspace.status = "Group order updated".into();
         true
     }
 
     pub fn toggle_favorite(&mut self, path: &str) {
         if !self
+            .repository_list
             .repositories
             .iter()
             .any(|repository| repository::same_path(&repository.path, path))
@@ -2202,10 +2254,10 @@ impl SannyGitApp {
             .position(|favorite| repository::same_path(favorite, path))
         {
             self.manager.preferences.favorites.remove(index);
-            self.status = "Repository unmarked as a favorite".into();
+            self.workspace.status = "Repository unmarked as a favorite".into();
         } else {
             self.manager.preferences.favorites.push(path.to_owned());
-            self.status = "Repository marked as a favorite".into();
+            self.workspace.status = "Repository marked as a favorite".into();
         }
     }
 
@@ -2214,6 +2266,7 @@ impl SannyGitApp {
             return;
         }
         let Some(repository) = self
+            .repository_list
             .repositories
             .iter()
             .find(|repository| repository::same_path(&repository.path, &path))
@@ -2228,7 +2281,7 @@ impl SannyGitApp {
             .cloned()
             .unwrap_or_else(|| repository.name.clone());
         self.manager.repository_rename_path = Some(path);
-        self.error = None;
+        self.workspace.error = None;
         self.manager.dialog = Some(Dialog::RenameRepository);
     }
 
@@ -2242,11 +2295,12 @@ impl SannyGitApp {
         let name = match bookmark_label(&self.manager.bookmark_name) {
             Ok(name) => name.to_owned(),
             Err(error) => {
-                self.error = Some(error.into());
+                self.workspace.error = Some(error.into());
                 return;
             }
         };
         let Some(repository) = self
+            .repository_list
             .repositories
             .iter_mut()
             .find(|repository| repository::same_path(&repository.path, &path))
@@ -2258,12 +2312,12 @@ impl SannyGitApp {
         self.manager.bookmark_name.clear();
         self.manager.repository_rename_path = None;
         self.manager.dialog = None;
-        self.error = None;
-        self.status = "Repository renamed".into();
+        self.workspace.error = None;
+        self.workspace.status = "Repository renamed".into();
     }
 
     pub(crate) fn apply_bookmark_names(&mut self) {
-        for repository in &mut self.repositories {
+        for repository in &mut self.repository_list.repositories {
             if let Some(name) = self.manager.preferences.names.get(&repository.path) {
                 repository.name.clone_from(name);
             }
@@ -2297,25 +2351,29 @@ impl SannyGitApp {
             .collect();
         for (name, path) in paths {
             if !self
+                .repository_list
                 .repositories
                 .iter()
                 .any(|r| repository::same_path(&r.path, &path))
             {
-                self.repositories.push(crate::models::Repository {
-                    name,
-                    path: path.clone(),
-                });
+                self.repository_list
+                    .repositories
+                    .push(crate::models::Repository {
+                        name,
+                        path: path.clone(),
+                    });
             }
             self.assign_group(&path, self.manager.preferences.selected_group.clone());
         }
         self.manager.dialog = None;
-        self.error = None;
-        self.status = "Repositories added".into();
+        self.workspace.error = None;
+        self.workspace.status = "Repositories added".into();
     }
 
     pub fn request_remove_repository(&mut self, path: String) {
         if self.busy()
             || !self
+                .repository_list
                 .repositories
                 .iter()
                 .any(|r| repository::same_path(&r.path, &path))
@@ -2335,25 +2393,28 @@ impl SannyGitApp {
         };
         self.manager.dialog = None;
         let Some(index) = self
+            .repository_list
             .repositories
             .iter()
             .position(|r| repository::same_path(&r.path, &path))
         else {
             return;
         };
-        if self.selected_repository == index {
+        if self.repository_list.selected_repository == index {
             self.close_repository(true);
-        } else if self.selected_repository != usize::MAX && self.selected_repository > index {
-            self.selected_repository -= 1;
+        } else if self.repository_list.selected_repository != usize::MAX
+            && self.repository_list.selected_repository > index
+        {
+            self.repository_list.selected_repository -= 1;
         }
-        self.repositories.remove(index);
+        self.repository_list.repositories.remove(index);
         self.assign_group(&path, None);
         self.manager
             .preferences
             .favorites
             .retain(|favorite| !repository::same_path(favorite, &path));
         self.manager.preferences.names.remove(&path);
-        self.commit.commit_drafts.remove(&path);
+        self.workspace.commit.commit_drafts.remove(&path);
         self.manager.hosting.remove(&path);
         self.manager.hosting_checked.remove(&path);
         self.manager.repository_branches.remove(&path);
@@ -2364,7 +2425,7 @@ impl SannyGitApp {
         if self.manager.highlighted_repository.as_deref() == Some(&path) {
             self.manager.highlighted_repository = None;
         }
-        self.status = "Repository removed from the list".into();
+        self.workspace.status = "Repository removed from the list".into();
     }
 
     pub fn close_repository(&mut self, discard_draft: bool) {
@@ -2372,9 +2433,11 @@ impl SannyGitApp {
             return;
         }
         if !discard_draft
-            && ((!self.commit.message.is_empty()
-                && self.commit.merge_default_message.as_ref() != Some(&self.commit.message))
+            && ((!self.workspace.commit.message.is_empty()
+                && self.workspace.commit.merge_default_message.as_ref()
+                    != Some(&self.workspace.commit.message))
                 || self
+                    .workspace
                     .commit
                     .amend_draft
                     .as_ref()
@@ -2383,40 +2446,44 @@ impl SannyGitApp {
             self.manager.dialog = Some(Dialog::CloseRepository);
             return;
         }
-        if let Some(repository) = self.repositories.get(self.selected_repository) {
-            self.commit.commit_drafts.remove(&repository.path);
+        if let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        {
+            self.workspace.commit.commit_drafts.remove(&repository.path);
         }
-        self.commit.amend = false;
-        self.commit.amend_head = None;
-        self.commit.amend_draft = None;
-        self.open_dialog = false;
-        self.selected_repository = usize::MAX;
+        self.workspace.commit.amend = false;
+        self.workspace.commit.amend_head = None;
+        self.workspace.commit.amend_draft = None;
+        self.repository_list.open_dialog = false;
+        self.repository_list.selected_repository = usize::MAX;
         self.close_tag_log();
         self.invalidate_view_reads();
         self.tracking.invalidate();
-        self.selection.active = usize::MAX;
-        self.selection.paths.clear();
-        self.selection.anchor = None;
+        self.workspace.selection.active = usize::MAX;
+        self.workspace.selection.paths.clear();
+        self.workspace.selection.anchor = None;
         self.branches.current_branch.clear();
-        self.changes.clear();
+        self.workspace.changes.clear();
         self.reset_for_repository_change();
-        self.history.history_loading = false;
-        self.history.history_pending = false;
-        self.history.history_error = None;
+        self.workspace.history.history_loading = false;
+        self.workspace.history.history_pending = false;
+        self.workspace.history.history_error = None;
         self.branches.current = false;
         self.branches.worker = None;
         self.branches.loading = false;
         self.branches.pending = false;
         self.branches.error = None;
-        self.loaded_diff = None;
-        self.diff_preview = None;
-        self.state_current = false;
-        self.commit.message.clear();
-        self.commit.merge_default_message = None;
-        self.merging = false;
-        self.sequencing = git::Sequencing::None;
-        self.error = None;
-        self.status = "Ready".into();
+        self.workspace.loaded_diff = None;
+        self.workspace.diff_preview = None;
+        self.set_view_current(false);
+        self.workspace.commit.message.clear();
+        self.workspace.commit.merge_default_message = None;
+        self.workspace.merging = false;
+        self.workspace.sequencing = git::Sequencing::None;
+        self.workspace.error = None;
+        self.workspace.status = "Ready".into();
     }
 }
 
@@ -2433,9 +2500,9 @@ mod tests {
     fn worktree_menu_actions_require_current_repository_availability() {
         use crate::menu::MenuAction;
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories = crate::mock_data::repositories();
-        app.selected_repository = 0;
-        let path = app.repositories[0].path.clone();
+        app.repository_list.repositories = crate::mock_data::repositories();
+        app.repository_list.selected_repository = 0;
+        let path = app.repository_list.repositories[0].path.clone();
         for (cached, remove, prune) in [
             (None, false, false),
             (Some((path.clone(), false, false)), false, false),
@@ -2449,7 +2516,7 @@ mod tests {
         }
         app.manager.worktree_availability = Some((path, true, true));
         let (_sender, receiver) = mpsc::channel();
-        app.worker = Some(receiver.into());
+        app.tasks.worker = Some(receiver.into());
         assert!(!app.menu_action_enabled(MenuAction::RemoveWorktree));
         assert!(!app.menu_action_enabled(MenuAction::PruneWorktrees));
     }
@@ -2460,11 +2527,11 @@ mod tests {
         repo.git(&["remote", "add", "origin", "git@github.com:owner/repo.git"]);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         let path = repo.0.to_string_lossy().into_owned();
-        app.repositories = vec![crate::models::Repository {
+        app.repository_list.repositories = vec![crate::models::Repository {
             name: "Test".into(),
             path: path.clone(),
         }];
-        app.selected_repository = usize::MAX;
+        app.repository_list.selected_repository = usize::MAX;
         let context = eframe::egui::Context::default();
         app.update_repository_hosting(&context);
         assert!(!app.busy());
@@ -2508,7 +2575,7 @@ mod tests {
                 expected.and_then(repository::RepositoryIcon::from_provider)
             );
         }
-        assert_eq!(app.selected_repository, usize::MAX);
+        assert_eq!(app.repository_list.selected_repository, usize::MAX);
     }
 
     #[test]
@@ -2518,11 +2585,11 @@ mod tests {
         repo.git(&["checkout", "-b", "feature"]);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         let path = repo.0.to_string_lossy().into_owned();
-        app.repositories = vec![crate::models::Repository {
+        app.repository_list.repositories = vec![crate::models::Repository {
             name: "Test".into(),
             path: path.clone(),
         }];
-        app.selected_repository = usize::MAX;
+        app.repository_list.selected_repository = usize::MAX;
         let context = eframe::egui::Context::default();
         app.update_repository_branches(&context);
         assert!(app.manager.repository_branches_receiver.is_some());
@@ -2549,7 +2616,7 @@ mod tests {
         );
 
         app.remember_repository_branch(&path, "release");
-        app.selected_repository = 0;
+        app.repository_list.selected_repository = 0;
         app.branches.current_branch = "release".into();
         let (sender, receiver) = mpsc::channel();
         sender
@@ -2599,10 +2666,12 @@ mod tests {
     #[test]
     fn saved_repository_icons_restore_before_hosting_is_read() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories.push(crate::models::Repository {
-            name: "SannyGit".into(),
-            path: "/repo".into(),
-        });
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "SannyGit".into(),
+                path: "/repo".into(),
+            });
         app.manager
             .preferences
             .icons
@@ -2642,10 +2711,12 @@ mod tests {
     #[test]
     fn saved_repository_branches_restore_without_reading_git() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories.push(crate::models::Repository {
-            name: "SannyGit".into(),
-            path: "/repo".into(),
-        });
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "SannyGit".into(),
+                path: "/repo".into(),
+            });
         app.manager
             .preferences
             .branches
@@ -2742,7 +2813,7 @@ mod tests {
         app.manager.clone_source = app.manager.clone_form.resolve().unwrap();
         app.run_repository_job(Job::InspectClone(app.manager.clone_source.clone()));
         finish_restore(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert_eq!(app.manager.clone_step, 1);
         assert_eq!(app.manager.clone_branches, vec!["main"]);
         let destination = repo.0.join("finished-clone");
@@ -2752,7 +2823,7 @@ mod tests {
             options: app.manager.clone_options.clone(),
         });
         finish_restore(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert_eq!(app.manager.dialog, None);
         assert_eq!(
             std::fs::read_to_string(destination.join("file"))
@@ -2761,9 +2832,11 @@ mod tests {
             "clone fixture\n"
         );
         assert_eq!(
-            PathBuf::from(&app.repositories[app.selected_repository].path)
-                .canonicalize()
-                .unwrap(),
+            PathBuf::from(
+                &app.repository_list.repositories[app.repository_list.selected_repository].path
+            )
+            .canonicalize()
+            .unwrap(),
             destination.canonicalize().unwrap()
         );
     }
@@ -2771,7 +2844,7 @@ mod tests {
     #[test]
     fn repository_llm_settings_persist_without_secrets_and_inherit_global_defaults() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.llm_config.instructions = "Global instructions".into();
+        app.settings.llm_config.instructions = "Global instructions".into();
         let custom = crate::llm::Config {
             endpoint: "http://localhost:1234/v1".into(),
             model: "local-model".into(),
@@ -2779,11 +2852,15 @@ mod tests {
             api_key: "private-key".into(),
             ..Default::default()
         };
-        app.repository_llm_configs
+        app.settings
+            .repository_llm_configs
             .insert("/first".into(), custom.clone());
         assert_eq!(app.effective_llm_config("/first"), &custom);
-        assert_eq!(app.effective_llm_config("/second"), &app.llm_config);
-        app.llm_config.instructions = "Updated global instructions".into();
+        assert_eq!(
+            app.effective_llm_config("/second"),
+            &app.settings.llm_config
+        );
+        app.settings.llm_config.instructions = "Updated global instructions".into();
         assert_eq!(
             app.effective_llm_config("/first").instructions,
             "Repository instructions"
@@ -2794,7 +2871,8 @@ mod tests {
         );
 
         let mut storage = Storage::default();
-        app.repository_llm_instructions
+        app.settings
+            .repository_llm_instructions
             .insert("/second".into(), "Independent prompt".into());
         eframe::App::save(&mut app, &mut storage);
         let saved_instructions: std::collections::BTreeMap<String, String> =
@@ -2802,13 +2880,14 @@ mod tests {
                 .unwrap();
         assert_eq!(saved_instructions["/second"], "Independent prompt");
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Light);
-        restored.repository_llm_instructions = saved_instructions;
+        restored.settings.repository_llm_instructions = saved_instructions;
         assert_eq!(
             restored.effective_generation_config("/second").instructions,
             "Independent prompt"
         );
-        restored.llm_config = crate::persistence::get_value(&storage, "sannygit.llm").unwrap();
-        restored.repository_llm_configs =
+        restored.settings.llm_config =
+            crate::persistence::get_value(&storage, "sannygit.llm").unwrap();
+        restored.settings.repository_llm_configs =
             crate::persistence::get_value(&storage, "sannygit.repository_llm").unwrap();
         let config = restored.effective_llm_config("/first");
         assert_eq!(config.endpoint, custom.endpoint);
@@ -2819,10 +2898,10 @@ mod tests {
             .0
             .values()
             .any(|value| value.contains("private-key")));
-        restored.repository_llm_configs.remove("/first");
+        restored.settings.repository_llm_configs.remove("/first");
         assert_eq!(
             restored.effective_llm_config("/first"),
-            &restored.llm_config
+            &restored.settings.llm_config
         );
     }
 
@@ -2831,7 +2910,7 @@ mod tests {
         let repo = crate::test_support::TempRepo::new();
         let path = repo.0.canonicalize().unwrap().to_str().unwrap().to_owned();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories = vec![
+        app.repository_list.repositories = vec![
             crate::models::Repository {
                 name: "Other".into(),
                 path: "/other".into(),
@@ -2841,7 +2920,7 @@ mod tests {
                 path: path.clone(),
             },
         ];
-        app.selected_repository = 1;
+        app.repository_list.selected_repository = 1;
         // Highlighting an inactive row must not change the restored repository.
         app.manager.highlighted_repository = Some("/other".into());
         let mut storage = Storage::default();
@@ -2850,8 +2929,8 @@ mod tests {
             crate::persistence::get_value(&storage, "sannygit.active_repository").unwrap();
         assert_eq!(saved.as_deref(), Some(path.as_str()));
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Light);
-        restored.repositories = app.repositories;
-        restored.repositories.reverse();
+        restored.repository_list.repositories = app.repository_list.repositories;
+        restored.repository_list.repositories.reverse();
         if let Some(Some(path)) =
             crate::persistence::get_value::<Option<String>>(&storage, "sannygit.active_repository")
         {
@@ -2859,22 +2938,26 @@ mod tests {
         }
         assert!(restored.busy());
         finish_restore(&mut restored);
-        assert!(restored.error.is_none());
+        assert!(restored.workspace.error.is_none());
         assert_eq!(
-            Path::new(&restored.repositories[restored.selected_repository].path)
-                .canonicalize()
-                .unwrap(),
+            Path::new(
+                &restored.repository_list.repositories
+                    [restored.repository_list.selected_repository]
+                    .path
+            )
+            .canonicalize()
+            .unwrap(),
             Path::new(&path).canonicalize().unwrap()
         );
-        assert_eq!(restored.selected_repository, 0);
-        assert_eq!(restored.repositories.len(), 2);
+        assert_eq!(restored.repository_list.selected_repository, 0);
+        assert_eq!(restored.repository_list.repositories.len(), 2);
         restored.close_repository(true);
         eframe::App::save(&mut restored, &mut storage);
         let saved: Option<String> =
             crate::persistence::get_value(&storage, "sannygit.active_repository").unwrap();
         assert_eq!(saved, None);
         assert!(!restored.busy());
-        assert_eq!(restored.selected_repository, usize::MAX);
+        assert_eq!(restored.repository_list.selected_repository, usize::MAX);
     }
 
     #[test]
@@ -2889,11 +2972,14 @@ mod tests {
             .unwrap()
             .to_owned();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories.push(crate::models::Repository {
-            name: "Saved name".into(),
-            path: stored_path.clone(),
-        });
-        app.repository_llm_configs
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Saved name".into(),
+                path: stored_path.clone(),
+            });
+        app.settings
+            .repository_llm_configs
             .insert(stored_path.clone(), crate::llm::Config::default());
         app.manager
             .preferences
@@ -2903,11 +2989,14 @@ mod tests {
                 paths: vec![stored_path.clone()],
             });
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        assert_eq!(app.repositories.len(), 1);
-        assert_eq!(app.selected_repository, 0);
-        assert_eq!(app.repositories[0].name, "Saved name");
-        assert_eq!(app.repositories[0].path, stored_path);
-        assert!(app.repository_llm_configs.contains_key(&stored_path));
+        assert_eq!(app.repository_list.repositories.len(), 1);
+        assert_eq!(app.repository_list.selected_repository, 0);
+        assert_eq!(app.repository_list.repositories[0].name, "Saved name");
+        assert_eq!(app.repository_list.repositories[0].path, stored_path);
+        assert!(app
+            .settings
+            .repository_llm_configs
+            .contains_key(&stored_path));
         assert_eq!(app.manager.preferences.groups[0].paths, [stored_path]);
     }
 
@@ -2918,15 +3007,17 @@ mod tests {
         let mut storage = Storage::default();
         crate::persistence::set_value(&mut storage, "sannygit.active_repository", &Some(&path));
         let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
-        app.repositories.push(crate::models::Repository {
-            name: "Missing".into(),
-            path: path.clone(),
-        });
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Missing".into(),
+                path: path.clone(),
+            });
         app.restore_active_repository(path.clone());
         finish_restore(&mut app);
-        assert!(app.error.is_some());
-        assert_eq!(app.selected_repository, usize::MAX);
-        assert_eq!(app.repositories[0].path, path);
+        assert!(app.workspace.error.is_some());
+        assert_eq!(app.repository_list.selected_repository, usize::MAX);
+        assert_eq!(app.repository_list.repositories[0].path, path);
         crate::persistence::set_value(
             &mut storage,
             "sannygit.active_repository",
@@ -2938,10 +3029,12 @@ mod tests {
     #[test]
     fn bookmarks_remember_favorites_names_and_group_edits() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories.push(crate::models::Repository {
-            name: "folder".into(),
-            path: "/repo".into(),
-        });
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "folder".into(),
+                path: "/repo".into(),
+            });
         app.toggle_favorite("/missing");
         assert!(app.manager.preferences.favorites.is_empty());
         app.toggle_favorite("/repo");
@@ -2953,11 +3046,11 @@ mod tests {
         app.open_rename_repository("/repo".into());
         app.manager.bookmark_name = " \n".into();
         app.confirm_rename_repository();
-        assert!(app.error.is_some());
-        assert_eq!(app.repositories[0].name, "folder");
+        assert!(app.workspace.error.is_some());
+        assert_eq!(app.repository_list.repositories[0].name, "folder");
         app.manager.bookmark_name = "  My Repo  ".into();
         app.confirm_rename_repository();
-        assert_eq!(app.repositories[0].name, "My Repo");
+        assert_eq!(app.repository_list.repositories[0].name, "My Repo");
         assert_eq!(
             app.manager
                 .preferences
@@ -2983,17 +3076,17 @@ mod tests {
         app.manager.group_name = "Office".into();
         app.open_rename_group("Office".into());
         app.confirm_rename_group();
-        assert!(app.error.is_none());
+        assert!(app.workspace.error.is_none());
 
         app.open_delete_group("Office".into());
         app.confirm_delete_group();
         assert!(app.manager.preferences.groups.is_empty());
         assert!(app.manager.preferences.selected_group.is_none());
-        assert_eq!(app.repositories[0].path, "/repo");
+        assert_eq!(app.repository_list.repositories[0].path, "/repo");
 
-        app.repositories[0].name = "folder".into();
+        app.repository_list.repositories[0].name = "folder".into();
         app.apply_bookmark_names();
-        assert_eq!(app.repositories[0].name, "My Repo");
+        assert_eq!(app.repository_list.repositories[0].name, "My Repo");
 
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
@@ -3026,7 +3119,7 @@ mod tests {
         assert_eq!(app.manager.preferences.groups[1].paths, vec!["/repo"]);
         app.manager.group_name = "Work".into();
         app.add_group();
-        assert!(app.error.is_some());
+        assert!(app.workspace.error.is_some());
         assert_eq!(app.manager.preferences.groups.len(), 2);
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
@@ -3069,7 +3162,7 @@ mod tests {
         assert!(!app.move_group("Missing", 1));
         assert!(app.move_group("Work", 1));
         assert_eq!(names(&app), ["Personal", "Work", "Archive"]);
-        assert_eq!(app.status, "Group order updated");
+        assert_eq!(app.workspace.status, "Group order updated");
 
         assert!(app.move_group("Archive", -1));
         assert_eq!(names(&app), ["Personal", "Archive", "Work"]);
@@ -3110,50 +3203,53 @@ mod tests {
         let second = crate::test_support::TempRepo::new();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
-        app.commit.message = "Normal draft\n\nBody".into();
+        app.workspace.commit.message = "Normal draft\n\nBody".into();
         app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
-        assert!(app.commit.message.is_empty());
-        app.commit.message = "Other repository".into();
+        assert!(app.workspace.commit.message.is_empty());
+        app.workspace.commit.message = "Other repository".into();
         app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
-        assert_eq!(app.commit.message, "Normal draft\n\nBody");
+        assert_eq!(app.workspace.commit.message, "Normal draft\n\nBody");
         let (head, _) = git::amend_message(&SYSTEM_GIT, &first.0).unwrap();
-        app.commit.amend = true;
-        app.commit.amend_head = Some(head.clone());
-        app.commit.amend_draft = Some(std::mem::replace(
-            &mut app.commit.message,
+        app.workspace.commit.amend = true;
+        app.workspace.commit.amend_head = Some(head.clone());
+        app.workspace.commit.amend_draft = Some(std::mem::replace(
+            &mut app.workspace.commit.message,
             "Edited amend".into(),
         ));
         app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
-        assert!(app.commit.amend);
-        assert_eq!(app.commit.message, "Edited amend");
+        assert!(app.workspace.commit.amend);
+        assert_eq!(app.workspace.commit.message, "Edited amend");
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Dark);
-        restored.repositories = app.repositories;
+        restored.repository_list.repositories = app.repository_list.repositories;
         let saved = crate::persistence::load(Some(&storage)).unwrap();
-        restored.commit.commit_drafts = saved.commit_drafts;
+        restored.workspace.commit.commit_drafts = saved.commit_drafts;
         if let Some(path) = saved.active_repository {
             restored.restore_active_repository(path);
         }
         finish_restore(&mut restored);
-        assert!(restored.commit.amend);
-        assert_eq!(restored.commit.amend_head.as_deref(), Some(head.as_str()));
-        assert_eq!(restored.commit.message, "Edited amend");
+        assert!(restored.workspace.commit.amend);
+        assert_eq!(
+            restored.workspace.commit.amend_head.as_deref(),
+            Some(head.as_str())
+        );
+        assert_eq!(restored.workspace.commit.message, "Edited amend");
         restored.open_repository(first.0.join("missing").to_string_lossy().into_owned());
         finish_restore(&mut restored);
-        assert!(restored.error.is_some());
-        assert_eq!(restored.commit.message, "Edited amend");
+        assert!(restored.workspace.error.is_some());
+        assert_eq!(restored.workspace.commit.message, "Edited amend");
         restored.set_amend(false);
-        assert_eq!(restored.commit.message, "Normal draft\n\nBody");
+        assert_eq!(restored.workspace.commit.message, "Normal draft\n\nBody");
         restored.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
-        assert_eq!(restored.commit.message, "Other repository");
+        assert_eq!(restored.workspace.commit.message, "Other repository");
         restored.close_repository(true);
         restored.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
-        assert!(restored.commit.message.is_empty());
-        assert!(!restored.commit.amend);
+        assert!(restored.workspace.commit.message.is_empty());
+        assert!(!restored.workspace.commit.amend);
         restored.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
-        assert_eq!(restored.commit.message, "Normal draft\n\nBody");
+        assert_eq!(restored.workspace.commit.message, "Normal draft\n\nBody");
     }
 
     #[test]
@@ -3163,19 +3259,19 @@ mod tests {
         git::commit(&SYSTEM_GIT, &repo.0, "Base", git::CommitContents::All).unwrap();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        app.commit.message = "Amend draft".into();
-        app.commit.amend = true;
-        app.commit.amend_head = Some(git::amend_message(&SYSTEM_GIT, &repo.0).unwrap().0);
-        app.commit.amend_draft = Some("Normal draft".into());
+        app.workspace.commit.message = "Amend draft".into();
+        app.workspace.commit.amend = true;
+        app.workspace.commit.amend_head = Some(git::amend_message(&SYSTEM_GIT, &repo.0).unwrap().0);
+        app.workspace.commit.amend_draft = Some("Normal draft".into());
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
         repo.write("file", "external commit\n");
         git::commit(&SYSTEM_GIT, &repo.0, "External", git::CommitContents::All).unwrap();
         repo.write("file", "keep unstaged\n");
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Dark);
-        restored.repositories = app.repositories;
+        restored.repository_list.repositories = app.repository_list.repositories;
         let saved = crate::persistence::load(Some(&storage)).unwrap();
-        restored.commit.commit_drafts = saved.commit_drafts;
+        restored.workspace.commit.commit_drafts = saved.commit_drafts;
         if let Some(path) = saved.active_repository {
             restored.restore_active_repository(path);
         }
@@ -3183,26 +3279,27 @@ mod tests {
         restored.create_commit();
         finish_restore(&mut restored);
         assert!(restored
+            .workspace
             .error
             .as_deref()
             .unwrap()
             .contains("HEAD has changed"));
-        assert_eq!(restored.commit.message, "Amend draft");
-        assert!(restored.commit.amend);
+        assert_eq!(restored.workspace.commit.message, "Amend draft");
+        assert!(restored.workspace.commit.amend);
         assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
         assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "External");
         restored.set_amend(false);
-        assert_eq!(restored.commit.message, "Normal draft");
+        assert_eq!(restored.workspace.commit.message, "Normal draft");
         restored.create_commit();
         finish_restore(&mut restored);
-        assert!(restored.error.is_none());
-        assert!(restored.commit.message.is_empty());
+        assert!(restored.workspace.error.is_none());
+        assert!(restored.workspace.commit.message.is_empty());
         eframe::App::save(&mut restored, &mut storage);
         let saved = crate::persistence::load(Some(&storage)).unwrap();
-        restored.commit.commit_drafts = saved.commit_drafts;
+        restored.workspace.commit.commit_drafts = saved.commit_drafts;
         restored.load_commit_draft();
-        assert!(restored.commit.message.is_empty());
-        assert!(restored.commit.commit_drafts.is_empty());
+        assert!(restored.workspace.commit.message.is_empty());
+        assert!(restored.workspace.commit.commit_drafts.is_empty());
         assert_eq!(
             repo.git(&["log", "-1", "--format=%s"]).trim(),
             "Normal draft"
@@ -3215,32 +3312,32 @@ mod tests {
         repo.write("keep.txt", "local changes");
         let path = repo.0.to_string_lossy().into_owned();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories = vec![crate::models::Repository {
+        app.repository_list.repositories = vec![crate::models::Repository {
             name: "Test".into(),
             path: path.clone(),
         }];
-        app.selected_repository = 0;
-        app.changes = crate::mock_data::changes();
-        app.history.commits = crate::mock_data::commits();
+        app.repository_list.selected_repository = 0;
+        app.workspace.changes = crate::mock_data::changes();
+        app.workspace.history.commits = crate::mock_data::commits();
         app.branches.entries = crate::mock_data::refs();
-        app.commit.message = "Draft".into();
+        app.workspace.commit.message = "Draft".into();
         app.manager.group_name = "Work".into();
         app.add_group();
         app.assign_group(&path, Some("Work".into()));
         app.manager.highlighted_repository = Some(path.clone());
         app.request_remove_repository(path.clone());
         assert_eq!(app.manager.dialog, Some(Dialog::RemoveRepository));
-        assert_eq!(app.repositories.len(), 1);
-        assert_eq!(app.commit.message, "Draft");
+        assert_eq!(app.repository_list.repositories.len(), 1);
+        assert_eq!(app.workspace.commit.message, "Draft");
         app.confirm_remove_repository();
-        assert!(app.repositories.is_empty());
-        assert_eq!(app.selected_repository, usize::MAX);
+        assert!(app.repository_list.repositories.is_empty());
+        assert_eq!(app.repository_list.selected_repository, usize::MAX);
         assert!(
-            app.changes.is_empty()
-                && app.history.commits.is_empty()
+            app.workspace.changes.is_empty()
+                && app.workspace.history.commits.is_empty()
                 && app.branches.entries.is_empty()
         );
-        assert!(app.commit.message.is_empty());
+        assert!(app.workspace.commit.message.is_empty());
         assert!(app.manager.preferences.groups[0].paths.is_empty());
         assert!(app.manager.highlighted_repository.is_none());
         assert!(repo.0.join(".git").is_dir());
@@ -3265,12 +3362,16 @@ mod tests {
     fn removing_inactive_repository_preserves_active_selection_and_draft() {
         for selected in [0, 2, usize::MAX] {
             let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
-            app.repositories = crate::mock_data::repositories();
-            app.selected_repository = selected;
-            let active_path = app.repositories.get(selected).map(|r| r.path.clone());
-            app.commit.message = "Keep this draft".into();
-            let path = app.repositories[1].path.clone();
-            app.commit.commit_drafts.insert(
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.repository_list.selected_repository = selected;
+            let active_path = app
+                .repository_list
+                .repositories
+                .get(selected)
+                .map(|r| r.path.clone());
+            app.workspace.commit.message = "Keep this draft".into();
+            let path = app.repository_list.repositories[1].path.clone();
+            app.workspace.commit.commit_drafts.insert(
                 path.clone(),
                 crate::app::PersistedCommitDraft {
                     message: "Inactive draft".into(),
@@ -3280,14 +3381,16 @@ mod tests {
             app.request_remove_repository(path.clone());
             app.confirm_remove_repository();
             assert_eq!(
-                app.repositories
-                    .get(app.selected_repository)
+                app.repository_list
+                    .repositories
+                    .get(app.repository_list.selected_repository)
                     .map(|r| r.path.clone()),
                 active_path
             );
-            assert_eq!(app.commit.message, "Keep this draft");
-            assert!(!app.commit.commit_drafts.contains_key(&path));
+            assert_eq!(app.workspace.commit.message, "Keep this draft");
+            assert!(!app.workspace.commit.commit_drafts.contains_key(&path));
             assert!(!app
+                .repository_list
                 .repositories
                 .iter()
                 .any(|r| repository::same_path(&r.path, &path)));
@@ -3297,17 +3400,17 @@ mod tests {
     #[test]
     fn removal_requires_a_pending_confirmation_and_an_idle_worker() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
-        app.repositories = crate::mock_data::repositories();
-        let path = app.repositories[0].path.clone();
+        app.repository_list.repositories = crate::mock_data::repositories();
+        let path = app.repository_list.repositories[0].path.clone();
         app.request_remove_repository(path.clone());
         app.manager.dialog = None; // Cancelled confirmation.
         app.confirm_remove_repository();
-        assert_eq!(app.repositories.len(), 4);
+        assert_eq!(app.repository_list.repositories.len(), 4);
         app.request_remove_repository(path);
         let (_sender, receiver) = mpsc::channel();
-        app.worker = Some(receiver.into());
+        app.tasks.worker = Some(receiver.into());
         app.confirm_remove_repository();
-        assert_eq!(app.repositories.len(), 4);
+        assert_eq!(app.repository_list.repositories.len(), 4);
         assert_eq!(app.manager.dialog, Some(Dialog::RemoveRepository));
     }
 
@@ -3317,29 +3420,29 @@ mod tests {
         let second = crate::test_support::TempRepo::new();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
-        app.commit.message = "Keep".into();
+        app.workspace.commit.message = "Keep".into();
         open_scoped_dialogs(&mut app);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
-        assert!(app.push_up_to.is_some());
-        assert!(app.ignore_dialog.is_some());
-        assert!(app.merge_dialog.is_some());
-        assert!(app.revert_merge_dialog.is_some());
+        assert!(app.dialogs.push_up_to.is_some());
+        assert!(app.dialogs.ignore_dialog.is_some());
+        assert!(app.dialogs.merge_dialog.is_some());
+        assert!(app.dialogs.revert_merge_dialog.is_some());
         assert_eq!(app.branches.new_branch_name, "feature");
-        assert_eq!(app.commit.message, "Keep");
+        assert_eq!(app.workspace.commit.message, "Keep");
         app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         assert_scoped_dialogs_closed(&app);
-        assert!(app.commit.message.is_empty());
+        assert!(app.workspace.commit.message.is_empty());
         app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
-        assert_eq!(app.commit.message, "Keep");
+        assert_eq!(app.workspace.commit.message, "Keep");
         open_scoped_dialogs(&mut app);
         app.close_repository(true);
         assert_scoped_dialogs_closed(&app);
-        assert_eq!(app.selected_repository, usize::MAX);
-        assert!(app.commit.message.is_empty());
+        assert_eq!(app.repository_list.selected_repository, usize::MAX);
+        assert!(app.workspace.commit.message.is_empty());
     }
 
     fn open_scoped_dialogs(app: &mut SannyGitApp) {
-        app.push_up_to = Some(super::super::push_up_to::Dialog {
+        app.dialogs.push_up_to = Some(super::super::push_up_to::Dialog {
             root: "old".into(),
             commit: "abc".into(),
             subject: "Subject".into(),
@@ -3349,7 +3452,7 @@ mod tests {
             preview: None,
             error: None,
         });
-        app.ignore_dialog = Some(super::super::file_selection::IgnoreDialog {
+        app.dialogs.ignore_dialog = Some(super::super::file_selection::IgnoreDialog {
             root: "old".into(),
             paths: vec!["new.txt".into()],
             parent: None,
@@ -3357,7 +3460,7 @@ mod tests {
             use_pattern: false,
             pattern: String::new(),
         });
-        app.merge_dialog = Some(super::super::merge::Dialog {
+        app.dialogs.merge_dialog = Some(super::super::merge::Dialog {
             operation: super::super::merge::Operation::Merge,
             root: "old".into(),
             snapshot: None,
@@ -3370,7 +3473,7 @@ mod tests {
             include_tracked: true,
             include_head: true,
         });
-        app.revert_merge_dialog = Some(super::super::commit_ops::RevertMergeDialog {
+        app.dialogs.revert_merge_dialog = Some(super::super::commit_ops::RevertMergeDialog {
             root: "old".into(),
             commit: "abc".into(),
             parents: vec!["one".into(), "two".into()],
@@ -3381,33 +3484,33 @@ mod tests {
     }
 
     fn assert_scoped_dialogs_closed(app: &SannyGitApp) {
-        assert!(app.push_up_to.is_none());
-        assert!(app.ignore_dialog.is_none());
-        assert!(app.merge_dialog.is_none());
-        assert!(app.revert_merge_dialog.is_none());
+        assert!(app.dialogs.push_up_to.is_none());
+        assert!(app.dialogs.ignore_dialog.is_none());
+        assert!(app.dialogs.merge_dialog.is_none());
+        assert!(app.dialogs.revert_merge_dialog.is_none());
         assert!(app.branches.new_branch_name.is_empty());
     }
 
     #[test]
     fn closing_keeps_bookmarks_and_groups_and_requires_draft_confirmation() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
-        app.repositories = crate::mock_data::repositories();
-        app.selected_repository = 0;
-        app.changes = crate::mock_data::changes();
-        app.history.commits = crate::mock_data::commits();
+        app.repository_list.repositories = crate::mock_data::repositories();
+        app.repository_list.selected_repository = 0;
+        app.workspace.changes = crate::mock_data::changes();
+        app.workspace.history.commits = crate::mock_data::commits();
         app.branches.entries = crate::mock_data::refs();
         app.branches.current_branch = "main".into();
         app.manager.group_name = "Work".into();
         app.add_group();
-        let path = app.repositories[0].path.clone();
+        let path = app.repository_list.repositories[0].path.clone();
         app.assign_group(&path, Some("Work".into()));
-        app.commit.message = "Unsaved message".into();
+        app.workspace.commit.message = "Unsaved message".into();
         let (sender, receiver) = mpsc::channel();
         app.branches.worker = Some(receiver.into());
         app.close_repository(false);
         assert_eq!(app.manager.dialog, Some(Dialog::CloseRepository));
-        assert_eq!(app.selected_repository, 0);
-        assert!(!app.changes.is_empty());
+        assert_eq!(app.repository_list.selected_repository, 0);
+        assert!(!app.workspace.changes.is_empty());
         assert!(app.branches.worker.is_some());
         app.close_repository(true);
         assert!(app.branches.worker.is_none());
@@ -3417,16 +3520,16 @@ mod tests {
                 result: Err("Late read".into()),
             })
             .is_err());
-        assert_eq!(app.selected_repository, usize::MAX);
+        assert_eq!(app.repository_list.selected_repository, usize::MAX);
         assert!(
-            app.changes.is_empty()
+            app.workspace.changes.is_empty()
                 && app.branches.entries.is_empty()
-                && app.history.commits.is_empty()
+                && app.workspace.history.commits.is_empty()
         );
-        assert!(!app.history.history_pending && !app.branches.pending);
-        assert!(!app.state_current);
-        assert!(app.commit.message.is_empty());
-        assert_eq!(app.repositories.len(), 4);
+        assert!(!app.workspace.history.history_pending && !app.branches.pending);
+        assert!(!app.view_is_current());
+        assert!(app.workspace.commit.message.is_empty());
+        assert_eq!(app.repository_list.repositories.len(), 4);
         assert_eq!(app.manager.preferences.groups[0].paths, vec![path]);
     }
 
@@ -3437,12 +3540,13 @@ mod tests {
         let missing_text = missing.to_string_lossy().into_owned();
 
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.commit.generating_message = true;
+        app.workspace.commit.generating_message = true;
         assert!(app.view_job_during_generation(&Job::OpenInTerminal(missing_text.clone())));
         app.run_repository_job(Job::OpenInTerminal(missing_text));
-        assert_eq!(app.status, "Opening terminal…");
-        assert!(app.worker.is_none());
+        assert_eq!(app.workspace.status, "Opening terminal…");
+        assert!(app.tasks.worker.is_none());
         let receiver = app
+            .tasks
             .external_reader
             .take()
             .expect("OpenInTerminal during generation should use the external reader");
@@ -3453,24 +3557,25 @@ mod tests {
         };
         app.apply_repository_result(*message);
         let error = app
+            .workspace
             .error
             .as_deref()
             .expect("missing repository folder should surface a modal error");
         assert!(error.contains("Cannot open terminal"), "{error}");
         assert!(app.modal_dialog_open());
-        assert_eq!(app.status, "Generating commit message…");
+        assert_eq!(app.workspace.status, "Generating commit message…");
     }
 
     #[test]
     fn external_diff_runs_during_generation_and_reports_unconfigured_error() {
         let repo = crate::test_support::TempRepo::new();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories = vec![crate::models::Repository {
+        app.repository_list.repositories = vec![crate::models::Repository {
             name: "Temp".into(),
             path: repo.0.to_string_lossy().into_owned(),
         }];
-        app.selected_repository = 0;
-        app.commit.generating_message = true;
+        app.repository_list.selected_repository = 0;
+        app.workspace.commit.generating_message = true;
 
         let target = DiffTarget {
             path: "file.txt".into(),
@@ -3479,10 +3584,11 @@ mod tests {
         };
         assert!(app.view_job_during_generation(&Job::ExternalDiff(target.clone())));
         app.run_repository_job(Job::ExternalDiff(target));
-        assert_eq!(app.status, "Opening external diff tool…");
-        assert!(app.worker.is_none());
+        assert_eq!(app.workspace.status, "Opening external diff tool…");
+        assert!(app.tasks.worker.is_none());
 
         let receiver = app
+            .tasks
             .external_reader
             .take()
             .expect("ExternalDiff during generation should use the external reader");
@@ -3493,6 +3599,7 @@ mod tests {
         };
         app.apply_repository_result(*message);
         let error = app
+            .workspace
             .error
             .as_deref()
             .expect("unconfigured external diff tool should surface a modal error");
@@ -3501,7 +3608,7 @@ mod tests {
             "{error}"
         );
         assert!(app.modal_dialog_open());
-        assert_eq!(app.status, "Generating commit message…");
+        assert_eq!(app.workspace.status, "Generating commit message…");
     }
 
     #[test]
@@ -3513,13 +3620,13 @@ mod tests {
         use std::collections::HashSet;
 
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.repositories = vec![Repository {
+        app.repository_list.repositories = vec![Repository {
             name: "Demo".into(),
             path: "/tmp/demo-lfs".into(),
         }];
-        app.selected_repository = 0;
-        app.state_current = true;
-        app.changes = vec![ChangeFile {
+        app.repository_list.selected_repository = 0;
+        app.set_view_current(true);
+        app.workspace.changes = vec![ChangeFile {
             path: "assets/hero.psd".into(),
             original_path: None,
             kind: ChangeKind::Modified,
@@ -3528,8 +3635,11 @@ mod tests {
             unstaged: true,
             diff: String::new(),
         }];
-        app.selection.active = 0;
-        app.selection.paths.insert("assets/hero.psd".into());
+        app.workspace.selection.active = 0;
+        app.workspace
+            .selection
+            .paths
+            .insert("assets/hero.psd".into());
 
         // Plain repository without LFS configured: only Install… is enabled.
         app.manager.lfs_availability = Some((
@@ -3574,8 +3684,8 @@ mod tests {
         assert!(app.menu_action_enabled(MenuAction::LfsUnlock));
 
         // With no selected files: Track… and Prune… remain enabled, Lock and Unlock disable.
-        app.changes.clear();
-        app.selection.paths.clear();
+        app.workspace.changes.clear();
+        app.workspace.selection.paths.clear();
         assert!(app.menu_action_enabled(MenuAction::LfsTrack));
         assert!(app.menu_action_enabled(MenuAction::LfsPrune));
         assert!(!app.menu_action_enabled(MenuAction::LfsLock));

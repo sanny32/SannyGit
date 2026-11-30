@@ -42,8 +42,8 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         ui.add_space(8.0);
         let search_width = (ui.available_width() - 360.0).clamp(60.0, 240.0);
         let search = ui.add_enabled(
-            !app.history.commits.is_empty(),
-            crate::ui::controls::singleline(&mut app.history.journal_filter)
+            !app.workspace.history.commits.is_empty(),
+            crate::ui::controls::singleline(&mut app.workspace.history.journal_filter)
                 .min_size(Vec2::ZERO)
                 .hint_text(crate::i18n::tr_msg("Search loaded commits…"))
                 .desired_width(search_width)
@@ -51,8 +51,8 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         );
         ui.spacing_mut().interact_size.y = search.rect.height();
         ui.spacing_mut().button_padding.y = 2.0;
-        let mut all = app.history.history_all_branches;
-        if let Some(tag) = app.history.ref_name() {
+        let mut all = app.workspace.history.history_all_branches;
+        if let Some(tag) = app.workspace.history.ref_name() {
             let scope = format!("HEAD + {tag}");
             ui.add_sized([110.0, search.rect.height()], Label::new(&scope).truncate())
                 .help_text(scope);
@@ -71,13 +71,18 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
                     });
             });
         }
-        if all != app.history.history_all_branches {
-            app.history.history_all_branches = all;
+        if all != app.workspace.history.history_all_branches {
+            app.workspace.history.history_all_branches = all;
             app.reload_history();
         }
         if ui
             .add_enabled(
-                !app.blocks_reads() && app.repositories.get(app.selected_repository).is_some(),
+                !app.blocks_reads()
+                    && app
+                        .repository_list
+                        .repositories
+                        .get(app.repository_list.selected_repository)
+                        .is_some(),
                 Button::new(crate::i18n::tr_msg("Reload")),
             )
             .clicked()
@@ -103,13 +108,13 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
                 app.load_more_history();
             }
         }
-        let (status, help, color) = if app.history.history_error.is_some() {
+        let (status, help, color) = if app.workspace.history.history_error.is_some() {
             (
                 crate::i18n::tr_msg("History unavailable"),
                 crate::i18n::tr_msg("Reload to retry; displayed rows are from the previous load."),
                 palette.muted,
             )
-        } else if app.history.history_loading {
+        } else if app.workspace.history.history_loading {
             (
                 crate::i18n::tr_msg("Loading…"),
                 crate::i18n::tr_msg("Loading history; existing rows remain available."),
@@ -126,17 +131,17 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
                 if app.history_at_limit() {
                     crate::i18n::tr_args(
                         "%{count} (limit)",
-                        &[("count", &app.history.commits.len().to_string())],
+                        &[("count", &app.workspace.history.commits.len().to_string())],
                     )
-                } else if app.history.history_truncated {
+                } else if app.workspace.history.history_truncated {
                     crate::i18n::tr_args(
                         "%{count}+ loaded",
-                        &[("count", &app.history.commits.len().to_string())],
+                        &[("count", &app.workspace.history.commits.len().to_string())],
                     )
                 } else {
                     crate::i18n::tr_args(
                         "%{count} commits",
-                        &[("count", &app.history.commits.len().to_string())],
+                        &[("count", &app.workspace.history.commits.len().to_string())],
                     )
                 },
                 crate::i18n::tr_msg("500 commits per page; 10,000 loaded commits maximum. Search applies to loaded history only. More retains existing rows; Reload updates the snapshot."),
@@ -157,11 +162,12 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     } else {
         app.take_history_scroll()
     };
-    if app.history.commits.is_empty() {
+    if app.workspace.history.commits.is_empty() {
         return;
     }
-    let filter = app.history.journal_filter.trim().to_lowercase();
+    let filter = app.workspace.history.journal_filter.trim().to_lowercase();
     let visible: Vec<_> = app
+        .workspace
         .history
         .commits
         .iter()
@@ -179,8 +185,8 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         .layout_no_wrap(
             format!(
                 "{} {}",
-                app.preferences.date_format.label(),
-                app.preferences.time_format.label()
+                app.settings.preferences.date_format.label(),
+                app.settings.preferences.time_format.label()
             ),
             eframe::egui::FontId::proportional(ui_font_size()),
             palette.muted,
@@ -200,7 +206,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         ui.style_mut().scroll_animation = eframe::egui::style::ScrollAnimation::none();
     }
     let reveal = if history_window && !app.history_reload_pending() {
-        app.history.reveal_commit.take().or_else(|| {
+        app.workspace.history.reveal_commit.take().or_else(|| {
             ui.data_mut(|data| data.remove_temp::<String>(egui::Id::unique("history.reveal")))
         })
     } else {
@@ -286,7 +292,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         body.ui_mut().style_mut().interaction.selectable_labels = false;
         body.rows(20.0, visible.len(), |mut row| {
             let (original, commit) = visible[row.index()];
-            row.set_selected(app.history.selected_commit.as_ref() == Some(&commit.hash));
+            row.set_selected(app.workspace.history.selected_commit.as_ref() == Some(&commit.hash));
             row.col(|ui| {
                 ui.add_space(super::controls::TABLE_CELL_PADDING);
                 graph(ui, app, original, filter.is_empty(), palette);
@@ -306,7 +312,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             });
             row.col(|ui| {
                 ui.add_space(super::controls::TABLE_CELL_PADDING);
-                let date = app.preferences.commit_date(&commit.date);
+                let date = app.settings.preferences.commit_date(&commit.date);
                 ui.add(
                     Label::new(RichText::new(date).color(palette.muted))
                         .show_tooltip_when_elided(false),
@@ -397,12 +403,12 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         if open_details && !history_window {
             app.close_tag_log();
         }
-        let details_open = app.history.commit_details_open;
+        let details_open = app.workspace.history.commit_details_open;
         if open_details && !details_open {
             ui.data_mut(|data| data.insert_temp(egui::Id::unique("history.reveal"), hash.clone()));
         }
         app.select_commit(hash);
-        app.history.commit_details_open = details_open || open_details;
+        app.workspace.history.commit_details_open = details_open || open_details;
     }
     if let Some(action) = menu_action {
         if let Some(hash) = app.apply_commit_action(ui.ctx(), action, history_window) {
@@ -415,17 +421,20 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
 }
 
 fn commit_menu(app: &SannyGitApp, index: usize) -> Vec<Entry<CommitAction>> {
-    let Some(commit) = app.history.commits.get(index) else {
+    let Some(commit) = app.workspace.history.commits.get(index) else {
         return Vec::new();
     };
     let hash = commit.hash.clone();
     let message = commit.message.clone();
     let commit_id = crate::branches::is_commit_id(&hash);
     let head = !hash.is_empty() && app.branches.head_commit == hash;
-    let repository_open = app.repositories.get(app.selected_repository).is_some();
-    let refs_ready = !app.busy() && app.state_current && app.branches.current && repository_open;
-    let views_ready =
-        !app.blocks_reads() && app.state_current && app.branches.current && repository_open;
+    let repository_open = app
+        .repository_list
+        .repositories
+        .get(app.repository_list.selected_repository)
+        .is_some();
+    let refs_ready = app.allows(crate::app::Action::RefsReady);
+    let views_ready = app.allows(crate::app::Action::ViewsReady);
     let operation_ready = app.merge_allowed() && commit_id && !head;
     let reset_ready = app.ref_reset_allowed() && commit_id;
     let tracked_branch = app
@@ -517,6 +526,7 @@ fn commit_menu(app: &SannyGitApp, index: usize) -> Vec<Entry<CommitAction>> {
             views_ready
                 && commit_id
                 && app
+                    .workspace
                     .history
                     .comparison_commit
                     .as_deref()
@@ -526,7 +536,8 @@ fn commit_menu(app: &SannyGitApp, index: usize) -> Vec<Entry<CommitAction>> {
         .help("Compare the selected commit with the remembered comparison commit"),
         Entry::item(
             "Clear Comparison",
-            app.history.comparison_commit.is_some() || app.history.comparing_with.is_some(),
+            app.workspace.history.comparison_commit.is_some()
+                || app.workspace.history.comparing_with.is_some(),
             CommitAction::ClearComparison,
         ),
         Entry::Separator,
@@ -577,7 +588,7 @@ fn graph(ui: &mut Ui, app: &SannyGitApp, index: usize, connected: bool, palette:
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     // Appending older branches must not move already visible graph nodes.
     let step = 14.0;
-    if app.history.history_max_lane as f32 * step + 12.0 > rect.width() {
+    if app.workspace.history.history_max_lane as f32 * step + 12.0 > rect.width() {
         response.clone().help_text(crate::i18n::tr_msg("Additional graph lanes are outside the column. Drag the graph column separator to widen it, or open Commit details to inspect all parents."));
     }
     let position = |row: usize, lane: usize| {
@@ -592,7 +603,7 @@ fn graph(ui: &mut Ui, app: &SannyGitApp, index: usize, connected: bool, palette:
             parent,
             child_lane,
             parent_lane,
-        } in &app.history.history_edges
+        } in &app.workspace.history.history_edges
         {
             if *child <= index && *parent >= index {
                 let color = if *child_lane == 0 {
@@ -610,7 +621,7 @@ fn graph(ui: &mut Ui, app: &SannyGitApp, index: usize, connected: bool, palette:
             "Graph connections are hidden while filtering",
         ));
     }
-    let commit = &app.history.commits[index];
+    let commit = &app.workspace.history.commits[index];
     painter.circle_filled(
         position(index, commit.lane),
         3.5,
@@ -634,8 +645,9 @@ fn details(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     let default_name = crate::i18n::tr_msg("Repository");
     let name = app
+        .repository_list
         .repositories
-        .get(app.selected_repository)
+        .get(app.repository_list.selected_repository)
         .map_or(default_name.as_str(), |repository| repository.name.as_str());
     let history_title = view.ref_name().map_or_else(
         || crate::i18n::tr_msg("History"),
@@ -701,7 +713,7 @@ fn details(ui: &mut Ui, app: &mut SannyGitApp) {
         crate::theme::paint_native_background(ui, app.palette());
         #[cfg(target_os = "windows")]
         if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
-            app.error = Some(error.to_string());
+            app.workspace.error = Some(error.to_string());
         }
         app.with_history_window(|app| history_contents(ui, app));
         super::show_errors(ui, app);
@@ -710,7 +722,7 @@ fn details(ui: &mut Ui, app: &mut SannyGitApp) {
             ui.data_mut(|data| data.insert_temp(shown_id, true));
             #[cfg(target_os = "windows")]
             if let Err(error) = crate::native_window::prepare_child_presentation(ui.ctx(), &title) {
-                app.error = Some(error.to_string());
+                app.workspace.error = Some(error.to_string());
             }
             ui.ctx().send_viewport_cmd(ViewportCommand::Visible(true));
         }
@@ -773,7 +785,7 @@ fn history_panels(ui: &mut Ui, app: &mut SannyGitApp) {
     Panel::top("history.header")
         .frame(Frame::new().fill(palette.panel))
         .show(ui, |ui| {
-            let title = app.history.ref_name().map_or_else(
+            let title = app.workspace.history.ref_name().map_or_else(
                 || crate::i18n::tr_msg("Repository history"),
                 |tag| crate::i18n::tr_args("Log: %{tag}", &[("tag", tag)]),
             );
@@ -797,18 +809,20 @@ fn history_panels(ui: &mut Ui, app: &mut SannyGitApp) {
             super::header(ui, 28.0, palette, |ui| {
                 ui.spacing_mut().interact_size.y = 20.0;
                 ui.spacing_mut().button_padding = Vec2::new(6.0, 1.0);
-                if app.history.comparing_with.is_some() {
+                if app.workspace.history.comparing_with.is_some() {
                     ui.label(crate::i18n::tr_msg("Comparison"));
                     if ui.small_button(crate::i18n::tr_msg("Clear")).clicked() {
                         app.clear_commit_comparison();
                     }
                     let from = app
+                        .workspace
                         .history
                         .comparing_with
                         .as_deref()
                         .map(|hash| hash.get(..8).unwrap_or(hash))
                         .unwrap_or("?");
                     let to = app
+                        .workspace
                         .history
                         .selected_commit
                         .as_deref()
@@ -828,13 +842,14 @@ fn history_panels(ui: &mut Ui, app: &mut SannyGitApp) {
                     );
                     let select_file = crate::i18n::tr_msg("Select a file");
                     let path = app
+                        .workspace
                         .history
                         .selected_commit_file
                         .as_deref()
                         .unwrap_or(&select_file);
                     ui.add(Label::new(path).truncate()).help_text(path);
                 }
-                if let Some(preview) = &app.history.commit_preview {
+                if let Some(preview) = &app.workspace.history.commit_preview {
                     ui.label(
                         RichText::new(format!("+{}", preview.added)).color(palette.added_text),
                     );
@@ -843,10 +858,11 @@ fn history_panels(ui: &mut Ui, app: &mut SannyGitApp) {
                     );
                 }
             });
-            if let Some(preview) = &app.history.commit_preview {
+            if let Some(preview) = &app.workspace.history.commit_preview {
                 let id = format!(
                     "history:{:?}:{:?}",
-                    app.history.selected_commit, app.history.selected_commit_file
+                    app.workspace.history.selected_commit,
+                    app.workspace.history.selected_commit_file
                 );
                 if side_by_side {
                     super::diff_view::render_side_by_side(ui, preview, palette, &id);
@@ -890,10 +906,11 @@ fn history_panels(ui: &mut Ui, app: &mut SannyGitApp) {
 fn metadata(ui: &mut Ui, app: &SannyGitApp) {
     let palette = app.palette();
     let Some(commit) = app
+        .workspace
         .history
         .commits
         .iter()
-        .find(|commit| Some(&commit.hash) == app.history.selected_commit.as_ref())
+        .find(|commit| Some(&commit.hash) == app.workspace.history.selected_commit.as_ref())
     else {
         return;
     };
@@ -934,7 +951,7 @@ fn metadata(ui: &mut Ui, app: &SannyGitApp) {
                             &[("author", &commit.author)],
                         ))
                         .help_text(&commit.email);
-                        ui.label(app.preferences.commit_date(&commit.date))
+                        ui.label(app.settings.preferences.commit_date(&commit.date))
                             .help_text(&commit.date);
                         let parents = commit
                             .parents
@@ -974,8 +991,9 @@ fn metadata(ui: &mut Ui, app: &SannyGitApp) {
                     .filter(|reference| reference.hash == commit.hash)
                     .map(|reference| reference.name.as_str())
                     .collect::<Vec<_>>();
-                if let Some(tag) = app.history.ref_name().filter(|tag| {
-                    app.history.tag_commit() == Some(commit.hash.as_str()) && !refs.contains(tag)
+                if let Some(tag) = app.workspace.history.ref_name().filter(|tag| {
+                    app.workspace.history.tag_commit() == Some(commit.hash.as_str())
+                        && !refs.contains(tag)
                 }) {
                     refs.push(tag);
                 }
@@ -1012,18 +1030,18 @@ fn files(ui: &mut Ui, app: &mut SannyGitApp) {
         );
         retry = ui
             .add_enabled(
-                app.history.commit_preview_error.is_some() && !app.blocks_reads(),
+                app.workspace.history.commit_preview_error.is_some() && !app.blocks_reads(),
                 Button::new(crate::i18n::tr_msg("Retry")),
             )
             .clicked();
-        let status = if app.history.commit_preview_error.is_some() {
+        let status = if app.workspace.history.commit_preview_error.is_some() {
             crate::i18n::tr_msg("Preview unavailable")
-        } else if app.history.selected_commit.is_none() {
+        } else if app.workspace.history.selected_commit.is_none() {
             crate::i18n::tr_msg("Select a commit")
-        } else if let Some(files) = &app.history.commit_files {
+        } else if let Some(files) = &app.workspace.history.commit_files {
             if files.is_empty() {
                 crate::i18n::tr_msg("No changed files")
-            } else if app.history.commit_preview.is_none() {
+            } else if app.workspace.history.commit_preview.is_none() {
                 crate::i18n::tr_msg("Loading file diff…")
             } else {
                 String::new()
@@ -1036,6 +1054,7 @@ fn files(ui: &mut Ui, app: &mut SannyGitApp) {
     ui.data_mut(|data| data.insert_temp(filter_id, filter.clone()));
     let query = filter.trim().to_lowercase();
     let files = app
+        .workspace
         .history
         .commit_files
         .iter()
@@ -1073,7 +1092,9 @@ fn files(ui: &mut Ui, app: &mut SannyGitApp) {
             body.rows(22.0, files.len(), |mut row| {
                 let file = files[row.index()];
                 let (directory, name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
-                row.set_selected(app.history.selected_commit_file.as_ref() == Some(&file.path));
+                row.set_selected(
+                    app.workspace.history.selected_commit_file.as_ref() == Some(&file.path),
+                );
                 row.col(|ui| {
                     ui.add_space(super::controls::TABLE_CELL_PADDING);
                     ui.add(icons::image(
@@ -1230,7 +1251,7 @@ mod tests {
                 after > before + 16.0,
                 "Column did not resize: {before} -> {after}"
             );
-            app.history.selected_commit = Some("another commit".into());
+            app.workspace.history.selected_commit = Some("another commit".into());
             assert_eq!(column_x(&render(&mut app, vec![])), after);
         }
     }
@@ -1241,8 +1262,8 @@ mod tests {
         install_fonts(&ctx);
         egui_extras::install_image_loaders(&ctx);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.history.commits = crate::mock_data::commits();
-        let hash = app.history.commits[0].hash.clone();
+        app.workspace.history.commits = crate::mock_data::commits();
+        let hash = app.workspace.history.commits[0].hash.clone();
         app.select_commit(hash.clone());
         let render = |events| {
             let mut output = ctx.run_ui(
@@ -1302,7 +1323,7 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.history.commit_files = Some(
+                app.workspace.history.commit_files = Some(
                     crate::mock_data::changes()
                         .into_iter()
                         .take(2)
@@ -1313,7 +1334,9 @@ mod tests {
                         })
                         .collect(),
                 );
-                let selected = app.history.commit_files.as_ref().unwrap()[1].path.clone();
+                let selected = app.workspace.history.commit_files.as_ref().unwrap()[1]
+                    .path
+                    .clone();
                 let render = |app: &mut SannyGitApp, events| {
                     let mut output = ctx.run_ui(
                         RawInput {
@@ -1361,7 +1384,7 @@ mod tests {
                     );
                 }
                 assert_eq!(
-                    app.history.selected_commit_file.as_ref(),
+                    app.workspace.history.selected_commit_file.as_ref(),
                     Some(&selected),
                     "{theme:?}: {label}"
                 );
@@ -1383,8 +1406,14 @@ mod tests {
                 render(&mut app, vec![Event::Text("app.rs".into())]);
                 let output = render(&mut app, vec![]);
                 assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == "main.rs")));
-                assert_eq!(app.history.selected_commit_file.as_ref(), Some(&selected));
-                assert_eq!(app.history.commit_files.as_ref().unwrap().len(), 2);
+                assert_eq!(
+                    app.workspace.history.selected_commit_file.as_ref(),
+                    Some(&selected)
+                );
+                assert_eq!(
+                    app.workspace.history.commit_files.as_ref().unwrap().len(),
+                    2
+                );
             }
         }
     }
@@ -1399,9 +1428,9 @@ mod tests {
                     install_fonts(&ctx);
                     theme.apply(&ctx);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
-                    app.history.commits = crate::mock_data::commits();
-                    app.select_commit(app.history.commits[0].hash.clone());
+                    app.settings.interface_style = style;
+                    app.workspace.history.commits = crate::mock_data::commits();
+                    app.select_commit(app.workspace.history.commits[0].hash.clone());
                     let render = |app: &mut SannyGitApp| {
                         let mut output = ctx.run_ui(
                             RawInput {
@@ -1417,26 +1446,28 @@ mod tests {
                     for stage in 0..6 {
                         match stage {
                             1 => {
-                                app.history.commit_preview_error =
+                                app.workspace.history.commit_preview_error =
                                     Some("Long diagnostic ".repeat(100))
                             }
                             2 => {
                                 app.retry_commit_preview();
-                                app.history.commit_files = Some(vec![crate::history::CommitFile {
-                                    status: "A".into(),
-                                    path: "file.txt".into(),
-                                    original_path: None,
-                                }]);
-                                app.history.selected_commit_file = Some("file.txt".into());
+                                app.workspace.history.commit_files =
+                                    Some(vec![crate::history::CommitFile {
+                                        status: "A".into(),
+                                        path: "file.txt".into(),
+                                        original_path: None,
+                                    }]);
+                                app.workspace.history.selected_commit_file =
+                                    Some("file.txt".into());
                             }
                             3 => {
-                                app.history.commit_preview = Some(crate::models::DiffPreview::new(
-                                    &"+preview line\n".repeat(500),
-                                ))
+                                app.workspace.history.commit_preview = Some(
+                                    crate::models::DiffPreview::new(&"+preview line\n".repeat(500)),
+                                )
                             }
                             4 => {
-                                app.history.commit_preview = None;
-                                app.history.commit_preview_error =
+                                app.workspace.history.commit_preview = None;
+                                app.workspace.history.commit_preview_error =
                                     Some("File diff limit ".repeat(100));
                             }
                             5 => app.retry_commit_preview(),
@@ -1458,10 +1489,13 @@ mod tests {
                         assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text.contains("Long diagnostic") || text.galley.job.text.contains("File diff limit"))));
                         if stage >= 2 {
                             assert_eq!(
-                                app.history.selected_commit_file.as_deref(),
+                                app.workspace.history.selected_commit_file.as_deref(),
                                 Some("file.txt")
                             );
-                            assert_eq!(app.history.commit_files.as_ref().unwrap().len(), 1);
+                            assert_eq!(
+                                app.workspace.history.commit_files.as_ref().unwrap().len(),
+                                1
+                            );
                         }
                     }
                 }
@@ -1480,16 +1514,17 @@ mod tests {
                     egui_extras::install_image_loaders(&ctx);
                     theme.apply(&ctx);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
-                    app.repositories = crate::mock_data::repositories();
-                    app.selected_repository = 0;
-                    app.state_current = true;
+                    app.settings.interface_style = style;
+                    app.repository_list.repositories = crate::mock_data::repositories();
+                    app.repository_list.selected_repository = 0;
+                    app.set_view_current(true);
                     let mut commits = crate::mock_data::long_history();
                     let tail = commits.split_off(60);
-                    app.history.commits = commits;
-                    app.history.history_max_lane = 1;
-                    app.history.selected_commit = Some(app.history.commits[20].hash.clone());
-                    let selected = app.history.selected_commit.clone();
+                    app.workspace.history.commits = commits;
+                    app.workspace.history.history_max_lane = 1;
+                    app.workspace.history.selected_commit =
+                        Some(app.workspace.history.commits[20].hash.clone());
+                    let selected = app.workspace.history.selected_commit.clone();
                     let mut time = 0.0;
                     let mut render = |app: &mut SannyGitApp, events| {
                         time += 0.1;
@@ -1571,8 +1606,8 @@ mod tests {
                     app.cancel_history();
                     let output = render(&mut app, vec![]);
                     assert_eq!(rows(&output), baseline);
-                    app.history.commits.extend(tail);
-                    app.history.history_max_lane = 6;
+                    app.workspace.history.commits.extend(tail);
+                    app.workspace.history.history_max_lane = 6;
                     for _ in 0..3 {
                         let output = render(&mut app, vec![]);
                         assert_eq!(
@@ -1585,7 +1620,7 @@ mod tests {
                             graph,
                             "Graph nodes moved when later lanes were added"
                         );
-                        assert_eq!(app.history.selected_commit, selected);
+                        assert_eq!(app.workspace.history.selected_commit, selected);
                     }
                 }
             }
@@ -1603,12 +1638,13 @@ mod tests {
                     egui_extras::install_image_loaders(&context);
                     theme.apply(&context);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
-                    app.repositories = crate::mock_data::repositories();
-                    app.selected_repository = 0;
-                    app.history.commits = crate::mock_data::long_history();
-                    app.history.selected_commit = Some(app.history.commits[10].hash.clone());
-                    let selected = app.history.selected_commit.clone();
+                    app.settings.interface_style = style;
+                    app.repository_list.repositories = crate::mock_data::repositories();
+                    app.repository_list.selected_repository = 0;
+                    app.workspace.history.commits = crate::mock_data::long_history();
+                    app.workspace.history.selected_commit =
+                        Some(app.workspace.history.commits[10].hash.clone());
+                    let selected = app.workspace.history.selected_commit.clone();
                     let mut time = 0.0;
                     let mut render = |app: &mut SannyGitApp, events| {
                         time += 0.1;
@@ -1686,19 +1722,20 @@ mod tests {
                         .any(|(label, _)| label.starts_with("History ")));
                     for stage in 0..5 {
                         match stage {
-                            0 => app.history.history_loading = true,
+                            0 => app.workspace.history.history_loading = true,
                             1 => {
-                                app.history.history_loading = false;
-                                app.history.history_error =
+                                app.workspace.history.history_loading = false;
+                                app.workspace.history.history_error =
                                     Some("Cannot read history. ".repeat(100));
                             }
                             2 => app.reload_history(),
                             3 => {
-                                app.history.history_loading = false;
-                                app.history.history_error = Some("History reload cancelled".into());
+                                app.workspace.history.history_loading = false;
+                                app.workspace.history.history_error =
+                                    Some("History reload cancelled".into());
                             }
                             _ => {
-                                app.history.history_error = None;
+                                app.workspace.history.history_error = None;
                             }
                         }
                         for _ in 0..3 {
@@ -1712,7 +1749,7 @@ mod tests {
                                 assert!((*position - *before_position).length() < 1.0,
                                     "History moved at stage {stage}: {theme:?} {style:?} {size:?}: {label} {before_position:?} -> {position:?}");
                             }
-                            assert_eq!(app.history.selected_commit, selected);
+                            assert_eq!(app.workspace.history.selected_commit, selected);
                         }
                     }
                 }
@@ -1733,7 +1770,7 @@ mod tests {
                 install_fonts(&context);
                 theme.apply(&context);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.history.commits = crate::mock_data::commits();
+                app.workspace.history.commits = crate::mock_data::commits();
                 let render = |app: &mut SannyGitApp, events| {
                     context.run_ui(
                         RawInput {
@@ -1775,11 +1812,11 @@ mod tests {
                     output.textures_delta.clear();
                 }
                 assert_eq!(
-                    app.history.selected_commit.as_deref(),
+                    app.workspace.history.selected_commit.as_deref(),
                     Some("a1b2c3d"),
                     "Click on {label} in {theme:?}"
                 );
-                assert!(!app.history.commit_details_open);
+                assert!(!app.workspace.history.commit_details_open);
                 for pressed in [true, false] {
                     let mut output = render(
                         &mut app,
@@ -1796,10 +1833,13 @@ mod tests {
                     output.textures_delta.clear();
                 }
                 assert!(
-                    app.history.commit_details_open,
+                    app.workspace.history.commit_details_open,
                     "Double click on {label} in {theme:?}"
                 );
-                assert_eq!(app.history.selected_commit.as_deref(), Some("a1b2c3d"));
+                assert_eq!(
+                    app.workspace.history.selected_commit.as_deref(),
+                    Some("a1b2c3d")
+                );
             }
         }
     }
@@ -1812,9 +1852,10 @@ mod tests {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.history.commits = crate::mock_data::commits();
-            app.history.selected_commit = Some(app.history.commits[0].hash.clone());
-            app.history.commit_preview =
+            app.workspace.history.commits = crate::mock_data::commits();
+            app.workspace.history.selected_commit =
+                Some(app.workspace.history.commits[0].hash.clone());
+            app.workspace.history.commit_preview =
                 Some(crate::models::DiffPreview::new("@@ -1 +1 @@\n-old\n+new\n"));
             let render = |app: &mut SannyGitApp, events| {
                 let mut output = ctx.run_ui(
@@ -1947,16 +1988,18 @@ mod tests {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         let head = "aa".repeat(20);
         let other = "bb".repeat(20);
-        app.repositories.push(crate::models::Repository {
-            name: "Repo".into(),
-            path: "/repo".into(),
-        });
-        app.selected_repository = 0;
-        app.state_current = true;
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Repo".into(),
+                path: "/repo".into(),
+            });
+        app.repository_list.selected_repository = 0;
+        app.set_view_current(true);
         app.branches.current = true;
         app.branches.branch_head_exists = true;
         app.branches.head_commit.clone_from(&head);
-        app.history.commits = vec![
+        app.workspace.history.commits = vec![
             sample_commit(&head, "Head"),
             sample_commit(&other, "Other\n\nbody"),
         ];
@@ -2030,9 +2073,9 @@ mod tests {
             install_fonts(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.history.commits = crate::mock_data::commits();
-            let hash = app.history.commits[0].hash.clone();
-            let subject = app.history.commits[0].subject().to_owned();
+            app.workspace.history.commits = crate::mock_data::commits();
+            let hash = app.workspace.history.commits[0].hash.clone();
+            let subject = app.workspace.history.commits[0].subject().to_owned();
             let render = |app: &mut SannyGitApp, events| {
                 let mut output = ctx.run_ui(
                     RawInput {
@@ -2115,7 +2158,10 @@ mod tests {
                 });
             }
             assert!(copied, "Copy ID did not copy {hash} in {theme:?}");
-            assert_eq!(app.history.selected_commit.as_deref(), Some(hash.as_str()));
+            assert_eq!(
+                app.workspace.history.selected_commit.as_deref(),
+                Some(hash.as_str())
+            );
         }
     }
 
@@ -2126,7 +2172,7 @@ mod tests {
             install_fonts(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.history.commits = crate::mock_data::commits();
+            app.workspace.history.commits = crate::mock_data::commits();
             let render = |app: &mut SannyGitApp, events| {
                 let mut output = ctx.run_ui(
                     RawInput {
@@ -2236,7 +2282,8 @@ mod tests {
                 header_x(&output, "Date"),
                 header_x(&output, "Hash"),
             );
-            app.history.selected_commit = Some(app.history.commits[1].hash.clone());
+            app.workspace.history.selected_commit =
+                Some(app.workspace.history.commits[1].hash.clone());
             for _ in 0..3 {
                 let output = render(&mut app, vec![]);
                 assert_eq!(

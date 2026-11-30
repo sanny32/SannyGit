@@ -12,7 +12,7 @@ use eframe::egui::{Align, Layout, RichText, ScrollArea, TextStyle, Ui};
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
-    if app.open_dialog && !app.background_progress_only {
+    if app.repository_list.open_dialog && !app.workspace.background_progress_only {
         let ctx = ui.ctx().clone();
         let busy = app.busy();
         super::controls::dialog_style::DialogScaffold::new("repository.add", 560.0).header("Add existing or create new repository", "Specify the local Git repository to open. To create a new repository, specify an empty directory.", super::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
@@ -21,25 +21,25 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     ui.horizontal(|ui| {
                         ui.label(crate::i18n::tr_msg("Repository:"));
                         let width = (ui.available_width() - 36.0).max(100.0);
-                        ui.add_sized([width, crate::theme::CONTROL_HEIGHT], crate::ui::controls::singleline(&mut app.repository_path));
-                        super::clone_dialog::choose_folder(ui, &mut app.repository_path);
+                        ui.add_sized([width, crate::theme::CONTROL_HEIGHT], crate::ui::controls::singleline(&mut app.repository_list.repository_path));
+                        super::clone_dialog::choose_folder(ui, &mut app.repository_list.repository_path);
                     });
                 });
                 ui.horizontal(|ui| {
                     ui.set_height(20.0);
                     if busy {
                         ui.add(eframe::egui::Spinner::new().size(16.0));
-                        ui.add(eframe::egui::Label::new(&app.status).truncate().show_tooltip_when_elided(false))
-                            .help_text(&app.status);
+                        ui.add(eframe::egui::Label::new(&app.workspace.status).truncate().show_tooltip_when_elided(false))
+                            .help_text(&app.workspace.status);
                     }
                 });
             });
             super::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::symmetric(18, 12), |ui| {
                 super::controls::dialog_style::button_row(ui, |ui| {
-                    if ui.add_enabled(!busy && !app.repository_path.trim().is_empty(), super::controls::dialog_style::primary("OK", palette)).dialog_accept() {
-                        app.run_repository_job(RepositoryJob::AddOrCreate(app.repository_path.clone()));
+                    if ui.add_enabled(!busy && !app.repository_list.repository_path.trim().is_empty(), super::controls::dialog_style::primary("OK", palette)).dialog_accept() {
+                        app.run_repository_job(RepositoryJob::AddOrCreate(app.repository_list.repository_path.clone()));
                     }
-                    if ui.add_enabled(!busy, super::controls::dialog_style::button("Cancel")).dialog_cancel() { app.open_dialog = false; }
+                    if ui.add_enabled(!busy, super::controls::dialog_style::button("Cancel")).dialog_cancel() { app.repository_list.open_dialog = false; }
                 });
             });
         });
@@ -85,7 +85,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                 }
                 if icons::button(ui, Icon::Plus, "Open repository").clicked() {
-                    app.open_dialog = true;
+                    app.repository_list.open_dialog = true;
                 }
             });
         },
@@ -100,12 +100,13 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let tracking_help = app.tracking.description();
     let branch_status = Some((badge.as_str(), tracking_help.as_str(), marks.as_slice()));
     let conflicted = app
+        .workspace
         .changes
         .iter()
         .any(|change| change.kind == crate::models::ChangeKind::Conflicted);
     let modern = palette.panel_radius > 0;
     let height = repository_row_height(ui, modern);
-    let ungrouped_exists = app.repositories.iter().any(|repository| {
+    let ungrouped_exists = app.repository_list.repositories.iter().any(|repository| {
         !is_favorite(&app.manager.preferences, &repository.path)
             && !app
                 .manager
@@ -149,7 +150,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .favorites
                 .iter()
                 .filter_map(|fav_path| {
-                    app.repositories
+                    app.repository_list
+                        .repositories
                         .iter()
                         .enumerate()
                         .find(|(_, r)| crate::repository::same_path(&r.path, fav_path))
@@ -168,7 +170,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 let draw_separator = modern && position + 1 < favorites_count;
                                 let branch = shown_branch(
                                     index,
-                                    app.selected_repository,
+                                    app.repository_list.selected_repository,
                                     &app.branches.current_branch,
                                     app.manager
                                         .repository_branches
@@ -185,8 +187,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                         .get(&repository.path)
                                         .copied()
                                         .map_or(Icon::Repository, Icon::for_provider),
-                                    app.selected_repository,
-                                    app.merging,
+                                    app.repository_list.selected_repository,
+                                    app.workspace.merging,
                                     conflicted,
                                     branch_status,
                                     &mut app.manager.highlighted_repository,
@@ -235,6 +237,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             ("repository.group.body", &group.name),
                             |ui| {
                                 let group_repositories: Vec<_> = app
+                                    .repository_list
                                     .repositories
                                     .iter()
                                     .enumerate()
@@ -252,7 +255,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                             || (position + 1 == group_count && ungrouped_exists));
                                     let branch = shown_branch(
                                         index,
-                                        app.selected_repository,
+                                        app.repository_list.selected_repository,
                                         &app.branches.current_branch,
                                         app.manager
                                             .repository_branches
@@ -269,8 +272,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                             .get(&repository.path)
                                             .copied()
                                             .map_or(Icon::Repository, Icon::for_provider),
-                                        app.selected_repository,
-                                        app.merging,
+                                        app.repository_list.selected_repository,
+                                        app.workspace.merging,
                                         conflicted,
                                         branch_status,
                                         &mut app.manager.highlighted_repository,
@@ -304,6 +307,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }
             }
             let ungrouped_repositories: Vec<_> = app
+                .repository_list
                 .repositories
                 .iter()
                 .enumerate()
@@ -322,7 +326,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 let draw_separator = modern && position + 1 < ungrouped_count;
                 let branch = shown_branch(
                     index,
-                    app.selected_repository,
+                    app.repository_list.selected_repository,
                     &app.branches.current_branch,
                     app.manager
                         .repository_branches
@@ -339,8 +343,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         .get(&repository.path)
                         .copied()
                         .map_or(Icon::Repository, Icon::for_provider),
-                    app.selected_repository,
-                    app.merging,
+                    app.repository_list.selected_repository,
+                    app.workspace.merging,
                     conflicted,
                     branch_status,
                     &mut app.manager.highlighted_repository,
@@ -375,8 +379,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             }),
             RepositoryAction::Menu(action) => {
                 if app
+                    .repository_list
                     .repositories
-                    .get(app.selected_repository)
+                    .get(app.repository_list.selected_repository)
                     .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
                 {
                     app.handle_menu_action(action, ui.ctx());
@@ -404,9 +409,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             );
         } else {
             reorder_listed_repositories(
-                &mut app.repositories,
+                &mut app.repository_list.repositories,
                 &app.manager.preferences,
-                &mut app.selected_repository,
+                &mut app.repository_list.selected_repository,
                 &reorder.path,
                 &reorder.target,
                 reorder.before,
@@ -2370,8 +2375,8 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply_style(&ctx, style);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.interface_style = style;
-                app.repositories = vec![
+                app.settings.interface_style = style;
+                app.repository_list.repositories = vec![
                     crate::models::Repository {
                         name: "alpha".into(),
                         path: "/repos/alpha".into(),
@@ -2385,7 +2390,7 @@ mod tests {
                         path: "/repos/gamma".into(),
                     },
                 ];
-                app.selected_repository = 0;
+                app.repository_list.selected_repository = 0;
                 app.manager
                     .preferences
                     .groups
@@ -2586,7 +2591,7 @@ mod tests {
         crate::theme::install_fonts(&ctx);
         crate::theme::ThemeChoice::Light.apply(&ctx);
         let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
-        app.repositories = vec![
+        app.repository_list.repositories = vec![
             crate::models::Repository {
                 name: "first".into(),
                 path: "/first".into(),
@@ -2596,11 +2601,11 @@ mod tests {
                 path: "/second".into(),
             },
         ];
-        app.selected_repository = 0;
+        app.repository_list.selected_repository = 0;
         app.toggle_favorite("/first");
         app.toggle_favorite("/second");
 
-        // Dragging /second onto /first inside Favorites reorders favorites without changing app.repositories.
+        // Dragging /second onto /first inside Favorites reorders favorites without changing app.repository_list.repositories.
         let render = |app: &mut SannyGitApp, events: Vec<Event>| {
             let mut output = ctx.run_ui(
                 RawInput {
@@ -2661,13 +2666,14 @@ mod tests {
 
         assert_eq!(app.manager.preferences.favorites, ["/second", "/first"]);
         assert_eq!(
-            app.repositories
+            app.repository_list
+                .repositories
                 .iter()
                 .map(|r| r.path.as_str())
                 .collect::<Vec<_>>(),
             ["/first", "/second"]
         );
-        assert_eq!(app.selected_repository, 0);
+        assert_eq!(app.repository_list.selected_repository, 0);
     }
 
     #[test]
@@ -2681,7 +2687,7 @@ mod tests {
             theme.apply(&ctx);
             let palette = theme.palette();
             let mut app = SannyGitApp::with_theme(theme);
-            app.repositories = vec![
+            app.repository_list.repositories = vec![
                 crate::models::Repository {
                     name: "alpha".into(),
                     path: "/alpha".into(),
@@ -2691,7 +2697,7 @@ mod tests {
                     path: "/beta".into(),
                 },
             ];
-            app.selected_repository = 0;
+            app.repository_list.selected_repository = 0;
             for name in ["Work", "Personal"] {
                 app.manager.group_name = name.into();
                 app.add_group();

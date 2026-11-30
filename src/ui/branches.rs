@@ -56,7 +56,7 @@ struct BranchRequests {
 }
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
-    if !app.background_progress_only {
+    if !app.workspace.background_progress_only {
         create_dialog(ui, app);
         rename_dialog(ui, app);
         tag_dialog(ui, app);
@@ -76,7 +76,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                 });
                 ui.add_enabled_ui(
-                    !app.blocks_reads() && app.repositories.get(app.selected_repository).is_some(),
+                    !app.blocks_reads()
+                        && app
+                            .repository_list
+                            .repositories
+                            .get(app.repository_list.selected_repository)
+                            .is_some(),
                     |ui| {
                         if icons::button(ui, Icon::Fetch, "Reload branches and tags").clicked() {
                             app.reload_refs();
@@ -94,8 +99,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut requested = branch_requests(app);
     let mut add_tag_requested = false;
     let repository = app
+        .repository_list
         .repositories
-        .get(app.selected_repository)
+        .get(app.repository_list.selected_repository)
         .map(|repository| repository.path.clone())
         .unwrap_or_default();
     let height = ui.available_height();
@@ -110,7 +116,11 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             // containing only tags. Keep existing rows on later refreshes.
             if !app.branches.current
                 && app.branches.entries.is_empty()
-                && app.repositories.get(app.selected_repository).is_some()
+                && app
+                    .repository_list
+                    .repositories
+                    .get(app.repository_list.selected_repository)
+                    .is_some()
             {
                 return;
             }
@@ -131,7 +141,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     &mut app.branches.selected_branch,
                     &mut app.branches.selected_ref_group,
                     &mut requested,
-                    &app.preferences.shortcuts,
+                    &app.settings.preferences.shortcuts,
                 );
                 for kind in [RefKind::Local, RefKind::Remote, RefKind::Tag] {
                     add_tag_requested |= branch_group(
@@ -143,7 +153,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         kind,
                         palette,
                         &mut requested,
-                        &app.preferences.shortcuts,
+                        &app.settings.preferences.shortcuts,
                     );
                 }
             });
@@ -153,21 +163,29 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     if add_tag_requested {
         app.branches.tag_dialog_open = true;
-        app.error = None;
+        app.workspace.error = None;
     }
 }
 
 fn branch_requests(app: &SannyGitApp) -> BranchRequests {
-    let refs_current = !app.busy() && app.state_current && app.branches.current;
-    let tag_actions_allowed =
-        refs_current && app.repositories.get(app.selected_repository).is_some();
+    let refs_current = app.allows(crate::app::Action::RefsCurrent);
+    let tag_actions_allowed = refs_current
+        && app
+            .repository_list
+            .repositories
+            .get(app.repository_list.selected_repository)
+            .is_some();
     BranchRequests {
         rename_allowed: refs_current,
         tag_add_allowed: !app.busy(),
         tag_actions_allowed,
         tag_merge_allowed: app.merge_allowed(),
         tag_log_allowed: !app.blocks_reads()
-            && app.repositories.get(app.selected_repository).is_some(),
+            && app
+                .repository_list
+                .repositories
+                .get(app.repository_list.selected_repository)
+                .is_some(),
         tag_patch_allowed: tag_actions_allowed && !app.tag_patch_pending(),
         ref_reset_allowed: app.ref_reset_allowed(),
         has_remote_refs: app
@@ -185,7 +203,7 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
         BranchRequest::Switch(target) => {
             app.branches.selected_branch = target;
             if let Some(reason) = app.switch_branch_blocker() {
-                app.error = Some(reason.into());
+                app.workspace.error = Some(reason.into());
             } else {
                 app.switch_branch();
             }
@@ -325,16 +343,20 @@ pub(crate) fn branch_shortcut_handles(
     }) else {
         return false;
     };
-    branch_menu(branch, &branch_requests(app), &app.preferences.shortcuts)
-        .iter()
-        .any(|entry| match entry {
-            popup_menu::Entry::Item {
-                enabled: true,
-                shortcut: Some(shortcut),
-                ..
-            } => shortcut.logical_key == key && modifiers.matches_exact(shortcut.modifiers),
-            _ => false,
-        })
+    branch_menu(
+        branch,
+        &branch_requests(app),
+        &app.settings.preferences.shortcuts,
+    )
+    .iter()
+    .any(|entry| match entry {
+        popup_menu::Entry::Item {
+            enabled: true,
+            shortcut: Some(shortcut),
+            ..
+        } => shortcut.logical_key == key && modifiers.matches_exact(shortcut.modifiers),
+        _ => false,
+    })
 }
 
 pub(crate) fn handle_branch_shortcuts(ctx: &egui::Context, app: &mut SannyGitApp) {
@@ -362,7 +384,11 @@ pub(crate) fn handle_branch_shortcuts(ctx: &egui::Context, app: &mut SannyGitApp
             return None;
         }
         let mut request = None;
-        let entries = branch_menu(branch, &branch_requests(app), &app.preferences.shortcuts);
+        let entries = branch_menu(
+            branch,
+            &branch_requests(app),
+            &app.settings.preferences.shortcuts,
+        );
         input.events.retain(|event| {
             let Some((action, enabled)) = entries.iter().find_map(|entry| {
                 let popup_menu::Entry::Item {
@@ -1426,6 +1452,7 @@ fn worktree_checkout_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
     let already_listed = app
+        .repository_list
         .repositories
         .iter()
         .any(|repository| crate::repository::same_path(&repository.path, &dialog.path));
@@ -1727,10 +1754,10 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.repositories = crate::mock_data::repositories();
-                app.selected_repository = 0;
+                app.repository_list.repositories = crate::mock_data::repositories();
+                app.repository_list.selected_repository = 0;
                 app.branches.entries = crate::mock_data::refs();
-                app.state_current = true;
+                app.set_view_current(true);
                 app.branches.current = true;
                 app.branches.branch_head_exists = true;
                 app.branches.tag_dialog_open = true;
@@ -1738,7 +1765,7 @@ mod tests {
                 for stage in 0..4 {
                     app.branches.new_tag_name = if stage == 0 { "" } else { "feature/new" }.into();
                     app.branches.current = stage != 2;
-                    app.error = (stage == 3).then(|| "Long error message. ".repeat(100));
+                    app.workspace.error = (stage == 3).then(|| "Long error message. ".repeat(100));
                     for frame in 0..3 {
                         let mut output = ctx.run_ui(
                             RawInput {
@@ -1783,10 +1810,10 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.repositories = crate::mock_data::repositories();
-                app.selected_repository = 0;
+                app.repository_list.repositories = crate::mock_data::repositories();
+                app.repository_list.selected_repository = 0;
                 app.branches.entries = crate::mock_data::refs();
-                app.state_current = true;
+                app.set_view_current(true);
                 app.branches.current = true;
                 app.branches.branch_head_exists = true;
                 app.branches.branch_dialog_open = true;
@@ -1795,7 +1822,7 @@ mod tests {
                     app.branches.new_branch_name =
                         if stage == 0 { "" } else { "feature/new" }.into();
                     app.branches.current = stage != 2;
-                    app.error = (stage == 3).then(|| "Long error message. ".repeat(100));
+                    app.workspace.error = (stage == 3).then(|| "Long error message. ".repeat(100));
                     for frame in 0..3 {
                         let mut output = ctx.run_ui(
                             RawInput {
@@ -1839,9 +1866,9 @@ mod tests {
                 crate::theme::install_fonts(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.repositories = crate::mock_data::repositories();
-                app.selected_repository = 0;
-                app.state_current = true;
+                app.repository_list.repositories = crate::mock_data::repositories();
+                app.repository_list.selected_repository = 0;
+                app.set_view_current(true);
                 app.branches.current = true;
                 app.branches.entries = crate::mock_data::refs();
                 app.branches.selected_branch = "refs/heads/develop".into();
@@ -1851,7 +1878,8 @@ mod tests {
                     app.branches.rename_branch_dialog.as_mut().unwrap().name =
                         if stage == 0 { "develop" } else { "new-name" }.into();
                     app.branches.current = stage != 2;
-                    app.error = (stage == 3).then(|| "A very long Git error. ".repeat(80));
+                    app.workspace.error =
+                        (stage == 3).then(|| "A very long Git error. ".repeat(80));
                     for frame in 0..3 {
                         let mut output = ctx.run_ui(
                             RawInput {
@@ -1962,8 +1990,8 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.repositories = crate::mock_data::repositories();
-                app.selected_repository = 1;
+                app.repository_list.repositories = crate::mock_data::repositories();
+                app.repository_list.selected_repository = 1;
                 for stage in 0..4 {
                     app.branches.loading = stage == 0;
                     app.branches.current = stage >= 2;
@@ -2152,7 +2180,7 @@ mod tests {
     #[test]
     fn local_branch_push_claims_configured_shortcut_and_a_remote_branch_does_not() {
         let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
-        app.state_current = true;
+        app.set_view_current(true);
         app.branches.current = true;
         app.branches.entries = vec![BranchRef {
             name: "main".into(),
@@ -2169,6 +2197,7 @@ mod tests {
         }];
         app.branches.selected_branch = "refs/heads/main".into();
         let shortcut = app
+            .settings
             .preferences
             .shortcuts
             .branch(crate::shortcuts::BranchShortcut::Push)
@@ -2660,7 +2689,7 @@ mod tests {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            app.repositories = vec![
+            app.repository_list.repositories = vec![
                 crate::models::Repository {
                     name: "alpha".into(),
                     path: "/repos/alpha".into(),
@@ -2670,7 +2699,7 @@ mod tests {
                     path: "/repos/beta".into(),
                 },
             ];
-            app.selected_repository = 0;
+            app.repository_list.selected_repository = 0;
             app.branches.entries = entries;
             Self {
                 ctx,
@@ -2941,18 +2970,18 @@ mod tests {
             panel.click("Tags");
             assert_groups(&panel.settle(), false, true, true);
 
-            panel.app.selected_repository = 1;
+            panel.app.repository_list.selected_repository = 1;
             assert_groups(&panel.settle(), true, false, false);
             panel.click("Local Branches");
             assert_groups(&panel.settle(), false, false, false);
 
-            panel.app.selected_repository = 0;
+            panel.app.repository_list.selected_repository = 0;
             assert_groups(&panel.settle(), false, true, true);
 
             let memory = crate::test_support::restart_memory(&panel.ctx);
             let mut restored = BranchPanel::from_memory(theme, memory);
             assert_groups(&restored.settle(), false, true, true);
-            restored.app.selected_repository = 1;
+            restored.app.repository_list.selected_repository = 1;
             assert_groups(&restored.settle(), false, false, false);
         }
     }
@@ -3088,10 +3117,12 @@ mod tests {
                     "/very/long/nested/workspace/{}/worktree",
                     "segment/".repeat(18)
                 );
-                app.repositories.push(crate::models::Repository {
-                    name: "worktree".into(),
-                    path: long_path.clone(),
-                });
+                app.repository_list
+                    .repositories
+                    .push(crate::models::Repository {
+                        name: "worktree".into(),
+                        path: long_path.clone(),
+                    });
                 app.branches.worktree_checkout = Some(crate::app::WorktreeCheckoutDialog {
                     branch: format!("feature/{}", "very-long-branch-name-".repeat(8)),
                     path: long_path,

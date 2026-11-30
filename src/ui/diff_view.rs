@@ -18,8 +18,8 @@ use super::controls::icons::{self, Icon};
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
-    let index = app.selection.active;
-    let Some(change) = app.changes.get(index) else {
+    let index = app.workspace.selection.active;
+    let Some(change) = app.workspace.changes.get(index) else {
         super::header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
             ui.label(
                 RichText::new(crate::i18n::tr_msg("Changes"))
@@ -30,8 +30,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     };
     let path = change.path.clone();
     let conflicted = change.kind == ChangeKind::Conflicted;
-    let has_repository = app.repositories.get(app.selected_repository).is_some();
-    let external_diff_reason = if !app.preferences.external_diff_tool.is_configured() {
+    let has_repository = app
+        .repository_list
+        .repositories
+        .get(app.repository_list.selected_repository)
+        .is_some();
+    let external_diff_reason = if !app.settings.preferences.external_diff_tool.is_configured() {
         Some("Configure an external diff tool in Preferences")
     } else if !has_repository || app.blocks_reads() {
         Some("Wait for the current operation to finish")
@@ -39,7 +43,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         None
     };
     let external_merge_reason = conflicted.then(|| {
-        if !app.preferences.external_merge_tool.is_configured() {
+        if !app.settings.preferences.external_merge_tool.is_configured() {
             Some("Configure an external merge tool in Preferences")
         } else if !has_repository || app.busy() {
             Some("Wait for the current operation to finish")
@@ -55,7 +59,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         external_merge_reason,
     );
     if header_action.close {
-        app.selection.active = usize::MAX;
+        app.workspace.selection.active = usize::MAX;
         return;
     }
     if header_action.external_diff {
@@ -154,16 +158,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             .family(crate::theme::semibold_family())
                             .color(palette.removed_text),
                     );
-                    let mut side = app.preferences.diff_side_by_side;
+                    let mut side = app.settings.preferences.diff_side_by_side;
                     let before = side;
                     ui.selectable_value(&mut side, false, crate::i18n::tr_msg("Unified"))
                         .help_text(crate::i18n::tr_msg("Show the diff as one column"));
                     ui.selectable_value(&mut side, true, crate::i18n::tr_msg("Side by Side"))
                         .help_text(crate::i18n::tr_msg("Show old and new lines in two columns"));
                     if side != before {
-                        app.preferences.diff_side_by_side = side;
+                        app.settings.preferences.diff_side_by_side = side;
                     }
-                    let mut ignore = app.preferences.diff_ignore_whitespace;
+                    let mut ignore = app.settings.preferences.diff_ignore_whitespace;
                     let whitespace = crate::i18n::tr_msg(if wide {
                         "Ignore whitespace"
                     } else {
@@ -174,15 +178,15 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         .help_text(crate::i18n::tr_msg("Hide changes that only add or remove whitespace. Line edits stay disabled while this is on."))
                         .changed()
                     {
-                        app.preferences.diff_ignore_whitespace = ignore;
+                        app.settings.preferences.diff_ignore_whitespace = ignore;
                         app.reload_selected_diff();
                     }
                 });
             },
         );
     });
-    let side_by_side = app.preferences.diff_side_by_side;
-    let selection = app.diff_line_selection.clone();
+    let side_by_side = app.settings.preferences.diff_side_by_side;
+    let selection = app.workspace.diff_line_selection.clone();
     let clicks = {
         let Some(preview) = app.selected_diff() else {
             return;
@@ -193,12 +197,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             render_preview_with(ui, preview, palette, &path, Some(&selection))
         }
     };
-    apply_diff_clicks(&mut app.diff_line_selection, clicks);
+    apply_diff_clicks(&mut app.workspace.diff_line_selection, clicks);
 }
 
 fn conflict_bar(ui: &mut Ui, app: &mut SannyGitApp, index: usize) {
     let palette = app.palette();
-    let state = app.changes[index].conflict_status.map_or_else(
+    let state = app.workspace.changes[index].conflict_status.map_or_else(
         || crate::i18n::tr_msg("Conflicted"),
         |status| crate::i18n::tr_args("Conflicted (%{status})", &[("status", status)]),
     );
@@ -232,7 +236,7 @@ fn conflict_bar(ui: &mut Ui, app: &mut SannyGitApp, index: usize) {
                 stage = ui
                     .add_enabled(stage_enabled, Button::new(crate::i18n::tr_msg("Stage")))
                     .help_text(crate::i18n::tr_msg("Stage the working copy after resolving the conflict"))
-                    .disabled_help_text(crate::i18n::tr_msg(if app.merging {
+                    .disabled_help_text(crate::i18n::tr_msg(if app.workspace.merging {
                         "Wait for the current operation or refresh the working tree"
                     } else {
                         "Direct staging of conflicts is available during a merge. Use Conflict Solver to stage a resolution."
@@ -856,8 +860,8 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.changes = crate::git::parse_status(b"UU README.md\0").unwrap();
-                app.selection.active = 0;
+                app.workspace.changes = crate::git::parse_status(b"UU README.md\0").unwrap();
+                app.workspace.selection.active = 0;
                 let mut output = ctx.run_ui(
                     RawInput {
                         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 180.0))),
@@ -1147,14 +1151,16 @@ mod tests {
                 style.interaction.show_tooltips_only_when_still = false;
             });
             let mut app = SannyGitApp::with_theme(theme);
-            app.repositories.push(crate::models::Repository {
-                name: "demo".into(),
-                path: "D:/demo".into(),
-            });
-            app.selected_repository = 0;
-            app.state_current = true;
-            app.changes = crate::git::parse_status(b" M src/theme.rs\0").unwrap();
-            app.selection.active = 0;
+            app.repository_list
+                .repositories
+                .push(crate::models::Repository {
+                    name: "demo".into(),
+                    path: "D:/demo".into(),
+                });
+            app.repository_list.selected_repository = 0;
+            app.set_view_current(true);
+            app.workspace.changes = crate::git::parse_status(b" M src/theme.rs\0").unwrap();
+            app.workspace.selection.active = 0;
             let preview =
                 crate::models::DiffPreview::new("Working tree changes\n@@ -1 +1 @@\n-old\n+new\n");
             let added = preview
@@ -1162,7 +1168,7 @@ mod tests {
                 .iter()
                 .position(|line| line.kind == crate::models::DiffLineKind::Added)
                 .expect("added line");
-            app.diff_line_selection.insert(added);
+            app.workspace.diff_line_selection.insert(added);
             app.show_diff_preview_for_test(preview);
 
             let render = |app: &mut SannyGitApp, events| {

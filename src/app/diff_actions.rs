@@ -51,25 +51,31 @@ impl SannyGitApp {
         let Some(preview) = self.selected_diff() else {
             return false;
         };
-        selection_is_hunk(&preview.lines, &self.diff_line_selection)
+        selection_is_hunk(&preview.lines, &self.workspace.diff_line_selection)
     }
 
     pub fn diff_edit_blocker(&self, edit: DiffEdit) -> Option<String> {
         if self.busy() {
             return Some("Wait for the current operation to finish.".into());
         }
-        if !self.state_current || self.repositories.get(self.selected_repository).is_none() {
+        if !self.view_is_current()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
+        {
             return Some("Refresh the working tree before editing lines.".into());
         }
-        if self.preferences.diff_ignore_whitespace {
+        if self.settings.preferences.diff_ignore_whitespace {
             return Some("Turn off Ignore Whitespace to stage or discard individual lines.".into());
         }
-        if self.merging && edit != DiffEdit::Stage {
+        if self.workspace.merging && edit != DiffEdit::Stage {
             return Some(
                 "During a merge, stage individual lines or discard the whole file from the review dialog.".into(),
             );
         }
-        let Some(change) = self.changes.get(self.selection.active) else {
+        let Some(change) = self.workspace.changes.get(self.workspace.selection.active) else {
             return Some("Select a file.".into());
         };
         if change.kind == ChangeKind::Conflicted || change.original_path.is_some() {
@@ -80,34 +86,34 @@ impl SannyGitApp {
         let Some(preview) = self.selected_diff() else {
             return Some("Wait for the diff to finish loading.".into());
         };
-        if self.diff_line_selection.is_empty() {
+        if self.workspace.diff_line_selection.is_empty() {
             return Some("Select one or more changed lines.".into());
         }
-        diff_edit::partial_patch(&preview.lines, &self.diff_line_selection, edit).err()
+        diff_edit::partial_patch(&preview.lines, &self.workspace.diff_line_selection, edit).err()
     }
 
     pub fn open_diff_edit(&mut self, edit: DiffEdit) {
         let request = match self.prepare_diff_request(edit) {
             Ok(request) => request,
             Err(error) => {
-                self.error = Some(error);
+                self.workspace.error = Some(error);
                 return;
             }
         };
         if edit == DiffEdit::Discard {
-            self.diff_discard = Some(request);
+            self.dialogs.diff_discard = Some(request);
             return;
         }
         self.run_diff_edit(request);
     }
 
     pub fn reload_selected_diff(&mut self) {
-        self.diff_line_selection.clear();
-        self.diff_refresh_pending = true;
+        self.workspace.diff_line_selection.clear();
+        self.tasks.diff_refresh_pending = true;
     }
 
     pub fn confirm_diff_discard(&mut self) {
-        let Some(request) = self.diff_discard.take() else {
+        let Some(request) = self.dialogs.diff_discard.take() else {
             return;
         };
         self.run_diff_edit(request);
@@ -117,8 +123,8 @@ impl SannyGitApp {
         if let Some(reason) = self.diff_edit_blocker(edit) {
             return Err(reason);
         }
-        let change = &self.changes[self.selection.active];
-        let selected: Vec<_> = self.diff_line_selection.iter().copied().collect();
+        let change = &self.workspace.changes[self.workspace.selection.active];
+        let selected: Vec<_> = self.workspace.diff_line_selection.iter().copied().collect();
         crate::hunk::prepare(
             &change.path,
             change.kind,
@@ -159,14 +165,21 @@ impl SannyGitApp {
         let selected = self.selected_change_indices();
         if selected.len() != 1
             || self.busy()
-            || !self.state_current
-            || self.repositories.get(self.selected_repository).is_none()
+            || !self.view_is_current()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
         {
             return false;
         }
-        self.changes.get(selected[0]).is_some_and(|change| {
-            !matches!(change.kind, ChangeKind::Deleted | ChangeKind::Conflicted)
-        })
+        self.workspace
+            .changes
+            .get(selected[0])
+            .is_some_and(|change| {
+                !matches!(change.kind, ChangeKind::Deleted | ChangeKind::Conflicted)
+            })
     }
 
     pub fn open_rename_dialog(&mut self) {
@@ -174,9 +187,11 @@ impl SannyGitApp {
             return;
         }
         let index = self.selected_change_indices()[0];
-        let from = self.changes[index].path.clone();
-        let root = self.repositories[self.selected_repository].path.clone();
-        self.rename_dialog = Some(RenamePathDialog {
+        let from = self.workspace.changes[index].path.clone();
+        let root = self.repository_list.repositories[self.repository_list.selected_repository]
+            .path
+            .clone();
+        self.dialogs.rename_dialog = Some(RenamePathDialog {
             root,
             from: from.clone(),
             to: from,
@@ -185,17 +200,17 @@ impl SannyGitApp {
     }
 
     pub fn confirm_rename_path(&mut self) {
-        let Some(dialog) = self.rename_dialog.clone() else {
+        let Some(dialog) = self.dialogs.rename_dialog.clone() else {
             return;
         };
         if let Some(error) = destination_error(&dialog.to) {
-            if let Some(dialog) = &mut self.rename_dialog {
+            if let Some(dialog) = &mut self.dialogs.rename_dialog {
                 dialog.error = Some(error.to_owned());
             }
             return;
         }
         if dialog.to == dialog.from {
-            if let Some(dialog) = &mut self.rename_dialog {
+            if let Some(dialog) = &mut self.dialogs.rename_dialog {
                 dialog.error = Some("Choose a different path.".into());
             }
             return;
@@ -203,7 +218,7 @@ impl SannyGitApp {
         let root = PathBuf::from(dialog.root);
         let from = dialog.from;
         let to = dialog.to;
-        self.rename_dialog = None;
+        self.dialogs.rename_dialog = None;
         let launch = self.mark_operation("Renaming file…", false);
         let started = self.start_worker(move |git| {
             let outcome = crate::git::move_path(git, &root, &from, &to);

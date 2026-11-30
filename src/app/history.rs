@@ -137,11 +137,12 @@ impl Session {
 
 impl SannyGitApp {
     fn commit_preview_matches(&self, path: &str, hash: &str, generation: u64) -> bool {
-        self.repositories
-            .get(self.selected_repository)
+        self.repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
             .is_some_and(|repo| crate::repository::same_path(&repo.path, path))
-            && self.history.selected_commit.as_deref() == Some(hash)
-            && self.history.commit_preview_generation == generation
+            && self.workspace.history.selected_commit.as_deref() == Some(hash)
+            && self.workspace.history.commit_preview_generation == generation
     }
 
     pub(super) fn apply_commit_patch(
@@ -153,14 +154,14 @@ impl SannyGitApp {
         result: Result<DiffPreview, String>,
     ) {
         if self.commit_preview_matches(&path, &hash, generation)
-            && self.history.selected_commit_file.as_ref() == Some(&file)
+            && self.workspace.history.selected_commit_file.as_ref() == Some(&file)
         {
             match result {
                 Ok(preview) => {
-                    self.history.commit_preview = Some(preview);
-                    self.history.commit_preview_error = None;
+                    self.workspace.history.commit_preview = Some(preview);
+                    self.workspace.history.commit_preview_error = None;
                 }
-                Err(error) => self.history.commit_preview_error = Some(error),
+                Err(error) => self.workspace.history.commit_preview_error = Some(error),
             }
         }
     }
@@ -175,18 +176,25 @@ impl SannyGitApp {
         if self.commit_preview_matches(&path, &hash, generation) {
             match result {
                 Ok(files) => {
-                    self.history.selected_commit_file = files.first().map(|file| file.path.clone());
-                    self.history.commit_files = Some(files);
-                    self.history.commit_preview_error = None;
+                    self.workspace.history.selected_commit_file =
+                        files.first().map(|file| file.path.clone());
+                    self.workspace.history.commit_files = Some(files);
+                    self.workspace.history.commit_preview_error = None;
                 }
-                Err(error) => self.history.commit_preview_error = Some(error),
+                Err(error) => self.workspace.history.commit_preview_error = Some(error),
             }
         }
     }
 
     /// Same entry point as branch Log: opens the history window on the current branch.
     pub fn open_current_branch_log(&mut self) {
-        if self.blocks_reads() || self.repositories.get(self.selected_repository).is_none() {
+        if self.blocks_reads()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
+        {
             return;
         }
         let Some(current) = self
@@ -204,8 +212,12 @@ impl SannyGitApp {
 
     pub fn open_head_log(&mut self) {
         if self.blocks_reads()
-            || self.repositories.get(self.selected_repository).is_none()
-            || self.history.commits.is_empty()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
+            || self.workspace.history.commits.is_empty()
         {
             return;
         }
@@ -217,22 +229,28 @@ impl SannyGitApp {
             .find(|entry| entry.current)
             .map(|entry| entry.hash.clone())
             .filter(|hash| {
-                self.history
+                self.workspace
+                    .history
                     .commits
                     .iter()
                     .any(|commit| &commit.hash == hash)
             })
-            .unwrap_or_else(|| self.history.commits[0].hash.clone());
-        self.history.journal_filter.clear();
+            .unwrap_or_else(|| self.workspace.history.commits[0].hash.clone());
+        self.workspace.history.journal_filter.clear();
         self.select_commit(hash.clone());
-        self.history.reveal_commit = Some(hash);
+        self.workspace.history.reveal_commit = Some(hash);
     }
 
     /// Open current-branch history on a journal commit, replacing a ref-scoped log.
     pub fn open_commit_history(&mut self, hash: &str) -> bool {
         if self.blocks_reads()
-            || self.repositories.get(self.selected_repository).is_none()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
             || !self
+                .workspace
                 .history
                 .commits
                 .iter()
@@ -243,10 +261,10 @@ impl SannyGitApp {
         self.close_tag_log();
         let hash = hash.to_owned();
         self.select_commit(hash.clone());
-        self.history.commit_details_open = true;
-        self.history.reveal_commit = Some(hash);
-        if self.history.history_all_branches {
-            self.history.history_all_branches = false;
+        self.workspace.history.commit_details_open = true;
+        self.workspace.history.reveal_commit = Some(hash);
+        if self.workspace.history.history_all_branches {
+            self.workspace.history.history_all_branches = false;
             self.queue_history_reload();
         }
         true
@@ -254,7 +272,11 @@ impl SannyGitApp {
 
     pub fn open_ref_log(&mut self, tag: String) {
         if self.blocks_reads()
-            || self.repositories.get(self.selected_repository).is_none()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
             || !self
                 .branches
                 .entries
@@ -263,19 +285,25 @@ impl SannyGitApp {
         {
             return;
         }
-        if self.tag_log.as_ref().and_then(|view| view.tag.as_ref()) == Some(&tag) {
+        if self
+            .workspace
+            .tag_log
+            .as_ref()
+            .and_then(|view| view.tag.as_ref())
+            == Some(&tag)
+        {
             self.with_history_window(|app| {
-                if let Some(hash) = app.history.tag_commit().map(str::to_owned) {
-                    app.history.journal_filter.clear();
+                if let Some(hash) = app.workspace.history.tag_commit().map(str::to_owned) {
+                    app.workspace.history.journal_filter.clear();
                     app.select_commit(hash.clone());
-                    app.history.reveal_commit = Some(hash);
+                    app.workspace.history.reveal_commit = Some(hash);
                 }
             });
             return;
         }
         self.close_tag_log();
-        self.history.commit_details_open = false;
-        self.tag_log = Some(View {
+        self.workspace.history.commit_details_open = false;
+        self.workspace.tag_log = Some(View {
             tag: Some(tag),
             commit_details_open: true,
             ..View::default()
@@ -284,21 +312,24 @@ impl SannyGitApp {
     }
 
     pub fn close_tag_log(&mut self) {
-        if let Some(mut view) = self.tag_log.take() {
+        if let Some(mut view) = self.workspace.tag_log.take() {
             view.history_session.clear_view();
         }
     }
 
     pub fn history_window(&self) -> &View {
-        self.tag_log.as_ref().unwrap_or(&self.history)
+        self.workspace
+            .tag_log
+            .as_ref()
+            .unwrap_or(&self.workspace.history)
     }
 
     pub fn with_history_window(&mut self, f: impl FnOnce(&mut Self)) {
-        if let Some(mut view) = self.tag_log.take() {
-            std::mem::swap(&mut self.history, &mut view);
+        if let Some(mut view) = self.workspace.tag_log.take() {
+            std::mem::swap(&mut self.workspace.history, &mut view);
             f(self);
-            std::mem::swap(&mut self.history, &mut view);
-            self.tag_log = Some(view);
+            std::mem::swap(&mut self.workspace.history, &mut view);
+            self.workspace.tag_log = Some(view);
         } else {
             f(self);
         }
@@ -306,56 +337,72 @@ impl SannyGitApp {
 
     pub fn close_history_window(&mut self) {
         self.close_tag_log();
-        self.history.commit_details_open = false;
+        self.workspace.history.commit_details_open = false;
     }
 
     pub(super) fn queue_history_reload(&mut self) {
-        if let Some(cancel) = self.history.history_session.cancel.take() {
+        if let Some(cancel) = self.workspace.history.history_session.cancel.take() {
             crate::git::signal_cancel(&cancel);
-            self.history.history_worker = None;
+            self.workspace.history.history_worker = None;
         }
-        self.history.history_session.generation =
-            self.history.history_session.generation.wrapping_add(1);
-        self.history.history_session.append = false;
-        self.history.history_session.notice = None;
-        self.history.history_pending = true;
-        self.history.history_loading = true;
-        self.history.history_error = None;
+        self.workspace.history.history_session.generation = self
+            .workspace
+            .history
+            .history_session
+            .generation
+            .wrapping_add(1);
+        self.workspace.history.history_session.append = false;
+        self.workspace.history.history_session.notice = None;
+        self.workspace.history.history_pending = true;
+        self.workspace.history.history_loading = true;
+        self.workspace.history.history_error = None;
     }
 
     pub fn reload_history(&mut self) {
-        if self.blocks_reads() || self.repositories.get(self.selected_repository).is_none() {
+        if self.blocks_reads()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
+        {
             return;
         }
         self.queue_history_reload();
-        if self.history.tag.is_none() {
-            self.history.reveal_head_on_reload();
+        if self.workspace.history.tag.is_none() {
+            self.workspace.history.reveal_head_on_reload();
         }
     }
 
     pub(crate) fn history_reload_pending(&self) -> bool {
-        self.history.history_pending || self.history.history_loading
+        self.workspace.history.history_pending || self.workspace.history.history_loading
     }
 
     pub fn history_can_load_more(&self) -> bool {
         !self.blocks_reads()
-            && !self.history.history_loading
-            && !self.history.history_pending
-            && self.repositories.get(self.selected_repository).is_some()
+            && !self.workspace.history.history_loading
+            && !self.workspace.history.history_pending
             && self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some()
+            && self
+                .workspace
                 .history
                 .history_session
                 .cursor
                 .as_ref()
                 .is_some_and(|cursor| {
                     cursor.has_more()
-                        && cursor.all_branches() == self.history.history_all_branches
-                        && cursor.loaded() == self.history.commits.len()
+                        && cursor.all_branches() == self.workspace.history.history_all_branches
+                        && cursor.loaded() == self.workspace.history.commits.len()
                 })
     }
 
     pub fn history_at_limit(&self) -> bool {
-        self.history
+        self.workspace
+            .history
             .history_session
             .cursor
             .as_ref()
@@ -363,91 +410,107 @@ impl SannyGitApp {
     }
 
     pub fn history_cancellable(&self) -> bool {
-        self.history.history_loading
-            && (self.history.history_pending || self.history.history_session.cancel.is_some())
+        self.workspace.history.history_loading
+            && (self.workspace.history.history_pending
+                || self.workspace.history.history_session.cancel.is_some())
     }
 
     pub fn history_notice(&self) -> Option<&str> {
-        self.history.history_session.notice.as_deref()
+        self.workspace.history.history_session.notice.as_deref()
     }
 
     pub fn load_more_history(&mut self) {
         if !self.history_can_load_more() {
             return;
         }
-        self.history.history_session.generation =
-            self.history.history_session.generation.wrapping_add(1);
-        self.history.history_session.append = true;
-        self.history.history_session.notice = None;
-        self.history.history_pending = true;
-        self.history.history_loading = true;
-        self.history.history_error = None;
+        self.workspace.history.history_session.generation = self
+            .workspace
+            .history
+            .history_session
+            .generation
+            .wrapping_add(1);
+        self.workspace.history.history_session.append = true;
+        self.workspace.history.history_session.notice = None;
+        self.workspace.history.history_pending = true;
+        self.workspace.history.history_loading = true;
+        self.workspace.history.history_error = None;
     }
 
     pub fn cancel_history(&mut self) {
         if !self.history_cancellable() {
             return;
         }
-        if let Some(cancel) = self.history.history_session.cancel.take() {
+        if let Some(cancel) = self.workspace.history.history_session.cancel.take() {
             crate::git::signal_cancel(&cancel);
-            self.history.history_worker = None;
+            self.workspace.history.history_worker = None;
         }
-        self.history.history_error = None;
-        self.history.history_session.generation =
-            self.history.history_session.generation.wrapping_add(1);
-        self.history.history_loading = false;
-        self.history.history_pending = false;
-        self.history.history_session.reveal_head = false;
-        self.history.history_session.notice = Some("History loading cancelled; previous rows and selection are retained. Use More or Reload to retry.".into());
+        self.workspace.history.history_error = None;
+        self.workspace.history.history_session.generation = self
+            .workspace
+            .history
+            .history_session
+            .generation
+            .wrapping_add(1);
+        self.workspace.history.history_loading = false;
+        self.workspace.history.history_pending = false;
+        self.workspace.history.history_session.reveal_head = false;
+        self.workspace.history.history_session.notice = Some("History loading cancelled; previous rows and selection are retained. Use More or Reload to retry.".into());
     }
 
     pub(super) fn load_history(&mut self) {
         if self.blocks_reads()
-            || self.history.history_worker.is_some()
-            || !self.history.history_pending
+            || self.workspace.history.history_worker.is_some()
+            || !self.workspace.history.history_pending
         {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
-        let all = self.history.history_all_branches;
-        let tag = self.history.tag.clone();
-        let generation = self.history.history_session.generation;
-        let append = self.history.history_session.append;
-        let cursor = self.history.history_session.cursor.clone();
+        let all = self.workspace.history.history_all_branches;
+        let tag = self.workspace.history.tag.clone();
+        let generation = self.workspace.history.history_session.generation;
+        let append = self.workspace.history.history_session.append;
+        let cursor = self.workspace.history.history_session.cursor.clone();
         let previous = if append {
-            self.history.commits.clone()
+            self.workspace.history.commits.clone()
         } else {
             Vec::new()
         };
-        let requested = self.history.commits.len().max(backend::PAGE_SIZE);
+        let requested = self.workspace.history.commits.len().max(backend::PAGE_SIZE);
         let keep = self
+            .workspace
             .history
             .selected_commit
             .iter()
             .cloned()
             .chain(
-                self.history
+                self.workspace
+                    .history
                     .history_session
                     .anchor
                     .iter()
                     .map(|anchor| anchor.hash.clone()),
             )
             .chain(
-                self.history
+                self.workspace
+                    .history
                     .commits
                     .last()
                     .map(|commit| commit.hash.clone()),
             )
             .collect::<Vec<_>>();
         let cancel = Arc::new(AtomicBool::new(false));
-        self.history.history_session.cancel = Some(cancel.clone());
-        self.history.history_pending = false;
+        self.workspace.history.history_session.cancel = Some(cancel.clone());
+        self.workspace.history.history_pending = false;
         match self.spawn_reader_with_cancel(
             None,
-            self.history.history_session.cancel.clone(),
+            self.workspace.history.history_session.cancel.clone(),
             move |git| {
                 let root = PathBuf::from(&path);
                 let result = if append {
@@ -473,11 +536,11 @@ impl SannyGitApp {
                 }
             },
         ) {
-            Ok(receiver) => self.history.history_worker = Some(receiver),
+            Ok(receiver) => self.workspace.history.history_worker = Some(receiver),
             Err(error) => {
-                self.history.history_session.cancel = None;
-                self.history.history_loading = false;
-                self.history.history_error = Some(error);
+                self.workspace.history.history_session.cancel = None;
+                self.workspace.history.history_loading = false;
+                self.workspace.history.history_error = Some(error);
             }
         }
     }
@@ -491,54 +554,55 @@ impl SannyGitApp {
         result: Result<backend::Page, String>,
     ) {
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
-            || self.history.history_all_branches != all
-            || self.history.history_session.generation != generation
+            || self.workspace.history.history_all_branches != all
+            || self.workspace.history.history_session.generation != generation
         {
             return;
         }
-        self.history.history_loading = false;
-        self.history.history_session.cancel = None;
+        self.workspace.history.history_loading = false;
+        self.workspace.history.history_session.cancel = None;
         match result {
             Ok(page) => {
-                if all && self.history.tag.is_none() {
-                    self.working_tree.refs_token = Some(page.cursor.listed_refs().to_vec());
+                if all && self.workspace.history.tag.is_none() {
+                    self.workspace.working_tree.refs_token =
+                        Some(page.cursor.listed_refs().to_vec());
                 }
                 if !append {
-                    self.history.history_session.restore =
-                        self.history.history_session.anchor.clone();
+                    self.workspace.history.history_session.restore =
+                        self.workspace.history.history_session.anchor.clone();
                 }
-                self.history.commits = page.history.commits;
-                self.history.history_edges = page.history.edges;
-                self.history.history_max_lane = page.history.max_lane;
-                self.history.history_truncated = page.history.truncated;
+                self.workspace.history.commits = page.history.commits;
+                self.workspace.history.history_edges = page.history.edges;
+                self.workspace.history.history_max_lane = page.history.max_lane;
+                self.workspace.history.history_truncated = page.history.truncated;
                 let tag_commit = page.cursor.tag_commit().map(str::to_owned);
-                self.history.history_session.cursor = Some(page.cursor);
-                if std::mem::take(&mut self.history.history_session.reveal_head) {
-                    self.history.reveal_head();
+                self.workspace.history.history_session.cursor = Some(page.cursor);
+                if std::mem::take(&mut self.workspace.history.history_session.reveal_head) {
+                    self.workspace.history.reveal_head();
                 }
-                self.history.history_error = None;
-                self.history.history_session.notice = None;
-                if !self
-                    .history
-                    .commits
-                    .iter()
-                    .any(|commit| Some(&commit.hash) == self.history.selected_commit.as_ref())
-                {
+                self.workspace.history.history_error = None;
+                self.workspace.history.history_session.notice = None;
+                if !self.workspace.history.commits.iter().any(|commit| {
+                    Some(&commit.hash) == self.workspace.history.selected_commit.as_ref()
+                }) {
                     self.clear_commit_preview();
-                    self.history.selected_commit = tag_commit.clone();
-                    self.history.reveal_commit = tag_commit;
-                    self.history.commit_details_open = self.history.selected_commit.is_some();
+                    self.workspace.history.selected_commit = tag_commit.clone();
+                    self.workspace.history.reveal_commit = tag_commit;
+                    self.workspace.history.commit_details_open =
+                        self.workspace.history.selected_commit.is_some();
                 }
             }
-            Err(error) => self.history.history_error = Some(error),
+            Err(error) => self.workspace.history.history_error = Some(error),
         }
     }
 
     pub(super) fn history_refs_match(&self, refs: &[u8]) -> bool {
-        self.history
+        self.workspace
+            .history
             .history_session
             .cursor
             .as_ref()
@@ -546,19 +610,20 @@ impl SannyGitApp {
     }
 
     pub(crate) fn remember_history_scroll(&mut self, hash: String, offset: f32) {
-        self.history.history_session.anchor = Some(Anchor {
+        self.workspace.history.history_session.anchor = Some(Anchor {
             hash,
             offset,
-            filter: self.history.journal_filter.clone(),
+            filter: self.workspace.history.journal_filter.clone(),
         });
     }
 
     pub(crate) fn take_history_scroll(&mut self) -> Option<(String, f32)> {
-        self.history
+        self.workspace
+            .history
             .history_session
             .restore
             .take()
-            .filter(|anchor| anchor.filter == self.history.journal_filter)
+            .filter(|anchor| anchor.filter == self.workspace.history.journal_filter)
             .map(|anchor| (anchor.hash, anchor.offset))
     }
 }
@@ -573,7 +638,7 @@ mod tests {
     fn wait(app: &mut SannyGitApp) {
         app.load_history();
         let deadline = Instant::now() + Duration::from_secs(15);
-        while app.history.history_worker.is_some() {
+        while app.workspace.history.history_worker.is_some() {
             assert!(!app.busy(), "History reads must not disable other controls");
             assert!(Instant::now() < deadline);
             app.poll_view_reads();
@@ -589,7 +654,7 @@ mod tests {
         let snapshot = || crate::git::load(&SYSTEM_GIT, &repo.0);
         app.apply_worker_result(WorkerResult::Repository(snapshot()));
         wait(&mut app);
-        let head = app.history.commits[0].hash.clone();
+        let head = app.workspace.history.commits[0].hash.clone();
         assert_eq!(app.take_history_scroll(), Some((head.clone(), 0.0)));
 
         for (success, committed, succeeded) in [
@@ -601,7 +666,7 @@ mod tests {
             (OperationKind::Checkout, false, true),
             (OperationKind::StashApplied, false, true),
         ] {
-            app.history.journal_filter = "hidden".into();
+            app.workspace.history.journal_filter = "hidden".into();
             app.remember_history_scroll(head.clone(), 8.0);
             app.apply_worker_result(WorkerResult::Operation {
                 committed,
@@ -621,7 +686,7 @@ mod tests {
                 Some((head.clone(), if reveal { 0.0 } else { 8.0 }))
             );
             assert_eq!(
-                app.history.journal_filter,
+                app.workspace.history.journal_filter,
                 if reveal { "" } else { "hidden" }
             );
         }
@@ -632,12 +697,14 @@ mod tests {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         let head = "a".repeat(40);
         let other = "b".repeat(40);
-        app.repositories.push(crate::models::Repository {
-            name: "Repo".into(),
-            path: "/repo".into(),
-        });
-        app.selected_repository = 0;
-        app.history.commits = vec![
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Repo".into(),
+                path: "/repo".into(),
+            });
+        app.repository_list.selected_repository = 0;
+        app.workspace.history.commits = vec![
             crate::models::Commit::new(
                 "Head",
                 String::new(),
@@ -670,18 +737,24 @@ mod tests {
             current: true,
             kind: crate::models::RefKind::Local,
         });
-        app.history.journal_filter = "noise".into();
-        app.tag_log = Some(View {
+        app.workspace.history.journal_filter = "noise".into();
+        app.workspace.tag_log = Some(View {
             tag: Some("refs/tags/v1".into()),
             commit_details_open: true,
             ..View::default()
         });
         app.open_head_log();
-        assert!(app.tag_log.is_none());
-        assert!(app.history.commit_details_open);
-        assert_eq!(app.history.selected_commit.as_deref(), Some(head.as_str()));
-        assert!(app.history.journal_filter.is_empty());
-        assert_eq!(app.history.reveal_commit.as_deref(), Some(head.as_str()));
+        assert!(app.workspace.tag_log.is_none());
+        assert!(app.workspace.history.commit_details_open);
+        assert_eq!(
+            app.workspace.history.selected_commit.as_deref(),
+            Some(head.as_str())
+        );
+        assert!(app.workspace.history.journal_filter.is_empty());
+        assert_eq!(
+            app.workspace.history.reveal_commit.as_deref(),
+            Some(head.as_str())
+        );
     }
 
     #[test]
@@ -708,8 +781,8 @@ mod tests {
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
         wait(&mut app);
-        app.history.selected_commit = Some(head.clone());
-        app.history.journal_filter = "Main only".into();
+        app.workspace.history.selected_commit = Some(head.clone());
+        app.workspace.history.journal_filter = "Main only".into();
         for (reference, name) in [
             ("refs/tags/v1", "v1"),
             ("refs/remotes/origin/release", "origin/release"),
@@ -744,9 +817,10 @@ mod tests {
                 .commits
                 .iter()
                 .any(|commit| commit.subject() == "Unrelated only"));
-            assert_eq!(app.history.selected_commit.as_ref(), Some(&head));
-            assert_eq!(app.history.journal_filter, "Main only");
+            assert_eq!(app.workspace.history.selected_commit.as_ref(), Some(&head));
+            assert_eq!(app.workspace.history.journal_filter, "Main only");
             assert!(!app
+                .workspace
                 .history
                 .commits
                 .iter()
@@ -763,7 +837,7 @@ mod tests {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         wait(&mut app);
-        assert_eq!(app.history.commits.len(), backend::PAGE_SIZE);
+        assert_eq!(app.workspace.history.commits.len(), backend::PAGE_SIZE);
         assert!(app.history_can_load_more());
         assert!(app.take_history_scroll().is_some());
         (repo, app)
@@ -773,22 +847,31 @@ mod tests {
     fn appending_preserves_loaded_rows_selection_preview_draft_and_scroll_anchor() {
         let (_repo, mut app) = opened();
         let hashes = app
+            .workspace
             .history
             .commits
             .iter()
             .map(|commit| commit.hash.clone())
             .collect::<Vec<_>>();
         app.select_commit(hashes[450].clone());
-        app.commit.message = "Keep draft".into();
-        app.history.commit_preview = Some(DiffPreview::new("+selected commit diff\n"));
-        let preview = app.history.commit_preview.as_ref().unwrap().lines.as_ptr();
+        app.workspace.commit.message = "Keep draft".into();
+        app.workspace.history.commit_preview = Some(DiffPreview::new("+selected commit diff\n"));
+        let preview = app
+            .workspace
+            .history
+            .commit_preview
+            .as_ref()
+            .unwrap()
+            .lines
+            .as_ptr();
         app.remember_history_scroll(hashes[400].clone(), 7.0);
         app.load_more_history();
         wait(&mut app);
-        assert_eq!(app.history.commits.len(), 620);
+        assert_eq!(app.workspace.history.commits.len(), 620);
         assert!(!app.history_can_load_more());
         assert_eq!(
-            app.history
+            app.workspace
+                .history
                 .commits
                 .iter()
                 .take(backend::PAGE_SIZE)
@@ -797,16 +880,23 @@ mod tests {
             hashes
         );
         assert_eq!(
-            app.history.selected_commit.as_deref(),
+            app.workspace.history.selected_commit.as_deref(),
             Some(hashes[450].as_str())
         );
         assert_eq!(
-            app.history.commit_preview.as_ref().unwrap().lines.as_ptr(),
+            app.workspace
+                .history
+                .commit_preview
+                .as_ref()
+                .unwrap()
+                .lines
+                .as_ptr(),
             preview
         );
-        assert_eq!(app.commit.message, "Keep draft");
+        assert_eq!(app.workspace.commit.message, "Keep draft");
         assert!(app.take_history_scroll().is_none());
         assert!(app
+            .workspace
             .history
             .history_edges
             .iter()
@@ -816,33 +906,45 @@ mod tests {
     #[test]
     fn cancellation_discards_late_pages_and_retry_does_not_duplicate_rows() {
         let (repo, mut app) = opened();
-        app.history.selected_commit = Some(app.history.commits[400].hash.clone());
-        let selected = app.history.selected_commit.clone();
+        app.workspace.history.selected_commit =
+            Some(app.workspace.history.commits[400].hash.clone());
+        let selected = app.workspace.history.selected_commit.clone();
         app.load_more_history();
         app.load_history();
-        let generation = app.history.history_session.generation;
-        let flag = app.history.history_session.cancel.clone().unwrap();
+        let generation = app.workspace.history.history_session.generation;
+        let flag = app
+            .workspace
+            .history
+            .history_session
+            .cancel
+            .clone()
+            .unwrap();
         app.cancel_history();
         assert!(flag.load(std::sync::atomic::Ordering::Relaxed));
         assert!(!app.busy());
-        assert_eq!(app.history.commits.len(), 500);
-        assert_eq!(app.history.selected_commit, selected);
+        assert_eq!(app.workspace.history.commits.len(), 500);
+        assert_eq!(app.workspace.history.selected_commit, selected);
         assert!(app.history_notice().is_some());
         let page = backend::more(
             &SYSTEM_GIT,
             &repo.0,
-            app.history.history_session.cursor.as_ref().unwrap(),
-            app.history.commits.clone(),
+            app.workspace
+                .history
+                .history_session
+                .cursor
+                .as_ref()
+                .unwrap(),
+            app.workspace.history.commits.clone(),
             &AtomicBool::new(false),
         )
         .unwrap();
-        let path = app.repositories[0].path.clone();
+        let path = app.repository_list.repositories[0].path.clone();
         app.apply_history(path, false, generation, true, Ok(page));
-        assert_eq!(app.history.commits.len(), 500);
+        assert_eq!(app.workspace.history.commits.len(), 500);
         app.load_more_history();
         wait(&mut app);
-        assert_eq!(app.history.commits.len(), 620);
-        assert_eq!(app.history.selected_commit, selected);
+        assert_eq!(app.workspace.history.commits.len(), 620);
+        assert_eq!(app.workspace.history.selected_commit, selected);
         assert!(app.history_notice().is_none());
     }
 
@@ -851,10 +953,10 @@ mod tests {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.queue_history_reload();
         let (sender, receiver) = std::sync::mpsc::channel();
-        app.worker = Some(receiver.into());
+        app.tasks.worker = Some(receiver.into());
         app.cancel_history();
         assert!(app.busy());
-        assert!(!app.history.history_pending && !app.history.history_loading);
+        assert!(!app.workspace.history.history_pending && !app.workspace.history.history_loading);
         sender
             .send(WorkerResult::AmendMessage(Ok((
                 "a".repeat(40),
@@ -868,38 +970,39 @@ mod tests {
     #[test]
     fn stale_head_keeps_rows_until_reload_which_retains_deep_selection() {
         let (repo, mut app) = opened();
-        let selected = app.history.commits[499].hash.clone();
-        let anchor = app.history.commits[490].hash.clone();
-        app.history.selected_commit = Some(selected.clone());
+        let selected = app.workspace.history.commits[499].hash.clone();
+        let anchor = app.workspace.history.commits[490].hash.clone();
+        app.workspace.history.selected_commit = Some(selected.clone());
         app.remember_history_scroll(anchor.clone(), 7.0);
         repo.git(&["commit", "--allow-empty", "-m", "External HEAD"]);
         app.load_more_history();
         wait(&mut app);
         assert!(app
+            .workspace
             .history
             .history_error
             .as_deref()
             .unwrap()
             .contains("History changed"));
-        assert_eq!(app.history.commits.len(), 500);
+        assert_eq!(app.workspace.history.commits.len(), 500);
         assert_eq!(
-            app.history.selected_commit.as_deref(),
+            app.workspace.history.selected_commit.as_deref(),
             Some(selected.as_str())
         );
         app.reload_history();
         wait(&mut app);
-        assert!(app.history.history_error.is_none());
-        assert_eq!(app.history.commits.len(), 501);
-        assert_eq!(app.history.commits[500].hash, selected);
-        let head = app.history.commits[0].hash.clone();
+        assert!(app.workspace.history.history_error.is_none());
+        assert_eq!(app.workspace.history.commits.len(), 501);
+        assert_eq!(app.workspace.history.commits[500].hash, selected);
+        let head = app.workspace.history.commits[0].hash.clone();
         assert_eq!(app.take_history_scroll(), Some((head, 0.0)));
     }
 
     #[test]
     fn scope_generation_and_repository_changes_reject_late_valid_pages() {
         let (repo, mut app) = opened();
-        let path = app.repositories[0].path.clone();
-        let generation = app.history.history_session.generation;
+        let path = app.repository_list.repositories[0].path.clone();
+        let generation = app.workspace.history.history_session.generation;
         let page = backend::reload(
             &SYSTEM_GIT,
             &repo.0,
@@ -909,12 +1012,12 @@ mod tests {
             &AtomicBool::new(false),
         )
         .unwrap();
-        app.history.history_all_branches = true;
+        app.workspace.history.history_all_branches = true;
         app.queue_history_reload();
         app.apply_history(path.clone(), false, generation, false, Ok(page));
-        assert!(app.history.history_pending);
+        assert!(app.workspace.history.history_pending);
         app.close_repository(true);
-        assert!(app.history.commits.is_empty());
+        assert!(app.workspace.history.commits.is_empty());
         let page = backend::reload(
             &SYSTEM_GIT,
             &repo.0,
@@ -927,11 +1030,11 @@ mod tests {
         app.apply_history(
             path,
             true,
-            app.history.history_session.generation,
+            app.workspace.history.history_session.generation,
             false,
             Ok(page),
         );
-        assert!(app.history.commits.is_empty());
+        assert!(app.workspace.history.commits.is_empty());
     }
 
     #[test]
@@ -942,10 +1045,11 @@ mod tests {
             for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
                 for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
                     let (repo, mut app) = opened();
-                    app.theme = theme;
-                    app.interface_style = style;
-                    app.history.selected_commit = Some(app.history.commits[0].hash.clone());
-                    let selected = app.history.selected_commit.clone();
+                    app.settings.theme = theme;
+                    app.settings.interface_style = style;
+                    app.workspace.history.selected_commit =
+                        Some(app.workspace.history.commits[0].hash.clone());
+                    let selected = app.workspace.history.selected_commit.clone();
                     let ctx = Context::default();
                     crate::theme::install_fonts(&ctx);
                     egui_extras::install_image_loaders(&ctx);
@@ -1008,9 +1112,9 @@ mod tests {
                     app.reload_history();
                     assert_eq!(before, rows(&render(&mut app, vec![])));
                     wait(&mut app);
-                    assert!(app.history.history_error.is_none());
-                    assert_eq!(app.history.commits.len(), 501);
-                    assert_eq!(app.history.selected_commit, selected);
+                    assert!(app.workspace.history.history_error.is_none());
+                    assert_eq!(app.workspace.history.commits.len(), 501);
+                    assert_eq!(app.workspace.history.selected_commit, selected);
                     for _ in 0..3 {
                         render(&mut app, vec![]);
                     }
@@ -1069,7 +1173,8 @@ mod tests {
                 },
             ],
         );
-        app.history.history_session.restore = app.history.history_session.anchor.clone();
+        app.workspace.history.history_session.restore =
+            app.workspace.history.history_session.anchor.clone();
         let passes = ctx.cumulative_pass_nr();
         render(
             &mut app,
@@ -1084,21 +1189,23 @@ mod tests {
             ],
         );
         assert!(ctx.cumulative_pass_nr() >= passes + 2);
-        assert!(app.history.history_pending && app.history.history_loading);
+        assert!(app.workspace.history.history_pending && app.workspace.history.history_loading);
         assert!(app.history_notice().is_none());
-        assert_eq!(app.history.commits.len(), 500);
+        assert_eq!(app.workspace.history.commits.len(), 500);
     }
 
     #[test]
     fn journal_commit_log_replaces_a_ref_log_and_reveals_that_commit() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         let hash = "c".repeat(40);
-        app.repositories.push(crate::models::Repository {
-            name: "Repo".into(),
-            path: "/repo".into(),
-        });
-        app.selected_repository = 0;
-        app.history.commits = vec![crate::models::Commit::new(
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Repo".into(),
+                path: "/repo".into(),
+            });
+        app.repository_list.selected_repository = 0;
+        app.workspace.history.commits = vec![crate::models::Commit::new(
             "Chosen",
             String::new(),
             String::new(),
@@ -1107,24 +1214,36 @@ mod tests {
             Vec::new(),
             0,
         )];
-        app.tag_log = Some(View {
+        app.workspace.tag_log = Some(View {
             tag: Some("refs/tags/v1".into()),
             commit_details_open: true,
             ..View::default()
         });
         assert!(app.open_commit_history(&hash));
-        assert!(app.tag_log.is_none());
-        assert!(app.history.commit_details_open);
-        assert_eq!(app.history.selected_commit.as_deref(), Some(hash.as_str()));
-        assert_eq!(app.history.reveal_commit.as_deref(), Some(hash.as_str()));
-        assert!(!app.history.history_all_branches);
-        assert!(!app.history.history_pending);
+        assert!(app.workspace.tag_log.is_none());
+        assert!(app.workspace.history.commit_details_open);
+        assert_eq!(
+            app.workspace.history.selected_commit.as_deref(),
+            Some(hash.as_str())
+        );
+        assert_eq!(
+            app.workspace.history.reveal_commit.as_deref(),
+            Some(hash.as_str())
+        );
+        assert!(!app.workspace.history.history_all_branches);
+        assert!(!app.workspace.history.history_pending);
         assert!(!app.open_commit_history("missing"));
-        assert_eq!(app.history.selected_commit.as_deref(), Some(hash.as_str()));
-        app.history.history_all_branches = true;
+        assert_eq!(
+            app.workspace.history.selected_commit.as_deref(),
+            Some(hash.as_str())
+        );
+        app.workspace.history.history_all_branches = true;
         assert!(app.open_commit_history(&hash));
-        assert!(!app.history.history_all_branches);
-        assert!(app.history.history_pending && app.history.history_loading);
-        assert_eq!(app.history.reveal_commit.as_deref(), Some(hash.as_str()));
+        assert!(!app.workspace.history.history_all_branches);
+        assert!(app.workspace.history.history_pending && app.workspace.history.history_loading);
+        assert_eq!(
+            app.workspace.history.reveal_commit.as_deref(),
+            Some(hash.as_str())
+        );
     }
 }

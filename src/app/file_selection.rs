@@ -176,42 +176,47 @@ fn preview_unstage(rows: &[IndexRow], paths: &[String]) -> Vec<crate::models::Ch
 
 impl SannyGitApp {
     pub fn change_is_selected(&self, index: usize) -> bool {
-        self.changes.get(index).is_some_and(|change| {
-            if self.selection.paths.is_empty() {
-                self.selection.active == index
+        self.workspace.changes.get(index).is_some_and(|change| {
+            if self.workspace.selection.paths.is_empty() {
+                self.workspace.selection.active == index
             } else {
-                self.selection.paths.contains(&change.path)
+                self.workspace.selection.paths.contains(&change.path)
             }
         })
     }
 
     pub fn selected_change_indices(&self) -> Vec<usize> {
-        (0..self.changes.len())
+        (0..self.workspace.changes.len())
             .filter(|&index| self.change_is_selected(index))
             .collect()
     }
 
     pub fn select_change(&mut self, index: usize, toggle: bool, extend: bool, visible: &[usize]) {
-        let previous = self.selection.active;
-        self.selection
-            .select(&self.changes, index, toggle, extend, visible);
-        if self.selection.active != previous {
-            self.diff_line_selection.clear();
+        let previous = self.workspace.selection.active;
+        self.workspace
+            .selection
+            .select(&self.workspace.changes, index, toggle, extend, visible);
+        if self.workspace.selection.active != previous {
+            self.workspace.diff_line_selection.clear();
         }
     }
 
     pub(super) fn retain_change_selection(&mut self) {
-        self.selection.retain(&self.changes);
+        self.workspace.selection.retain(&self.workspace.changes);
     }
 
     pub fn can_ignore_selected_changes(&self) -> bool {
         let selected = self.selected_change_indices();
         !self.busy()
-            && self.state_current
-            && self.repositories.get(self.selected_repository).is_some()
+            && self.view_is_current()
+            && self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some()
             && !selected.is_empty()
             && selected.iter().all(|&index| {
-                let change = &self.changes[index];
+                let change = &self.workspace.changes[index];
                 change.kind == ChangeKind::Untracked
                     && crate::git::ignore_pattern(&change.path).is_ok()
             })
@@ -224,7 +229,7 @@ impl SannyGitApp {
         let paths: Vec<_> = self
             .selected_change_indices()
             .into_iter()
-            .map(|index| self.changes[index].path.clone())
+            .map(|index| self.workspace.changes[index].path.clone())
             .collect();
         let first = Path::new(&paths[0]);
         let parent = first.parent().filter(|parent| {
@@ -238,8 +243,10 @@ impl SannyGitApp {
             .filter(|extension| !extension.is_empty())
             .map(|extension| format!("*.{extension}"))
             .unwrap_or_default();
-        self.ignore_dialog = Some(IgnoreDialog {
-            root: self.repositories[self.selected_repository].path.clone(),
+        self.dialogs.ignore_dialog = Some(IgnoreDialog {
+            root: self.repository_list.repositories[self.repository_list.selected_repository]
+                .path
+                .clone(),
             parent: parent.map(Path::to_path_buf),
             use_parent: parent.is_some_and(|path| !path.as_os_str().is_empty()),
             paths,
@@ -249,14 +256,15 @@ impl SannyGitApp {
     }
 
     pub fn confirm_ignore(&mut self) {
-        let Some(dialog) = &self.ignore_dialog else {
+        let Some(dialog) = &self.dialogs.ignore_dialog else {
             return;
         };
         if self.busy()
-            || !self.state_current
+            || !self.view_is_current()
             || self
+                .repository_list
                 .repositories
-                .get(self.selected_repository)
+                .get(self.repository_list.selected_repository)
                 .map(|repo| &repo.path)
                 != Some(&dialog.root)
             || (dialog.use_pattern
@@ -288,10 +296,15 @@ impl SannyGitApp {
         let selected = self.selected_change_indices();
         !selected.is_empty()
             && !self.busy()
-            && self.state_current
-            && self.repositories.get(self.selected_repository).is_some()
+            && self.view_is_current()
+            && self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some()
             && selected.iter().all(|&i| {
-                self.changes[i].kind != ChangeKind::Conflicted || (self.merging && staged)
+                self.workspace.changes[i].kind != ChangeKind::Conflicted
+                    || (self.workspace.merging && staged)
             })
             && selected.iter().any(|&i| self.staging_allowed(i, staged))
     }
@@ -304,7 +317,7 @@ impl SannyGitApp {
             .selected_change_indices()
             .into_iter()
             .filter(|&i| self.staging_allowed(i, staged))
-            .map(|i| self.changes[i].path.clone())
+            .map(|i| self.workspace.changes[i].path.clone())
             .collect();
         self.update_index(paths, staged);
     }
@@ -320,7 +333,8 @@ impl SannyGitApp {
         if !staged {
             // Unstaging a rename can recreate a separate row for its source.
             refresh_paths.extend(
-                self.changes
+                self.workspace
+                    .changes
                     .iter()
                     .filter(|row| row.kind == ChangeKind::Renamed && paths.contains(&row.path))
                     .filter_map(|row| row.original_path.clone()),
@@ -329,16 +343,17 @@ impl SannyGitApp {
             refresh_paths.dedup();
         }
         let selected = self
+            .workspace
             .changes
-            .get(self.selection.active)
+            .get(self.workspace.selection.active)
             .map(|c| c.path.clone());
-        let ignore_whitespace = self.preferences.diff_ignore_whitespace;
-        let show_ignored = self.preferences.show_ignored_files;
+        let ignore_whitespace = self.settings.preferences.diff_ignore_whitespace;
+        let show_ignored = self.settings.preferences.show_ignored_files;
         // The file list already shows this HEAD. Unstage does not ask Git again.
         let has_head = !self.branches.head_commit.is_empty();
-        let rows = index_rows(&self.changes, &paths);
-        let git = GitContext::new(self.preferences.git_executable.clone());
-        let repaint = self.index_repaint.clone();
+        let rows = index_rows(&self.workspace.changes, &paths);
+        let git = GitContext::new(self.settings.preferences.git_executable.clone());
+        let repaint = self.tasks.index_repaint.clone();
         let worker = TaskHandle::spawn_channel(
             "sannygit-index",
             repaint.clone(),
@@ -461,14 +476,14 @@ impl SannyGitApp {
         match worker {
             Ok(receiver) => {
                 // Keep immutable previews and history reads while replacing stale working-tree reads.
-                self.working_tree.invalidate();
-                self.diff_worker = None;
-                self.worker = Some(receiver);
+                self.workspace.working_tree.invalidate();
+                self.tasks.diff_worker = None;
+                self.tasks.worker = Some(receiver);
                 self.finish_operation_launch(launch, true);
             }
             Err(error) => {
-                self.error = Some(format!("Cannot start index worker: {error}"));
-                self.status = "Operation failed".into();
+                self.workspace.error = Some(format!("Cannot start index worker: {error}"));
+                self.workspace.status = "Operation failed".into();
                 self.finish_operation_launch(launch, false);
             }
         }
@@ -485,7 +500,7 @@ impl SannyGitApp {
             .into_iter()
             .map(|change| (change.path.clone(), change))
             .collect();
-        for row in &mut self.changes {
+        for row in &mut self.workspace.changes {
             if let Some(change) = changed.remove(&row.path) {
                 row.staged = change.staged;
                 row.unstaged = change.unstaged;
@@ -500,18 +515,18 @@ impl SannyGitApp {
         }
         let mut new_rows: Vec<_> = changed.into_values().collect();
         new_rows.sort_unstable_by(|left, right| left.path.cmp(&right.path));
-        self.changes.extend(new_rows);
-        self.status = if staged {
+        self.workspace.changes.extend(new_rows);
+        self.workspace.status = if staged {
             "File staged"
         } else {
             "Index updated"
         }
         .into();
         if staged
-            && self.preferences.staged_only_after_staging
-            && self.changes.iter().any(|row| row.staged)
+            && self.settings.preferences.staged_only_after_staging
+            && self.workspace.changes.iter().any(|row| row.staged)
         {
-            self.commit.contents = git::CommitContents::Staged;
+            self.workspace.commit.contents = git::CommitContents::Staged;
         }
         self.update_commit_contents_after_refresh(false);
     }
@@ -527,8 +542,8 @@ mod tests {
     #[test]
     fn toggles_ranges_and_refresh_keep_selection_by_path() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
-        app.changes = crate::mock_data::changes();
-        let visible = (0..app.changes.len()).collect::<Vec<_>>();
+        app.workspace.changes = crate::mock_data::changes();
+        let visible = (0..app.workspace.changes.len()).collect::<Vec<_>>();
         app.select_change(1, false, false, &visible);
         app.select_change(3, true, false, &visible);
         assert_eq!(app.selected_change_indices(), vec![1, 3]);
@@ -540,12 +555,12 @@ mod tests {
         app.select_change(0, false, false, &visible);
         app.select_change(4, false, true, &visible);
         assert_eq!(app.selected_change_indices(), visible);
-        let paths = app.selection.paths.clone();
-        app.changes.reverse();
+        let paths = app.workspace.selection.paths.clone();
+        app.workspace.changes.reverse();
         app.retain_change_selection();
-        assert_eq!(app.selection.paths, paths);
-        assert!(app.change_is_selected(app.selection.active));
-        app.changes.clear();
+        assert_eq!(app.workspace.selection.paths, paths);
+        assert!(app.change_is_selected(app.workspace.selection.active));
+        app.workspace.changes.clear();
         app.retain_change_selection();
         assert!(app.selected_change_indices().is_empty());
     }
@@ -562,18 +577,19 @@ mod tests {
 
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        let visible = (0..app.changes.len()).collect::<Vec<_>>();
+        let visible = (0..app.workspace.changes.len()).collect::<Vec<_>>();
         app.select_change(visible[0], false, false, &visible);
         app.select_change(visible[1], true, false, &visible);
         app.set_selected_staged(true);
-        assert_eq!(app.status, "Staging?");
+        assert_eq!(app.workspace.status, "Staging?");
         assert!(app
+            .workspace
             .changes
             .iter()
             .any(|row| row.path == "new" && !row.staged));
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        while app.status == "Staging?" {
+        while app.workspace.status == "Staging?" {
             app.poll_worker();
             assert!(
                 std::time::Instant::now() < deadline,
@@ -581,14 +597,16 @@ mod tests {
             );
             std::thread::yield_now();
         }
-        assert_eq!(app.status, "File staged");
+        assert_eq!(app.workspace.status, "File staged");
         assert!(app.busy(), "Full refresh is still pending");
-        assert!(!app.state_current);
+        assert!(!app.view_is_current());
         assert!(app
+            .workspace
             .changes
             .iter()
             .any(|row| row.path == "new" && row.staged && !row.unstaged));
         assert!(app
+            .workspace
             .changes
             .iter()
             .any(|row| row.path == "reverted" && !row.staged));
@@ -600,10 +618,10 @@ mod tests {
             );
             std::thread::yield_now();
         }
-        assert!(app.state_current);
-        assert!(app.error.is_none());
-        assert_eq!(app.changes.len(), 1);
-        assert_eq!(app.changes[0].path, "new");
+        assert!(app.view_is_current());
+        assert!(app.workspace.error.is_none());
+        assert_eq!(app.workspace.changes.len(), 1);
+        assert_eq!(app.workspace.changes[0].path, "new");
     }
 
     #[test]
@@ -614,13 +632,13 @@ mod tests {
         repo.git(&["mv", "old", "new"]);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        assert_eq!(app.changes[0].kind, ChangeKind::Renamed);
+        assert_eq!(app.workspace.changes[0].kind, ChangeKind::Renamed);
 
         app.set_staged(0, false);
-        assert_eq!(app.status, "Unstaging?");
-        assert!(app.changes[0].staged);
+        assert_eq!(app.workspace.status, "Unstaging?");
+        assert!(app.workspace.changes[0].staged);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        while app.status == "Unstaging?" {
+        while app.workspace.status == "Unstaging?" {
             app.poll_worker();
             assert!(
                 std::time::Instant::now() < deadline,
@@ -628,14 +646,20 @@ mod tests {
             );
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert_eq!(app.status, "Index updated");
+        assert_eq!(app.workspace.status, "Index updated");
         assert!(app.busy(), "Full refresh is still pending");
-        assert!(app.changes.iter().all(|row| !row.staged && row.unstaged));
         assert!(app
+            .workspace
+            .changes
+            .iter()
+            .all(|row| !row.staged && row.unstaged));
+        assert!(app
+            .workspace
             .changes
             .iter()
             .any(|row| row.path == "old" && row.kind == ChangeKind::Deleted));
         assert!(app
+            .workspace
             .changes
             .iter()
             .any(|row| row.path == "new" && row.kind == ChangeKind::Untracked));
@@ -656,13 +680,13 @@ mod tests {
         assert!(app.branches.head_commit.is_empty());
         app.set_staged(0, false);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        while app.status == "Unstaging?" {
+        while app.workspace.status == "Unstaging?" {
             app.poll_worker();
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert_eq!(app.status, "Index updated");
-        assert!(app.changes.iter().any(|row| {
+        assert_eq!(app.workspace.status, "Index updated");
+        assert!(app.workspace.changes.iter().any(|row| {
             row.path == "new" && row.kind == ChangeKind::Untracked && !row.staged && row.unstaged
         }));
         assert_eq!(
@@ -683,21 +707,25 @@ mod tests {
         repo.git(&["add", "--", "selected", "other"]);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        let root = PathBuf::from(&app.repositories[app.selected_repository].path);
+        let root = PathBuf::from(
+            &app.repository_list.repositories[app.repository_list.selected_repository].path,
+        );
         let counter = crate::test_support::GitCommandCount::new(&root);
         let selected = app
+            .workspace
             .changes
             .iter()
             .position(|row| row.path == "selected")
             .unwrap();
         let other = app
+            .workspace
             .changes
             .iter()
             .position(|row| row.path == "other")
             .unwrap();
-        app.selection.active = selected;
-        app.selection.paths.clear();
-        app.selection.paths.insert("selected".into());
+        app.workspace.selection.active = selected;
+        app.workspace.selection.paths.clear();
+        app.workspace.selection.paths.insert("selected".into());
         app.set_staged(other, false);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
         while app.busy() {
@@ -705,9 +733,10 @@ mod tests {
             app.poll_worker();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert!(app.state_current);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert!(app.view_is_current());
         assert!(app
+            .workspace
             .changes
             .iter()
             .any(|row| row.path == "other" && !row.staged));
@@ -720,13 +749,14 @@ mod tests {
             app.poll_worker();
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
         assert_eq!(
             counter.get() - before,
             3,
             "a selected modified unstage is reset plus two diffs"
         );
         assert!(app
+            .workspace
             .changes
             .iter()
             .any(|row| row.path == "selected" && !row.staged && row.unstaged));

@@ -57,9 +57,7 @@ pub enum ResultMessage {
 
 impl SannyGitApp {
     pub fn stash_allowed(&self) -> bool {
-        !self.busy()
-            && self.state_current
-            && self.repositories.get(self.selected_repository).is_some()
+        self.allows(super::Action::MutateOpen)
     }
 
     pub fn open_stashes(&mut self) {
@@ -74,9 +72,9 @@ impl SannyGitApp {
         let selected = self.selected_change_indices();
         self.stash_allowed()
             && !selected.is_empty()
-            && selected
-                .iter()
-                .all(|&index| self.changes[index].kind != crate::models::ChangeKind::Conflicted)
+            && selected.iter().all(|&index| {
+                self.workspace.changes[index].kind != crate::models::ChangeKind::Conflicted
+            })
     }
 
     pub fn open_stash_selection(&mut self) {
@@ -86,16 +84,16 @@ impl SannyGitApp {
         let selected = self.selected_change_indices();
         let paths: Vec<_> = selected
             .iter()
-            .map(|&index| self.changes[index].path.clone())
+            .map(|&index| self.workspace.changes[index].path.clone())
             .collect();
         let include_untracked = selected.iter().any(|&index| {
             matches!(
-                self.changes[index].kind,
+                self.workspace.changes[index].kind,
                 crate::models::ChangeKind::Untracked | crate::models::ChangeKind::Ignored
             )
         });
         self.open_stash_dialog(false);
-        if let Some(dialog) = &mut self.stash_dialog {
+        if let Some(dialog) = &mut self.dialogs.stash_dialog {
             dialog.paths = paths;
             dialog.include_untracked = include_untracked;
             dialog.status = "Preview the selected files before saving.".into();
@@ -106,10 +104,12 @@ impl SannyGitApp {
         if !self.stash_allowed() {
             return;
         }
-        self.stash_dialog = Some(Dialog {
+        self.dialogs.stash_dialog = Some(Dialog {
             managing,
             preview_expanded: false,
-            path: self.repositories[self.selected_repository].path.clone(),
+            path: self.repository_list.repositories[self.repository_list.selected_repository]
+                .path
+                .clone(),
             entries: Vec::new(),
             selected: None,
             entries_current: false,
@@ -138,7 +138,7 @@ impl SannyGitApp {
         if self.busy() {
             return;
         }
-        if let Some(dialog) = &mut self.stash_dialog {
+        if let Some(dialog) = &mut self.dialogs.stash_dialog {
             dialog.entries_current = false;
             dialog.reload_pending = true;
             dialog.error = None;
@@ -152,7 +152,7 @@ impl SannyGitApp {
         if self.busy() {
             return;
         }
-        let Some(dialog) = &mut self.stash_dialog else {
+        let Some(dialog) = &mut self.dialogs.stash_dialog else {
             return;
         };
         if !dialog.reload_pending {
@@ -167,8 +167,8 @@ impl SannyGitApp {
             ))),
             path,
         }) {
-            if let Some(dialog) = &mut self.stash_dialog {
-                dialog.error = self.error.clone();
+            if let Some(dialog) = &mut self.dialogs.stash_dialog {
+                dialog.error = self.workspace.error.clone();
             }
         }
     }
@@ -177,7 +177,7 @@ impl SannyGitApp {
         if !self.stash_allowed() {
             return;
         }
-        let Some(dialog) = &mut self.stash_dialog else {
+        let Some(dialog) = &mut self.dialogs.stash_dialog else {
             return;
         };
         let entry = dialog.selected_entry().cloned();
@@ -217,7 +217,7 @@ impl SannyGitApp {
         if !self.stash_allowed() {
             return;
         }
-        let Some(dialog) = &mut self.stash_dialog else {
+        let Some(dialog) = &mut self.dialogs.stash_dialog else {
             return;
         };
         let entry_ready = dialog.entries_current
@@ -290,6 +290,7 @@ impl SannyGitApp {
 
     pub(super) fn apply_stash_result(&mut self, path: String, result: ResultMessage) {
         let Some(dialog) = self
+            .dialogs
             .stash_dialog
             .as_mut()
             .filter(|dialog| crate::repository::same_path(&dialog.path, &path))
@@ -380,34 +381,41 @@ mod tests {
         repo.write("new", "new\n");
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        app.commit.message = "Commit draft remains".into();
+        app.workspace.commit.message = "Commit draft remains".into();
         app.open_stashes();
         wait(&mut app);
         app.run_stash(Action::Save);
         assert!(!app.busy());
         assert!(backend::list(&SYSTEM_GIT, &repo.0).unwrap().is_empty());
-        app.stash_dialog.as_mut().unwrap().include_untracked = true;
+        app.dialogs.stash_dialog.as_mut().unwrap().include_untracked = true;
         app.preview_stash(true);
         wait(&mut app);
-        assert!(app.stash_dialog.as_ref().unwrap().prepared_save.is_some());
+        assert!(app
+            .dialogs
+            .stash_dialog
+            .as_ref()
+            .unwrap()
+            .prepared_save
+            .is_some());
         app.run_stash(Action::Save);
         assert!(!app.modal_dialog_open());
         wait(&mut app);
-        assert!(app.error.is_none());
-        assert_eq!(app.status, "Stash saved");
-        assert!(app.changes.is_empty());
-        assert_eq!(app.commit.message, "Commit draft remains");
-        assert!(app.stash_dialog.is_none());
+        assert!(app.workspace.error.is_none());
+        assert_eq!(app.workspace.status, "Stash saved");
+        assert!(app.workspace.changes.is_empty());
+        assert_eq!(app.workspace.commit.message, "Commit draft remains");
+        assert!(app.dialogs.stash_dialog.is_none());
         app.open_stashes();
         wait(&mut app);
-        assert_eq!(app.stash_dialog.as_ref().unwrap().entries.len(), 1);
-        app.stash_dialog.as_mut().unwrap().selected = Some(0);
+        assert_eq!(app.dialogs.stash_dialog.as_ref().unwrap().entries.len(), 1);
+        app.dialogs.stash_dialog.as_mut().unwrap().selected = Some(0);
         app.run_stash(Action::Apply);
         assert!(!app.busy());
-        assert!(app.changes.is_empty());
+        assert!(app.workspace.changes.is_empty());
         app.preview_stash(false);
         wait(&mut app);
         let selected = app
+            .dialogs
             .stash_dialog
             .as_ref()
             .unwrap()
@@ -417,34 +425,40 @@ mod tests {
         app.reload_stashes();
         wait(&mut app);
         assert_eq!(
-            app.stash_dialog.as_ref().unwrap().selected_entry(),
+            app.dialogs.stash_dialog.as_ref().unwrap().selected_entry(),
             Some(&selected)
         );
-        assert!(app.stash_dialog.as_ref().unwrap().previewed_entry.is_none());
+        assert!(app
+            .dialogs
+            .stash_dialog
+            .as_ref()
+            .unwrap()
+            .previewed_entry
+            .is_none());
         app.preview_stash(false);
         wait(&mut app);
         app.run_stash(Action::Apply);
         wait(&mut app);
-        assert!(app.error.is_none());
-        assert_eq!(app.status, "Stash applied; entry retained");
-        assert_eq!(app.commit.message, "Commit draft remains");
+        assert!(app.workspace.error.is_none());
+        assert_eq!(app.workspace.status, "Stash applied; entry retained");
+        assert_eq!(app.workspace.commit.message, "Commit draft remains");
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"unstaged\n");
         assert_eq!(repo.git(&["show", ":file"]), "staged\n");
-        assert!(app.stash_dialog.is_none());
+        assert!(app.dialogs.stash_dialog.is_none());
         app.open_stashes();
         wait(&mut app);
-        app.stash_dialog.as_mut().unwrap().selected = Some(0);
+        app.dialogs.stash_dialog.as_mut().unwrap().selected = Some(0);
         app.preview_stash(false);
         wait(&mut app);
         app.run_stash(Action::Drop);
         assert!(!app.busy());
         assert_eq!(backend::list(&SYSTEM_GIT, &repo.0).unwrap().len(), 1);
-        app.stash_dialog.as_mut().unwrap().confirm_drop = true;
+        app.dialogs.stash_dialog.as_mut().unwrap().confirm_drop = true;
         app.run_stash(Action::Drop);
         wait(&mut app);
         assert!(backend::list(&SYSTEM_GIT, &repo.0).unwrap().is_empty());
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"unstaged\n");
-        assert_eq!(app.commit.message, "Commit draft remains");
+        assert_eq!(app.workspace.commit.message, "Commit draft remains");
     }
 
     #[test]
@@ -464,25 +478,32 @@ mod tests {
         git::commit(&SYSTEM_GIT, &repo.0, "Diverged", git::CommitContents::All).unwrap();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        app.commit.message = "Keep draft".into();
+        app.workspace.commit.message = "Keep draft".into();
         app.open_stashes();
         wait(&mut app);
-        let dialog = app.stash_dialog.as_mut().unwrap();
+        let dialog = app.dialogs.stash_dialog.as_mut().unwrap();
         dialog.selected = Some(0);
         dialog.restore_index = false;
         app.preview_stash(false);
         wait(&mut app);
         app.run_stash(Action::Pop);
         wait(&mut app);
-        assert!(app.error.as_deref().unwrap().contains("retained"));
-        assert!(!app.status.contains("applied and removed"));
-        assert_eq!(app.stash_dialog.as_ref().unwrap().entries.len(), 1);
-        assert!(app.stash_dialog.as_ref().unwrap().previewed_entry.is_none());
+        assert!(app.workspace.error.as_deref().unwrap().contains("retained"));
+        assert!(!app.workspace.status.contains("applied and removed"));
+        assert_eq!(app.dialogs.stash_dialog.as_ref().unwrap().entries.len(), 1);
         assert!(app
+            .dialogs
+            .stash_dialog
+            .as_ref()
+            .unwrap()
+            .previewed_entry
+            .is_none());
+        assert!(app
+            .workspace
             .changes
             .iter()
             .any(|change| change.kind == crate::models::ChangeKind::Conflicted));
-        assert_eq!(app.commit.message, "Keep draft");
+        assert_eq!(app.workspace.commit.message, "Keep draft");
     }
 
     #[test]
@@ -492,7 +513,7 @@ mod tests {
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.open_stashes();
         wait(&mut app);
-        let path = app.stash_dialog.as_ref().unwrap().path.clone();
+        let path = app.dialogs.stash_dialog.as_ref().unwrap().path.clone();
         app.apply_stash_result(
             path.clone(),
             ResultMessage::EntryPreview {
@@ -503,14 +524,14 @@ mod tests {
                 result: Ok(DiffPreview::new("+late\n")),
             },
         );
-        assert!(app.stash_dialog.as_ref().unwrap().preview.is_none());
+        assert!(app.dialogs.stash_dialog.as_ref().unwrap().preview.is_none());
         app.apply_stash_result(
             "/another-repository".into(),
             ResultMessage::List(Ok(Vec::new())),
         );
-        assert_eq!(app.stash_dialog.as_ref().unwrap().path, path);
-        app.stash_dialog = None;
+        assert_eq!(app.dialogs.stash_dialog.as_ref().unwrap().path, path);
+        app.dialogs.stash_dialog = None;
         app.apply_stash_result(path, ResultMessage::List(Err("Late error".into())));
-        assert!(app.stash_dialog.is_none());
+        assert!(app.dialogs.stash_dialog.is_none());
     }
 }

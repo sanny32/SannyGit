@@ -6,16 +6,16 @@ use eframe::egui::{self, epaint::ClippedShape, Rect, Vec2};
 #[test]
 fn revert_preparation_failure_preserves_view_and_reports_the_revert_operation() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.status = "Checking revert".into();
-    app.commit.message = "Retain draft".into();
+    app.workspace.status = "Checking revert".into();
+    app.workspace.commit.message = "Retain draft".into();
     let error = "Could not read the selected commit";
     deliver(
         &mut app,
         WorkerResult::RevertMergeParents(Err(error.into())),
     );
-    assert_eq!(app.status, "Could not prepare revert");
-    assert_eq!(app.error.as_deref(), Some(error));
-    assert_eq!(app.commit.message, "Retain draft");
+    assert_eq!(app.workspace.status, "Could not prepare revert");
+    assert_eq!(app.workspace.error.as_deref(), Some(error));
+    assert_eq!(app.workspace.commit.message, "Retain draft");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn shortcut_frame(
         app.handle_shortcuts(ui.ctx());
         let id = egui::Id::unique("commit.message");
         if ui.memory(|memory| memory.focused() == Some(id)) {
-            ui.add(egui::TextEdit::multiline(&mut app.commit.message).id(id));
+            ui.add(egui::TextEdit::multiline(&mut app.workspace.commit.message).id(id));
         }
     });
     output.textures_delta.clear();
@@ -87,12 +87,12 @@ fn shortcuts_match_exact_modifiers_ignore_repeats_and_respect_disabled_actions()
             modifiers,
             repeat,
         );
-        assert_eq!(app.open_dialog, open);
+        assert_eq!(app.repository_list.open_dialog, open);
         assert_eq!(app.manager.dialog == Some(RepositoryDialog::Clone), clone);
     }
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let (_sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver.into());
+    app.tasks.worker = Some(receiver.into());
     shortcut_frame(
         &mut app,
         &egui::Context::default(),
@@ -111,8 +111,12 @@ fn shortcuts_do_not_escape_dialogs_or_text_editors() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         match blocker {
             0 => app.manager.dialog = Some(RepositoryDialog::Group),
-            1 => app.settings_window.open = true,
-            2 => app.error_dialogs.pending.push_back("Failure".into()),
+            1 => app.settings.settings_window.open = true,
+            2 => app
+                .workspace
+                .error_dialogs
+                .pending
+                .push_back("Failure".into()),
             _ => {
                 let mut text = String::new();
                 let id = egui::Id::unique("shortcut.text");
@@ -131,7 +135,7 @@ fn shortcuts_do_not_escape_dialogs_or_text_editors() {
             egui::Modifiers::CTRL,
             false,
         );
-        assert!(!app.open_dialog, "blocker {blocker}");
+        assert!(!app.repository_list.open_dialog, "blocker {blocker}");
     }
 }
 
@@ -139,18 +143,18 @@ fn shortcuts_do_not_escape_dialogs_or_text_editors() {
 fn modal_dialog_open_tracks_dialog_states_but_not_the_history_window() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert!(!app.modal_dialog_open());
-    app.about_dialog = true;
+    app.dialogs.about_dialog = true;
     assert!(app.modal_dialog_open());
-    app.about_dialog = false;
-    app.settings_window.open = true;
+    app.dialogs.about_dialog = false;
+    app.settings.settings_window.open = true;
     assert!(app.modal_dialog_open());
-    app.settings_window.open = false;
-    app.open_dialog = true;
+    app.settings.settings_window.open = false;
+    app.repository_list.open_dialog = true;
     assert!(app.modal_dialog_open());
-    app.open_dialog = false;
-    app.welcome_open = true;
+    app.repository_list.open_dialog = false;
+    app.dialogs.welcome_open = true;
     assert!(app.modal_dialog_open());
-    app.welcome_open = false;
+    app.dialogs.welcome_open = false;
     app.branches.branch_dialog_open = true;
     assert!(app.modal_dialog_open());
     app.branches.branch_dialog_open = false;
@@ -160,11 +164,11 @@ fn modal_dialog_open_tracks_dialog_states_but_not_the_history_window() {
     });
     assert!(app.modal_dialog_open());
     app.branches.worktree_checkout = None;
-    app.error = Some("Failure".into());
+    app.workspace.error = Some("Failure".into());
     assert!(app.modal_dialog_open());
-    app.error = None;
+    app.workspace.error = None;
     // The commit details history window is non-modal and must not dim the workspace.
-    app.history.commit_details_open = true;
+    app.workspace.history.commit_details_open = true;
     assert!(!app.modal_dialog_open());
 }
 
@@ -175,12 +179,12 @@ fn commit_shortcut_works_from_message_editor_without_repeating() {
     repo.write("file", "shortcut commit\n");
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-    app.commit.message = "Commit using keyboard".into();
+    app.workspace.commit.message = "Commit using keyboard".into();
     let context = egui::Context::default();
     let mut output = context.run_ui(egui::RawInput::default(), |ui| {
         let id = egui::Id::unique("commit.message");
         ui.memory_mut(|memory| memory.request_focus(id));
-        ui.add(egui::TextEdit::multiline(&mut app.commit.message).id(id));
+        ui.add(egui::TextEdit::multiline(&mut app.workspace.commit.message).id(id));
     });
     output.textures_delta.clear();
     assert!(context.text_edit_focused());
@@ -206,7 +210,7 @@ fn commit_shortcut_works_from_message_editor_without_repeating() {
         app.poll_worker();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    assert!(app.error.is_none(), "{:?}", app.error);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
     assert_eq!(
         repo.git(&["log", "-1", "--format=%s"]).trim(),
         "Commit using keyboard"
@@ -217,15 +221,22 @@ fn commit_shortcut_works_from_message_editor_without_repeating() {
 fn startup_keeps_remote_model_cache_without_requesting_models_when_keys_are_missing() {
     let context = egui::Context::default();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.llm_config.api_key = "  ".into();
-    app.repository_llm_configs
-        .insert("/repo".into(), app.llm_config.clone());
+    app.settings.llm_config.api_key = "  ".into();
+    app.settings
+        .repository_llm_configs
+        .insert("/repo".into(), app.settings.llm_config.clone());
     for scope in [None, Some("/repo")] {
-        app.llm_models.entry(&app.llm_config, scope).options = vec!["cached-model".into()];
+        app.settings
+            .llm_models
+            .entry(&app.settings.llm_config, scope)
+            .options = vec!["cached-model".into()];
     }
     app.refresh_llm_models(&context);
     for scope in [None, Some("/repo")] {
-        let models = app.llm_models.entry(&app.llm_config, scope);
+        let models = app
+            .settings
+            .llm_models
+            .entry(&app.settings.llm_config, scope);
         assert_eq!(models.options, ["cached-model"]);
         assert!(!models.attempted);
         assert!(!models.loading());
@@ -285,30 +296,37 @@ fn startup_refreshes_cached_models_and_keeps_failures_out_of_error_dialogs() {
     });
     let context = egui::Context::default();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.llm_config = crate::llm::Config {
+    app.settings.llm_config = crate::llm::Config {
         endpoint: format!("http://{address}/v1"),
         model: "my-custom-model".into(),
         store_api_key: true,
         ..Default::default()
     };
-    app.repository_llm_configs
-        .insert("/repo".into(), app.llm_config.clone());
+    app.settings
+        .repository_llm_configs
+        .insert("/repo".into(), app.settings.llm_config.clone());
     for launch in 0..3 {
         if launch == 1 {
-            let saved = serde_json::to_string(&app.llm_models).unwrap();
-            app.llm_models = serde_json::from_str(&saved).unwrap();
+            let saved = serde_json::to_string(&app.settings.llm_models).unwrap();
+            app.settings.llm_models = serde_json::from_str(&saved).unwrap();
             assert_eq!(
-                app.llm_models.entry(&app.llm_config, None).options,
+                app.settings
+                    .llm_models
+                    .entry(&app.settings.llm_config, None)
+                    .options,
                 ["model-0"]
             );
         }
         app.refresh_llm_models(&context);
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            app.llm_models.update();
-            let loading = [None, Some("/repo")]
-                .into_iter()
-                .any(|scope| app.llm_models.entry(&app.llm_config, scope).loading());
+            app.settings.llm_models.update();
+            let loading = [None, Some("/repo")].into_iter().any(|scope| {
+                app.settings
+                    .llm_models
+                    .entry(&app.settings.llm_config, scope)
+                    .loading()
+            });
             if !loading {
                 break;
             }
@@ -316,21 +334,27 @@ fn startup_refreshes_cached_models_and_keeps_failures_out_of_error_dialogs() {
             std::thread::sleep(Duration::from_millis(5));
         }
         for scope in [None, Some("/repo")] {
-            let models = app.llm_models.entry(&app.llm_config, scope);
+            let models = app
+                .settings
+                .llm_models
+                .entry(&app.settings.llm_config, scope);
             assert_eq!(models.error.is_some(), launch == 2, "{:?}", models.error);
             assert_eq!(models.options, [format!("model-{}", launch.min(1))]);
         }
         app.collect_errors();
-        assert!(app.error_dialogs.pending.is_empty());
-        assert_eq!(app.llm_config.model, "my-custom-model");
-        assert_eq!(app.repository_llm_configs["/repo"].model, "my-custom-model");
+        assert!(app.workspace.error_dialogs.pending.is_empty());
+        assert_eq!(app.settings.llm_config.model, "my-custom-model");
+        assert_eq!(
+            app.settings.repository_llm_configs["/repo"].model,
+            "my-custom-model"
+        );
     }
     server.join().unwrap();
 }
 
 fn deliver(app: &mut SannyGitApp, result: WorkerResult) {
     let (sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver.into());
+    app.tasks.worker = Some(receiver.into());
     sender.send(result).ok().unwrap();
     app.poll_worker();
 }
@@ -338,23 +362,26 @@ fn deliver(app: &mut SannyGitApp, result: WorkerResult) {
 #[test]
 fn repository_error_retains_view_and_refresh_preserves_selection() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.changes = crate::mock_data::changes();
-    app.selected_repository = 0;
-    app.selection.active = 2;
-    let selected = app.changes[2].path.clone();
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.workspace.changes = crate::mock_data::changes();
+    app.repository_list.selected_repository = 0;
+    app.workspace.selection.active = 2;
+    let selected = app.workspace.changes[2].path.clone();
     deliver(
         &mut app,
         WorkerResult::Repository(Err("Cannot read repository".into())),
     );
-    assert_eq!(app.changes[app.selection.active].path, selected);
-    assert!(app.error.is_some());
+    assert_eq!(
+        app.workspace.changes[app.workspace.selection.active].path,
+        selected
+    );
+    assert!(app.workspace.error.is_some());
     let mut changes = crate::mock_data::changes();
     changes.reverse();
     let snapshot = git::Snapshot {
         repository: Repository {
-            name: app.repositories[0].name.clone(),
-            path: app.repositories[0].path.clone(),
+            name: app.repository_list.repositories[0].name.clone(),
+            path: app.repository_list.repositories[0].path.clone(),
         },
         branch: "real-branch".into(),
         head: String::new(),
@@ -364,20 +391,23 @@ fn repository_error_retains_view_and_refresh_preserves_selection() {
         merge_message: None,
     };
     deliver(&mut app, WorkerResult::Repository(Ok(snapshot)));
-    assert_eq!(app.changes[app.selection.active].path, selected);
+    assert_eq!(
+        app.workspace.changes[app.workspace.selection.active].path,
+        selected
+    );
     assert_eq!(app.branches.current_branch, "real-branch");
-    assert!(app.history.commits.is_empty());
+    assert!(app.workspace.history.commits.is_empty());
 }
 
 #[test]
 fn changing_selection_hides_previous_diff_and_discards_late_result() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
-    app.changes = crate::mock_data::changes();
-    app.selection.active = 0;
-    app.loaded_diff = Some(0);
-    app.diff_preview = Some(crate::models::DiffPreview::new("+old"));
+    app.workspace.changes = crate::mock_data::changes();
+    app.workspace.selection.active = 0;
+    app.workspace.loaded_diff = Some(0);
+    app.workspace.diff_preview = Some(crate::models::DiffPreview::new("+old"));
     assert!(app.selected_diff().is_some());
-    app.selection.active = 1;
+    app.workspace.selection.active = 1;
     assert!(app.selected_diff().is_none());
     deliver(
         &mut app,
@@ -386,132 +416,132 @@ fn changing_selection_hides_previous_diff_and_discards_late_result() {
             result: Err("stale error".into()),
         },
     );
-    assert!(app.error.is_none());
+    assert!(app.workspace.error.is_none());
     assert!(app.selected_diff().is_none());
 }
 
 #[test]
 fn cancelling_generation_preserves_draft_and_discards_late_results() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.commit.message = "Existing draft".into();
+    app.workspace.commit.message = "Existing draft".into();
     let cancel = Arc::new(AtomicBool::new(false));
-    app.commit.generation_cancel = Some(cancel.clone());
-    app.commit.generating_message = true;
+    app.workspace.commit.generation_cancel = Some(cancel.clone());
+    app.workspace.commit.generating_message = true;
     let (sender, receiver) = mpsc::channel();
-    app.generation_worker = Some(receiver.into());
+    app.tasks.generation_worker = Some(receiver.into());
     sender
         .send(commit_message_result(Ok("Already queued response".into())))
         .unwrap();
     app.cancel_commit_message_generation();
     assert!(cancel.load(Ordering::Relaxed));
     assert!(!app.busy());
-    assert!(!app.commit.generating_message);
-    assert!(app.commit.generation_cancel.is_none());
-    assert_eq!(app.commit.message, "Existing draft");
-    assert!(app.error.is_none());
-    assert_eq!(app.status, "Commit message generation cancelled");
+    assert!(!app.workspace.commit.generating_message);
+    assert!(app.workspace.commit.generation_cancel.is_none());
+    assert_eq!(app.workspace.commit.message, "Existing draft");
+    assert!(app.workspace.error.is_none());
+    assert_eq!(app.workspace.status, "Commit message generation cancelled");
     assert!(sender
         .send(commit_message_result(Ok("Late response".into())))
         .is_err());
 
     // A new generation can finish normally; the old sender is isolated.
-    app.commit.generating_message = true;
+    app.workspace.commit.generating_message = true;
     deliver(&mut app, commit_message_result(Ok("New response".into())));
-    assert_eq!(app.commit.message, "New response");
+    assert_eq!(app.workspace.commit.message, "New response");
 }
 
 #[test]
 fn cancelling_generation_does_not_cancel_other_workers() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let (_sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver.into());
-    app.status = "Loading repository".into();
+    app.tasks.worker = Some(receiver.into());
+    app.workspace.status = "Loading repository".into();
     app.cancel_commit_message_generation();
     assert!(app.busy());
-    assert_eq!(app.status, "Loading repository");
+    assert_eq!(app.workspace.status, "Loading repository");
 }
 
 #[test]
 fn generated_commit_message_updates_draft_and_errors_preserve_it() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.commit.message = "Existing draft".into();
-    app.commit.generating_message = true;
+    app.workspace.commit.message = "Existing draft".into();
+    app.workspace.commit.generating_message = true;
     deliver(
         &mut app,
         commit_message_result(Ok("Generated message".into())),
     );
-    assert_eq!(app.commit.message, "Generated message");
-    assert_eq!(app.status, "Commit message generated");
-    assert!(!app.commit.generating_message);
+    assert_eq!(app.workspace.commit.message, "Generated message");
+    assert_eq!(app.workspace.status, "Commit message generated");
+    assert!(!app.workspace.commit.generating_message);
 
-    app.commit.generating_message = true;
+    app.workspace.commit.generating_message = true;
     deliver(
         &mut app,
         commit_message_result(Err("Provider unavailable".into())),
     );
-    assert_eq!(app.commit.message, "Generated message");
-    assert_eq!(app.error.as_deref(), Some("Provider unavailable"));
-    assert!(!app.commit.generating_message);
+    assert_eq!(app.workspace.commit.message, "Generated message");
+    assert_eq!(app.workspace.error.as_deref(), Some("Provider unavailable"));
+    assert!(!app.workspace.commit.generating_message);
 }
 
 #[test]
 fn staged_mode_gates_commit_preview_and_generation_but_allows_message_only_amend() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    assert_eq!(app.commit.contents, git::CommitContents::All);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
-    app.state_current = true;
-    app.commit.message = "Draft".into();
-    app.changes = crate::mock_data::changes();
-    for change in &mut app.changes {
+    assert_eq!(app.workspace.commit.contents, git::CommitContents::All);
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    app.workspace.commit.message = "Draft".into();
+    app.workspace.changes = crate::mock_data::changes();
+    for change in &mut app.workspace.changes {
         change.staged = false;
         change.kind = crate::models::ChangeKind::Modified;
     }
-    app.commit.contents = git::CommitContents::Staged;
+    app.workspace.commit.contents = git::CommitContents::Staged;
     assert!(app.commit_blocker().unwrap().contains("no staged"));
     assert!(app
         .generate_commit_message_blocker()
         .unwrap()
         .contains("no staged"));
-    app.changes[0].staged = true;
+    app.workspace.changes[0].staged = true;
     assert!(app.commit_blocker().is_none());
     assert!(app.generate_commit_message_blocker().is_none());
-    app.changes.clear();
-    app.commit.amend = true;
-    app.commit.amend_head = Some("a".repeat(40));
+    app.workspace.changes.clear();
+    app.workspace.commit.amend = true;
+    app.workspace.commit.amend_head = Some("a".repeat(40));
     assert!(app.commit_blocker().is_none());
     assert!(app.generate_commit_message_blocker().is_some());
-    assert_eq!(app.commit.message, "Draft");
+    assert_eq!(app.workspace.commit.message, "Draft");
 }
 
 #[test]
 fn generation_requires_files_in_the_selected_mode_even_when_amending() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
-    app.state_current = true;
-    app.commit.message = "Draft".into();
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    app.workspace.commit.message = "Draft".into();
     for amend in [false, true] {
-        app.commit.amend = amend;
-        app.commit.amend_head = amend.then(|| "a".repeat(40));
+        app.workspace.commit.amend = amend;
+        app.workspace.commit.amend_head = amend.then(|| "a".repeat(40));
         for mode in [git::CommitContents::All, git::CommitContents::Staged] {
-            app.commit.contents = mode;
-            app.changes.clear();
+            app.workspace.commit.contents = mode;
+            app.workspace.changes.clear();
             assert!(app.generate_commit_message_blocker().is_some());
             app.generate_commit_message();
             assert!(!app.busy());
-            assert!(!app.commit.generating_message);
-            assert_eq!(app.commit.message, "Draft");
+            assert!(!app.workspace.commit.generating_message);
+            assert_eq!(app.workspace.commit.message, "Draft");
 
-            app.changes = crate::mock_data::changes();
-            for change in &mut app.changes {
+            app.workspace.changes = crate::mock_data::changes();
+            for change in &mut app.workspace.changes {
                 change.staged = false;
             }
             assert_eq!(
                 app.generate_commit_message_blocker().is_none(),
                 mode == git::CommitContents::All
             );
-            app.changes[0].staged = true;
+            app.workspace.changes[0].staged = true;
             assert!(app.generate_commit_message_blocker().is_none());
         }
     }
@@ -521,36 +551,36 @@ fn generation_requires_files_in_the_selected_mode_even_when_amending() {
 fn commit_and_generation_accept_unstaged_and_untracked_files() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert!(app.commit_blocker().is_some());
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
-    app.changes = crate::mock_data::changes();
-    app.commit.message = "Message".into();
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    app.workspace.changes = crate::mock_data::changes();
+    app.workspace.commit.message = "Message".into();
     assert!(app.commit_blocker().unwrap().contains("Refresh"));
-    app.state_current = true;
-    for change in &mut app.changes {
+    app.set_view_current(true);
+    for change in &mut app.workspace.changes {
         change.staged = false;
     }
     assert!(app.commit_blocker().is_none());
     assert!(app.generate_commit_message_blocker().is_none());
-    for change in &mut app.changes {
+    for change in &mut app.workspace.changes {
         change.kind = crate::models::ChangeKind::Untracked;
     }
     assert!(app.commit_blocker().is_none());
     assert!(app.generate_commit_message_blocker().is_none());
-    let changes = std::mem::take(&mut app.changes);
+    let changes = std::mem::take(&mut app.workspace.changes);
     assert!(app.commit_blocker().is_some());
     assert!(app.generate_commit_message_blocker().is_some());
-    app.changes = changes;
-    app.changes[0].kind = crate::models::ChangeKind::Modified;
-    app.commit.message = " \n\t".into();
+    app.workspace.changes = changes;
+    app.workspace.changes[0].kind = crate::models::ChangeKind::Modified;
+    app.workspace.commit.message = " \n\t".into();
     assert!(app.commit_blocker().unwrap().contains("message"));
     app.create_commit();
     assert!(!app.busy());
-    app.commit.message = "Valid message".into();
+    app.workspace.commit.message = "Valid message".into();
     assert!(app.commit_blocker().is_none());
-    app.changes[0].staged = true;
+    app.workspace.changes[0].staged = true;
     assert!(app.staging_allowed(0, false));
-    app.changes[0].kind = crate::models::ChangeKind::Conflicted;
+    app.workspace.changes[0].kind = crate::models::ChangeKind::Conflicted;
     assert!(app.commit_blocker().unwrap().contains("conflicts"));
     assert!(!app.staging_allowed(0, true));
     assert!(!app.staging_allowed(0, false));
@@ -560,33 +590,33 @@ fn commit_and_generation_accept_unstaged_and_untracked_files() {
 fn amend_loads_head_message_restores_draft_and_allows_rewording() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert!(app.amend_blocker().is_some());
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
-    app.state_current = true;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
     app.branches.current = true;
     assert!(app.amend_blocker().unwrap().contains("no commit"));
     app.branches.branch_head_exists = true;
     assert!(app.amend_blocker().is_none());
-    app.commit.message = "Draft".into();
+    app.workspace.commit.message = "Draft".into();
     deliver(
         &mut app,
         WorkerResult::AmendMessage(Err("Cannot read HEAD".into())),
     );
-    assert_eq!(app.commit.message, "Draft");
-    assert!(!app.commit.amend);
+    assert_eq!(app.workspace.commit.message, "Draft");
+    assert!(!app.workspace.commit.amend);
     deliver(
         &mut app,
         WorkerResult::AmendMessage(Ok(("a".repeat(40), "Last message\n\nBody".into()))),
     );
-    assert!(app.commit.amend);
-    assert_eq!(app.commit.message, "Last message\n\nBody");
-    assert!(app.changes.is_empty());
+    assert!(app.workspace.commit.amend);
+    assert_eq!(app.workspace.commit.message, "Last message\n\nBody");
+    assert!(app.workspace.changes.is_empty());
     assert!(app.commit_blocker().is_none());
-    app.commit.message = "Edited message".into();
+    app.workspace.commit.message = "Edited message".into();
     app.set_amend(false);
-    assert_eq!(app.commit.message, "Draft");
-    assert!(!app.commit.amend);
-    assert!(app.commit.amend_head.is_none());
+    assert_eq!(app.workspace.commit.message, "Draft");
+    assert!(!app.workspace.commit.amend);
+    assert!(app.workspace.commit.amend_head.is_none());
     assert!(app.commit_blocker().unwrap().contains("no changes"));
 }
 
@@ -600,16 +630,16 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
             for failed in [false, true] {
                 for refresh_failed in [false, true] {
                     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-                    app.repositories = vec![Repository {
+                    app.repository_list.repositories = vec![Repository {
                         name: "test".into(),
                         path: "/test".into(),
                     }];
-                    app.selected_repository = 0;
-                    app.skip_push_confirmation =
+                    app.repository_list.selected_repository = 0;
+                    app.settings.skip_push_confirmation =
                         skip && operation == crate::remotes::Operation::Push;
-                    app.preferences.skip_sync_confirmation =
+                    app.settings.preferences.skip_sync_confirmation =
                         skip && operation == crate::remotes::Operation::Sync;
-                    app.network_dialog = Some(RemoteDialog {
+                    app.dialogs.network_dialog = Some(RemoteDialog {
                         operation,
                         state: Some(crate::remotes::State {
                             remotes: vec!["origin".into()],
@@ -626,10 +656,10 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                         pull: Default::default(),
                     });
                     assert_eq!(app.remote_confirmation_hidden(), skip);
-                    app.state_current = true;
+                    app.set_view_current(true);
                     assert!(app.remote_allowed());
                     let (_sender, receiver) = mpsc::channel();
-                    app.worker = Some(receiver.into());
+                    app.tasks.worker = Some(receiver.into());
                     assert_eq!(app.modal_dialog_open(), !skip);
                     assert!(!app.remote_allowed());
                     deliver(
@@ -660,14 +690,15 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                             },
                         },
                     );
-                    assert_eq!(app.network_dialog.is_some(), !skip && failed);
-                    assert_eq!(app.error.is_some(), failed || refresh_failed);
+                    assert_eq!(app.dialogs.network_dialog.is_some(), !skip && failed);
+                    assert_eq!(app.workspace.error.is_some(), failed || refresh_failed);
                     assert_eq!(app.modal_dialog_open(), failed || refresh_failed);
                     if !failed {
                         assert!(app
+                            .workspace
                             .status
                             .starts_with(OperationKind::from(operation).message()));
-                        assert!(!app.status.contains("Push failed"));
+                        assert!(!app.workspace.status.contains("Push failed"));
                     }
                 }
             }
@@ -692,8 +723,8 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                     egui_extras::install_image_loaders(&ctx);
                     theme.apply(&ctx);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.interface_style = style;
-                    app.network_dialog = Some(RemoteDialog {
+                    app.settings.interface_style = style;
+                    app.dialogs.network_dialog = Some(RemoteDialog {
                         operation,
                         state: None,
                         remote: String::new(),
@@ -706,12 +737,12 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                     let mut baseline = None;
                     let mut button_positions = None;
                     let (sender, receiver) = mpsc::channel();
-                    app.worker = Some(receiver.into());
+                    app.tasks.worker = Some(receiver.into());
                     for stage in 0..6 {
                         match stage {
                             1 => {
-                                app.worker = None;
-                                let dialog = app.network_dialog.as_mut().unwrap();
+                                app.tasks.worker = None;
+                                let dialog = app.dialogs.network_dialog.as_mut().unwrap();
                                 dialog.remote = "origin".into();
                                 dialog.branch = "main".into();
                                 dialog.state = Some(crate::remotes::State {
@@ -721,14 +752,14 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                                 });
                             }
                             2 => {
-                                app.error = Some("Network request failed. ".repeat(100));
+                                app.workspace.error = Some("Network request failed. ".repeat(100));
                             }
                             3 => {
-                                app.error = None;
+                                app.workspace.error = None;
                                 let (_sender, receiver) = mpsc::channel();
-                                app.worker = Some(receiver.into());
+                                app.tasks.worker = Some(receiver.into());
                                 app.manager.cancel = Some(Arc::new(AtomicBool::new(false)));
-                                app.status = "Network operation in progress…".into();
+                                app.workspace.status = "Network operation in progress…".into();
                             }
                             4 => {
                                 app.cancel_repository_job();
@@ -742,9 +773,9 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                                     .load(Ordering::Relaxed));
                             }
                             5 => {
-                                app.worker = None;
+                                app.tasks.worker = None;
                                 app.manager.cancel = None;
-                                app.error = Some("Operation cancelled; verify local and remote state before retrying".into());
+                                app.workspace.error = Some("Operation cancelled; verify local and remote state before retrying".into());
                             }
                             _ => {}
                         }
@@ -844,16 +875,17 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
             for refresh_failed in [false, true] {
                 for cancelled in [false, true] {
                     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-                    app.repositories = crate::mock_data::repositories();
-                    app.selected_repository = 0;
-                    app.changes = crate::mock_data::changes();
-                    app.selection.active = 2;
-                    app.history.commits = crate::mock_data::commits();
-                    app.history.selected_commit = Some(app.history.commits[1].hash.clone());
-                    let selected_commit = app.history.selected_commit.clone();
-                    let selected_path = app.changes[2].path.clone();
-                    app.commit.message = "Keep on failure".into();
-                    app.state_current = false;
+                    app.repository_list.repositories = crate::mock_data::repositories();
+                    app.repository_list.selected_repository = 0;
+                    app.workspace.changes = crate::mock_data::changes();
+                    app.workspace.selection.active = 2;
+                    app.workspace.history.commits = crate::mock_data::commits();
+                    app.workspace.history.selected_commit =
+                        Some(app.workspace.history.commits[1].hash.clone());
+                    let selected_commit = app.workspace.history.selected_commit.clone();
+                    let selected_path = app.workspace.changes[2].path.clone();
+                    app.workspace.commit.message = "Keep on failure".into();
+                    app.set_view_current(false);
                     app.manager.cancel = Some(Arc::new(AtomicBool::new(false)));
                     if cancelled {
                         app.cancel_repository_job();
@@ -863,8 +895,8 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                     } else {
                         Ok(git::Snapshot {
                             repository: Repository {
-                                name: app.repositories[0].name.clone(),
-                                path: app.repositories[0].path.clone(),
+                                name: app.repository_list.repositories[0].name.clone(),
+                                path: app.repository_list.repositories[0].path.clone(),
                             },
                             branch: "main".into(),
                             head: String::new(),
@@ -891,11 +923,14 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                             snapshot,
                         },
                     );
-                    assert_eq!(app.state_current, !refresh_failed);
-                    assert_eq!(app.history.selected_commit, selected_commit);
-                    assert_eq!(app.changes[app.selection.active].path, selected_path);
+                    assert_eq!(app.view_is_current(), !refresh_failed);
+                    assert_eq!(app.workspace.history.selected_commit, selected_commit);
                     assert_eq!(
-                        app.commit.message.is_empty(),
+                        app.workspace.changes[app.workspace.selection.active].path,
+                        selected_path
+                    );
+                    assert_eq!(
+                        app.workspace.commit.message.is_empty(),
                         !failed
                             && matches!(
                                 success,
@@ -904,24 +939,35 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                     );
                     if failed {
                         assert!(app
+                            .workspace
                             .error
                             .as_deref()
                             .unwrap()
                             .contains("Operation diagnostic"));
                         if cancelled {
-                            assert!(app.status.starts_with("Cancellation requested"));
-                            assert!(app.error.as_deref().unwrap().contains("does not roll back"));
+                            assert!(app.workspace.status.starts_with("Cancellation requested"));
+                            assert!(app
+                                .workspace
+                                .error
+                                .as_deref()
+                                .unwrap()
+                                .contains("does not roll back"));
                         } else {
-                            assert!(app.status.starts_with("Operation failed"));
+                            assert!(app.workspace.status.starts_with("Operation failed"));
                         }
                     } else {
-                        assert!(app.status.starts_with(success.message()));
+                        assert!(app.workspace.status.starts_with(success.message()));
                     }
                     if refresh_failed {
-                        assert!(app.error.as_deref().unwrap().contains("Refresh diagnostic"));
-                        assert!(app.status.contains("refresh required"));
+                        assert!(app
+                            .workspace
+                            .error
+                            .as_deref()
+                            .unwrap()
+                            .contains("Refresh diagnostic"));
+                        assert!(app.workspace.status.contains("refresh required"));
                     } else if !failed {
-                        assert!(app.error.is_none());
+                        assert!(app.workspace.error.is_none());
                     }
                 }
             }
@@ -932,11 +978,11 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
 #[test]
 fn operation_errors_keep_draft_and_success_restores_normal_draft_even_if_refresh_fails() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.commit.message = "Keep draft".into();
-    app.commit.amend = true;
-    app.commit.amend_head = Some("a".repeat(40));
-    app.commit.amend_draft = Some("Original draft".into());
-    app.state_current = false;
+    app.workspace.commit.message = "Keep draft".into();
+    app.workspace.commit.amend = true;
+    app.workspace.commit.amend_head = Some("a".repeat(40));
+    app.workspace.commit.amend_draft = Some("Original draft".into());
+    app.set_view_current(false);
     deliver(
         &mut app,
         WorkerResult::Operation {
@@ -946,11 +992,11 @@ fn operation_errors_keep_draft_and_success_restores_normal_draft_even_if_refresh
             snapshot: Err("Refresh failed".into()),
         },
     );
-    assert_eq!(app.commit.message, "Keep draft");
-    assert!(app.commit.amend);
-    assert!(app.commit.amend_head.is_some());
-    assert!(app.error.as_deref().unwrap().contains("Hook"));
-    assert!(!app.state_current);
+    assert_eq!(app.workspace.commit.message, "Keep draft");
+    assert!(app.workspace.commit.amend);
+    assert!(app.workspace.commit.amend_head.is_some());
+    assert!(app.workspace.error.as_deref().unwrap().contains("Hook"));
+    assert!(!app.view_is_current());
     deliver(
         &mut app,
         WorkerResult::Operation {
@@ -960,29 +1006,29 @@ fn operation_errors_keep_draft_and_success_restores_normal_draft_even_if_refresh
             snapshot: Err("Refresh failed".into()),
         },
     );
-    assert_eq!(app.commit.message, "Original draft");
-    assert!(!app.commit.amend);
-    assert!(app.commit.amend_head.is_none());
-    assert!(app.commit.amend_draft.is_none());
-    assert!(app.error.as_deref().unwrap().contains("refresh"));
-    assert!(!app.state_current);
+    assert_eq!(app.workspace.commit.message, "Original draft");
+    assert!(!app.workspace.commit.amend);
+    assert!(app.workspace.commit.amend_head.is_none());
+    assert!(app.workspace.commit.amend_draft.is_none());
+    assert!(app.workspace.error.as_deref().unwrap().contains("refresh"));
+    assert!(!app.view_is_current());
     assert!(app.commit_blocker().is_some());
 }
 
 #[test]
 fn history_errors_retain_rows_and_late_commit_previews_are_discarded() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
-    app.history.commits = crate::mock_data::commits();
-    app.state_current = true;
-    let selected = app.history.commits[0].hash.clone();
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    app.workspace.history.commits = crate::mock_data::commits();
+    app.set_view_current(true);
+    let selected = app.workspace.history.commits[0].hash.clone();
     app.select_commit(selected.clone());
-    let path = app.repositories[0].path.clone();
-    let count = app.history.commits.len();
-    let preview_path = app.repositories[0].path.clone();
-    let preview_generation = app.history.commit_preview_generation;
-    app.history.selected_commit_file = Some("root".into());
+    let path = app.repository_list.repositories[0].path.clone();
+    let count = app.workspace.history.commits.len();
+    let preview_path = app.repository_list.repositories[0].path.clone();
+    let preview_generation = app.workspace.history.commit_preview_generation;
+    app.workspace.history.selected_commit_file = Some("root".into());
     deliver(
         &mut app,
         WorkerResult::History {
@@ -993,7 +1039,7 @@ fn history_errors_retain_rows_and_late_commit_previews_are_discarded() {
             result: Err("Late history result".into()),
         },
     );
-    assert_eq!(app.history.commits.len(), count);
+    assert_eq!(app.workspace.history.commits.len(), count);
     deliver(
         &mut app,
         WorkerResult::History {
@@ -1004,9 +1050,9 @@ fn history_errors_retain_rows_and_late_commit_previews_are_discarded() {
             result: Err("Cannot read history".into()),
         },
     );
-    assert_eq!(app.history.commits.len(), count);
-    assert!(app.history.history_error.is_some());
-    assert!(app.state_current);
+    assert_eq!(app.workspace.history.commits.len(), count);
+    assert!(app.workspace.history.history_error.is_some());
+    assert!(app.view_is_current());
     deliver(
         &mut app,
         WorkerResult::CommitPatch {
@@ -1017,8 +1063,8 @@ fn history_errors_retain_rows_and_late_commit_previews_are_discarded() {
             result: Err("Stale preview".into()),
         },
     );
-    assert!(app.history.commit_preview_error.is_none());
-    assert!(app.history.commit_preview.is_none());
+    assert!(app.workspace.history.commit_preview_error.is_none());
+    assert!(app.workspace.history.commit_preview.is_none());
     deliver(
         &mut app,
         WorkerResult::CommitPatch {
@@ -1031,25 +1077,28 @@ fn history_errors_retain_rows_and_late_commit_previews_are_discarded() {
             )),
         },
     );
-    assert_eq!(app.history.commit_preview.as_ref().unwrap().added, 1);
+    assert_eq!(
+        app.workspace.history.commit_preview.as_ref().unwrap().added,
+        1
+    );
 }
 
 #[test]
 fn rename_requires_fresh_local_target_and_retains_draft_on_failure() {
     use crate::menu::MenuAction;
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
     app.branches.entries = crate::mock_data::refs();
     app.branches.selected_branch = "refs/heads/develop".into();
-    app.state_current = true;
+    app.set_view_current(true);
     assert!(!app.menu_action_enabled(MenuAction::RenameBranch));
     app.branches.current = true;
     assert!(app.menu_action_enabled(MenuAction::RenameBranch));
     app.open_rename_branch();
     assert!(app.rename_branch_blocker().is_some()); // unchanged name
     app.branches.rename_branch_dialog.as_mut().unwrap().name = "renamed".into();
-    app.changes = crate::mock_data::changes();
+    app.workspace.changes = crate::mock_data::changes();
     assert!(app.rename_branch_blocker().is_none()); // dirty files are allowed
     app.branches.selected_branch = "refs/tags/v1.0.0".into();
     assert!(!app.menu_action_enabled(MenuAction::RenameBranch));
@@ -1084,17 +1133,17 @@ fn rename_requires_fresh_local_target_and_retains_draft_on_failure() {
 #[test]
 fn tag_creation_requires_fresh_state_and_keeps_draft_on_failure() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
     app.branches.new_tag_name = "release/new".into();
     app.branches.new_tag_message = "Release details".into();
     app.branches.tag_dialog_open = true;
-    app.state_current = true;
+    app.set_view_current(true);
     assert!(app.create_tag_blocker().is_some());
     app.branches.current = true;
     assert!(app.create_tag_blocker().is_some());
     app.branches.branch_head_exists = true;
-    app.changes = crate::mock_data::changes();
+    app.workspace.changes = crate::mock_data::changes();
     assert!(app.create_tag_blocker().is_none());
     deliver(
         &mut app,
@@ -1127,18 +1176,18 @@ fn tag_creation_requires_fresh_state_and_keeps_draft_on_failure() {
 #[test]
 fn branch_actions_require_fresh_refs_and_allow_local_changes() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
     app.branches.entries = crate::mock_data::refs();
     app.branches.selected_branch = "refs/heads/develop".into();
-    app.state_current = true;
+    app.set_view_current(true);
     app.branches.branch_head_exists = true;
     app.branches.new_branch_name = "feature/new".into();
     assert!(app.switch_branch_blocker().is_some());
     app.branches.current = true;
     assert!(app.switch_branch_blocker().is_none());
     assert!(app.create_branch_blocker().is_none());
-    app.changes = crate::mock_data::changes();
+    app.workspace.changes = crate::mock_data::changes();
     assert!(app.switch_branch_blocker().is_none());
     assert!(app.create_branch_blocker().is_none());
     assert!(app.branches.switch_to_new_branch);
@@ -1147,7 +1196,7 @@ fn branch_actions_require_fresh_refs_and_allow_local_changes() {
         .create_branch_blocker()
         .unwrap()
         .contains("first commit"));
-    app.changes.clear();
+    app.workspace.changes.clear();
     app.branches.selected_branch = "refs/tags/v1.0.0".into();
     assert!(app.switch_branch_blocker().is_none());
 }
@@ -1155,10 +1204,10 @@ fn branch_actions_require_fresh_refs_and_allow_local_changes() {
 #[test]
 fn remote_checkout_uses_current_tracking_branch_or_shows_choices() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
     app.branches.entries = crate::mock_data::refs();
-    app.state_current = true;
+    app.set_view_current(true);
     app.branches.current = true;
     let remote = app
         .branches
@@ -1215,21 +1264,21 @@ fn branch_reload_keeps_controls_and_loaded_content_stable() {
         for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
             for size in [Vec2::new(1100.0, 700.0), Vec2::new(1536.0, 1024.0)] {
                 let mut app = SannyGitApp::with_theme(theme);
-                app.interface_style = style;
+                app.settings.interface_style = style;
                 app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-                app.history.history_pending = false;
-                app.history.history_loading = false;
+                app.workspace.history.history_pending = false;
+                app.workspace.history.history_loading = false;
                 app.branches.pending = false;
                 app.branches.loading = false;
                 app.branches.current = true;
                 let refs = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap();
                 app.branches.branch_head_exists = refs.has_head;
                 app.branches.entries = refs.refs;
-                app.loaded_diff = Some(app.selection.active);
-                app.diff_preview = Some(crate::models::DiffPreview::new("+changed"));
-                app.commit.message = "Keep this draft".into();
-                let preview = app.diff_preview.as_ref().unwrap().lines.as_ptr();
-                let history_generation = app.history.history_session.generation;
+                app.workspace.loaded_diff = Some(app.workspace.selection.active);
+                app.workspace.diff_preview = Some(crate::models::DiffPreview::new("+changed"));
+                app.workspace.commit.message = "Keep this draft".into();
+                let preview = app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr();
+                let history_generation = app.workspace.history.history_session.generation;
                 let ctx = egui::Context::default();
                 crate::theme::install_fonts(&ctx);
                 egui_extras::install_image_loaders(&ctx);
@@ -1266,8 +1315,11 @@ fn branch_reload_keeps_controls_and_loaded_content_stable() {
                 let deadline = Instant::now() + Duration::from_secs(10);
                 loop {
                     assert!(!app.busy());
-                    assert!(app.state_current && app.branches.current);
-                    assert!(!app.history.history_pending && !app.history.history_loading);
+                    assert!(app.view_is_current() && app.branches.current);
+                    assert!(
+                        !app.workspace.history.history_pending
+                            && !app.workspace.history.history_loading
+                    );
                     let mut output = ctx.run_ui(
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
@@ -1285,9 +1337,15 @@ fn branch_reload_keeps_controls_and_loaded_content_stable() {
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 assert!(!app.branches.loading && !app.branches.pending);
-                assert_eq!(app.commit.message, "Keep this draft");
-                assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
-                assert_eq!(app.history.history_session.generation, history_generation);
+                assert_eq!(app.workspace.commit.message, "Keep this draft");
+                assert_eq!(
+                    app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+                    preview
+                );
+                assert_eq!(
+                    app.workspace.history.history_session.generation,
+                    history_generation
+                );
             }
         }
     }
@@ -1296,26 +1354,29 @@ fn branch_reload_keeps_controls_and_loaded_content_stable() {
 #[test]
 fn disconnected_view_readers_keep_drafts_and_report_modal_errors() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.commit.message = "Keep draft".into();
-    app.changes = crate::mock_data::changes();
-    app.history.history_loading = true;
+    app.workspace.commit.message = "Keep draft".into();
+    app.workspace.changes = crate::mock_data::changes();
+    app.workspace.history.history_loading = true;
     for slot in [
-        &mut app.history.history_worker,
-        &mut app.diff_worker,
-        &mut app.history.commit_preview_worker,
+        &mut app.workspace.history.history_worker,
+        &mut app.tasks.diff_worker,
+        &mut app.workspace.history.commit_preview_worker,
     ] {
         let (sender, receiver) = mpsc::channel();
         *slot = Some(receiver.into());
         drop(sender);
     }
     app.poll_view_reads();
-    assert!(!app.history.history_loading && !app.busy());
-    assert!(app.history.history_error.is_some() && app.history.commit_preview_error.is_some());
-    assert!(app.error.is_some());
-    assert!(!app.changes.is_empty());
-    assert_eq!(app.commit.message, "Keep draft");
+    assert!(!app.workspace.history.history_loading && !app.busy());
+    assert!(
+        app.workspace.history.history_error.is_some()
+            && app.workspace.history.commit_preview_error.is_some()
+    );
+    assert!(app.workspace.error.is_some());
+    assert!(!app.workspace.changes.is_empty());
+    assert_eq!(app.workspace.commit.message, "Keep draft");
     app.collect_errors();
-    assert!(!app.error_dialogs.pending.is_empty());
+    assert!(!app.workspace.error_dialogs.pending.is_empty());
 }
 
 #[test]
@@ -1328,6 +1389,7 @@ fn pull_keeps_the_selected_diff_visible_until_its_replacement_is_ready() {
 
     app.load_selected_diff(&ctx);
     let first_result = app
+        .tasks
         .diff_worker
         .take()
         .unwrap()
@@ -1347,13 +1409,17 @@ fn pull_keeps_the_selected_diff_visible_until_its_replacement_is_ready() {
             snapshot: git::load(&SYSTEM_GIT, &repo.0),
         },
     );
-    assert_eq!(app.changes[app.selection.active].path, "selected.txt");
+    assert_eq!(
+        app.workspace.changes[app.workspace.selection.active].path,
+        "selected.txt"
+    );
     assert_eq!(app.selected_diff().unwrap().lines.as_ptr(), old_preview);
 
     app.load_selected_diff(&ctx);
-    assert_eq!(app.status, "Pull complete");
+    assert_eq!(app.workspace.status, "Pull complete");
     assert_eq!(app.selected_diff().unwrap().lines.as_ptr(), old_preview);
     let updated_result = app
+        .tasks
         .diff_worker
         .take()
         .unwrap()
@@ -1361,13 +1427,16 @@ fn pull_keeps_the_selected_diff_visible_until_its_replacement_is_ready() {
         .unwrap();
     app.apply_worker_result(updated_result);
     assert!(app.selected_diff().is_some());
-    assert!(app.changes[app.selection.active]
+    assert!(app.workspace.changes[app.workspace.selection.active]
         .diff
         .contains("+new contents"));
 
     std::fs::remove_file(repo.0.join("selected.txt")).unwrap();
     app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-    assert_eq!(app.changes[app.selection.active].path, "earlier.txt");
+    assert_eq!(
+        app.workspace.changes[app.workspace.selection.active].path,
+        "earlier.txt"
+    );
     assert!(app.selected_diff().is_none());
 }
 
@@ -1416,15 +1485,15 @@ fn panel_reads_keep_repository_actions_available_and_reject_superseded_results()
         for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
             for size in [Vec2::new(1100.0, 700.0), Vec2::new(1536.0, 1024.0)] {
                 let mut app = SannyGitApp::with_theme(theme);
-                app.interface_style = style;
+                app.settings.interface_style = style;
                 app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
                 let refs = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap();
                 app.branches.branch_head_exists = refs.has_head;
                 app.branches.entries = refs.refs;
                 app.branches.current = true;
-                app.history.history_loading = false;
-                app.history.history_pending = false;
-                app.commit.message = "Keep draft".into();
+                app.workspace.history.history_loading = false;
+                app.workspace.history.history_pending = false;
+                app.workspace.commit.message = "Keep draft".into();
                 let actions = |app: &SannyGitApp| {
                     [
                         MenuAction::Stage,
@@ -1484,9 +1553,14 @@ fn panel_reads_keep_repository_actions_available_and_reject_superseded_results()
                 app.reload_history();
                 app.load_history();
                 app.load_selected_diff(&ctx);
-                assert!(app.history.history_worker.is_some() && app.diff_worker.is_some());
+                assert!(
+                    app.workspace.history.history_worker.is_some()
+                        && app.tasks.diff_worker.is_some()
+                );
                 let deadline = Instant::now() + Duration::from_secs(10);
-                while app.history.history_worker.is_some() || app.diff_worker.is_some() {
+                while app.workspace.history.history_worker.is_some()
+                    || app.tasks.diff_worker.is_some()
+                {
                     assert!(Instant::now() < deadline);
                     assert!(!app.busy());
                     assert_eq!(actions(&app), before);
@@ -1495,12 +1569,14 @@ fn panel_reads_keep_repository_actions_available_and_reject_superseded_results()
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 assert!(app.selected_diff().unwrap().added > 0);
-                assert!(app.changes[app.selection.active].diff.contains("+changed"));
-                app.select_commit(app.history.commits[0].hash.clone());
+                assert!(app.workspace.changes[app.workspace.selection.active]
+                    .diff
+                    .contains("+changed"));
+                app.select_commit(app.workspace.history.commits[0].hash.clone());
                 for _ in 0..2 {
                     app.load_commit_preview();
-                    assert!(app.history.commit_preview_worker.is_some());
-                    while app.history.commit_preview_worker.is_some() {
+                    assert!(app.workspace.history.commit_preview_worker.is_some());
+                    while app.workspace.history.commit_preview_worker.is_some() {
                         assert!(Instant::now() < deadline);
                         assert!(!app.busy());
                         assert_eq!(actions(&app), before);
@@ -1508,16 +1584,28 @@ fn panel_reads_keep_repository_actions_available_and_reject_superseded_results()
                         std::thread::sleep(Duration::from_millis(5));
                     }
                 }
-                assert_eq!(app.history.commit_files.as_ref().unwrap()[0].path, "file");
-                assert!(app.history.commit_preview.as_ref().unwrap().added > 0);
-                assert_eq!(app.commit.message, "Keep draft");
+                assert_eq!(
+                    app.workspace.history.commit_files.as_ref().unwrap()[0].path,
+                    "file"
+                );
+                assert!(app.workspace.history.commit_preview.as_ref().unwrap().added > 0);
+                assert_eq!(app.workspace.commit.message, "Keep draft");
 
                 app.reload_history();
                 app.load_history();
-                let cancel = app.history.history_session.cancel.clone().unwrap();
+                let cancel = app
+                    .workspace
+                    .history
+                    .history_session
+                    .cancel
+                    .clone()
+                    .unwrap();
                 app.start_worker(|_| WorkerResult::Repository(Err("Read failed".into())));
                 assert!(cancel.load(Ordering::Relaxed));
-                assert!(app.history.history_worker.is_none() && app.history.history_pending);
+                assert!(
+                    app.workspace.history.history_worker.is_none()
+                        && app.workspace.history.history_pending
+                );
                 assert!(app.busy());
             }
         }
@@ -1527,8 +1615,8 @@ fn panel_reads_keep_repository_actions_available_and_reject_superseded_results()
 #[test]
 fn ref_reader_failure_and_superseding_operations_keep_previous_rows() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
     app.branches.entries = crate::mock_data::refs();
     app.branches.current = true;
     let count = app.branches.entries.len();
@@ -1547,7 +1635,7 @@ fn ref_reader_failure_and_superseding_operations_keep_previous_rows() {
     assert!(app.branches.worker.is_none() && app.branches.pending);
     assert!(sender
         .send(WorkerResult::Refs {
-            path: app.repositories[0].path.clone(),
+            path: app.repository_list.repositories[0].path.clone(),
             result: Err("Stale error".into()),
         })
         .is_err());
@@ -1557,10 +1645,10 @@ fn ref_reader_failure_and_superseding_operations_keep_previous_rows() {
 #[test]
 fn branch_load_errors_keep_rows_but_disable_branch_actions() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
     app.branches.entries = crate::mock_data::refs();
-    app.state_current = true;
+    app.set_view_current(true);
     app.branches.current = true;
     let count = app.branches.entries.len();
     deliver(
@@ -1575,7 +1663,7 @@ fn branch_load_errors_keep_rows_but_disable_branch_actions() {
     );
     assert_eq!(app.branches.entries.len(), count);
     assert!(app.branches.current);
-    let path = app.repositories[0].path.clone();
+    let path = app.repository_list.repositories[0].path.clone();
     deliver(
         &mut app,
         WorkerResult::Refs {
@@ -1584,7 +1672,7 @@ fn branch_load_errors_keep_rows_but_disable_branch_actions() {
         },
     );
     assert_eq!(app.branches.entries.len(), count);
-    assert!(app.state_current);
+    assert!(app.view_is_current());
     assert!(!app.branches.current);
     assert!(app.branches.error.is_some());
     assert!(app.switch_branch_blocker().is_some());
@@ -1617,13 +1705,15 @@ fn visible_text(shapes: &[ClippedShape], expected: &str) -> bool {
 fn pull_shows_progress_in_the_status_bar_without_a_progress_window() {
     let repo = crate::test_support::TempRepo::new();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories.push(crate::models::Repository {
-        name: "Test".into(),
-        path: repo.0.to_string_lossy().into_owned(),
-    });
-    app.selected_repository = 0;
-    app.state_current = true;
-    app.network_dialog = Some(RemoteDialog {
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Test".into(),
+            path: repo.0.to_string_lossy().into_owned(),
+        });
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    app.dialogs.network_dialog = Some(RemoteDialog {
         operation: crate::remotes::Operation::Pull,
         state: Some(crate::remotes::State {
             remotes: vec!["origin".into()],
@@ -1639,7 +1729,7 @@ fn pull_shows_progress_in_the_status_bar_without_a_progress_window() {
     });
     app.run_remote();
     assert!(app.busy());
-    assert!(app.network_dialog.is_none());
+    assert!(app.dialogs.network_dialog.is_none());
     assert!(app.manager.cancel.is_some());
 
     let ctx = egui::Context::default();
@@ -1668,7 +1758,7 @@ fn pull_shows_progress_in_the_status_bar_without_a_progress_window() {
         std::thread::sleep(std::time::Duration::from_millis(5));
         app.poll_worker();
     }
-    assert!(!app.background_progress_only);
+    assert!(!app.workspace.background_progress_only);
 }
 
 #[test]
@@ -1680,11 +1770,13 @@ fn tag_patch_export_reports_progress_and_path_in_the_status_bar() {
         let mut app = SannyGitApp::with_theme(theme);
         let repository_path = PathBuf::from("workspace").join("repository");
         let repository_path = repository_path.to_string_lossy();
-        app.repositories.push(crate::models::Repository {
-            name: "Test".into(),
-            path: repository_path.to_string(),
-        });
-        app.selected_repository = 0;
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "Test".into(),
+                path: repository_path.to_string(),
+            });
+        app.repository_list.selected_repository = 0;
         let ctx = egui::Context::default();
         theme.apply(&ctx);
         let (sender, reader) = mpsc::channel();
@@ -1713,14 +1805,14 @@ fn tag_patch_export_reports_progress_and_path_in_the_status_bar() {
         sender.send(Ok(path.clone())).unwrap();
         app.poll_tag_patch();
         assert!(!app.tag_patch_pending() && !app.modal_dialog_open());
-        let exported = app.status.clone();
+        let exported = app.workspace.status.clone();
         shows(&mut app, &exported);
 
         let (sender, reader) = mpsc::channel();
         app.branches.tag_patch_reader = Some(reader.into());
         sender.send(Err("Cannot save patch".into())).unwrap();
         app.poll_tag_patch();
-        assert_eq!(app.error.as_deref(), Some("Cannot save patch"));
+        assert_eq!(app.workspace.error.as_deref(), Some("Cannot save patch"));
         assert!(app.modal_dialog_open());
     }
 }
@@ -1784,13 +1876,14 @@ fn adding_tags_closes_the_form_and_shows_progress_in_the_status_bar() {
                 }
 
                 let result = app
+                    .tasks
                     .worker
                     .as_ref()
                     .unwrap()
                     .recv_timeout(std::time::Duration::from_secs(10))
                     .unwrap();
                 deliver(&mut app, result);
-                assert!(!app.background_progress_only);
+                assert!(!app.workspace.background_progress_only);
                 assert!(!app.modal_dialog_open());
                 assert_eq!(repo.git(&["tag", "--list", &name]).trim(), name);
                 assert_eq!(!remote.git(&["tag", "--list", &name]).is_empty(), push);
@@ -1802,28 +1895,31 @@ fn adding_tags_closes_the_form_and_shows_progress_in_the_status_bar() {
 #[test]
 fn welcome_waits_for_restore_and_only_opens_without_an_active_repository() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.welcome_pending = true;
+    app.dialogs.welcome_pending = true;
     let (_sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver.into());
+    app.tasks.worker = Some(receiver.into());
     app.finish_startup();
-    assert!(app.welcome_pending);
-    assert!(!app.welcome_open);
-    app.worker = None;
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
+    assert!(app.dialogs.welcome_pending);
+    assert!(!app.dialogs.welcome_open);
+    app.tasks.worker = None;
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
     app.finish_startup();
-    assert!(!app.welcome_open);
-    app.welcome_pending = true;
-    app.selected_repository = usize::MAX;
+    assert!(!app.dialogs.welcome_open);
+    app.dialogs.welcome_pending = true;
+    app.repository_list.selected_repository = usize::MAX;
     app.finish_startup();
-    assert!(app.welcome_open);
-    app.welcome_open = false;
+    assert!(app.dialogs.welcome_open);
+    app.dialogs.welcome_open = false;
     app.finish_startup();
-    assert!(!app.welcome_open, "Welcome must not reopen after closing");
-    app.welcome_pending = true;
-    app.preferences.show_welcome = false;
+    assert!(
+        !app.dialogs.welcome_open,
+        "Welcome must not reopen after closing"
+    );
+    app.dialogs.welcome_pending = true;
+    app.settings.preferences.show_welcome = false;
     app.finish_startup();
-    assert!(!app.welcome_open);
+    assert!(!app.dialogs.welcome_open);
 }
 
 fn double_click_working_tree_file(
@@ -1888,7 +1984,7 @@ fn double_click_staging_setting_changes_only_the_index() {
         std::fs::write(repo.0.join("example.txt"), "Keep working-tree content\n").unwrap();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        app.preferences.file_double_click = mode;
+        app.settings.preferences.file_double_click = mode;
         let context = egui::Context::default();
         crate::theme::install_fonts(&context);
         egui_extras::install_image_loaders(&context);
@@ -1901,7 +1997,7 @@ fn double_click_staging_setting_changes_only_the_index() {
                 app.poll_worker();
             }
             assert!(!app.busy());
-            assert!(app.error.is_none(), "{:?}", app.error);
+            assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
             let snapshot = git::load(&SYSTEM_GIT, &repo.0).unwrap();
             assert_eq!(
                 snapshot.changes[0].staged,
@@ -1945,32 +2041,35 @@ fn double_clicking_a_conflicted_file_opens_the_solver_in_both_modes() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
         let other = app
+            .workspace
             .changes
             .iter()
             .position(|change| change.path == "another.txt")
             .unwrap();
         app.select_change(other, false, false, &[other]);
-        app.preferences.file_double_click = mode;
+        app.settings.preferences.file_double_click = mode;
         let context = egui::Context::default();
         crate::theme::install_fonts(&context);
         egui_extras::install_image_loaders(&context);
         ThemeChoice::Light.apply(&context);
         double_click_working_tree_file(&mut app, &context, "conflict.txt", 1.0);
         let dialog = app
+            .dialogs
             .conflict_dialog
             .as_ref()
             .expect("double-click must open Conflict Solver");
         assert!(dialog.action == crate::conflict::Action::Edit);
         assert_eq!(dialog.path, "conflict.txt");
         let result = app
+            .tasks
             .worker
             .as_ref()
             .unwrap()
             .recv_timeout(std::time::Duration::from_secs(5))
             .unwrap();
-        app.worker = None;
+        app.tasks.worker = None;
         app.apply_worker_result(result);
-        let dialog = app.conflict_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
         assert_eq!(dialog.review.as_ref().unwrap().conflicts.len(), 1);
         assert_eq!(
             git::run(&SYSTEM_GIT, &repo.0, &["ls-files", "--stage", "-z"]).unwrap(),
@@ -1991,15 +2090,17 @@ fn modern_layout_fits_both_sizes_and_color_themes_without_loading_jumps() {
             egui_extras::install_image_loaders(&context);
             theme.apply_style(&context, InterfaceStyle::Modern);
             let mut app = SannyGitApp::with_theme(theme);
-            app.interface_style = InterfaceStyle::Modern;
-            app.repositories = crate::mock_data::repositories();
-            app.changes = crate::mock_data::changes();
-            app.history.commits = crate::mock_data::commits();
+            app.settings.interface_style = InterfaceStyle::Modern;
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.workspace.changes = crate::mock_data::changes();
+            app.workspace.history.commits = crate::mock_data::commits();
             app.branches.entries = crate::mock_data::refs();
             app.branches.current_branch = "main".into();
-            app.selection.active = 2;
-            app.loaded_diff = Some(2);
-            app.diff_preview = Some(crate::models::DiffPreview::new(&app.changes[2].diff));
+            app.workspace.selection.active = 2;
+            app.workspace.loaded_diff = Some(2);
+            app.workspace.diff_preview = Some(crate::models::DiffPreview::new(
+                &app.workspace.changes[2].diff,
+            ));
             let render = |app: &mut SannyGitApp| {
                 let mut output = context.run_ui(
                     egui::RawInput {
@@ -2059,10 +2160,10 @@ fn modern_layout_fits_both_sizes_and_color_themes_without_loading_jumps() {
                 })
             };
             let before = panels();
-            app.changes.clear();
-            app.history.commits.clear();
+            app.workspace.changes.clear();
+            app.workspace.history.commits.clear();
             app.branches.loading = true;
-            app.history.history_loading = true;
+            app.workspace.history.history_loading = true;
             for _ in 0..3 {
                 render(&mut app);
             }
@@ -2088,7 +2189,7 @@ fn empty_state_and_open_dialog_fit_in_both_themes() {
             egui_extras::install_image_loaders(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
-            app.open_dialog = true;
+            app.repository_list.open_dialog = true;
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -2105,8 +2206,8 @@ fn empty_state_and_open_dialog_fit_in_both_themes() {
                     "{text} clipped at {size:?} in {theme:?}"
                 );
             }
-            assert!(app.repositories.is_empty());
-            assert!(app.worker.is_none());
+            assert!(app.repository_list.repositories.is_empty());
+            assert!(app.tasks.worker.is_none());
             let dialog = context
                 .memory(|memory| memory.area_rect(egui::Id::unique("repository.add")))
                 .unwrap();
@@ -2125,8 +2226,8 @@ fn empty_state_and_open_dialog_fit_in_both_themes() {
             };
             let before = buttons(&output.shapes);
             let (_sender, receiver) = mpsc::channel();
-            app.worker = Some(receiver.into());
-            app.status = "Loading repository ".repeat(40);
+            app.tasks.worker = Some(receiver.into());
+            app.workspace.status = "Loading repository ".repeat(40);
             for _ in 0..3 {
                 output = context.run_ui(input.clone(), |ui| ui::show(ui, &mut app));
                 output.textures_delta.clear();
@@ -2155,22 +2256,24 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
             egui_extras::install_image_loaders(&context);
             theme.apply_style(&context, crate::theme::InterfaceStyle::Classic);
             let mut app = SannyGitApp::with_theme(theme);
-            app.interface_style = crate::theme::InterfaceStyle::Classic;
-            app.repositories = crate::mock_data::repositories();
-            app.changes = crate::mock_data::changes();
+            app.settings.interface_style = crate::theme::InterfaceStyle::Classic;
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.workspace.changes = crate::mock_data::changes();
             let history = crate::history::prepare(crate::mock_data::commits(), false);
-            app.history.commits = history.commits;
-            app.history.history_edges = history.edges;
-            app.history.history_max_lane = history.max_lane;
+            app.workspace.history.commits = history.commits;
+            app.workspace.history.history_edges = history.edges;
+            app.workspace.history.history_max_lane = history.max_lane;
             app.branches.entries = crate::mock_data::refs();
             app.branches.current = true;
             app.branches.branch_head_exists = true;
-            app.selected_repository = 0;
-            app.state_current = true;
-            app.commit.message = "Layout check".into();
-            app.selection.active = 2;
-            app.loaded_diff = Some(2);
-            app.diff_preview = Some(crate::models::DiffPreview::new(&app.changes[2].diff));
+            app.repository_list.selected_repository = 0;
+            app.set_view_current(true);
+            app.workspace.commit.message = "Layout check".into();
+            app.workspace.selection.active = 2;
+            app.workspace.loaded_diff = Some(2);
+            app.workspace.diff_preview = Some(crate::models::DiffPreview::new(
+                &app.workspace.changes[2].diff,
+            ));
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -2182,7 +2285,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                 output = context.run_ui(input.clone(), |ui| ui::show(ui, &mut app));
                 output.textures_delta.clear();
             }
-            for file in &app.changes {
+            for file in &app.workspace.changes {
                 assert!(
                     visible_text(&output.shapes, &file.path),
                     "File {} is clipped at {size:?} in {theme:?}",
@@ -2197,8 +2300,8 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                 visible_text(&output.shapes, "Initial commit"),
                 "History is clipped at {size:?}"
             );
-            app.select_commit(app.history.commits.last().unwrap().hash.clone());
-            app.history.commit_preview = Some(crate::models::DiffPreview::new(
+            app.select_commit(app.workspace.history.commits.last().unwrap().hash.clone());
+            app.workspace.history.commit_preview = Some(crate::models::DiffPreview::new(
                 "@@ -0,0 +1 @@\n+Read-only commit preview",
             ));
             for _ in 0..3 {
@@ -2212,10 +2315,10 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                 );
             }
             assert!(
-                app.worker.is_none(),
+                app.tasks.worker.is_none(),
                 "Rendering history must not run Git commands"
             );
-            app.history.commit_details_open = false;
+            app.workspace.history.commit_details_open = false;
             app.branches.current_branch = "main".into();
             app.branches.branch_dialog_open = true;
             app.branches.new_branch_name = "feature/new-ui".into();
@@ -2230,7 +2333,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                 );
             }
             assert!(
-                app.worker.is_none(),
+                app.tasks.worker.is_none(),
                 "Rendering branch controls must not run Git commands"
             );
             app.branches.branch_dialog_open = false;
@@ -2263,7 +2366,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                 crate::remotes::Operation::Pull,
                 crate::remotes::Operation::Push,
             ] {
-                app.network_dialog = Some(remotes::RemoteDialog {
+                app.dialogs.network_dialog = Some(remotes::RemoteDialog {
                     operation,
                     state: Some(crate::remotes::State {
                         remotes: vec!["origin".into()],
@@ -2301,9 +2404,9 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                     assert!(visible_text(&output.shapes, "Fetch Only"));
                     assert!(visible_text(&output.shapes, "Options"));
                 }
-                assert!(app.worker.is_none());
+                assert!(app.tasks.worker.is_none());
             }
-            app.network_dialog = None;
+            app.dialogs.network_dialog = None;
             app.manager.settings = Some(crate::repository::Settings::default());
             app.manager.prune_preview = Some("Preview of obsolete metadata".into());
             app.manager.found = vec![("Found repo".into(), "/tmp/found-repo".into(), true)];
@@ -2336,7 +2439,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                     "Repository control {button} clipped at {size:?} in {theme:?}"
                 );
                 assert!(
-                    app.worker.is_none(),
+                    app.tasks.worker.is_none(),
                     "Rendering repository dialogs must not execute Git operations"
                 );
             }
@@ -2353,7 +2456,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                     visible_text(&output.shapes, label),
                     "Clone step {step} clipped at {size:?} in {theme:?}"
                 );
-                assert!(app.worker.is_none());
+                assert!(app.tasks.worker.is_none());
             }
         }
     }
@@ -2389,13 +2492,13 @@ fn settings_preserve_unloaded_keys_and_only_write_explicit_secret_changes() {
 #[test]
 fn commit_file_selection_retains_list_after_errors_and_rejects_stale_results() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repositories = crate::mock_data::repositories();
-    app.selected_repository = 0;
-    app.history.commits = crate::mock_data::commits();
-    let hash = app.history.commits[0].hash.clone();
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    app.workspace.history.commits = crate::mock_data::commits();
+    let hash = app.workspace.history.commits[0].hash.clone();
     app.select_commit(hash.clone());
-    let path = app.repositories[0].path.clone();
-    let generation = app.history.commit_preview_generation;
+    let path = app.repository_list.repositories[0].path.clone();
+    let generation = app.workspace.history.commit_preview_generation;
     let list = vec![
         crate::history::CommitFile {
             status: "A".into(),
@@ -2417,7 +2520,10 @@ fn commit_file_selection_retains_list_after_errors_and_rejects_stale_results() {
             result: Ok(list.clone()),
         },
     );
-    assert_eq!(app.history.selected_commit_file.as_deref(), Some("large"));
+    assert_eq!(
+        app.workspace.history.selected_commit_file.as_deref(),
+        Some("large")
+    );
     deliver(
         &mut app,
         WorkerResult::CommitPatch {
@@ -2430,13 +2536,13 @@ fn commit_file_selection_retains_list_after_errors_and_rejects_stale_results() {
     );
     app.collect_errors();
     assert_eq!(
-        app.error_dialogs.pending.back().unwrap(),
+        app.workspace.error_dialogs.pending.back().unwrap(),
         "Diff exceeds limit"
     );
     app.select_commit_file("small".into());
-    assert_eq!(app.history.commit_files.as_ref().unwrap(), &list);
-    assert!(app.history.commit_preview_error.is_none());
-    let current = app.history.commit_preview_generation;
+    assert_eq!(app.workspace.history.commit_files.as_ref().unwrap(), &list);
+    assert!(app.workspace.history.commit_preview_error.is_none());
+    let current = app.workspace.history.commit_preview_generation;
     for (worker_path, worker_generation, file) in [
         (path.clone(), generation, "large"),
         ("other repository".into(), current, "small"),
@@ -2452,7 +2558,7 @@ fn commit_file_selection_retains_list_after_errors_and_rejects_stale_results() {
                 result: Err("Stale diff".into()),
             },
         );
-        assert!(app.history.commit_preview_error.is_none());
+        assert!(app.workspace.history.commit_preview_error.is_none());
     }
     deliver(
         &mut app,
@@ -2464,11 +2570,14 @@ fn commit_file_selection_retains_list_after_errors_and_rejects_stale_results() {
             result: Ok(crate::models::DiffPreview::new("@@ -0,0 +1 @@\n+small")),
         },
     );
-    assert_eq!(app.history.commit_preview.as_ref().unwrap().added, 1);
+    assert_eq!(
+        app.workspace.history.commit_preview.as_ref().unwrap().added,
+        1
+    );
     app.retry_commit_preview();
-    assert_eq!(app.history.commit_files.as_ref().unwrap(), &list);
-    assert!(app.history.commit_preview.is_some());
-    app.select_commit(app.history.commits[1].hash.clone());
+    assert_eq!(app.workspace.history.commit_files.as_ref().unwrap(), &list);
+    assert!(app.workspace.history.commit_preview.is_some());
+    app.select_commit(app.workspace.history.commits[1].hash.clone());
     deliver(
         &mut app,
         WorkerResult::CommitFiles {
@@ -2478,8 +2587,8 @@ fn commit_file_selection_retains_list_after_errors_and_rejects_stale_results() {
             result: Ok(list),
         },
     );
-    assert!(app.history.commit_files.is_none());
-    assert!(app.history.commit_preview.is_none());
+    assert!(app.workspace.history.commit_files.is_none());
+    assert!(app.workspace.history.commit_preview.is_none());
 }
 
 fn commit_message_result(result: Result<String, String>) -> WorkerResult {
@@ -2502,7 +2611,7 @@ fn unlocked_generation_key_is_reused_after_success_and_network_failure_without_p
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         let config = crate::llm::Config {
             api_key: "unlocked-dummy-key".into(),
-            ..app.llm_config.clone()
+            ..app.settings.llm_config.clone()
         };
         deliver(
             &mut app,
@@ -2521,7 +2630,7 @@ fn unlocked_generation_key_is_reused_after_success_and_network_failure_without_p
         crate::llm::load_api_key_if_needed(&mut next, None).unwrap();
         crate::llm::load_api_key_if_needed(&mut next, None).unwrap();
         crate::llm::CREDENTIAL_READS.with(|reads| assert_eq!(reads.get(), 0));
-        let saved = serde_json::to_string(&app.llm_config).unwrap();
+        let saved = serde_json::to_string(&app.settings.llm_config).unwrap();
         assert!(!saved.contains("unlocked-dummy-key"));
         let restored: crate::llm::Config = serde_json::from_str(&saved).unwrap();
         assert!(restored.api_key.is_empty());
@@ -2531,13 +2640,15 @@ fn unlocked_generation_key_is_reused_after_success_and_network_failure_without_p
 #[test]
 fn unlocked_repository_key_stays_in_its_original_scope_after_selection_changes() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repository_llm_configs
-        .insert("/first".into(), app.llm_config.clone());
-    app.repository_llm_configs
-        .insert("/second".into(), app.llm_config.clone());
+    app.settings
+        .repository_llm_configs
+        .insert("/first".into(), app.settings.llm_config.clone());
+    app.settings
+        .repository_llm_configs
+        .insert("/second".into(), app.settings.llm_config.clone());
     let config = crate::llm::Config {
         api_key: "first-repository-dummy-key".into(),
-        ..app.llm_config.clone()
+        ..app.settings.llm_config.clone()
     };
     deliver(
         &mut app,
@@ -2552,7 +2663,7 @@ fn unlocked_repository_key_stays_in_its_original_scope_after_selection_changes()
         "first-repository-dummy-key"
     );
     assert!(app.effective_llm_config("/second").api_key.is_empty());
-    assert!(app.llm_config.api_key.is_empty());
+    assert!(app.settings.llm_config.api_key.is_empty());
 }
 
 #[test]
@@ -2561,32 +2672,38 @@ fn late_unlock_does_not_restore_removed_or_changed_credentials() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         let config = crate::llm::Config {
             api_key: "old-unlocked-dummy-key".into(),
-            ..app.llm_config.clone()
+            ..app.settings.llm_config.clone()
         };
-        app.repository_llm_configs
-            .insert("/repo".into(), app.llm_config.clone());
+        app.settings
+            .repository_llm_configs
+            .insert("/repo".into(), app.settings.llm_config.clone());
         match change {
             0 => {
-                app.repository_llm_configs.remove("/repo");
+                app.settings.repository_llm_configs.remove("/repo");
             }
             1 => {
-                app.repository_llm_configs
+                app.settings
+                    .repository_llm_configs
                     .get_mut("/repo")
                     .unwrap()
                     .endpoint = "https://other.invalid/v1".into()
             }
             2 => {
-                app.repository_llm_configs
+                app.settings
+                    .repository_llm_configs
                     .get_mut("/repo")
                     .unwrap()
                     .store_api_key = false
             }
             _ => {
-                app.repository_llm_configs.get_mut("/repo").unwrap().api_key =
-                    "new-dummy-key".into()
+                app.settings
+                    .repository_llm_configs
+                    .get_mut("/repo")
+                    .unwrap()
+                    .api_key = "new-dummy-key".into()
             }
         }
-        let expected = app.repository_llm_configs.clone();
+        let expected = app.settings.repository_llm_configs.clone();
         deliver(
             &mut app,
             WorkerResult::CommitMessage {
@@ -2598,8 +2715,8 @@ fn late_unlock_does_not_restore_removed_or_changed_credentials() {
                 repository: Some("/repo".into()),
             },
         );
-        assert_eq!(app.repository_llm_configs, expected);
-        assert!(app.llm_config.api_key.is_empty());
+        assert_eq!(app.settings.repository_llm_configs, expected);
+        assert!(app.settings.llm_config.api_key.is_empty());
     }
 }
 
@@ -2625,11 +2742,12 @@ fn check_generation_request(stage_first: bool) {
     listener.set_nonblocking(true).unwrap();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-    app.llm_config.endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
-    app.llm_config.store_api_key = false;
-    app.commit.message = "Keep draft".into();
+    app.settings.llm_config.endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+    app.settings.llm_config.store_api_key = false;
+    app.workspace.commit.message = "Keep draft".into();
     if stage_first {
         let index = app
+            .workspace
             .changes
             .iter()
             .position(|file| file.path == "review.txt")
@@ -2641,15 +2759,15 @@ fn check_generation_request(stage_first: bool) {
             app.poll_worker();
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert_eq!(app.commit.contents, git::CommitContents::Staged);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert_eq!(app.workspace.commit.contents, git::CommitContents::Staged);
         repo.write("review.txt", "unstaged edits in the staged file\n");
         repo.write("excluded.txt", "unstaged file must not reach the LLM\n");
     }
     let patch = git::commit_patch(
         &SYSTEM_GIT,
         &repo.0,
-        app.commit.contents,
+        app.workspace.commit.contents,
         None,
         git::CommitPatchOptions {
             max_new_file_content_bytes: usize::MAX,
@@ -2661,8 +2779,10 @@ fn check_generation_request(stage_first: bool) {
         assert!(!patch.contains("unstaged edits"));
         assert!(!patch.contains("excluded.txt"));
     }
-    app.repository_llm_instructions.insert(
-        app.repositories[app.selected_repository].path.clone(),
+    app.settings.repository_llm_instructions.insert(
+        app.repository_list.repositories[app.repository_list.selected_repository]
+            .path
+            .clone(),
         "Repository-specific instructions".into(),
     );
     assert!(patch.contains("reviewed contents"));
@@ -2706,8 +2826,8 @@ fn check_generation_request(stage_first: bool) {
         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
     });
     app.generate_commit_message();
-    assert!(app.commit.generating_message);
-    assert_eq!(app.commit.message, "Keep draft");
+    assert!(app.workspace.commit.generating_message);
+    assert_eq!(app.workspace.commit.message, "Keep draft");
     let deadline = Instant::now() + Duration::from_secs(10);
     while app.busy() {
         assert!(Instant::now() < deadline);
@@ -2723,7 +2843,7 @@ fn check_generation_request(stage_first: bool) {
         request["messages"][1]["content"],
         format!("Generate a commit message for these changes:\n\n{patch}")
     );
-    assert_eq!(app.commit.message, "Reviewed message");
+    assert_eq!(app.workspace.commit.message, "Reviewed message");
     assert_eq!(
         std::fs::read_to_string(repo.0.join("review.txt")).unwrap(),
         if stage_first {
@@ -2743,23 +2863,24 @@ fn generation_keeps_reads_available_and_blocks_file_changes() {
     repo.write("b.txt", "beta\n");
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-    app.llm_config.endpoint = "http://127.0.0.1:1/v1".into();
-    app.llm_config.store_api_key = false;
+    app.settings.llm_config.endpoint = "http://127.0.0.1:1/v1".into();
+    app.settings.llm_config.store_api_key = false;
     let ctx = egui::Context::default();
     let first = app
+        .workspace
         .changes
         .iter()
         .position(|change| change.path == "a.txt")
         .unwrap();
-    app.selection.active = first;
+    app.workspace.selection.active = first;
     app.load_selected_diff(&ctx);
-    assert!(app.diff_worker.is_some());
+    assert!(app.tasks.diff_worker.is_some());
     app.generate_commit_message();
-    assert!(app.commit.generating_message);
+    assert!(app.workspace.commit.generating_message);
     assert!(app.busy());
     assert!(!app.blocks_reads());
     assert!(
-        app.diff_worker.is_some(),
+        app.tasks.diff_worker.is_some(),
         "generation must not cancel an in-flight diff"
     );
     assert!(!app.staging_allowed(first, true));
@@ -2771,26 +2892,27 @@ fn generation_keeps_reads_available_and_blocks_file_changes() {
     assert!(app.menu_action_enabled(MenuAction::ReloadHistory));
 
     let second = app
+        .workspace
         .changes
         .iter()
         .position(|change| change.path == "b.txt")
         .unwrap();
-    app.selection.active = second;
+    app.workspace.selection.active = second;
     app.load_selected_diff(&ctx);
     assert!(
-        app.diff_worker.is_some(),
+        app.tasks.diff_worker.is_some(),
         "selecting another file must load its diff during generation"
     );
     app.reload_history();
-    assert!(app.history.history_pending);
+    assert!(app.workspace.history.history_pending);
     app.load_history();
-    assert!(app.history.history_worker.is_some());
+    assert!(app.workspace.history.history_worker.is_some());
     app.reload_refs();
     assert!(app.branches.pending);
     app.cancel_commit_message_generation();
-    assert!(!app.commit.generating_message);
-    assert!(app.diff_worker.is_some());
-    assert!(app.history.history_worker.is_some());
+    assert!(!app.workspace.commit.generating_message);
+    assert!(app.tasks.diff_worker.is_some());
+    assert!(app.workspace.history.history_worker.is_some());
 }
 
 #[test]
@@ -2801,25 +2923,29 @@ fn generation_preparation_failure_preserves_draft_and_reports_a_modal_error() {
     repo.write("file", "initial contents\n");
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-    app.llm_config.endpoint = "http://127.0.0.1:1/v1".into();
-    app.llm_config.store_api_key = false;
-    app.commit.message = "Keep draft".into();
+    app.settings.llm_config.endpoint = "http://127.0.0.1:1/v1".into();
+    app.settings.llm_config.store_api_key = false;
+    app.workspace.commit.message = "Keep draft".into();
     // The selected changes disappear before the worker reads the diff.
     std::fs::remove_file(repo.0.join("file")).unwrap();
     app.generate_commit_message();
-    assert!(app.commit.generating_message);
+    assert!(app.workspace.commit.generating_message);
     let deadline = Instant::now() + Duration::from_secs(10);
     while app.busy() {
         assert!(Instant::now() < deadline);
         app.poll_worker();
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(!app.commit.generating_message);
-    assert!(app.commit.generation_cancel.is_none());
-    assert_eq!(app.commit.message, "Keep draft");
-    assert_eq!(app.error.as_deref(), Some("The commit diff is empty"));
+    assert!(!app.workspace.commit.generating_message);
+    assert!(app.workspace.commit.generation_cancel.is_none());
+    assert_eq!(app.workspace.commit.message, "Keep draft");
+    assert_eq!(
+        app.workspace.error.as_deref(),
+        Some("The commit diff is empty")
+    );
     app.collect_errors();
     assert!(app
+        .workspace
         .error_dialogs
         .pending
         .iter()
@@ -2844,8 +2970,8 @@ fn automatic_staged_mode_requires_successful_staging_and_enabled_preference() {
         ] {
             let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
             app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-            app.commit.contents = git::CommitContents::All;
-            app.preferences.staged_only_after_staging = enabled;
+            app.workspace.commit.contents = git::CommitContents::All;
+            app.settings.preferences.staged_only_after_staging = enabled;
             deliver(
                 &mut app,
                 WorkerResult::Operation {
@@ -2855,7 +2981,10 @@ fn automatic_staged_mode_requires_successful_staging_and_enabled_preference() {
                     snapshot: git::load(&SYSTEM_GIT, &repo.0),
                 },
             );
-            assert_eq!(app.commit.contents == git::CommitContents::Staged, expected);
+            assert_eq!(
+                app.workspace.commit.contents == git::CommitContents::Staged,
+                expected
+            );
         }
     }
 }
@@ -2870,22 +2999,22 @@ fn opening_repository_uses_staged_mode_only_when_enabled_and_index_has_changes()
         }
         for enabled in [false, true] {
             let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-            app.preferences.staged_only_after_staging = enabled;
+            app.settings.preferences.staged_only_after_staging = enabled;
             // Reproduce reopening a saved repository before its first snapshot arrives.
             let snapshot = git::load(&SYSTEM_GIT, &repo.0).unwrap();
-            app.repositories.push(Repository {
+            app.repository_list.repositories.push(Repository {
                 name: snapshot.repository.name.clone(),
                 path: snapshot.repository.path.clone(),
             });
             app.apply_snapshot(snapshot);
             assert_eq!(
-                app.commit.contents == git::CommitContents::Staged,
+                app.workspace.commit.contents == git::CommitContents::Staged,
                 enabled && staged
             );
-            app.commit.contents = git::CommitContents::All;
+            app.workspace.commit.contents = git::CommitContents::All;
             app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
             assert_eq!(
-                app.commit.contents,
+                app.workspace.commit.contents,
                 git::CommitContents::All,
                 "Refresh must preserve the user's mode"
             );
@@ -2902,11 +3031,12 @@ fn empty_index_restores_all_changes_after_unstaging_last_file_when_enabled() {
         repo.git(&["add", "--", "first.txt", "last.txt"]);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        app.preferences.staged_only_after_staging = enabled;
-        app.commit.contents = git::CommitContents::Staged;
-        app.commit.message = "Keep draft".into();
+        app.settings.preferences.staged_only_after_staging = enabled;
+        app.workspace.commit.contents = git::CommitContents::Staged;
+        app.workspace.commit.message = "Keep draft".into();
         for path in ["first.txt", "last.txt"] {
             let index = app
+                .workspace
                 .changes
                 .iter()
                 .position(|change| change.path == path)
@@ -2918,16 +3048,16 @@ fn empty_index_restores_all_changes_after_unstaging_last_file_when_enabled() {
                 app.poll_worker();
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
-            assert!(app.error.is_none(), "{:?}", app.error);
+            assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
             assert_eq!(
-                app.commit.contents,
+                app.workspace.commit.contents,
                 if enabled && path == "last.txt" {
                     git::CommitContents::All
                 } else {
                     git::CommitContents::Staged
                 }
             );
-            assert_eq!(app.commit.message, "Keep draft");
+            assert_eq!(app.workspace.commit.message, "Keep draft");
         }
     }
 }
@@ -2944,9 +3074,9 @@ fn readers_capture_the_git_executable_at_launch() {
         })
         .unwrap()
     };
-    app.preferences.git_executable.clone_from(&missing);
+    app.settings.preferences.git_executable.clone_from(&missing);
     let configured = start(&app);
-    app.preferences.git_executable.clear();
+    app.settings.preferences.git_executable.clear();
     let system = start(&app);
     assert!(matches!(
         system.recv().unwrap(),
@@ -2960,38 +3090,38 @@ fn readers_capture_the_git_executable_at_launch() {
 #[test]
 fn subscription_sign_in_and_sign_out_record_the_session_state() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
+    app.settings.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
     app.apply_worker_result(WorkerResult::CopilotConnection {
         sign_in: false,
         result: Ok("GitHub Copilot disconnected".into()),
     });
     assert!(matches!(
-        app.settings_window.copilot_status,
+        app.settings.settings_window.copilot_status,
         AiConnectionStatus::SignedOut
     ));
-    assert_eq!(app.status, "GitHub Copilot disconnected");
+    assert_eq!(app.workspace.status, "GitHub Copilot disconnected");
 
-    app.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
+    app.settings.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
     app.apply_worker_result(WorkerResult::CopilotConnection {
         sign_in: true,
         result: Ok("GitHub Copilot connected".into()),
     });
     assert!(matches!(
-        app.settings_window.copilot_status,
+        app.settings.settings_window.copilot_status,
         AiConnectionStatus::Connected
     ));
 
-    app.settings_window.chatgpt_status = AiConnectionStatus::ChangingSession;
+    app.settings.settings_window.chatgpt_status = AiConnectionStatus::ChangingSession;
     app.apply_worker_result(WorkerResult::AiConnection {
         sign_in: false,
         result: Ok("ChatGPT disconnected".into()),
     });
     assert!(matches!(
-        app.settings_window.chatgpt_status,
+        app.settings.settings_window.chatgpt_status,
         AiConnectionStatus::SignedOut
     ));
     assert!(matches!(
-        app.settings_window.copilot_status,
+        app.settings.settings_window.copilot_status,
         AiConnectionStatus::Connected
     ));
 }
@@ -3089,14 +3219,15 @@ fn switching_to_branch_checked_out_in_another_worktree_offers_to_open_it() {
     app.open_checked_out_worktree(false);
     assert!(app.branches.worktree_checkout.is_none());
     let result = app
+        .tasks
         .worker
         .as_ref()
         .expect("opening the worktree should start a repository load worker")
         .recv_timeout(std::time::Duration::from_secs(10))
         .unwrap();
     deliver(&mut app, result);
-    assert!(app.error.is_none());
-    let active = &app.repositories[app.selected_repository];
+    assert!(app.workspace.error.is_none());
+    let active = &app.repository_list.repositories[app.repository_list.selected_repository];
     assert_eq!(
         std::path::Path::new(&active.path).canonicalize().unwrap(),
         linked.canonicalize().unwrap()

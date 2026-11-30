@@ -15,7 +15,7 @@ const COPYRIGHT: &str = concat!("© ", env!("SANNYGIT_BUILD_YEAR"), " Alexandr A
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let state_id = egui::Id::unique("sannygit.about.presentation");
-    if !app.about_dialog {
+    if !app.dialogs.about_dialog {
         ctx.data_mut(|data| data.remove::<Option<egui::Pos2>>(state_id));
         return;
     }
@@ -57,7 +57,8 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
             if first_frame && class == egui::ViewportClass::Immediate {
                 if let Err(error) = crate::native_window::begin_modal(ui.ctx(), &title) {
-                    app.error = Some(format!("Cannot attach About to the main window: {error}"));
+                    app.workspace.error =
+                        Some(format!("Cannot attach About to the main window: {error}"));
                     close(ui.ctx(), app);
                     return;
                 }
@@ -65,7 +66,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             crate::theme::paint_native_background(ui, app.palette());
             #[cfg(target_os = "windows")]
             if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
-                app.error = Some(error.to_string());
+                app.workspace.error = Some(error.to_string());
             }
             let mut dismiss = false;
             if class == egui::ViewportClass::EmbeddedWindow {
@@ -84,7 +85,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 if let Err(error) =
                     crate::native_window::prepare_child_presentation(ui.ctx(), &title)
                 {
-                    app.error = Some(error.to_string());
+                    app.workspace.error = Some(error.to_string());
                 }
                 ui.ctx().send_viewport_cmd(ViewportCommand::Visible(true));
             }
@@ -97,7 +98,7 @@ fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
     crate::native_window::cancel_first_presentation(ctx);
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     crate::native_window::end_modal(ctx);
-    app.about_dialog = false;
+    app.dialogs.about_dialog = false;
     if ctx.viewport_id() != egui::ViewportId::ROOT {
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }

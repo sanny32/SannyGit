@@ -10,7 +10,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let allowed = app.stash_allowed();
     let busy = app.busy();
     let palette = app.palette();
-    let Some(dialog) = app.stash_dialog.as_mut() else {
+    let Some(dialog) = app.dialogs.stash_dialog.as_mut() else {
         return;
     };
     let mut close = false;
@@ -191,7 +191,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     if close {
-        app.stash_dialog = None;
+        app.dialogs.stash_dialog = None;
     }
     if reload {
         app.reload_stashes();
@@ -305,14 +305,14 @@ mod tests {
                         egui_extras::install_image_loaders(&ctx);
                         theme.apply(&ctx);
                         let mut app = SannyGitApp::with_theme(theme);
-                        app.interface_style = style;
-                        app.stash_dialog = Some(crate::mock_data::stash_dialog());
-                        app.stash_dialog.as_mut().unwrap().managing = managing;
-                        app.stash_dialog.as_mut().unwrap().preview_expanded = expanded;
+                        app.settings.interface_style = style;
+                        app.dialogs.stash_dialog = Some(crate::mock_data::stash_dialog());
+                        app.dialogs.stash_dialog.as_mut().unwrap().managing = managing;
+                        app.dialogs.stash_dialog.as_mut().unwrap().preview_expanded = expanded;
                         let mut baseline = None;
                         let mut controls = None;
                         for stage in 0..6 {
-                            let dialog = app.stash_dialog.as_mut().unwrap();
+                            let dialog = app.dialogs.stash_dialog.as_mut().unwrap();
                             match stage {
                                 0 => {
                                     dialog.entries.clear();

@@ -61,7 +61,7 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
     egui_extras::install_image_loaders(&ctx);
     theme.apply(&ctx);
     let mut app = crate::app::SannyGitApp::with_theme(theme);
-    app.conflict_dialog = Some(dialog);
+    app.dialogs.conflict_dialog = Some(dialog);
     let frame = |app: &mut crate::app::SannyGitApp, events| {
         let mut output = ctx.run_ui(
             RawInput {
@@ -108,7 +108,7 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
     ];
     for (caption, replacement) in choices {
         click_take(&mut app, caption);
-        let dialog = app.conflict_dialog.as_mut().unwrap();
+        let dialog = app.dialogs.conflict_dialog.as_mut().unwrap();
         assert_eq!(
             dialog.comparison.as_ref().unwrap().result,
             resolved.replace("manual resolution\n", replacement),
@@ -118,7 +118,7 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
         dialog.undo_conflict(0);
         assert!(!dialog.dirty());
     }
-    let dialog = app.conflict_dialog.as_mut().unwrap();
+    let dialog = app.dialogs.conflict_dialog.as_mut().unwrap();
     let offset = resolved.find("manual resolution").unwrap();
     dialog.begin_draft(offset);
     dialog
@@ -135,7 +135,7 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
     dialog.manual_edit_start = Some(caret);
     for (caption, replacement) in choices {
         click_take(&mut app, caption);
-        let dialog = app.conflict_dialog.as_mut().unwrap();
+        let dialog = app.dialogs.conflict_dialog.as_mut().unwrap();
         assert_eq!(
             dialog.draft.as_deref(),
             Some(edited.replace("manual resolution\n", replacement).as_str()),
@@ -366,7 +366,7 @@ fn solver_controls_fit_in_both_themes() {
             let mut app = crate::app::SannyGitApp::with_theme(theme);
             let mut dialog = Dialog::new(repo.0.clone(), "file".into(), Action::Edit);
             dialog.set_review(Arc::clone(&review));
-            app.conflict_dialog = Some(dialog);
+            app.dialogs.conflict_dialog = Some(dialog);
             let bounds = Rect::from_min_size(Pos2::ZERO, size);
             let render = |app: &mut crate::app::SannyGitApp, events| {
                 let mut output = ctx.run_ui(
@@ -428,6 +428,7 @@ fn solver_controls_fit_in_both_themes() {
             };
             let status = position("Ready", None, false);
             let (line, column) = app
+                .dialogs
                 .conflict_dialog
                 .as_ref()
                 .unwrap()
@@ -536,7 +537,7 @@ fn solver_controls_fit_in_both_themes() {
                 }
             };
             click(&mut app, position("inserted header", None, false));
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             let clicked = dialog.cursor_position;
             assert!(matches!(clicked, Some((1, 7..=10))), "got {clicked:?}");
             assert_eq!(dialog.pane_caret.unwrap().column, 2);
@@ -556,18 +557,18 @@ fn solver_controls_fit_in_both_themes() {
             ] {
                 click(&mut app, position(caption, Some(save.y), false));
                 assert!(
-                    app.conflict_dialog.as_ref().unwrap().layout == layout,
+                    app.dialogs.conflict_dialog.as_ref().unwrap().layout == layout,
                     "{caption} did not switch layout"
                 );
             }
             click(&mut app, next_conflict);
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             assert_eq!(
                 dialog.conflict_navigation_row,
                 Some(dialog.comparison.as_ref().unwrap().conflict_rows[0].start)
             );
             click(&mut app, position(change_prev, Some(save.y), false));
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             assert_eq!(dialog.change_row, Some(0));
             assert_eq!(
                 dialog.comparison.as_ref().unwrap().change_ranges[0][0],
@@ -589,20 +590,35 @@ fn solver_controls_fit_in_both_themes() {
             );
             click(&mut app, position("start", None, false));
             click(&mut app, position(take_left, Some(save.y), false));
-            assert!(app.conflict_dialog.as_ref().unwrap().block_edits.is_empty());
+            assert!(app
+                .dialogs
+                .conflict_dialog
+                .as_ref()
+                .unwrap()
+                .block_edits
+                .is_empty());
 
             click(&mut app, position("second header", None, false));
-            assert_eq!(app.conflict_dialog.as_ref().unwrap().change_row, Some(1));
+            assert_eq!(
+                app.dialogs.conflict_dialog.as_ref().unwrap().change_row,
+                Some(1)
+            );
             click(&mut app, position(take_right, Some(save.y), false));
-            assert!(app.conflict_dialog.as_ref().unwrap().block_edits.is_empty());
+            assert!(app
+                .dialogs
+                .conflict_dialog
+                .as_ref()
+                .unwrap()
+                .block_edits
+                .is_empty());
             click(&mut app, position(take_left, Some(save.y), false));
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             let merge_text = dialog.comparison.as_ref().unwrap().result.clone();
             assert!(!merge_text.contains("inserted header"));
             assert!(merge_text.contains("<<<<<<<"));
             let base = position(base_label, Some(save.y), false);
             click(&mut app, base);
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             assert!(dialog.show_base);
             assert_eq!(
                 dialog.comparison.as_ref().unwrap().result,
@@ -610,7 +626,7 @@ fn solver_controls_fit_in_both_themes() {
             );
             assert!(!dialog.ready());
             click(&mut app, base);
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             assert!(!dialog.show_base);
             assert_eq!(dialog.comparison.as_ref().unwrap().result, merge_text);
 
@@ -627,12 +643,12 @@ fn solver_controls_fit_in_both_themes() {
                 .max_by(|a, b| a.x.total_cmp(&b.x))
                 .unwrap();
             click(&mut app, edit_position);
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             assert!(dialog.draft.is_none());
             let index = dialog.pane_caret.unwrap().character;
             assert!((1..5).contains(&index), "editor caret at {index}");
             render(&mut app, vec![Event::Text("!".into())]);
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             let mut expected = merge_text.clone();
             expected.insert(index, '!');
             assert_eq!(dialog.draft.as_deref(), Some(expected.as_str()));
@@ -659,7 +675,7 @@ fn solver_controls_fit_in_both_themes() {
                 }), "missing edited row or conflict marker highlight at {size:?}");
             }
             click(&mut app, next_conflict);
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             assert_eq!(
                 dialog.draft_selection.as_ref(),
                 dialog
@@ -671,7 +687,7 @@ fn solver_controls_fit_in_both_themes() {
             );
             assert!(dialog.draft_selection.is_some());
             click(&mut app, position(change_prev, Some(save.y), false));
-            let dialog = app.conflict_dialog.as_ref().unwrap();
+            let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
             assert_eq!(dialog.draft_selection, Some(0..1));
             assert_eq!(dialog.draft.as_deref(), Some(expected.as_str()));
         }

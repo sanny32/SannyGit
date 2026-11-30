@@ -5,29 +5,28 @@ use std::path::Path;
 
 impl SannyGitApp {
     pub fn sequencer_continue_allowed(&self) -> bool {
-        self.merging
+        self.workspace.merging
             && matches!(
-                self.sequencing,
+                self.workspace.sequencing,
                 Sequencing::CherryPick | Sequencing::Revert | Sequencing::Rebase
             )
-            && self.state_current
-            && !self.busy()
-            && self.repositories.get(self.selected_repository).is_some()
+            && self.allows(super::Action::MutateOpen)
             && !self
+                .workspace
                 .changes
                 .iter()
                 .any(|change| change.kind == ChangeKind::Conflicted)
     }
 
     pub fn sequencer_skip_allowed(&self) -> bool {
-        self.sequencer_continue_allowed() && self.sequencing.supports_skip()
+        self.sequencer_continue_allowed() && self.workspace.sequencing.supports_skip()
     }
 
     pub fn continue_sequence(&mut self) {
         if !self.sequencer_continue_allowed() {
             return;
         }
-        let sequencing = self.sequencing;
+        let sequencing = self.workspace.sequencing;
         let status = match sequencing {
             Sequencing::CherryPick => "Continuing cherry-pick…",
             Sequencing::Revert => "Continuing revert…",
@@ -78,7 +77,7 @@ impl SannyGitApp {
         if !self.sequencer_skip_allowed() {
             return;
         }
-        let sequencing = self.sequencing;
+        let sequencing = self.workspace.sequencing;
         let (status, success) = match sequencing {
             Sequencing::CherryPick => (
                 "Skipping cherry-pick commit…",

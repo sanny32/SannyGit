@@ -53,7 +53,7 @@ impl SannyGitApp {
                             RepositoryJob::InspectClone(source)
                         }
                         Err(error) => {
-                            self.error = Some(error);
+                            self.workspace.error = Some(error);
                             return;
                         }
                     },

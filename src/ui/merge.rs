@@ -21,7 +21,7 @@ const COMMIT_ROW_HEIGHT: f32 = 22.0;
 const GRAPH_LANE_WIDTH: f32 = 14.0;
 
 pub fn show_abort(ctx: &egui::Context, app: &mut SannyGitApp) {
-    if app.abort_merge_dialog.is_none() {
+    if app.dialogs.abort_merge_dialog.is_none() {
         return;
     }
     let palette = app.palette();
@@ -38,7 +38,7 @@ pub fn show_abort(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     if cancel {
-        app.abort_merge_dialog = None;
+        app.dialogs.abort_merge_dialog = None;
     } else if abort {
         app.confirm_abort_merge();
     }
@@ -47,7 +47,7 @@ pub fn show_abort(ctx: &egui::Context, app: &mut SannyGitApp) {
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
-    let Some(dialog) = app.merge_dialog.as_mut() else {
+    let Some(dialog) = app.dialogs.merge_dialog.as_mut() else {
         return;
     };
     if let Some(tag) = &dialog.tag {
@@ -59,7 +59,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         if dialog.operation == Operation::Rebase {
             let (close, rebase) = rebase_confirmation(ctx, dialog, &name, busy, palette);
             if close {
-                app.merge_dialog = None;
+                app.dialogs.merge_dialog = None;
             }
             if rebase {
                 app.submit_rebase();
@@ -68,7 +68,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         }
         let (close, mode) = tag_confirmation(ctx, dialog, &name, busy, palette);
         if close {
-            app.merge_dialog = None;
+            app.dialogs.merge_dialog = None;
         }
         if let Some(mode) = mode {
             app.submit_merge(mode);
@@ -100,7 +100,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     dialog.branches_open = true;
                 }
             });
-            graph(ui, dialog, palette, &app.preferences, busy);
+            graph(ui, dialog, palette, &app.settings.preferences, busy);
             let status = match &dialog.snapshot {
                 None if busy => crate::i18n::tr_msg("Loading commits…"),
                 None => crate::i18n::tr_msg("Close and reopen the dialog to retry loading commits."),
@@ -148,7 +148,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         branches(ctx, dialog, palette);
     }
     if close {
-        app.merge_dialog = None;
+        app.dialogs.merge_dialog = None;
     }
     if let Some(mode) = submit {
         app.submit_merge(mode);
@@ -800,19 +800,19 @@ mod tests {
                     let mut dialog = crate::mock_data::merge_dialog();
                     dialog.operation = operation;
                     let snapshot = dialog.snapshot.take();
-                    app.merge_dialog = Some(dialog);
+                    app.dialogs.merge_dialog = Some(dialog);
                     let mut baseline = None;
                     for stage in 0..4 {
                         if stage == 1 {
-                            app.merge_dialog.as_mut().unwrap().snapshot = snapshot
+                            app.dialogs.merge_dialog.as_mut().unwrap().snapshot = snapshot
                                 .as_ref()
                                 .map(|_| crate::mock_data::merge_dialog().snapshot.unwrap());
                         }
                         if stage == 2 {
-                            app.merge_dialog.as_mut().unwrap().filter = "no matches".into();
+                            app.dialogs.merge_dialog.as_mut().unwrap().filter = "no matches".into();
                         }
                         if stage == 3 {
-                            app.error = Some("Failure details ".repeat(200));
+                            app.workspace.error = Some("Failure details ".repeat(200));
                         }
                         for frame in 0..4 {
                             let mut output = ctx.run_ui(
@@ -842,7 +842,7 @@ mod tests {
                             assert!(!app.busy());
                         }
                     }
-                    app.merge_dialog.as_mut().unwrap().branches_open = true;
+                    app.dialogs.merge_dialog.as_mut().unwrap().branches_open = true;
                     for _ in 0..4 {
                         let mut output = ctx.run_ui(
                             egui::RawInput {

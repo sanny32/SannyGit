@@ -28,28 +28,33 @@ impl SannyGitApp {
     fn file_action_blocker(&self, remove: bool) -> Option<&'static str> {
         if self.busy() {
             Some("Wait for the current operation to finish")
-        } else if self.repositories.get(self.selected_repository).is_none() {
+        } else if self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_none()
+        {
             Some("Open a repository first")
-        } else if !self.state_current {
+        } else if !self.view_is_current() {
             Some("Refresh the repository before discarding changes")
         } else if self.selected_change_indices().is_empty() {
             Some("Select changed files first")
         } else {
             for index in self.selected_change_indices() {
-                let change = &self.changes[index];
+                let change = &self.workspace.changes[index];
                 if remove && matches!(change.kind, ChangeKind::Untracked | ChangeKind::Ignored) {
                     return Some("Select tracked files to remove");
                 }
-                if change.kind == ChangeKind::Conflicted && !self.merging {
+                if change.kind == ChangeKind::Conflicted && !self.workspace.merging {
                     return Some("Resolve conflicts outside SannyGit");
                 }
-                if !remove && self.merging && change.original_path.is_some() {
+                if !remove && self.workspace.merging && change.original_path.is_some() {
                     return Some(
                         "Review both paths of a merge rename before restoring them with Git",
                     );
                 }
                 if !remove
-                    && !self.merging
+                    && !self.workspace.merging
                     && !change.unstaged
                     && !matches!(change.kind, ChangeKind::Untracked | ChangeKind::Ignored)
                 {
@@ -73,13 +78,17 @@ impl SannyGitApp {
             return;
         }
         let selected = self.selected_change_indices();
-        let change = &self.changes[selected[0]];
-        self.discard_dialog = Some(Dialog {
-            root: self.repositories[self.selected_repository].path.clone(),
+        let change = &self.workspace.changes[selected[0]];
+        self.dialogs.discard_dialog = Some(Dialog {
+            root: self.repository_list.repositories[self.repository_list.selected_repository]
+                .path
+                .clone(),
             path: change.path.clone(),
             action: if remove {
                 backend::Action::Remove
-            } else if self.merging && (change.staged || change.kind == ChangeKind::Conflicted) {
+            } else if self.workspace.merging
+                && (change.staged || change.kind == ChangeKind::Conflicted)
+            {
                 backend::Action::RestoreHead
             } else if matches!(change.kind, ChangeKind::Untracked | ChangeKind::Ignored) {
                 backend::Action::DeleteUntracked
@@ -90,7 +99,7 @@ impl SannyGitApp {
             paths: self
                 .selected_change_indices()
                 .iter()
-                .map(|&i| self.changes[i].path.clone())
+                .map(|&i| self.workspace.changes[i].path.clone())
                 .collect(),
             additional: Vec::new(),
             confirmed: false,
@@ -104,7 +113,7 @@ impl SannyGitApp {
         if self.busy() {
             return;
         }
-        let Some(dialog) = &mut self.discard_dialog else {
+        let Some(dialog) = &mut self.dialogs.discard_dialog else {
             return;
         };
         dialog.prepared = None;
@@ -113,7 +122,7 @@ impl SannyGitApp {
         dialog.error = None;
         let root = dialog.root.clone();
         let path = dialog.path.clone();
-        let merging = self.merging;
+        let merging = self.workspace.merging;
         let remove = dialog.action == backend::Action::Remove;
         let prepare = move |git: &GitContext, root: &PathBuf, path: &str| {
             if merging || remove {
@@ -142,25 +151,26 @@ impl SannyGitApp {
             root,
             path,
         }) {
-            if let Some(dialog) = &mut self.discard_dialog {
-                dialog.error = self.error.clone();
+            if let Some(dialog) = &mut self.dialogs.discard_dialog {
+                dialog.error = self.workspace.error.clone();
             }
         }
     }
 
     pub fn confirm_discard(&mut self) {
-        if self.busy() || !self.state_current {
+        if !self.allows(super::Action::MutateCurrent) {
             return;
         }
-        let Some(dialog) = &mut self.discard_dialog else {
+        let Some(dialog) = &mut self.dialogs.discard_dialog else {
             return;
         };
         if !dialog.confirmed || dialog.running || dialog.prepared.is_none() {
             return;
         }
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
@@ -215,7 +225,7 @@ impl SannyGitApp {
         path: String,
         result: Result<backend::Prepared, String>,
     ) {
-        let Some(dialog) = self.discard_dialog.as_mut().filter(|dialog| {
+        let Some(dialog) = self.dialogs.discard_dialog.as_mut().filter(|dialog| {
             crate::repository::same_path(&dialog.root, &root) && dialog.path == path
         }) else {
             return;
@@ -233,7 +243,7 @@ impl SannyGitApp {
         paths: Vec<String>,
         result: Result<Vec<backend::Prepared>, String>,
     ) {
-        let Some(dialog) = self.discard_dialog.as_mut().filter(|dialog| {
+        let Some(dialog) = self.dialogs.discard_dialog.as_mut().filter(|dialog| {
             crate::repository::same_path(&dialog.root, &root) && dialog.paths == paths
         }) else {
             return;
@@ -261,13 +271,13 @@ impl SannyGitApp {
 
     pub(super) fn finish_discard(&mut self, succeeded: bool) {
         if succeeded {
-            self.discard_dialog = None;
-        } else if let Some(dialog) = &mut self.discard_dialog {
+            self.dialogs.discard_dialog = None;
+        } else if let Some(dialog) = &mut self.dialogs.discard_dialog {
             dialog.running = false;
             dialog.prepared = None;
             dialog.additional.clear();
             dialog.confirmed = false;
-            dialog.error = self.error.clone();
+            dialog.error = self.workspace.error.clone();
         }
     }
 }
@@ -297,7 +307,7 @@ mod tests {
         repo.write("file", "unstaged\n");
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        app.commit.message = "Keep commit draft".into();
+        app.workspace.commit.message = "Keep commit draft".into();
         (repo, app)
     }
 
@@ -307,22 +317,22 @@ mod tests {
         repo.write("new", "remove\n");
         repo.write("other", "keep\n");
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-        app.selection.paths = ["file".into(), "new".into()].into_iter().collect();
+        app.workspace.selection.paths = ["file".into(), "new".into()].into_iter().collect();
         let index = repo.git(&["ls-files", "--stage"]);
         app.open_discard();
         wait(&mut app);
-        let dialog = app.discard_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.discard_dialog.as_ref().unwrap();
         assert_eq!(dialog.paths, vec!["file", "new"]);
         assert!(dialog.prepared.is_some());
         assert_eq!(dialog.additional.len(), 1);
         app.confirm_discard();
         assert!(!app.busy());
         assert!(repo.0.join("new").exists());
-        app.discard_dialog.as_mut().unwrap().confirmed = true;
+        app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;
         app.confirm_discard();
         wait(&mut app);
-        assert!(app.error.is_none(), "{:?}", app.error);
-        assert!(app.discard_dialog.is_none());
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+        assert!(app.dialogs.discard_dialog.is_none());
         assert_eq!(
             std::fs::read_to_string(repo.0.join("file")).unwrap(),
             "staged\n"
@@ -333,7 +343,7 @@ mod tests {
             "keep\n"
         );
         assert_eq!(repo.git(&["ls-files", "--stage"]), index);
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -341,9 +351,9 @@ mod tests {
         let (repo, mut app) = opened();
         let index = repo.git(&["ls-files", "--stage"]);
         app.open_discard();
-        app.discard_dialog = None;
+        app.dialogs.discard_dialog = None;
         wait(&mut app);
-        assert!(app.discard_dialog.is_none());
+        assert!(app.dialogs.discard_dialog.is_none());
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"unstaged\n");
         app.open_discard();
         wait(&mut app);
@@ -351,15 +361,15 @@ mod tests {
         assert!(!app.busy());
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"unstaged\n");
         assert_eq!(repo.git(&["ls-files", "--stage"]), index);
-        app.discard_dialog.as_mut().unwrap().confirmed = true;
+        app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;
         app.confirm_discard();
         wait(&mut app);
-        assert!(app.error.is_none());
-        assert!(app.discard_dialog.is_none());
-        assert_eq!(app.status, "File restored from index");
+        assert!(app.workspace.error.is_none());
+        assert!(app.dialogs.discard_dialog.is_none());
+        assert_eq!(app.workspace.status, "File restored from index");
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"staged\n");
         assert_eq!(repo.git(&["ls-files", "--stage"]), index);
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -368,15 +378,16 @@ mod tests {
         app.open_discard();
         wait(&mut app);
         repo.write("file", "external new work\n");
-        app.discard_dialog.as_mut().unwrap().confirmed = true;
+        app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;
         app.confirm_discard();
         wait(&mut app);
         assert!(app
+            .workspace
             .error
             .as_deref()
             .unwrap()
             .contains("changed after review"));
-        let dialog = app.discard_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.discard_dialog.as_ref().unwrap();
         assert!(!dialog.confirmed && !dialog.running && dialog.prepared.is_none());
         assert_eq!(
             std::fs::read(repo.0.join("file")).unwrap(),
@@ -386,12 +397,12 @@ mod tests {
         assert!(!app.busy());
         app.reload_discard();
         wait(&mut app);
-        assert!(!app.discard_dialog.as_ref().unwrap().confirmed);
-        app.discard_dialog.as_mut().unwrap().confirmed = true;
+        assert!(!app.dialogs.discard_dialog.as_ref().unwrap().confirmed);
+        app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;
         app.confirm_discard();
         wait(&mut app);
-        assert!(app.error.is_none());
-        assert!(app.discard_dialog.is_none());
+        assert!(app.workspace.error.is_none());
+        assert!(app.dialogs.discard_dialog.is_none());
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"staged\n");
     }
 
@@ -402,19 +413,19 @@ mod tests {
         app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
         assert!(app.discard_blocker().unwrap().contains("Unstage"));
         app.open_discard();
-        assert!(app.discard_dialog.is_none());
+        assert!(app.dialogs.discard_dialog.is_none());
         app.set_staged(0, false);
         wait(&mut app);
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"unstaged\n");
         assert!(app.discard_blocker().is_none());
         app.open_discard();
         wait(&mut app);
-        app.discard_dialog.as_mut().unwrap().confirmed = true;
+        app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;
         app.confirm_discard();
         wait(&mut app);
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"base\n");
         assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
-        assert_eq!(app.commit.message, "Keep commit draft");
+        assert_eq!(app.workspace.commit.message, "Keep commit draft");
     }
 
     #[test]
@@ -426,17 +437,17 @@ mod tests {
         app.open_discard();
         wait(&mut app);
         assert_eq!(
-            app.discard_dialog.as_ref().unwrap().action,
+            app.dialogs.discard_dialog.as_ref().unwrap().action,
             backend::Action::DeleteUntracked
         );
         repo.git(&["add", "new"]);
-        app.discard_dialog.as_mut().unwrap().confirmed = true;
+        app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;
         app.confirm_discard();
         wait(&mut app);
-        assert!(app.error.is_some());
+        assert!(app.workspace.error.is_some());
         assert_eq!(std::fs::read(repo.0.join("new")).unwrap(), b"keep new\n");
         assert_eq!(repo.git(&["show", ":new"]), "keep new\n");
-        assert!(!app.discard_dialog.as_ref().unwrap().confirmed);
+        assert!(!app.dialogs.discard_dialog.as_ref().unwrap().confirmed);
     }
 
     #[test]
@@ -445,6 +456,7 @@ mod tests {
         app.open_discard();
         wait(&mut app);
         let prepared = app
+            .dialogs
             .discard_dialog
             .as_ref()
             .unwrap()
@@ -456,32 +468,32 @@ mod tests {
             "file".into(),
             Err("Late error".into()),
         );
-        assert!(app.discard_dialog.as_ref().unwrap().error.is_none());
-        app.discard_dialog.as_mut().unwrap().confirmed = true;
-        app.selected_repository = usize::MAX;
+        assert!(app.dialogs.discard_dialog.as_ref().unwrap().error.is_none());
+        app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;
+        app.repository_list.selected_repository = usize::MAX;
         app.confirm_discard();
         assert!(!app.busy());
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"unstaged\n");
-        let root = app.discard_dialog.as_ref().unwrap().root.clone();
-        app.discard_dialog = None;
+        let root = app.dialogs.discard_dialog.as_ref().unwrap().root.clone();
+        app.dialogs.discard_dialog = None;
         app.apply_discard_prepared(root, "file".into(), Ok(prepared));
-        assert!(app.discard_dialog.is_none());
+        assert!(app.dialogs.discard_dialog.is_none());
     }
     #[test]
     fn disconnected_worker_resets_the_dialog_without_changing_files() {
         let (repo, mut app) = opened();
         app.open_discard();
         wait(&mut app);
-        let dialog = app.discard_dialog.as_mut().unwrap();
+        let dialog = app.dialogs.discard_dialog.as_mut().unwrap();
         dialog.confirmed = true;
         dialog.running = true;
-        app.state_current = false;
+        app.set_view_current(false);
         let (sender, receiver) = std::sync::mpsc::channel();
-        app.worker = Some(receiver.into());
+        app.tasks.worker = Some(receiver.into());
         drop(sender);
         app.poll_worker();
         assert!(!app.busy());
-        let dialog = app.discard_dialog.as_ref().unwrap();
+        let dialog = app.dialogs.discard_dialog.as_ref().unwrap();
         assert!(!dialog.running && !dialog.confirmed && dialog.prepared.is_none());
         assert!(dialog
             .error

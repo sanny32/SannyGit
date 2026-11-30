@@ -22,14 +22,14 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
     let view = RemoteUi {
         palette,
-        current: app.state_current,
-        has_error: app.error.is_some(),
-        status: &app.status,
+        current: app.view_is_current(),
+        has_error: app.workspace.error.is_some(),
+        status: &app.workspace.status,
         branch: &app.branches.current_branch,
         cancellable: app.manager.cancel.is_some(),
         cancel: std::cell::Cell::new(false),
     };
-    let Some(dialog) = app.network_dialog.as_mut() else {
+    let Some(dialog) = app.dialogs.network_dialog.as_mut() else {
         return;
     };
     let mut submit = false;
@@ -88,7 +88,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     if !keep {
-        app.network_dialog = None;
+        app.dialogs.network_dialog = None;
     }
     if view.cancel.get() {
         app.cancel_repository_job();
@@ -529,8 +529,8 @@ mod tests {
                 theme.apply(&ctx);
                 let mut time = 0.0;
                 let mut app = SannyGitApp::with_theme(theme);
-                app.state_current = true;
-                app.network_dialog = Some(RemoteDialog {
+                app.set_view_current(true);
+                app.dialogs.network_dialog = Some(RemoteDialog {
                     operation: Operation::Pull,
                     state: None,
                     remote: "origin".into(),
@@ -544,7 +544,7 @@ mod tests {
                 for expanded in [false, true, false] {
                     let mut baseline = None;
                     for stage in 0..3 {
-                        let dialog = app.network_dialog.as_mut().unwrap();
+                        let dialog = app.dialogs.network_dialog.as_mut().unwrap();
                         dialog.pull.more_options = expanded;
                         dialog.state = (stage > 0).then(|| State {
                             remotes: vec!["origin".into()],
@@ -556,7 +556,7 @@ mod tests {
                             .into(),
                             ..Default::default()
                         });
-                        app.error = (stage == 2).then(|| "Remote unavailable".repeat(50));
+                        app.workspace.error = (stage == 2).then(|| "Remote unavailable".repeat(50));
                         for frame in 0..10 {
                             time += 0.1;
                             let mut output = ctx.run_ui(
@@ -642,9 +642,9 @@ mod tests {
                     let ctx = egui::Context::default();
                     theme.apply(&ctx);
                     let mut app = SannyGitApp::with_theme(theme);
-                    app.skip_push_confirmation = operation == Operation::Push;
-                    app.preferences.skip_sync_confirmation = operation == Operation::Sync;
-                    app.network_dialog = Some(RemoteDialog {
+                    app.settings.skip_push_confirmation = operation == Operation::Push;
+                    app.settings.preferences.skip_sync_confirmation = operation == Operation::Sync;
+                    app.dialogs.network_dialog = Some(RemoteDialog {
                         operation,
                         state: None,
                         remote: "origin".into(),
@@ -656,7 +656,7 @@ mod tests {
                     });
                     for loaded in [false, true] {
                         if loaded {
-                            app.network_dialog.as_mut().unwrap().state = Some(State {
+                            app.dialogs.network_dialog.as_mut().unwrap().state = Some(State {
                                 remotes: vec!["origin".into()],
                                 branch: Some("main".into()),
                                 upstream_remote: Some("origin".into()),
@@ -675,7 +675,7 @@ mod tests {
                             |ui| show(ui.ctx(), &mut app),
                         );
                         assert!(output.shapes.is_empty());
-                        assert!(app.network_dialog.is_some());
+                        assert!(app.dialogs.network_dialog.is_some());
                         output.textures_delta.clear();
                     }
                 }
@@ -716,10 +716,10 @@ mod tests {
                             dialog.branch = "different-remote-branch".into();
                         }
                         if stage == 2 {
-                            app.status = "Pushing branch to origin…".into();
+                            app.workspace.status = "Pushing branch to origin…".into();
                         }
                         if stage == 3 {
-                            app.error = Some("Remote rejected the push. ".repeat(100));
+                            app.workspace.error = Some("Remote rejected the push. ".repeat(100));
                         }
                         for _ in 0..3 {
                             let mut output = ctx.run_ui(
@@ -744,9 +744,9 @@ mod tests {
                                             ui,
                                             &RemoteUi {
                                                 palette: app.palette(),
-                                                current: app.state_current,
-                                                has_error: app.error.is_some(),
-                                                status: &app.status,
+                                                current: app.view_is_current(),
+                                                has_error: app.workspace.error.is_some(),
+                                                status: &app.workspace.status,
                                                 branch: &app.branches.current_branch,
                                                 cancellable: app.manager.cancel.is_some(),
                                                 cancel: std::cell::Cell::new(false),
@@ -793,7 +793,7 @@ mod tests {
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
             app.branches.current_branch = "main".into();
-            app.network_dialog = Some(RemoteDialog {
+            app.dialogs.network_dialog = Some(RemoteDialog {
                 operation: Operation::Push,
                 state: None,
                 remote: String::new(),
@@ -806,7 +806,7 @@ mod tests {
             let mut title_positions = Vec::new();
             for stage in 0..3 {
                 if stage == 1 {
-                    let dialog = app.network_dialog.as_mut().unwrap();
+                    let dialog = app.dialogs.network_dialog.as_mut().unwrap();
                     dialog.remote = "origin".into();
                     dialog.branch = "main".into();
                     dialog.state = Some(State {
@@ -817,8 +817,8 @@ mod tests {
                         ..Default::default()
                     });
                 } else if stage == 2 {
-                    app.network_dialog.as_mut().unwrap().state = None;
-                    app.error = Some("Cannot read remotes".into());
+                    app.dialogs.network_dialog.as_mut().unwrap().state = None;
+                    app.workspace.error = Some("Cannot read remotes".into());
                 }
                 for frame in 0..3 {
                     let mut output = ctx.run_ui(
@@ -878,7 +878,7 @@ mod tests {
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
-                app.network_dialog = Some(RemoteDialog {
+                app.dialogs.network_dialog = Some(RemoteDialog {
                     operation: Operation::Push,
                     state: Some(State {
                         remotes: vec!["origin".into()],
@@ -976,7 +976,7 @@ mod tests {
                     assert!(push.x < size.x && push.y < size.y);
                     output.textures_delta.clear();
                 }
-                assert!(!app.skip_push_confirmation);
+                assert!(!app.settings.skip_push_confirmation);
                 assert!(!app.busy());
             }
         }
@@ -1000,7 +1000,7 @@ mod tests {
                 },
             );
             let mut app = SannyGitApp::with_theme(theme);
-            app.network_dialog = Some(RemoteDialog {
+            app.dialogs.network_dialog = Some(RemoteDialog {
                 operation: Operation::Push,
                 state: Some(State {
                     remotes: vec!["origin".into()],
@@ -1026,7 +1026,11 @@ mod tests {
             let mut expanded_rect = None;
             for frame in 0..10 {
                 if frame == 8 {
-                    app.network_dialog.as_mut().unwrap().force_with_lease = true;
+                    app.dialogs
+                        .network_dialog
+                        .as_mut()
+                        .unwrap()
+                        .force_with_lease = true;
                 }
                 let events = match frame {
                     3 | 4 => vec![
@@ -1062,7 +1066,7 @@ mod tests {
                     })
                     .collect::<Vec<_>>();
                 if frame == 2 {
-                    assert!(!app.network_dialog.as_ref().unwrap().dont_show_again);
+                    assert!(!app.dialogs.network_dialog.as_ref().unwrap().dont_show_again);
                     assert!(labels.iter().any(|(text, _)| {
                         *text == "Non-fast-forward: origin/main is at abcdef1. Expand Options to force push."
                     }));

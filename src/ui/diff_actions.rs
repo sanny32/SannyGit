@@ -10,7 +10,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {
-    let Some(request) = app.diff_discard.clone() else {
+    let Some(request) = app.dialogs.diff_discard.clone() else {
         return;
     };
     let palette = app.palette();
@@ -40,7 +40,7 @@ fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {
             });
         });
     if cancel {
-        app.diff_discard = None;
+        app.dialogs.diff_discard = None;
     } else if confirm {
         app.confirm_diff_discard();
     }
@@ -49,7 +49,7 @@ fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {
 fn show_rename(ctx: &egui::Context, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
-    let Some(dialog) = app.rename_dialog.as_mut() else {
+    let Some(dialog) = app.dialogs.rename_dialog.as_mut() else {
         return;
     };
     let mut confirm = false;
@@ -89,7 +89,7 @@ fn show_rename(ctx: &egui::Context, app: &mut SannyGitApp) {
             });
         });
     match dialog_style::DialogOutcome::from_actions(cancel, confirm.then_some(()), false) {
-        dialog_style::DialogOutcome::Closed => app.rename_dialog = None,
+        dialog_style::DialogOutcome::Closed => app.dialogs.rename_dialog = None,
         dialog_style::DialogOutcome::Submitted(()) => app.confirm_rename_path(),
         dialog_style::DialogOutcome::Open | dialog_style::DialogOutcome::Reload => {}
     }
@@ -104,7 +104,7 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::install_fonts(&ctx);
         let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
-        app.rename_dialog = Some(crate::app::diff_actions::RenamePathDialog {
+        app.dialogs.rename_dialog = Some(crate::app::diff_actions::RenamePathDialog {
             root: "unused-test-root".into(),
             from: "before".into(),
             to: "after".into(),
@@ -135,12 +135,15 @@ mod tests {
             output.textures_delta.clear();
             if frame < 3 {
                 assert_eq!(
-                    app.rename_dialog.as_ref().map(|draft| draft.to.as_str()),
+                    app.dialogs
+                        .rename_dialog
+                        .as_ref()
+                        .map(|draft| draft.to.as_str()),
                     Some("after")
                 );
             }
         }
-        assert!(app.rename_dialog.is_none());
+        assert!(app.dialogs.rename_dialog.is_none());
         assert!(!app.busy());
     }
 }

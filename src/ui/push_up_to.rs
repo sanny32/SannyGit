@@ -9,10 +9,10 @@ use eframe::egui::{self, RichText};
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
-    let Some(dialog) = app.push_up_to.as_mut() else {
+    let Some(dialog) = app.dialogs.push_up_to.as_mut() else {
         return;
     };
-    let ready = !busy && app.state_current && dialog.error.is_none();
+    let ready = !busy && app.workspace.view_readiness.is_current() && dialog.error.is_none();
     let force_lease = dialog
         .preview
         .as_ref()
@@ -85,7 +85,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         palette,
     );
     if close {
-        app.push_up_to = None;
+        app.dialogs.push_up_to = None;
     } else if push {
         app.submit_push_up_to();
     }

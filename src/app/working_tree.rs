@@ -185,29 +185,30 @@ impl SannyGitApp {
         index: usize,
         result: Result<(String, DiffPreview), String>,
     ) {
-        if self.selection.active == index {
-            self.loaded_diff = Some(index);
+        if self.workspace.selection.active == index {
+            self.workspace.loaded_diff = Some(index);
             match result {
                 Ok((diff, preview)) => {
                     let changed = self
+                        .workspace
                         .changes
                         .get(index)
                         .is_some_and(|change| change.diff != diff);
                     if changed {
-                        self.diff_line_selection.clear();
+                        self.workspace.diff_line_selection.clear();
                     }
-                    self.diff_preview = Some(preview);
-                    if let Some(change) = self.changes.get_mut(index) {
+                    self.workspace.diff_preview = Some(preview);
+                    if let Some(change) = self.workspace.changes.get_mut(index) {
                         change.diff = diff;
                     }
-                    if self.status == "Loading diff…" {
-                        self.status = "Ready".into();
+                    if self.workspace.status == "Loading diff…" {
+                        self.workspace.status = "Ready".into();
                     }
                 }
                 Err(error) => {
-                    self.error = Some(error);
-                    if !self.commit.generating_message {
-                        self.status = "Could not load diff".into();
+                    self.workspace.error = Some(error);
+                    if !self.workspace.commit.generating_message {
+                        self.workspace.status = "Could not load diff".into();
                     }
                 }
             }
@@ -215,36 +216,48 @@ impl SannyGitApp {
     }
 
     pub(super) fn refresh_working_tree(&mut self) {
-        if self.blocks_reads() || self.repositories.get(self.selected_repository).is_none() {
+        if self.blocks_reads()
+            || self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_none()
+        {
             return;
         }
-        self.working_tree.invalidate();
-        self.working_tree.refresh_requested = true;
-        self.working_tree.next_read = Instant::now();
-        self.error = None;
+        self.workspace.working_tree.invalidate();
+        self.workspace.working_tree.refresh_requested = true;
+        self.workspace.working_tree.next_read = Instant::now();
+        self.workspace.error = None;
     }
 
     pub(super) fn check_working_tree(&mut self, context: &eframe::egui::Context) {
         if self.blocks_reads()
-            || (!self.state_current && !self.working_tree.refresh_requested)
-            || self.working_tree.receiver.is_some()
-            || Instant::now() < self.working_tree.next_read
+            || (!self.view_is_current() && !self.workspace.working_tree.refresh_requested)
+            || self.workspace.working_tree.receiver.is_some()
+            || Instant::now() < self.workspace.working_tree.next_read
         {
             return;
         }
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
             return;
         };
         let path = repository.path.clone();
         let selected = self
+            .workspace
             .changes
-            .get(self.selection.active)
+            .get(self.workspace.selection.active)
             .map(|c| c.path.clone());
         let context = context.clone();
-        self.working_tree.next_read = Instant::now() + CHECK_INTERVAL;
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
-        let ignore_whitespace = self.preferences.diff_ignore_whitespace;
-        let show_ignored = self.preferences.show_ignored_files;
+        self.workspace.working_tree.next_read = Instant::now() + CHECK_INTERVAL;
+        let git_context =
+            crate::git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let ignore_whitespace = self.settings.preferences.diff_ignore_whitespace;
+        let show_ignored = self.settings.preferences.show_ignored_files;
         match TaskHandle::spawn_channel(
             "sannygit-working-tree",
             None,
@@ -264,10 +277,10 @@ impl SannyGitApp {
                 context.request_repaint();
             },
         ) {
-            Ok(receiver) => self.working_tree.receiver = Some(receiver),
+            Ok(receiver) => self.workspace.working_tree.receiver = Some(receiver),
             Err(error) => self.working_tree_error(
                 format!("Cannot check working tree: {error}"),
-                self.working_tree.refresh_requested,
+                self.workspace.working_tree.refresh_requested,
             ),
         }
     }
@@ -280,39 +293,42 @@ impl SannyGitApp {
         };
         let error = format!("{operation} failed; previous view retained: {error}");
         // Do not replace an error from an explicit user operation.
-        if self.error.is_none() || self.error == self.working_tree.error {
-            self.error = Some(error.clone());
+        if self.workspace.error.is_none()
+            || self.workspace.error == self.workspace.working_tree.error
+        {
+            self.workspace.error = Some(error.clone());
         }
-        self.working_tree.error = Some(error);
+        self.workspace.working_tree.error = Some(error);
     }
 
     pub(super) fn poll_working_tree(&mut self) {
         if self.blocks_reads() {
             return;
         }
-        let Some(receiver) = &self.working_tree.receiver else {
+        let Some(receiver) = &self.workspace.working_tree.receiver else {
             return;
         };
         let update = match receiver.poll_next() {
             Some(Ok(update)) => update,
             None => return,
             Some(Err(())) => {
-                let explicit = self.working_tree.refresh_requested;
-                self.working_tree.invalidate();
+                let explicit = self.workspace.working_tree.refresh_requested;
+                self.workspace.working_tree.invalidate();
                 self.working_tree_error("Background worker stopped unexpectedly".into(), explicit);
                 return;
             }
         };
-        let refresh_requested = self.working_tree.refresh_requested;
-        self.working_tree.invalidate();
+        let refresh_requested = self.workspace.working_tree.refresh_requested;
+        self.workspace.working_tree.invalidate();
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|r| crate::repository::same_path(&r.path, &update.path))
         {
             return;
         }
-        let show_ignored = self.preferences.show_ignored_files;
+        let show_ignored = self.settings.preferences.show_ignored_files;
         let Update {
             snapshot,
             diff,
@@ -330,18 +346,23 @@ impl SannyGitApp {
                 return;
             }
         };
-        if self.working_tree.error.is_some() && self.error == self.working_tree.error {
-            self.error = None;
+        if self.workspace.working_tree.error.is_some()
+            && self.workspace.error == self.workspace.working_tree.error
+        {
+            self.workspace.error = None;
         }
-        self.working_tree.error = None;
+        self.workspace.working_tree.error = None;
         let head_moved = self.apply_working_tree_snapshot(snapshot);
         if let Some(diff) = diff {
             if let Err(error) = self.apply_working_tree_diff(diff) {
                 self.working_tree_error(error, refresh_requested);
             }
         }
-        if matches!(self.status.as_str(), "Ready" | "Working tree clean") {
-            self.status = if self.changes.is_empty() {
+        if matches!(
+            self.workspace.status.as_str(),
+            "Ready" | "Working tree clean"
+        ) {
+            self.workspace.status = if self.workspace.changes.is_empty() {
                 "Working tree clean"
             } else {
                 "Ready"
@@ -357,7 +378,7 @@ impl SannyGitApp {
         staged: bool,
         outcome: Result<(), String>,
     ) {
-        let show_ignored = self.preferences.show_ignored_files;
+        let show_ignored = self.settings.preferences.show_ignored_files;
         let Update {
             path,
             snapshot,
@@ -366,13 +387,14 @@ impl SannyGitApp {
             refs,
         } = update;
         if !self
+            .repository_list
             .repositories
-            .get(self.selected_repository)
+            .get(self.repository_list.selected_repository)
             .is_some_and(|r| crate::repository::same_path(&r.path, &path))
         {
             return;
         }
-        self.working_tree.invalidate();
+        self.workspace.working_tree.invalidate();
         let snapshot = snapshot.map(|mut snapshot| {
             attach_ignored(&mut snapshot, ignored, show_ignored);
             snapshot
@@ -382,44 +404,45 @@ impl SannyGitApp {
         } else {
             OperationKind::IndexUpdated
         };
-        if outcome.is_ok() && staged && self.preferences.staged_only_after_staging {
-            self.commit.contents = git::CommitContents::Staged;
+        if outcome.is_ok() && staged && self.settings.preferences.staged_only_after_staging {
+            self.workspace.commit.contents = git::CommitContents::Staged;
         }
         let refresh_error = match snapshot {
             Ok(snapshot) => {
                 let head_moved = self.apply_working_tree_snapshot(snapshot);
-                self.diff_refresh_pending |= head_moved && diff.is_none();
+                self.tasks.diff_refresh_pending |= head_moved && diff.is_none();
                 self.sync_external_history(head_moved, false, refs);
                 if outcome.is_ok() {
-                    self.history.reveal_head();
+                    self.workspace.history.reveal_head();
                 }
                 None
             }
             Err(error) => {
-                self.state_current = false;
+                self.set_view_current(false);
                 Some(format!(
                     "Could not refresh repository: {error}. Refresh before further operations."
                 ))
             }
         };
-        self.status = if outcome.is_ok() {
+        self.workspace.status = if outcome.is_ok() {
             success.message()
         } else {
             "Operation failed"
         }
         .into();
-        self.error = match (outcome, refresh_error) {
+        self.workspace.error = match (outcome, refresh_error) {
             (Ok(()), error) => error.map(|error| format!("{success}. {error}")),
             (Err(error), Some(refresh)) => Some(format!("{error}\n{refresh}")),
             (Err(error), None) => Some(error),
         };
-        if !self.state_current {
-            self.status
+        if !self.view_is_current() {
+            self.workspace
+                .status
                 .push_str("; refresh required before further operations");
         } else if let Some(diff) = diff {
             if let Err(error) = self.apply_working_tree_diff(diff) {
                 let refresh = format!("Could not refresh diff: {error}");
-                self.error = Some(match self.error.take() {
+                self.workspace.error = Some(match self.workspace.error.take() {
                     Some(error) => format!("{error}\n{refresh}"),
                     None => refresh,
                 });
@@ -432,8 +455,9 @@ impl SannyGitApp {
     fn apply_working_tree_snapshot(&mut self, snapshot: git::Snapshot) -> bool {
         if snapshot.branch != self.branches.current_branch
             || !self
+                .repository_list
                 .repositories
-                .get(self.selected_repository)
+                .get(self.repository_list.selected_repository)
                 .is_some_and(|r| crate::repository::same_path(&r.path, &snapshot.repository.path))
         {
             self.apply_snapshot(snapshot);
@@ -441,52 +465,59 @@ impl SannyGitApp {
         }
         let head_moved = snapshot.head != self.branches.head_commit;
         self.branches.head_commit.clone_from(&snapshot.head);
-        self.state_current = true;
+        self.set_view_current(true);
         let selected = self
+            .workspace
             .changes
-            .get(self.selection.active)
+            .get(self.workspace.selection.active)
             .map(|c| c.path.clone());
-        let previous_diff =
-            self.loaded_diff == Some(self.selection.active) && self.diff_preview.is_some();
+        let previous_diff = self.workspace.loaded_diff == Some(self.workspace.selection.active)
+            && self.workspace.diff_preview.is_some();
         let retained_diff = self
+            .workspace
             .changes
-            .get_mut(self.selection.active)
+            .get_mut(self.workspace.selection.active)
             .map(|change| std::mem::take(&mut change.diff))
             .unwrap_or_default();
         self.update_merge_message(snapshot.merging, snapshot.merge_message, true);
         let previous_paths: Vec<_> = self
+            .workspace
             .changes
             .iter()
             .map(|change| change.path.clone())
             .collect();
-        self.changes = if previous_paths.is_empty() {
+        self.workspace.changes = if previous_paths.is_empty() {
             snapshot.changes
         } else {
             stabilize_change_order(&previous_paths, snapshot.changes)
         };
-        let index = selected
-            .as_ref()
-            .and_then(|path| self.changes.iter().position(|change| &change.path == path));
+        let index = selected.as_ref().and_then(|path| {
+            self.workspace
+                .changes
+                .iter()
+                .position(|change| &change.path == path)
+        });
         self.update_commit_contents_after_refresh(false);
         // Row indices and file contents may have changed during the read.
-        self.diff_refresh_pending |= self.diff_worker.take().is_some() && previous_diff;
-        self.selection.active = index
-            .or_else(|| (!self.changes.is_empty()).then_some(0))
+        self.tasks.diff_refresh_pending |= self.tasks.diff_worker.take().is_some() && previous_diff;
+        self.workspace.selection.active = index
+            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
             .unwrap_or(usize::MAX);
         self.retain_change_selection();
         if index.is_some()
             && previous_diff
             && self
+                .workspace
                 .changes
-                .get(self.selection.active)
+                .get(self.workspace.selection.active)
                 .is_some_and(|c| Some(&c.path) == selected.as_ref())
         {
-            self.loaded_diff = Some(self.selection.active);
-            self.changes[self.selection.active].diff = retained_diff;
+            self.workspace.loaded_diff = Some(self.workspace.selection.active);
+            self.workspace.changes[self.workspace.selection.active].diff = retained_diff;
         } else {
-            self.loaded_diff = None;
-            self.diff_preview = None;
-            self.diff_refresh_pending = false;
+            self.workspace.loaded_diff = None;
+            self.workspace.diff_preview = None;
+            self.tasks.diff_refresh_pending = false;
         }
         head_moved
     }
@@ -496,27 +527,29 @@ impl SannyGitApp {
     fn sync_external_history(&mut self, head_moved: bool, explicit: bool, refs: Option<Vec<u8>>) {
         if head_moved {
             self.tracking.refresh();
-            self.history.reveal_head_on_reload();
+            self.workspace.history.reveal_head_on_reload();
         }
         let mut reload_history = explicit || head_moved;
         let mut reload_branches = explicit || head_moved;
-        let refs = if self.history.history_loading || self.history.history_pending {
-            None
-        } else {
-            refs
-        };
+        let refs =
+            if self.workspace.history.history_loading || self.workspace.history.history_pending {
+                None
+            } else {
+                refs
+            };
         if let Some(refs) = refs {
-            if self.working_tree.refs_token.as_deref() != Some(refs.as_slice()) {
+            if self.workspace.working_tree.refs_token.as_deref() != Some(refs.as_slice()) {
                 // The first sample after opening a repository matches the history
                 // already loaded. Later changes are commits made outside this window.
                 let adopt = !explicit
                     && !head_moved
-                    && self.working_tree.refs_token.is_none()
-                    && (!self.history.history_all_branches || self.history_refs_match(&refs));
-                self.working_tree.refs_token = Some(refs);
+                    && self.workspace.working_tree.refs_token.is_none()
+                    && (!self.workspace.history.history_all_branches
+                        || self.history_refs_match(&refs));
+                self.workspace.working_tree.refs_token = Some(refs);
                 if !adopt {
                     reload_branches = true;
-                    if head_moved || self.history.history_all_branches {
+                    if head_moved || self.workspace.history.history_all_branches {
                         reload_history = true;
                     }
                 }
@@ -533,23 +566,25 @@ impl SannyGitApp {
     }
 
     pub(super) fn apply_early_index_diff(&mut self, diff: FileDiff, ignore_whitespace: bool) {
-        if self.preferences.diff_ignore_whitespace != ignore_whitespace
+        if self.settings.preferences.diff_ignore_whitespace != ignore_whitespace
             || !self
+                .workspace
                 .changes
-                .get(self.selection.active)
+                .get(self.workspace.selection.active)
                 .is_some_and(|change| change.path == diff.path)
         {
-            self.diff_refresh_pending = true;
+            self.tasks.diff_refresh_pending = true;
             return;
         }
         if let Err(error) = self.apply_working_tree_diff(diff) {
-            self.error = Some(format!("Could not refresh diff: {error}"));
+            self.workspace.error = Some(format!("Could not refresh diff: {error}"));
         }
     }
 
     fn apply_working_tree_diff(&mut self, diff: FileDiff) -> Result<(), String> {
-        let active = self.selection.active;
+        let active = self.workspace.selection.active;
         if !self
+            .workspace
             .changes
             .get(active)
             .is_some_and(|change| change.path == diff.path)
@@ -558,15 +593,17 @@ impl SannyGitApp {
         }
         match diff.result {
             Ok((patch, preview)) => {
-                if self.changes[active].diff != patch {
-                    self.diff_line_selection.clear();
+                if self.workspace.changes[active].diff != patch {
+                    self.workspace.diff_line_selection.clear();
                 }
-                if self.changes[active].diff != patch || self.diff_preview.is_none() {
-                    self.diff_preview = Some(preview);
+                if self.workspace.changes[active].diff != patch
+                    || self.workspace.diff_preview.is_none()
+                {
+                    self.workspace.diff_preview = Some(preview);
                 }
-                self.changes[active].diff = patch;
-                self.loaded_diff = Some(active);
-                self.diff_refresh_pending = false;
+                self.workspace.changes[active].diff = patch;
+                self.workspace.loaded_diff = Some(active);
+                self.tasks.diff_refresh_pending = false;
             }
             Err(error) => return Err(error),
         }
@@ -574,35 +611,43 @@ impl SannyGitApp {
     }
 
     pub fn set_show_ignored_files(&mut self, show: bool) {
-        if self.preferences.show_ignored_files == show {
+        if self.settings.preferences.show_ignored_files == show {
             return;
         }
-        self.preferences.show_ignored_files = show;
+        self.settings.preferences.show_ignored_files = show;
         if show {
-            self.working_tree.read_soon();
+            self.workspace.working_tree.read_soon();
             return;
         }
         let selected = self
+            .workspace
             .changes
-            .get(self.selection.active)
+            .get(self.workspace.selection.active)
             .map(|change| change.path.clone());
-        self.changes
+        self.workspace
+            .changes
             .retain(|change| change.kind != crate::models::ChangeKind::Ignored);
-        self.selection.active = selected
+        self.workspace.selection.active = selected
             .as_ref()
-            .and_then(|path| self.changes.iter().position(|change| &change.path == path))
-            .or_else(|| (!self.changes.is_empty()).then_some(0))
+            .and_then(|path| {
+                self.workspace
+                    .changes
+                    .iter()
+                    .position(|change| &change.path == path)
+            })
+            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
             .unwrap_or(usize::MAX);
         self.retain_change_selection();
         if self
+            .workspace
             .changes
-            .get(self.selection.active)
+            .get(self.workspace.selection.active)
             .map(|change| &change.path)
             != selected.as_ref()
         {
-            self.loaded_diff = None;
-            self.diff_preview = None;
-            self.diff_line_selection.clear();
+            self.workspace.loaded_diff = None;
+            self.workspace.diff_preview = None;
+            self.workspace.diff_line_selection.clear();
         }
     }
 }
@@ -703,39 +748,49 @@ mod tests {
         }
         let mut app = opened(&repo);
         refresh(&mut app);
-        app.commit.message = "Keep draft".into();
-        app.change_filter = super::super::ChangeFilter::Modified;
+        app.workspace.commit.message = "Keep draft".into();
+        app.workspace.change_filter = super::super::ChangeFilter::Modified;
         app.branches.current = true;
         app.branches.pending = false;
         app.branches.loading = false;
-        app.history.history_pending = false;
-        app.history.history_loading = false;
-        app.history.loaded_commit = Some("commit-to-keep".into());
-        let generation = app.history.history_session.generation;
+        app.workspace.history.history_pending = false;
+        app.workspace.history.history_loading = false;
+        app.workspace.history.loaded_commit = Some("commit-to-keep".into());
+        let generation = app.workspace.history.history_session.generation;
         let (history_sender, history_receiver) = mpsc::channel();
-        app.history.history_worker = Some(history_receiver.into());
+        app.workspace.history.history_worker = Some(history_receiver.into());
         let (refs_sender, refs_receiver) = mpsc::channel();
         app.branches.worker = Some(refs_receiver.into());
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        app.history.history_session.cancel = Some(cancel.clone());
+        app.workspace.history.history_session.cancel = Some(cancel.clone());
 
         // Editing an unselected file must retain the parsed selected preview.
         // Group edits must refresh its staged/unstaged sections without clearing it.
         for (group, staged) in [(false, true), (false, false), (true, true), (true, false)] {
-            let preview = app.diff_preview.as_ref().unwrap().lines.as_ptr();
-            let patch = app.changes[app.selection.active].diff.clone();
+            let preview = app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr();
+            let patch = app.workspace.changes[app.workspace.selection.active]
+                .diff
+                .clone();
             if group {
-                app.selection.paths = ["a".into(), "b".into()].into_iter().collect();
+                app.workspace.selection.paths = ["a".into(), "b".into()].into_iter().collect();
                 app.set_selected_staged(staged);
             } else {
                 app.set_staged(1, staged);
             }
             assert!(app.busy());
-            assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
-            assert_eq!(app.changes[app.selection.active].diff, patch);
+            assert_eq!(
+                app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+                preview
+            );
+            assert_eq!(
+                app.workspace.changes[app.workspace.selection.active].diff,
+                patch
+            );
             let deadline = Instant::now() + Duration::from_secs(10);
             if group {
-                while app.busy() && app.changes[app.selection.active].diff == patch {
+                while app.busy()
+                    && app.workspace.changes[app.workspace.selection.active].diff == patch
+                {
                     assert!(Instant::now() < deadline);
                     app.poll_worker();
                     std::thread::sleep(Duration::from_millis(5));
@@ -744,9 +799,9 @@ mod tests {
                     app.busy(),
                     "Selected diff should arrive before the full status"
                 );
-                assert!(!app.state_current);
+                assert!(!app.view_is_current());
                 assert_eq!(
-                    app.changes[app.selection.active]
+                    app.workspace.changes[app.workspace.selection.active]
                         .diff
                         .contains("Staged changes"),
                     staged
@@ -757,29 +812,51 @@ mod tests {
                 app.poll_worker();
                 std::thread::sleep(Duration::from_millis(5));
             }
-            assert!(app.error.is_none(), "{:?}", app.error);
-            assert_eq!(app.changes[app.selection.active].path, "a");
-            assert_eq!(app.changes[app.selection.active].staged, group && staged);
-            assert_eq!(app.loaded_diff, Some(app.selection.active));
+            assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+            assert_eq!(
+                app.workspace.changes[app.workspace.selection.active].path,
+                "a"
+            );
+            assert_eq!(
+                app.workspace.changes[app.workspace.selection.active].staged,
+                group && staged
+            );
+            assert_eq!(
+                app.workspace.loaded_diff,
+                Some(app.workspace.selection.active)
+            );
             if !group {
-                assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
-            } else {
-                assert_eq!(app.selection.paths.len(), 2);
                 assert_eq!(
-                    app.changes[app.selection.active]
+                    app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+                    preview
+                );
+            } else {
+                assert_eq!(app.workspace.selection.paths.len(), 2);
+                assert_eq!(
+                    app.workspace.changes[app.workspace.selection.active]
                         .diff
                         .contains("Staged changes"),
                     staged
                 );
             }
-            assert_eq!(app.commit.message, "Keep draft");
-            assert_eq!(app.change_filter, super::super::ChangeFilter::Modified);
+            assert_eq!(app.workspace.commit.message, "Keep draft");
+            assert_eq!(
+                app.workspace.change_filter,
+                super::super::ChangeFilter::Modified
+            );
             assert!(app.branches.current);
             assert!(!app.branches.pending && !app.branches.loading);
-            assert!(!app.history.history_pending && !app.history.history_loading);
-            assert_eq!(app.history.history_session.generation, generation);
-            assert_eq!(app.history.loaded_commit.as_deref(), Some("commit-to-keep"));
-            assert!(app.history.history_worker.is_some() && app.branches.worker.is_some());
+            assert!(
+                !app.workspace.history.history_pending && !app.workspace.history.history_loading
+            );
+            assert_eq!(app.workspace.history.history_session.generation, generation);
+            assert_eq!(
+                app.workspace.history.loaded_commit.as_deref(),
+                Some("commit-to-keep")
+            );
+            assert!(
+                app.workspace.history.history_worker.is_some() && app.branches.worker.is_some()
+            );
             assert!(!cancel.load(std::sync::atomic::Ordering::Relaxed));
         }
         drop((history_sender, refs_sender));
@@ -791,9 +868,11 @@ mod tests {
         repo.write("file", "contents\n");
         let mut app = opened(&repo);
         refresh(&mut app);
-        app.commit.message = "Keep draft".into();
-        let preview = app.diff_preview.as_ref().unwrap().lines.as_ptr();
-        let path = app.repositories[app.selected_repository].path.clone();
+        app.workspace.commit.message = "Keep draft".into();
+        let preview = app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr();
+        let path = app.repository_list.repositories[app.repository_list.selected_repository]
+            .path
+            .clone();
         app.apply_index_update(
             Update {
                 path: path.clone(),
@@ -805,11 +884,24 @@ mod tests {
             true,
             Err("Index locked".into()),
         );
-        assert!(!app.state_current);
-        assert_eq!(app.changes.len(), 1);
-        assert!(app.error.as_ref().unwrap().contains("Index locked"));
-        assert!(app.error.as_ref().unwrap().contains("Status failed"));
-        assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
+        assert!(!app.view_is_current());
+        assert_eq!(app.workspace.changes.len(), 1);
+        assert!(app
+            .workspace
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("Index locked"));
+        assert!(app
+            .workspace
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("Status failed"));
+        assert_eq!(
+            app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+            preview
+        );
         app.apply_index_update(
             Update {
                 path,
@@ -824,10 +916,18 @@ mod tests {
             true,
             Ok(()),
         );
-        assert!(app.state_current);
-        assert!(app.error.as_ref().unwrap().contains("Diff failed"));
-        assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
-        assert_eq!(app.commit.message, "Keep draft");
+        assert!(app.view_is_current());
+        assert!(app
+            .workspace
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("Diff failed"));
+        assert_eq!(
+            app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+            preview
+        );
+        assert_eq!(app.workspace.commit.message, "Keep draft");
     }
 
     #[test]
@@ -835,12 +935,12 @@ mod tests {
         let repo = TempRepo::new();
         let mut app = opened(&repo);
         app.branches.pending = false;
-        app.history.history_pending = false;
+        app.workspace.history.history_pending = false;
         repo.git(&["symbolic-ref", "HEAD", "refs/heads/other"]);
         app.apply_index_update(
             Update::read(
                 &SYSTEM_GIT,
-                app.repositories[0].path.clone(),
+                app.repository_list.repositories[0].path.clone(),
                 None,
                 false,
                 false,
@@ -850,15 +950,15 @@ mod tests {
             Ok(()),
         );
         assert_eq!(app.branches.current_branch, "other");
-        assert!(app.branches.pending && app.history.history_pending);
+        assert!(app.branches.pending && app.workspace.history.history_pending);
     }
 
     fn refresh(app: &mut SannyGitApp) {
-        app.working_tree.next_read = Instant::now();
+        app.workspace.working_tree.next_read = Instant::now();
         app.check_working_tree(&eframe::egui::Context::default());
         assert!(!app.busy(), "Automatic reads must not disable controls");
         let deadline = Instant::now() + Duration::from_secs(10);
-        while app.working_tree.receiver.is_some() {
+        while app.workspace.working_tree.receiver.is_some() {
             assert!(Instant::now() < deadline, "Automatic refresh timed out");
             app.poll_working_tree();
             std::thread::sleep(Duration::from_millis(10));
@@ -872,21 +972,21 @@ mod tests {
             repo.write("file", "staged contents\n");
             repo.git(&["add", "--", "file"]);
             let mut app = opened(&repo);
-            app.preferences.staged_only_after_staging = enabled;
-            app.commit.contents = git::CommitContents::Staged;
-            app.commit.message = "Keep draft".into();
+            app.settings.preferences.staged_only_after_staging = enabled;
+            app.workspace.commit.contents = git::CommitContents::Staged;
+            app.workspace.commit.message = "Keep draft".into();
             repo.git(&["commit", "-m", "external commit"]);
             refresh(&mut app);
-            assert!(app.changes.is_empty());
+            assert!(app.workspace.changes.is_empty());
             assert_eq!(
-                app.commit.contents,
+                app.workspace.commit.contents,
                 if enabled {
                     git::CommitContents::All
                 } else {
                     git::CommitContents::Staged
                 }
             );
-            assert_eq!(app.commit.message, "Keep draft");
+            assert_eq!(app.workspace.commit.message, "Keep draft");
         }
     }
     #[test]
@@ -895,23 +995,29 @@ mod tests {
         repo.write("file", "contents");
         let mut app = opened(&repo);
         refresh(&mut app);
-        app.commit.message = "Keep draft".into();
-        let preview = app.diff_preview.as_ref().unwrap().lines.as_ptr();
+        app.workspace.commit.message = "Keep draft".into();
+        let preview = app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr();
         app.branches.pending = false;
-        app.history.history_pending = false;
+        app.workspace.history.history_pending = false;
         app.refresh();
         assert!(!app.busy());
-        assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
+        assert_eq!(
+            app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+            preview
+        );
         refresh(&mut app);
-        assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
-        assert_eq!(app.commit.message, "Keep draft");
-        assert!(app.branches.pending && app.history.history_pending);
+        assert_eq!(
+            app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+            preview
+        );
+        assert_eq!(app.workspace.commit.message, "Keep draft");
+        assert!(app.branches.pending && app.workspace.history.history_pending);
 
-        app.state_current = false;
+        app.set_view_current(false);
         app.refresh();
         refresh(&mut app);
         assert!(
-            app.state_current,
+            app.view_is_current(),
             "Explicit refresh must recover stale repository state"
         );
     }
@@ -924,48 +1030,64 @@ mod tests {
         repo.git(&["commit", "-m", "base"]);
         repo.write("tracked", "first\n");
         let mut app = opened(&repo);
-        app.commit.message = "Draft to preserve".into();
-        app.change_filter = super::super::ChangeFilter::Modified;
+        app.workspace.commit.message = "Draft to preserve".into();
+        app.workspace.change_filter = super::super::ChangeFilter::Modified;
         refresh(&mut app);
-        assert!(app.changes[app.selection.active].diff.contains("+first"));
-        let preview = app.diff_preview.as_ref().unwrap().lines.as_ptr();
+        assert!(app.workspace.changes[app.workspace.selection.active]
+            .diff
+            .contains("+first"));
+        let preview = app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr();
         refresh(&mut app);
-        assert_eq!(app.diff_preview.as_ref().unwrap().lines.as_ptr(), preview);
+        assert_eq!(
+            app.workspace.diff_preview.as_ref().unwrap().lines.as_ptr(),
+            preview
+        );
 
         // Same porcelain status, different contents: the preview must still refresh.
         repo.write("tracked", "second\n");
         repo.write("aaa", "new file\n");
         refresh(&mut app);
-        assert_eq!(app.changes.len(), 2);
-        assert_eq!(app.changes[app.selection.active].path, "tracked");
-        assert!(app.changes[app.selection.active].diff.contains("+second"));
-        assert_eq!(app.commit.message, "Draft to preserve");
-        assert_eq!(app.change_filter, super::super::ChangeFilter::Modified);
+        assert_eq!(app.workspace.changes.len(), 2);
+        assert_eq!(
+            app.workspace.changes[app.workspace.selection.active].path,
+            "tracked"
+        );
+        assert!(app.workspace.changes[app.workspace.selection.active]
+            .diff
+            .contains("+second"));
+        assert_eq!(app.workspace.commit.message, "Draft to preserve");
+        assert_eq!(
+            app.workspace.change_filter,
+            super::super::ChangeFilter::Modified
+        );
 
         repo.git(&["add", "tracked"]);
         refresh(&mut app);
-        assert!(app.changes[app.selection.active].staged);
-        assert!(!app.changes[app.selection.active].unstaged);
+        assert!(app.workspace.changes[app.workspace.selection.active].staged);
+        assert!(!app.workspace.changes[app.workspace.selection.active].unstaged);
         std::fs::remove_file(repo.0.join("tracked")).unwrap();
         refresh(&mut app);
-        assert_eq!(app.changes[app.selection.active].kind, ChangeKind::Deleted);
+        assert_eq!(
+            app.workspace.changes[app.workspace.selection.active].kind,
+            ChangeKind::Deleted
+        );
         repo.git(&["restore", "--staged", "tracked"]);
         repo.git(&["restore", "tracked"]);
         std::fs::remove_file(repo.0.join("aaa")).unwrap();
         refresh(&mut app);
-        assert!(app.changes.is_empty());
-        assert_eq!(app.selection.active, usize::MAX);
+        assert!(app.workspace.changes.is_empty());
+        assert_eq!(app.workspace.selection.active, usize::MAX);
         assert!(app.selected_diff().is_none());
-        assert_eq!(app.status, "Working tree clean");
+        assert_eq!(app.workspace.status, "Working tree clean");
         // The next frame must not start another Git check immediately.
         app.check_working_tree(&eframe::egui::Context::default());
-        assert!(app.working_tree.receiver.is_none());
+        assert!(app.workspace.working_tree.receiver.is_none());
     }
 
     fn deliver(app: &mut SannyGitApp, update: Update) {
         let (sender, receiver) = mpsc::channel();
         sender.send(update).unwrap();
-        app.working_tree.receiver = Some(receiver.into());
+        app.workspace.working_tree.receiver = Some(receiver.into());
         app.poll_working_tree();
     }
 
@@ -974,7 +1096,7 @@ mod tests {
         let repo = TempRepo::new();
         repo.write("file", "contents");
         let mut app = opened(&repo);
-        let path = app.repositories[0].path.clone();
+        let path = app.repository_list.repositories[0].path.clone();
         deliver(
             &mut app,
             Update {
@@ -985,15 +1107,16 @@ mod tests {
                 refs: None,
             },
         );
-        assert_eq!(app.changes.len(), 1);
+        assert_eq!(app.workspace.changes.len(), 1);
         assert!(app
+            .workspace
             .error
             .as_deref()
             .unwrap()
             .contains("Automatic refresh failed"));
         refresh(&mut app);
-        assert!(app.error.is_none());
-        app.error = Some("Explicit operation failed".into());
+        assert!(app.workspace.error.is_none());
+        app.workspace.error = Some("Explicit operation failed".into());
         deliver(
             &mut app,
             Update {
@@ -1005,7 +1128,10 @@ mod tests {
             },
         );
         refresh(&mut app);
-        assert_eq!(app.error.as_deref(), Some("Explicit operation failed"));
+        assert_eq!(
+            app.workspace.error.as_deref(),
+            Some("Explicit operation failed")
+        );
     }
 
     #[test]
@@ -1013,9 +1139,9 @@ mod tests {
         let repo = TempRepo::new();
         repo.write("file", "contents");
         let mut app = opened(&repo);
-        let path = app.repositories[0].path.clone();
+        let path = app.repository_list.repositories[0].path.clone();
         let (sender, receiver) = mpsc::channel();
-        app.working_tree.receiver = Some(receiver.into());
+        app.workspace.working_tree.receiver = Some(receiver.into());
         app.open_repository(path.clone());
         assert!(sender
             .send(Update::read(
@@ -1033,18 +1159,18 @@ mod tests {
             app.poll_worker();
             std::thread::sleep(Duration::from_millis(10));
         }
-        app.selected_repository = usize::MAX;
+        app.repository_list.selected_repository = usize::MAX;
         deliver(
             &mut app,
             Update::read(&SYSTEM_GIT, path, None, false, false, false),
         );
-        assert_eq!(app.selected_repository, usize::MAX);
-        assert_eq!(app.changes.len(), 1);
+        assert_eq!(app.repository_list.selected_repository, usize::MAX);
+        assert_eq!(app.workspace.changes.len(), 1);
     }
 
     fn idle_history_and_refs(app: &mut SannyGitApp) {
-        app.history.history_pending = false;
-        app.history.history_loading = false;
+        app.workspace.history.history_pending = false;
+        app.workspace.history.history_loading = false;
         app.branches.pending = false;
         app.branches.loading = false;
     }
@@ -1059,6 +1185,7 @@ mod tests {
         let finish_history_load = |app: &mut SannyGitApp| {
             app.load_history();
             let result = app
+                .workspace
                 .history
                 .history_worker
                 .take()
@@ -1068,7 +1195,7 @@ mod tests {
             app.apply_worker_result(result);
         };
         finish_history_load(&mut app);
-        app.commit.message = "Keep draft".into();
+        app.workspace.commit.message = "Keep draft".into();
         let head = app.branches.head_commit.clone();
         assert_eq!(app.take_history_scroll(), Some((head.clone(), 0.0)));
         app.remember_history_scroll(head.clone(), 7.0);
@@ -1077,9 +1204,9 @@ mod tests {
         refresh(&mut app);
         assert_ne!(app.branches.head_commit, head);
         assert_eq!(app.branches.current_branch, "main");
-        assert!(app.changes.is_empty());
-        assert_eq!(app.commit.message, "Keep draft");
-        assert!(app.history.history_pending && app.history.history_loading);
+        assert!(app.workspace.changes.is_empty());
+        assert_eq!(app.workspace.commit.message, "Keep draft");
+        assert!(app.workspace.history.history_pending && app.workspace.history.history_loading);
         assert!(app.branches.pending && app.branches.loading);
         assert!(app.take_history_scroll().is_none());
         finish_history_load(&mut app);
@@ -1097,13 +1224,13 @@ mod tests {
         repo.git(&["commit", "-m", "base"]);
         let mut app = opened(&repo);
         idle_history_and_refs(&mut app);
-        let generation = app.history.history_session.generation;
+        let generation = app.workspace.history.history_session.generation;
         repo.write("file", "edited\n");
         refresh(&mut app);
-        assert_eq!(app.changes.len(), 1);
-        assert!(!app.history.history_pending && !app.history.history_loading);
+        assert_eq!(app.workspace.changes.len(), 1);
+        assert!(!app.workspace.history.history_pending && !app.workspace.history.history_loading);
         assert!(!app.branches.pending && !app.branches.loading);
-        assert_eq!(app.history.history_session.generation, generation);
+        assert_eq!(app.workspace.history.history_session.generation, generation);
     }
 
     #[test]
@@ -1115,7 +1242,7 @@ mod tests {
         let mut app = opened(&repo);
         idle_history_and_refs(&mut app);
         refresh(&mut app);
-        assert!(!app.history.history_pending && !app.branches.pending);
+        assert!(!app.workspace.history.history_pending && !app.branches.pending);
         let head = app.branches.head_commit.clone();
         let tree = repo.git(&["rev-parse", "HEAD^{tree}"]);
         let parent = repo.git(&["rev-parse", "HEAD"]);
@@ -1131,11 +1258,11 @@ mod tests {
         refresh(&mut app);
         assert_eq!(app.branches.head_commit, head);
         assert_eq!(app.branches.current_branch, "main");
-        assert!(!app.history.history_pending && !app.history.history_loading);
+        assert!(!app.workspace.history.history_pending && !app.workspace.history.history_loading);
         assert!(app.branches.pending && app.branches.loading);
 
         idle_history_and_refs(&mut app);
-        app.history.history_all_branches = true;
+        app.workspace.history.history_all_branches = true;
         let again = repo.git(&[
             "commit-tree",
             tree.trim(),
@@ -1147,7 +1274,7 @@ mod tests {
         repo.git(&["update-ref", "refs/heads/side", again.trim()]);
         refresh(&mut app);
         assert_eq!(app.branches.head_commit, head);
-        assert!(app.history.history_pending && app.history.history_loading);
+        assert!(app.workspace.history.history_pending && app.workspace.history.history_loading);
         assert!(app.branches.pending && app.branches.loading);
     }
 }

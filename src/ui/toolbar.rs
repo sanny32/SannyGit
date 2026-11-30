@@ -242,9 +242,11 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
     // menus without any shortcut stay as narrow as their labels (like SmartGit).
     let has_shortcut = items.iter().any(|item| {
         item.edit_action.is_some()
-            || item
-                .action
-                .is_some_and(|action| action.shortcut(&app.preferences.shortcuts).is_some())
+            || item.action.is_some_and(|action| {
+                action
+                    .shortcut(&app.settings.preferences.shortcuts)
+                    .is_some()
+            })
     });
     if has_shortcut {
         ui.set_min_width(280.0);
@@ -290,7 +292,7 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
             let mut button = Button::new(item.label());
             if let Some(shortcut) = item
                 .action
-                .and_then(|action| action.shortcut(&app.preferences.shortcuts))
+                .and_then(|action| action.shortcut(&app.settings.preferences.shortcuts))
             {
                 button = button.shortcut_text(ui.ctx().format_shortcut(&shortcut));
             }
@@ -364,7 +366,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     #[cfg(not(target_os = "macos"))]
     menu_bar(ui, app);
     let palette = app.palette();
-    let modern = app.interface_style == crate::theme::InterfaceStyle::Modern;
+    let modern = app.settings.interface_style == crate::theme::InterfaceStyle::Modern;
     let height = if modern { 68.0 } else { 56.0 };
     Panel::top("working_tree.v3.toolbar")
         .exact_size(height)
@@ -448,8 +450,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 }
                             } else if label == "Log" {
                                 let enabled = !app.blocks_reads()
-                                    && app.repositories.get(app.selected_repository).is_some()
-                                    && !app.history.commits.is_empty();
+                                    && app.repository_list.repositories.get(app.repository_list.selected_repository).is_some()
+                                    && !app.workspace.history.commits.is_empty();
                                 if action_button(ui, icon, label, caption, enabled, palette, action_width)
                                     .help_text(crate::i18n::tr_msg("Open the history of the current branch"))
                                     .disabled_help_text(crate::i18n::tr_msg("Open a repository and wait until its history is loaded"))
