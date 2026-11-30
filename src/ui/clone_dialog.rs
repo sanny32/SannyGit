@@ -6,7 +6,15 @@ use crate::{
     clone_source::Provider,
     repository,
 };
-use eframe::egui::{self, Align, Button, ComboBox, Layout, RichText, Ui};
+use eframe::egui::{self, Align, Button, ComboBox, Layout, RichText, ScrollArea, Ui};
+
+const PROVIDER_ROW_GAP: f32 = 3.0;
+/// The provider list is the tallest step. Shorter pages keep this slot, and a
+/// taller page scrolls inside it so the wizard does not resize.
+const BODY_HEIGHT: f32 = {
+    let rows = Provider::ALL.len() as f32;
+    crate::theme::CONTROL_HEIGHT * rows + PROVIDER_ROW_GAP * (rows - 1.0)
+};
 
 pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) -> egui::Response {
     let response = icons::button(ui, Icon::Folder, "Open directory chooser");
@@ -94,36 +102,19 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     egui::Margin::same(18),
                     |ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(10.0, 10.0);
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(ui.available_width(), 258.0),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                ui.set_min_height(258.0);
+                        ScrollArea::vertical()
+                            .id_salt(("clone.wizard.body", step))
+                            .auto_shrink([false, false])
+                            .max_height(BODY_HEIGHT)
+                            .min_scrolled_height(BODY_HEIGHT)
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
                                 ui.add_enabled_ui(!busy, |ui| match step {
                                     0 => source_page(ui, app),
                                     1 => selection_page(ui, app),
                                     _ => directory_page(ui, app),
                                 });
-                            },
-                        );
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(ui.available_width(), 20.0),
-                            Layout::left_to_right(Align::Center),
-                            |ui| {
-                                ui.set_min_height(20.0);
-                                if busy {
-                                    ui.spinner();
-                                    ui.add(
-                                        egui::Label::new(crate::i18n::tr_msg(
-                                            &app.workspace.status,
-                                        ))
-                                        .truncate()
-                                        .show_tooltip_when_elided(false),
-                                    )
-                                    .help_text(crate::i18n::tr_msg(&app.workspace.status));
-                                }
-                            },
-                        );
+                            });
                     },
                 );
                 super::controls::dialog_style::section(
@@ -210,7 +201,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(provider_width);
-            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.spacing_mut().item_spacing.y = PROVIDER_ROW_GAP;
             for provider in Provider::ALL {
                 let icon = match provider {
                     Provider::Url => Icon::Repository,
@@ -226,7 +217,10 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                 ))
                 .gap(8.0)
                 .selected(app.manager.clone_form.provider == provider);
-                if ui.add_sized([provider_width, 26.0], button).clicked() {
+                if ui
+                    .add_sized([provider_width, crate::theme::CONTROL_HEIGHT], button)
+                    .clicked()
+                {
                     app.manager.clone_form.provider = provider;
                     app.workspace.error = None;
                 }
@@ -268,7 +262,25 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
             if changed {
                 app.workspace.error = None;
             }
+            show_progress(ui, app);
         });
+    });
+}
+
+fn show_progress(ui: &mut Ui, app: &SannyGitApp) {
+    if !app.busy() {
+        return;
+    }
+    let status = crate::i18n::tr_msg(&app.workspace.status);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.add(egui::Spinner::new().size(16.0));
+        ui.add(
+            egui::Label::new(status)
+                .truncate()
+                .show_tooltip_when_elided(false),
+        )
+        .help_text(crate::i18n::tr_msg(&app.workspace.status));
     });
 }
 
@@ -312,6 +324,7 @@ fn selection_page(ui: &mut Ui, app: &mut SannyGitApp) {
     .help_text(crate::i18n::tr_msg(
         "SannyGit uses your existing Git credential helpers and SSH configuration.",
     ));
+    show_progress(ui, app);
 }
 
 fn directory_page(ui: &mut Ui, app: &mut SannyGitApp) {
@@ -345,6 +358,7 @@ fn directory_page(ui: &mut Ui, app: &mut SannyGitApp) {
             );
             ui.end_row();
         });
+    show_progress(ui, app);
 }
 
 #[cfg(test)]
@@ -536,6 +550,29 @@ mod tests {
         );
     }
 
+    fn assert_progress_follows_repository_field(shapes: &[egui::epaint::ClippedShape]) {
+        let field = path_field_rect(shapes);
+        let status = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text)
+                    if text.galley.job.text.starts_with("Inspecting repository") =>
+                {
+                    Some(text.pos)
+                }
+                _ => None,
+            })
+            .expect("progress status");
+        assert!(
+            status.y > field.bottom() && status.y < field.bottom() + 40.0,
+            "progress should sit under the repository field: field {field:?} status {status:?}"
+        );
+        assert!(
+            status.x > field.left() + 12.0 && status.x < field.left() + 40.0,
+            "progress text should follow the spinner: field {field:?} status {status:?}"
+        );
+    }
+
     fn path_field_rect(shapes: &[egui::epaint::ClippedShape]) -> egui::Rect {
         let mut rects = Vec::new();
         for shape in shapes {
@@ -596,5 +633,81 @@ mod tests {
             },
         );
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn clone_wizard_outer_size_stays_fixed_across_steps() {
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
+                let ctx = egui::Context::default();
+                install_fonts(&ctx);
+                egui_extras::install_image_loaders(&ctx);
+                theme.apply(&ctx);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.manager.clone_branches = vec!["main".into(), "feature/very-long-name".into()];
+                app.manager.clone_options.branch = "main".into();
+                app.manager.clone_parent = "D:/repos".into();
+                app.manager.clone_name = "repository".into();
+                let mut expected: Option<egui::Rect> = None;
+                for (step, provider, busy) in [
+                    (0, Provider::Url, false),
+                    (0, Provider::GitHubEnterprise, false),
+                    (1, Provider::Url, false),
+                    (2, Provider::Url, false),
+                    (0, Provider::AzureServer, true),
+                    (2, Provider::Url, true),
+                ] {
+                    app.manager.clone_step = step;
+                    app.manager.clone_form.provider = provider;
+                    app.workspace.commit.generating_message = busy;
+                    app.workspace.status = if busy {
+                        "Inspecting repository ".repeat(40)
+                    } else {
+                        String::new()
+                    };
+                    let mut rect = egui::Rect::NOTHING;
+                    let mut shapes = Vec::new();
+                    for _ in 0..3 {
+                        let mut output = ctx.run_ui(
+                            egui::RawInput {
+                                screen_rect: Some(egui::Rect::from_min_size(
+                                    egui::Pos2::ZERO,
+                                    size,
+                                )),
+                                ..Default::default()
+                            },
+                            |ui| show(ui.ctx(), &mut app),
+                        );
+                        rect = ctx
+                            .memory(|memory| memory.area_rect(egui::Id::unique("clone.wizard")))
+                            .unwrap_or(egui::Rect::NOTHING);
+                        shapes = std::mem::take(&mut output.shapes);
+                        output.textures_delta.clear();
+                    }
+                    assert!(
+                        rect.width() > 740.0
+                            && rect.width() < 790.0
+                            && rect.height() < size.y - 40.0,
+                        "clone wizard should stay a fixed dialog, got {rect:?} at {size:?}"
+                    );
+                    if let Some(previous) = expected {
+                        assert!(
+                            (rect.width() - previous.width()).abs() < 0.5
+                                && (rect.height() - previous.height()).abs() < 0.5,
+                            "clone wizard resized for step {step} provider {provider:?} busy {busy} theme {theme:?} screen {size:?}: {previous:?} -> {rect:?}"
+                        );
+                    }
+                    expected = Some(rect);
+                    assert_steps_panel_reaches_page_bottom(&shapes);
+                    if busy && step == 0 {
+                        assert_progress_follows_repository_field(&shapes);
+                    }
+                    if !busy {
+                        assert!(!app.busy(), "rendering must not start Git operations");
+                    }
+                    assert_eq!(app.manager.clone_step, step);
+                }
+            }
+        }
     }
 }

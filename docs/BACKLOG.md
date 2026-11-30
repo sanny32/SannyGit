@@ -139,29 +139,6 @@ and Conflict Solver close paths (`Cancel`, **OK**, unsaved close confirm).
 
 **Status:** Not started
 
-## UI — Clone Repository wizard
-
-### Stable dialog size across wizard steps
-
-**Problem:** The **Clone Repository** modal (`clone.wizard`, width 760 px) still
-changes overall height when moving between **Repository**, **Selection**, and
-**Local Directory**. Step-specific headers, provider lists, and page bodies
-(`source_page`, `selection_page`, `directory_page`) measure differently even though
-the body uses a 258 px allocation; the painted panel height follows
-`max(steps, page)` and can grow or shrink.
-
-**Goal:** Keep the clone wizard’s outer size fixed when changing steps (per
-`.agents/docs/ui.md`: dialog geometry must not jump on navigation). Reserve one
-height for the content column (header + body + status row + footer), use
-`ScrollArea` inside the body when a step needs more space, and align the steps
-rail background without resizing the modal.
-
-**Likely touch points:** `src/ui/clone_dialog.rs` (`show`, `allocate_ui_with_layout`
-258.0, panel `height` sync), optional layout snapshot test for each
-`clone_step`.
-
-**Status:** Not started
-
 ## UI — Modal dialogs (in-app header drag)
 
 ### Move cursor while dragging dialog by title header
