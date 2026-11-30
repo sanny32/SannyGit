@@ -1,0 +1,511 @@
+use super::*;
+
+#[test]
+fn logging_path_shares_a_row_with_its_label_and_copy_button() {
+    let Some(path) = logging::path() else {
+        return;
+    };
+    let path = path.to_string_lossy();
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for size in [Vec2::new(740.0, 420.0), Vec2::new(680.0, 380.0)] {
+            let context = egui::Context::default();
+            crate::theme::install_fonts(&context);
+            theme.apply(&context);
+            let mut app = SannyGitApp::with_theme(theme);
+            app.settings.settings_window.page = SettingsPage::Logging;
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, &mut app),
+            );
+            output.textures_delta.clear();
+            let bounds = |label: &str| {
+                output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(text) if text.galley.job.text == label => Some(
+                            text.galley
+                                .rect
+                                .translate(text.pos.to_vec2())
+                                .intersect(shape.clip_rect),
+                        ),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label} at {size:?} in {theme:?}"))
+            };
+            let level = bounds("Log level:");
+            let file = bounds("Log file:");
+            let path = bounds(&path);
+            let copy = bounds("Copy path");
+            assert_eq!(level.left(), file.left());
+            let selection = bounds("Information");
+            assert!(
+                (path.left() - selection.left()).abs() < 10.0,
+                "Path {path:?} and level {selection:?} should start in the same column"
+            );
+            assert!((file.center().y - path.center().y).abs() < 2.0);
+            assert!((path.center().y - copy.center().y).abs() < 2.0);
+            assert!(file.right() < path.left() && path.right() < copy.left());
+            assert!(copy.right() < size.x);
+        }
+    }
+}
+#[test]
+fn copilot_sign_in_controls_fit_in_both_themes() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let context = egui::Context::default();
+        crate::theme::install_fonts(&context);
+        egui_extras::install_image_loaders(&context);
+        theme.apply(&context);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.settings.settings_window.page = SettingsPage::Llm;
+        let config = &mut app.settings.settings_window.llm.config;
+        config.chatgpt_subscription = true;
+        config.subscription_provider = crate::llm::SubscriptionProvider::Copilot;
+        for size in [Vec2::new(680.0, 380.0), PREFERENCES_SIZE] {
+            for (status, action, hidden_action) in [
+                (AiConnectionStatus::SignedOut, "Sign in", "Sign out"),
+                (AiConnectionStatus::Connected, "Sign out", "Sign in"),
+            ] {
+                app.settings.settings_window.copilot_status = status;
+                let mut output = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                        ..Default::default()
+                    },
+                    |ui| window_contents(ui, &mut app),
+                );
+                output.textures_delta.clear();
+                let provider = text_position(&output.shapes, "GitHub Copilot").unwrap();
+                let button = text_position(&output.shapes, action).unwrap();
+                assert!(button.x > provider.x && (button.y - provider.y).abs() < 7.0);
+                assert!(!visible_text(&output.shapes, "Model:"));
+                assert!(!visible_text(&output.shapes, "Provider default"));
+                assert!(!visible_text(&output.shapes, hidden_action));
+                assert!(visible_text(&output.shapes, "OK"));
+                let banner_count =
+                    filled_rect_count(&output.shapes, app.palette().selection.gamma_multiply(0.4));
+                if status == AiConnectionStatus::SignedOut {
+                    assert!(banner_count > 0);
+                } else {
+                    assert_eq!(banner_count, 0);
+                }
+            }
+        }
+    }
+}
+#[test]
+fn restore_all_confirmations_clears_skips_on_ok_and_reopens_unchecked() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.settings.skip_push_confirmation = true;
+    app.settings.preferences.skip_sync_confirmation = true;
+    app.open_settings();
+    assert!(!app.settings.settings_window.restore_all_confirmations);
+    app.settings.settings_window.restore_all_confirmations = true;
+    app.apply_settings().unwrap();
+    assert!(!app.settings.skip_push_confirmation);
+    assert!(!app.settings.preferences.skip_sync_confirmation);
+    app.open_settings();
+    assert!(!app.settings.settings_window.restore_all_confirmations);
+}
+#[test]
+fn settings_pages_share_shell_geometry_and_background() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for size in [Vec2::new(680.0, 380.0), PREFERENCES_SIZE] {
+            let context = egui::Context::default();
+            crate::theme::install_fonts(&context);
+            egui_extras::install_image_loaders(&context);
+            theme.apply(&context);
+            let mut app = SannyGitApp::with_theme(theme);
+            app.repository_list.repositories = vec![crate::models::Repository {
+                name: "Project".into(),
+                path: "/project".into(),
+            }];
+            app.repository_list.selected_repository = 0;
+            app.settings.settings_window.llm_repository = Some("/project".into());
+            let mut reference = None;
+            let mut language_left = None;
+            let mut footer_position = None;
+            for (repository, page, title) in [
+                (false, SettingsPage::General, "User Interface"),
+                (false, SettingsPage::Appearance, "Appearance"),
+                (false, SettingsPage::DateTime, "Date & Time"),
+                (false, SettingsPage::Logging, "Logging"),
+                (false, SettingsPage::Git, "Git executable"),
+                (false, SettingsPage::Remote, "Remote"),
+                (false, SettingsPage::ExternalTools, "External Tools"),
+                (false, SettingsPage::Llm, "AI"),
+                (false, SettingsPage::CommitMessages, "Commit messages"),
+                (false, SettingsPage::CommitContext, "Context"),
+                (false, SettingsPage::KeyboardShortcuts, "Keyboard Shortcuts"),
+                (true, SettingsPage::Llm, "AI"),
+                (true, SettingsPage::CommitMessages, "Commit messages"),
+                (true, SettingsPage::CommitContext, "Context"),
+            ] {
+                app.settings.settings_window.page = page;
+                let mut output = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        if repository {
+                            repository_window_contents(ui, &mut app)
+                        } else {
+                            window_contents(ui, &mut app)
+                        }
+                    },
+                );
+                output.textures_delta.clear();
+                let heading = output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == title && text.pos.x > 206.0 => Some(text.pos),
+                    _ => None,
+                }).unwrap_or_else(|| panic!("missing page title {title} ({theme:?}, {size:?}, repository={repository})"));
+                if let Some(expected) = reference {
+                    assert_eq!(
+                        heading, expected,
+                        "misaligned title {title} ({theme:?}, repository={repository})"
+                    );
+                } else {
+                    reference = Some(heading);
+                }
+                assert!(
+                    output.shapes.iter().any(|shape| matches!(
+                        &shape.shape, egui::Shape::Rect(rect)
+                            if rect.fill == app.palette().header && rect.rect.left() >= 205.0
+                                && rect.rect.width() > 300.0 && rect.rect.height() > 200.0
+                    )),
+                    "missing shared page background for {title}"
+                );
+                for label in ["OK", "Cancel"] {
+                    assert!(
+                        visible_text(&output.shapes, label),
+                        "missing footer button {label} on {title}"
+                    );
+                }
+                if matches!(page, SettingsPage::General | SettingsPage::CommitMessages) {
+                    let left = output
+                        .shapes
+                        .iter()
+                        .find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(text)
+                                if text.galley.job.text == "Language:" && text.pos.x > 206.0 =>
+                            {
+                                Some(text.pos.x)
+                            }
+                            _ => None,
+                        })
+                        .expect("missing language label");
+                    if let Some(expected) = language_left {
+                        assert_eq!(
+                            left, expected,
+                            "language fields should share the same left edge"
+                        );
+                    } else {
+                        language_left = Some(left);
+                    }
+                }
+                let ok = text_rect(&output.shapes, "OK").expect("missing OK button");
+                if let Some(expected) = footer_position {
+                    assert_eq!(
+                        ok, expected,
+                        "footer moved on {title} (repository={repository})"
+                    );
+                } else {
+                    footer_position = Some(ok);
+                }
+            }
+        }
+    }
+}
+#[test]
+fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let context = egui::Context::default();
+        crate::theme::install_fonts(&context);
+        egui_extras::install_image_loaders(&context);
+        theme.apply(&context);
+        let mut app = SannyGitApp::with_theme(theme);
+        for (page, title) in [
+            (SettingsPage::General, "Confirmations"),
+            (SettingsPage::Appearance, "Color theme:"),
+            (SettingsPage::DateTime, "Time format:"),
+            (SettingsPage::Logging, "Log level:"),
+            (SettingsPage::Git, "Path to Git executable:"),
+            (SettingsPage::Remote, "Automatic fetch"),
+            (SettingsPage::ExternalTools, "External diff tool"),
+            (SettingsPage::Llm, "Endpoint:"),
+            (SettingsPage::CommitMessages, "Generation instructions:"),
+            (SettingsPage::CommitContext, "Patch size:"),
+            (SettingsPage::KeyboardShortcuts, "Assign"),
+        ] {
+            app.settings.settings_window.page = page;
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(680.0, 380.0))),
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, &mut app),
+            );
+            output.textures_delta.clear();
+            assert!(visible_text(&output.shapes, title));
+            assert!(visible_text(&output.shapes, "Cancel"));
+            assert!(visible_text(&output.shapes, "OK"));
+            if page == SettingsPage::General {
+                for label in [
+                    "Language:",
+                    "English",
+                    "Use Staged only when opening or staging files",
+                    "Restore all confirmation dialogs",
+                ] {
+                    assert!(
+                        visible_text(&output.shapes, label),
+                        "Missing {label} at minimum size"
+                    );
+                }
+            }
+            if page == SettingsPage::Appearance {
+                for label in ["Interface style:", "Color theme:"] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1));
+                }
+            }
+            if page == SettingsPage::DateTime {
+                for label in ["Date format:", "Time format:"] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1));
+                }
+            }
+            if page == SettingsPage::ExternalTools {
+                for label in [
+                    "External diff tool",
+                    "External merge tool",
+                    "Command:",
+                    "Arguments:",
+                ] {
+                    assert!(
+                        visible_text(&output.shapes, label),
+                        "Missing {label} on External Tools page"
+                    );
+                }
+                for label in ["Command:", "Arguments:"] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1));
+                }
+            }
+            if page == SettingsPage::Llm {
+                assert!(!visible_text(&output.shapes, "Generation instructions:"));
+                assert!(!visible_text(&output.shapes, "Sign in"));
+                assert!(!visible_text(&output.shapes, "Test connection"));
+                assert!(!visible_text(&output.shapes, "Manage usage"));
+                assert!(visible_text(&output.shapes, crate::llm::DEFAULT_ENDPOINT));
+                assert!(filled_rect_count(&output.shapes, app.palette().editor) >= 3);
+                for label in ["Endpoint:", "Model:", "API key:"] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1));
+                }
+                let left = text_left(&output.shapes, "Endpoint:").unwrap();
+                for label in ["Model:", "API key:"] {
+                    assert!((text_left(&output.shapes, label).unwrap() - left).abs() < 0.5);
+                }
+                app.settings.settings_window.llm.config.chatgpt_subscription = true;
+                app.settings.settings_window.chatgpt_models = vec![crate::llm::chatgpt::Model {
+                    slug: "model-fixture".into(),
+                    display_name: "Fixture Model".into(),
+                    reasoning_efforts: vec!["low".into(), "high".into()],
+                    input_cost_rank: u32::MAX,
+                }];
+                app.settings.settings_window.chatgpt_models_attempted = true;
+                for (status, action, hidden_action) in [
+                    (AiConnectionStatus::SignedOut, "Sign in", "Sign out"),
+                    (AiConnectionStatus::Connected, "Sign out", "Sign in"),
+                ] {
+                    app.settings.settings_window.chatgpt_status = status;
+                    let mut provider = context.run_ui(
+                        RawInput {
+                            screen_rect: Some(Rect::from_min_size(
+                                pos2(0.0, 0.0),
+                                Vec2::new(680.0, 380.0),
+                            )),
+                            ..Default::default()
+                        },
+                        |ui| window_contents(ui, &mut app),
+                    );
+                    provider.textures_delta.clear();
+                    assert!(visible_text(&provider.shapes, action));
+                    assert!(visible_text(&provider.shapes, "Model:"));
+                    assert!(visible_text(&provider.shapes, "Effort: Low"));
+                    for label in [
+                        hidden_action,
+                        "Status:",
+                        "Endpoint:",
+                        "Test connection",
+                        "Manage usage",
+                    ] {
+                        assert!(
+                            !visible_text(&provider.shapes, label),
+                            "Unexpected {label} in {theme:?}"
+                        );
+                    }
+                }
+            }
+            if page == SettingsPage::CommitMessages {
+                assert!(!visible_text(&output.shapes, "Endpoint:"));
+                assert!(!visible_text(&output.shapes, "Patch size:"));
+                assert!(visible_text(&output.shapes, "Language:"));
+                assert!(visible_text(&output.shapes, "English"));
+                assert!(visible_text(
+                    &output.shapes,
+                    "Show token counts after generation"
+                ));
+                assert!(visible_text(
+                    &output.shapes,
+                    &app.settings.settings_window.llm.config.instructions
+                ));
+            }
+            if page == SettingsPage::CommitContext {
+                assert!(!visible_text(&output.shapes, "Endpoint:"));
+                assert!(!visible_text(&output.shapes, "Generation instructions:"));
+                for label in [
+                    "Changes:",
+                    "Same as commit panel",
+                    "256 KiB",
+                    "Include the current branch name",
+                    "Excluded paths:",
+                ] {
+                    assert!(visible_text(&output.shapes, label), "Missing {label}");
+                }
+                for label in [
+                    "New file content:",
+                    "Total patch size:",
+                    "When the patch is too large:",
+                    "Diff context:",
+                    "Ignore whitespace when building the diff",
+                    "Changes to describe:",
+                ] {
+                    assert!(!visible_text(&output.shapes, label), "Unexpected {label}");
+                }
+                let left = text_left(&output.shapes, "Changes:").unwrap();
+                assert!((text_left(&output.shapes, "Patch size:").unwrap() - left).abs() < 0.5);
+                for label in ["Changes:", "Patch size:"] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1));
+                }
+            }
+        }
+    }
+}
+#[test]
+fn llm_error_shows_once_in_a_modal_in_both_themes() {
+    let error = "Touch ID key storage requires a signed SannyGit application with Keychain entitlements. This build cannot access the data protection keychain. Use a properly signed build, or turn off secure storage and enter the API key for this session.";
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for size in [Vec2::new(740.0, 420.0), Vec2::new(680.0, 380.0)] {
+            let context = egui::Context::default();
+            crate::theme::install_fonts(&context);
+            theme.apply(&context);
+            let mut app = SannyGitApp::with_theme(theme);
+            app.settings.settings_window.page = SettingsPage::Llm;
+            app.settings.settings_window.llm.secret_error = Some(error.into());
+            let render = |app: &mut SannyGitApp, time, events| {
+                let mut output = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                        time: Some(time),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| window_contents(ui, app),
+                );
+                output.textures_delta.clear();
+                output
+            };
+            for time in [0.0, 0.1, 0.2] {
+                render(&mut app, time, vec![]);
+            }
+            let output = render(&mut app, 0.3, vec![]);
+            assert!(output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(text)
+                    if text.galley.job.text == "Attention required")
+            }));
+            let full_text_count = output
+                .shapes
+                .iter()
+                .filter(|shape| {
+                    matches!(&shape.shape, egui::Shape::Text(text)
+                    if text.galley.job.text == error && !text.galley.elided)
+                })
+                .count();
+            assert_eq!(
+                full_text_count, 1,
+                "Expected one complete modal error message ({theme:?}, {size:?})"
+            );
+        }
+    }
+}
+#[test]
+fn opening_and_applying_llm_settings_never_reads_saved_credentials() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for repository in [false, true] {
+            let context = egui::Context::default();
+            crate::theme::install_fonts(&context);
+            theme.apply(&context);
+            let mut app = SannyGitApp::with_theme(theme);
+            let path = "/projects/example".to_owned();
+            app.repository_list.repositories = vec![crate::models::Repository {
+                name: "Project".into(),
+                path: path.clone(),
+            }];
+            app.repository_list.selected_repository = 0;
+            app.settings
+                .repository_llm_configs
+                .insert(path.clone(), app.settings.llm_config.clone());
+            let reads_before = crate::llm::CREDENTIAL_READS.with(|reads| reads.get());
+            if repository {
+                app.open_repository_llm_settings();
+            } else {
+                app.open_settings();
+                app.settings.settings_window.page = SettingsPage::Llm;
+            }
+            for _ in 0..2 {
+                let mut output = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            pos2(0.0, 0.0),
+                            Vec2::new(740.0, 500.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        if repository {
+                            repository_window_contents(ui, &mut app);
+                        } else {
+                            window_contents(ui, &mut app);
+                        }
+                    },
+                );
+                output.textures_delta.clear();
+            }
+            let draft = if repository {
+                app.settings
+                    .settings_window
+                    .llm_repositories
+                    .get_mut(&path)
+                    .unwrap()
+            } else {
+                &mut app.settings.settings_window.llm
+            };
+            assert!(draft.config.api_key.is_empty());
+            assert!(draft.secret_error.is_none());
+            draft.config.model = "new-model".into();
+            app.apply_settings().unwrap();
+            let config = if repository {
+                app.effective_llm_config(&path)
+            } else {
+                &app.settings.llm_config
+            };
+            assert_eq!(config.model, "new-model");
+            assert_eq!(
+                crate::llm::CREDENTIAL_READS.with(|reads| reads.get()),
+                reads_before
+            );
+        }
+    }
+}

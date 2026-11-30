@@ -36,7 +36,9 @@ common paths.
 ## Tests
 
 - `tests.rs` and `tests/` are exempt from the 500-line production limit but
-  should stay maintainable.
+  should stay maintainable and under 1,000 lines. Past that, keep shared
+  helpers in `tests.rs` and move cohesive cases into sibling modules under
+  `tests/`.
 - Add cases to the **domain** test module (`app/repositories/tests.rs`,
   `ui/changes/tests.rs`, …) when the scenario belongs to one feature.
 - Reserve `src/app/tests.rs` for truly cross-cutting application behavior.

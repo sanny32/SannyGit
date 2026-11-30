@@ -7,7 +7,7 @@ mod jobs;
 mod results;
 
 #[cfg(test)]
-use super::{SannyGitApp, WorkerResult};
+use super::SannyGitApp;
 use crate::app::tasks::TaskHandle;
 use crate::{
     external_tools::DiffTarget,

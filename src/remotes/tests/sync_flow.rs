@@ -1,0 +1,360 @@
+use super::*;
+
+#[test]
+fn explicit_push_and_fetch_preserve_worktree_and_do_not_push_tags_or_other_branches() {
+    let (temp, source, other) = fixture();
+    let state = load(&SYSTEM_GIT, &other).unwrap();
+    assert_eq!(state.branch.as_deref(), Some("main"));
+    assert_eq!(state.upstream_remote.as_deref(), Some("origin"));
+    assert_eq!(state.upstream_ref.as_deref(), Some("main"));
+    command(&source, &["branch", "private"]);
+    commit(&source, "next\n");
+    command(&source, &["tag", "-a", "v1", "-m", "private tag"]);
+    command(&source, &["config", "push.followTags", "true"]);
+    command(
+        &source,
+        &["config", "remote.origin.push", "+refs/heads/*:refs/heads/*"],
+    );
+    command(&source, &["config", "remote.origin.mirror", "true"]);
+    assert!(run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false)
+    )
+    .is_err());
+    command(&source, &["config", "--unset", "remote.origin.mirror"]);
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let remote = temp.0.join("remote.git");
+    assert!(command(&remote, &["tag", "--list"]).is_empty());
+    assert!(!git::text(command(
+        &remote,
+        &["for-each-ref", "--format=%(refname)", "refs/heads"]
+    ))
+    .unwrap()
+    .contains("private"));
+    let old = head(&SYSTEM_GIT, &other).unwrap();
+    fs::write(other.join("untracked"), "keep").unwrap();
+    run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Fetch,
+        "origin",
+        "",
+        None,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), old);
+    assert_eq!(fs::read_to_string(other.join("file")).unwrap(), "base\n");
+    assert_eq!(fs::read_to_string(other.join("untracked")).unwrap(), "keep");
+    assert_eq!(
+        command(&other, &["rev-parse", "origin/main"]),
+        command(&source, &["rev-parse", "HEAD"])
+    );
+    assert!(run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Fetch,
+        "origin",
+        "",
+        None,
+        &AtomicBool::new(true)
+    )
+    .is_err());
+}
+#[test]
+fn sync_pushes_then_pulls_only_the_selected_branch_and_is_repeatable() {
+    let (temp, source, other) = fixture();
+    let cancel = AtomicBool::new(false);
+    commit(&source, "remote update\n");
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &cancel,
+    )
+    .unwrap();
+    run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(
+        head(&SYSTEM_GIT, &other).unwrap(),
+        head(&SYSTEM_GIT, &source).unwrap()
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("file")).unwrap(),
+        "remote update\n"
+    );
+    commit(&other, "local update\n");
+    command(&other, &["branch", "private"]);
+    command(&other, &["tag", "-a", "private-tag", "-m", "private"]);
+    command(&other, &["config", "push.followTags", "true"]);
+    command(
+        &other,
+        &["config", "remote.origin.push", "+refs/heads/*:refs/heads/*"],
+    );
+    for _ in 0..2 {
+        run(
+            &SYSTEM_GIT,
+            &other,
+            Operation::Sync,
+            "origin",
+            "main",
+            Some("main"),
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(
+            head(&SYSTEM_GIT, &temp.0.join("remote.git")).unwrap(),
+            head(&SYSTEM_GIT, &other).unwrap()
+        );
+    }
+    assert_eq!(
+        git::text(command(
+            &temp.0.join("remote.git"),
+            &[
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/heads",
+                "refs/tags"
+            ]
+        ))
+        .unwrap()
+        .trim(),
+        "refs/heads/main"
+    );
+}
+#[test]
+fn sync_refuses_dirty_diverged_stale_and_cancelled_operations_without_pushing() {
+    let (temp, source, other) = fixture();
+    let cancel = AtomicBool::new(false);
+    let remote = temp.0.join("remote.git");
+    let base = head(&SYSTEM_GIT, &remote).unwrap();
+    fs::write(other.join("file"), "keep local edits\n").unwrap();
+    assert!(run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &cancel
+    )
+    .is_err());
+    assert_eq!(
+        fs::read_to_string(other.join("file")).unwrap(),
+        "keep local edits\n"
+    );
+    fs::write(other.join("file"), "base\n").unwrap();
+    commit(&other, "local commit\n");
+    let local = head(&SYSTEM_GIT, &other).unwrap();
+    assert!(run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("other"),
+        &cancel
+    )
+    .is_err());
+    assert!(run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(true)
+    )
+    .is_err());
+    assert_eq!(head(&SYSTEM_GIT, &remote).unwrap(), base);
+    commit(&source, "remote commit\n");
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &cancel,
+    )
+    .unwrap();
+    let error = run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &cancel,
+    )
+    .unwrap_err();
+    assert!(error.contains("Sync requires a fast-forward"));
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), local);
+    assert_eq!(
+        head(&SYSTEM_GIT, &remote).unwrap(),
+        head(&SYSTEM_GIT, &source).unwrap()
+    );
+}
+#[test]
+fn sync_pushes_before_fetch_and_keeps_published_commits_on_fetch_failure() {
+    let (temp, _, other) = fixture();
+    commit(&other, "local update\n");
+    command(&other, &["config", "remote.origin.uploadpack", "false"]);
+    assert!(run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false)
+    )
+    .is_err());
+    assert_eq!(
+        head(&SYSTEM_GIT, &temp.0.join("remote.git")).unwrap(),
+        head(&SYSTEM_GIT, &other).unwrap()
+    );
+}
+#[cfg(unix)]
+#[test]
+fn sync_does_not_pull_after_a_hook_rejects_push() {
+    use std::os::unix::fs::PermissionsExt;
+    let (temp, source, other) = fixture();
+    commit(&source, "remote update\n");
+    push_tip(
+        &SYSTEM_GIT,
+        &source,
+        "origin",
+        "refs/heads/main",
+        &head(&SYSTEM_GIT, &source).unwrap(),
+        None,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    let original = head(&SYSTEM_GIT, &other).unwrap();
+    let hook = other.join(".git/hooks/pre-push");
+    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false)
+    )
+    .is_err());
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), original);
+    assert_eq!(
+        head(&SYSTEM_GIT, &temp.0.join("remote.git")).unwrap(),
+        head(&SYSTEM_GIT, &source).unwrap()
+    );
+}
+#[test]
+fn sync_does_not_hide_rejection_from_a_different_push_endpoint() {
+    let (temp, source, other) = fixture();
+    let destination = temp.0.join("push.git");
+    command(
+        &temp.0,
+        &[
+            "clone",
+            "--bare",
+            source.to_str().unwrap(),
+            destination.to_str().unwrap(),
+        ],
+    );
+    commit(&source, "push endpoint update\n");
+    command(
+        &source,
+        &[
+            "push",
+            destination.to_str().unwrap(),
+            "HEAD:refs/heads/main",
+        ],
+    );
+    command(
+        &other,
+        &[
+            "config",
+            "remote.origin.pushurl",
+            destination.to_str().unwrap(),
+        ],
+    );
+    let original = head(&SYSTEM_GIT, &other).unwrap();
+    let error = run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap_err();
+    assert!(error.contains("URLs differ"));
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), original);
+}
+#[test]
+fn sync_stops_on_transport_failure_before_pulling() {
+    let (_temp, source, other) = fixture();
+    let cancel = AtomicBool::new(false);
+    commit(&source, "remote update\n");
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &cancel,
+    )
+    .unwrap();
+    let original = head(&SYSTEM_GIT, &other).unwrap();
+    // A broken push endpoint must stop Sync before fetch or local updates.
+    command(
+        &other,
+        &[
+            "config",
+            "remote.origin.pushurl",
+            other.join("missing.git").to_str().unwrap(),
+        ],
+    );
+    let error = run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Sync,
+        "origin",
+        "main",
+        Some("main"),
+        &cancel,
+    )
+    .unwrap_err();
+    assert!(error.contains("push failed"));
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), original);
+}
