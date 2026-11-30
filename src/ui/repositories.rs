@@ -692,7 +692,7 @@ fn repository_row(
     highlighted: &mut Option<String>,
     palette: crate::theme::Palette,
     groups: &[String],
-    preferences: &crate::repository::Preferences,
+    preferences: &crate::repository::BookmarkPreferences,
     requested: &mut Option<String>,
     move_to: &mut Option<(String, Option<String>)>,
     height: f32,
@@ -736,7 +736,7 @@ fn repository_row_in_section(
     highlighted: &mut Option<String>,
     palette: crate::theme::Palette,
     groups: &[String],
-    preferences: &crate::repository::Preferences,
+    preferences: &crate::repository::BookmarkPreferences,
     requested: &mut Option<String>,
     move_to: &mut Option<(String, Option<String>)>,
     height: f32,
@@ -1037,7 +1037,7 @@ fn repository_drag_id() -> eframe::egui::Id {
     eframe::egui::Id::unique("sannygit.repository-drag")
 }
 
-fn is_favorite(preferences: &crate::repository::Preferences, path: &str) -> bool {
+fn is_favorite(preferences: &crate::repository::BookmarkPreferences, path: &str) -> bool {
     preferences
         .favorites
         .iter()
@@ -1045,7 +1045,10 @@ fn is_favorite(preferences: &crate::repository::Preferences, path: &str) -> bool
 }
 
 /// `None` is the ungrouped section. Group membership follows bookmark paths.
-fn repository_section(preferences: &crate::repository::Preferences, path: &str) -> Option<String> {
+fn repository_section(
+    preferences: &crate::repository::BookmarkPreferences,
+    path: &str,
+) -> Option<String> {
     preferences
         .groups
         .iter()
@@ -1054,7 +1057,7 @@ fn repository_section(preferences: &crate::repository::Preferences, path: &str) 
 }
 
 fn same_repository_section(
-    preferences: &crate::repository::Preferences,
+    preferences: &crate::repository::BookmarkPreferences,
     left: &str,
     right: &str,
 ) -> bool {
@@ -1098,7 +1101,7 @@ fn reorder_favorite_repositories(
 /// repository stays selected by path.
 fn reorder_listed_repositories(
     repositories: &mut [crate::models::Repository],
-    preferences: &crate::repository::Preferences,
+    preferences: &crate::repository::BookmarkPreferences,
     selected: &mut usize,
     path: &str,
     target: &str,
@@ -1190,7 +1193,7 @@ fn repository_drag(
     label: &str,
     icon: Icon,
     icon_color: eframe::egui::Color32,
-    preferences: &crate::repository::Preferences,
+    preferences: &crate::repository::BookmarkPreferences,
     palette: crate::theme::Palette,
     in_favorites: bool,
 ) -> eframe::egui::Response {
@@ -1473,7 +1476,7 @@ mod tests {
                                 &mut highlighted,
                                 theme.palette(),
                                 &[],
-                                &crate::repository::Preferences::default(),
+                                &crate::repository::BookmarkPreferences::default(),
                                 &mut requested,
                                 &mut move_to,
                                 24.0,
@@ -1604,7 +1607,7 @@ mod tests {
                                 &mut highlighted,
                                 theme.palette(),
                                 &[],
-                                &crate::repository::Preferences::default(),
+                                &crate::repository::BookmarkPreferences::default(),
                                 &mut requested,
                                 &mut move_to,
                                 24.0,
@@ -1737,7 +1740,7 @@ mod tests {
             },
             |ui| {
                 let height = repository_row_height(ui, false);
-                let preferences = crate::repository::Preferences::default();
+                let preferences = crate::repository::BookmarkPreferences::default();
                 repository_row(
                     ui,
                     0,
@@ -1864,7 +1867,7 @@ mod tests {
                                 &mut highlighted,
                                 palette,
                                 &[],
-                                &crate::repository::Preferences::default(),
+                                &crate::repository::BookmarkPreferences::default(),
                                 &mut requested,
                                 &mut move_to,
                                 row_height,
@@ -2003,7 +2006,7 @@ mod tests {
         let mut highlighted = None;
         let mut requested = None;
         let mut move_to = None;
-        let preferences = crate::repository::Preferences::default();
+        let preferences = crate::repository::BookmarkPreferences::default();
         let border = palette.border.gamma_multiply(0.6);
         let mut output = ctx.run_ui(
             RawInput {
@@ -2130,7 +2133,7 @@ mod tests {
                             &mut highlighted,
                             theme.palette(),
                             &[],
-                            &crate::repository::Preferences::default(),
+                            &crate::repository::BookmarkPreferences::default(),
                             &mut requested,
                             &mut move_to,
                             24.0,
@@ -2158,7 +2161,7 @@ mod tests {
 
     #[test]
     fn reorder_stays_inside_the_section_and_keeps_the_open_repository() {
-        let mut preferences = crate::repository::Preferences::default();
+        let mut preferences = crate::repository::BookmarkPreferences::default();
         preferences.groups.push(crate::repository::RepositoryGroup {
             name: "Work".into(),
             paths: vec!["/a1".into(), "/a2".into()],
@@ -2251,7 +2254,7 @@ mod tests {
                         &mut highlighted,
                         palette,
                         &[],
-                        &crate::repository::Preferences::default(),
+                        &crate::repository::BookmarkPreferences::default(),
                         &mut requested,
                         &mut move_to,
                         height,
@@ -2272,7 +2275,7 @@ mod tests {
                         &mut highlighted,
                         palette,
                         &[],
-                        &crate::repository::Preferences::default(),
+                        &crate::repository::BookmarkPreferences::default(),
                         &mut requested,
                         &mut move_to,
                         height,

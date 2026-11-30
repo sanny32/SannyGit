@@ -18,7 +18,7 @@ mod git_config;
 mod worktrees;
 
 pub use bookmarks::same_path;
-pub use bookmarks::Preferences;
+pub use bookmarks::BookmarkPreferences;
 pub use bookmarks::PullDefaults;
 pub use bookmarks::RepositoryGroup;
 pub use bookmarks::RepositoryIcon;

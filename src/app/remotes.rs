@@ -585,7 +585,7 @@ mod tests {
         assert_eq!(dialog.remote, "team");
         assert!(!dialog.pull.more_options);
         assert!(app.state_current);
-        let legacy: crate::repository::Preferences =
+        let legacy: crate::repository::BookmarkPreferences =
             serde_json::from_str(r#"{"groups":[],"selected_group":null}"#).unwrap();
         assert!(legacy.pull_defaults.is_empty());
     }

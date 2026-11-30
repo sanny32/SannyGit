@@ -8,7 +8,7 @@ use crate::{
     branches::ResetStrategy,
     llm::Config,
     preferences::Preferences as AppPreferences,
-    repository::Preferences as RepositoryPreferences,
+    repository::BookmarkPreferences as RepositoryPreferences,
     theme::{InterfaceStyle, ThemeChoice, INTERFACE_STYLE_STORAGE_KEY, THEME_STORAGE_KEY},
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -451,7 +451,7 @@ mod tests {
     use super::*;
     use crate::{
         preferences::{FileDoubleClick, Preferences as AppPreferences},
-        repository::{Preferences as RepositoryPreferences, RepositoryGroup},
+        repository::{BookmarkPreferences as RepositoryPreferences, RepositoryGroup},
     };
 
     fn temporary_dir(label: &str) -> PathBuf {

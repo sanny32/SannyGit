@@ -5,7 +5,7 @@ use crate::{
     git,
     gitflow::{self, FinishOptions, FinishOutcome, FlowKind, GitFlowConfig, GitFlowState},
     lfs::{self, InstallOptions, LfsAvailability, LfsOverview, PruneOptions, TrackOptions},
-    repository::{self, Preferences, SearchResult, Settings, Worktree},
+    repository::{self, BookmarkPreferences, SearchResult, Settings, Worktree},
     submodules::{self, Submodule},
 };
 use std::{
@@ -105,7 +105,7 @@ pub struct RepositoryManager {
     repository_branch_generation: HashMap<String, u64>,
     repository_branches_checked: HashMap<String, Instant>,
     repository_branches_receiver: Option<TaskHandle<Vec<BranchRead>>>,
-    pub preferences: Preferences,
+    pub preferences: BookmarkPreferences,
     pub dialog: Option<Dialog>,
     pub highlighted_repository: Option<String>,
     pub repository_to_remove: Option<String>,
@@ -185,7 +185,7 @@ impl Default for RepositoryManager {
             repository_branch_generation: HashMap::new(),
             repository_branches_checked: HashMap::new(),
             repository_branches_receiver: None,
-            preferences: Preferences::default(),
+            preferences: BookmarkPreferences::default(),
             dialog: None,
             highlighted_repository: None,
             repository_to_remove: None,
@@ -2625,13 +2625,13 @@ mod tests {
 
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
-        let prefs: Preferences =
+        let prefs: BookmarkPreferences =
             crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
         assert_eq!(
             prefs.icons.get("/repo").copied(),
             Some(repository::RepositoryIcon::GitHub)
         );
-        let legacy: Preferences = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
+        let legacy: BookmarkPreferences = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
         assert!(legacy.icons.is_empty());
 
         app.request_remove_repository("/repo".into());
@@ -2684,13 +2684,13 @@ mod tests {
 
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
-        let prefs: Preferences =
+        let prefs: BookmarkPreferences =
             crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
         assert_eq!(
             prefs.branches.get("/repo").map(String::as_str),
             Some("release")
         );
-        let legacy: Preferences = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
+        let legacy: BookmarkPreferences = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
         assert!(legacy.branches.is_empty());
 
         app.request_remove_repository("/repo".into());
@@ -3002,7 +3002,7 @@ mod tests {
 
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
-        let prefs: Preferences =
+        let prefs: BookmarkPreferences =
             crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
         assert_eq!(prefs.favorites, ["/repo"]);
         assert_eq!(
@@ -3035,7 +3035,7 @@ mod tests {
         assert_eq!(app.manager.preferences.groups.len(), 2);
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
-        let prefs: Preferences =
+        let prefs: BookmarkPreferences =
             crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
         assert_eq!(prefs.groups[1].paths, vec!["/repo"]);
         assert_eq!(prefs.selected_group.as_deref(), Some("Personal"));
@@ -3096,7 +3096,7 @@ mod tests {
 
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
-        let prefs: Preferences =
+        let prefs: BookmarkPreferences =
             crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
         let saved_names: Vec<_> = prefs
             .groups

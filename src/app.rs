@@ -525,7 +525,7 @@ impl SannyGitApp {
                 })
                 .collect();
         }
-        if saved.repository_preferences != crate::repository::Preferences::default() {
+        if saved.repository_preferences != crate::repository::BookmarkPreferences::default() {
             app.manager.preferences = saved.repository_preferences;
             app.apply_bookmark_names();
             app.restore_repository_icons();

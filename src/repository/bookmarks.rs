@@ -45,7 +45,7 @@ impl RepositoryIcon {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Preferences {
+pub struct BookmarkPreferences {
     pub groups: Vec<RepositoryGroup>,
     pub selected_group: Option<String>,
     #[serde(default)]
