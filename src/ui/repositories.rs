@@ -15,12 +15,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if app.open_dialog && !app.background_progress_only {
         let ctx = ui.ctx().clone();
         let busy = app.busy();
-        super::controls::dialog_style::modal(&ctx, palette, "repository.add").show(&ctx, |ui| {
-            ui.set_width(560.0);
-            super::controls::dialog_style::setup(ui);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            super::controls::dialog_style::header(ui, palette, "Add existing or create new repository",
-                "Specify the local Git repository to open. To create a new repository, specify an empty directory.");
+        super::controls::dialog_style::DialogScaffold::new("repository.add", 560.0).header("Add existing or create new repository", "Specify the local Git repository to open. To create a new repository, specify an empty directory.", super::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
             super::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::same(18), |ui| {
                 ui.add_enabled_ui(!busy, |ui| {
                     ui.horizontal(|ui| {

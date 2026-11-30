@@ -316,16 +316,7 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
     let mut accept = false;
-    dialog_style::modal(ui.ctx(), palette, "application.welcome").show(ui.ctx(), |ui| {
-        ui.set_width(640.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header(
-            ui,
-            palette,
-            "What do you want to do?",
-            "Select whether to open or create a local repository, clone a remote repository, or reopen a previously used repository.",
-        );
+    dialog_style::DialogScaffold::new("application.welcome", 640.0).header("What do you want to do?", "Select whether to open or create a local repository, clone a remote repository, or reopen a previously used repository.", controls::icons::Icon::Repository).show(ui.ctx(), palette, |ui| {
         dialog_style::section(ui, palette.header, Margin::same(18), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             ui.add_enabled_ui(!busy, |ui| {
@@ -447,53 +438,49 @@ fn show_errors(ui: &mut Ui, app: &mut SannyGitApp) {
                 (summary, Some(details.trim_end()))
             });
         let mut dismiss = false;
-        dialog_style::modal(ui.ctx(), palette, "application.error").show(ui.ctx(), |ui| {
-            ui.set_width(460.0);
-            dialog_style::setup(ui);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            dialog_style::header_with_icon(
-                ui,
-                palette,
+        dialog_style::DialogScaffold::new("application.error", 460.0)
+            .header(
                 "Attention required",
                 "The operation could not be completed.",
                 controls::icons::Icon::Warning,
-            );
-            dialog_style::section(ui, palette.panel, Margin::same(18), |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                eframe::egui::ScrollArea::vertical()
-                    .id_salt("application.error.message")
-                    .max_height(240.0)
-                    .show(ui, |ui| {
-                        ui.add(eframe::egui::Label::new(summary).wrap().selectable(true));
-                        if let Some(details) = details {
-                            ui.add_space(12.0);
-                            ui.label(crate::i18n::tr_msg("Git details"));
-                            ui.add_space(4.0);
-                            eframe::egui::Frame::new()
-                                .fill(palette.header)
-                                .stroke((1.0, palette.border))
-                                .inner_margin(8)
-                                .show(ui, |ui| {
-                                    ui.set_min_width(ui.available_width());
-                                    ui.add(
-                                        eframe::egui::Label::new(
-                                            eframe::egui::RichText::new(details).monospace(),
-                                        )
-                                        .wrap()
-                                        .selectable(true),
-                                    );
-                                });
+            )
+            .show(ui.ctx(), palette, |ui| {
+                dialog_style::section(ui, palette.panel, Margin::same(18), |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    eframe::egui::ScrollArea::vertical()
+                        .id_salt("application.error.message")
+                        .max_height(240.0)
+                        .show(ui, |ui| {
+                            ui.add(eframe::egui::Label::new(summary).wrap().selectable(true));
+                            if let Some(details) = details {
+                                ui.add_space(12.0);
+                                ui.label(crate::i18n::tr_msg("Git details"));
+                                ui.add_space(4.0);
+                                eframe::egui::Frame::new()
+                                    .fill(palette.header)
+                                    .stroke((1.0, palette.border))
+                                    .inner_margin(8)
+                                    .show(ui, |ui| {
+                                        ui.set_min_width(ui.available_width());
+                                        ui.add(
+                                            eframe::egui::Label::new(
+                                                eframe::egui::RichText::new(details).monospace(),
+                                            )
+                                            .wrap()
+                                            .selectable(true),
+                                        );
+                                    });
+                            }
+                        });
+                });
+                dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
+                    dialog_style::button_row(ui, |ui| {
+                        if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
+                            dismiss = true;
                         }
                     });
-            });
-            dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
-                        dismiss = true;
-                    }
                 });
             });
-        });
         if dismiss {
             app.dismiss_error();
         }

@@ -1242,16 +1242,7 @@ fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
         .collect();
     let mut keep = true;
     let busy = app.busy();
-    super::controls::dialog_style::modal(&ctx, palette, "branches.add.tag").show(&ctx, |ui| {
-        ui.set_width(500.0);
-        super::controls::dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        super::controls::dialog_style::header(
-            ui,
-            palette,
-            "Add tag to current branch (HEAD)",
-            "Enter the name of the tag to create. If entering a message, an annotated tag is created.",
-        );
+    super::controls::dialog_style::DialogScaffold::new("branches.add.tag", 500.0).header("Add tag to current branch (HEAD)", "Enter the name of the tag to create. If entering a message, an annotated tag is created.", super::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
         super::controls::dialog_style::section(
             ui,
             palette.header,
@@ -1314,21 +1305,19 @@ fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
 }
 
 fn remote_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
-    let Some(mut dialog) = app.branches.remote_checkout.take() else {
+    let palette = app.palette();
+    let busy = app.busy();
+    let Some(dialog) = app.branches.remote_checkout.as_mut() else {
         return;
     };
     let ctx = ui.ctx().clone();
-    let palette = app.palette();
+    let mut checkout = None;
     let mut keep = true;
-    super::controls::dialog_style::modal(&ctx, palette, "branch.remote.checkout").show(&ctx, |ui| {
-        ui.set_width(600.0);
-        super::controls::dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        super::controls::dialog_style::header(ui, palette, "Check out commit", "Switch to a local branch, create a tracking branch, or check out without creating a branch.");
+    super::controls::dialog_style::DialogScaffold::new("branch.remote.checkout", 600.0).header("Check out commit", "Switch to a local branch, create a tracking branch, or check out without creating a branch.", super::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
         super::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::same(18), |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             ui.label(dialog.remote.strip_prefix("refs/remotes/").unwrap_or(&dialog.remote));
-            ui.add_enabled_ui(!app.busy(), |ui| {
+            ui.add_enabled_ui(!busy, |ui| {
                 eframe::egui::Grid::new("remote.checkout.options").min_col_width(155.0).spacing([12.0, 10.0]).show(ui, |ui| {
                     ui.radio_value(
                     &mut dialog.mode,
@@ -1407,19 +1396,18 @@ fn remote_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     1 => crate::branches::name_hint(&dialog.new_name).is_none() && !app.branches.entries.iter().any(|r| r.full_name == format!("refs/heads/{}", dialog.new_name)),
                     _ => true,
                 };
-                if ui.add_enabled(valid && !app.busy(), super::controls::dialog_style::primary("Checkout", palette)).dialog_accept() {
+                if ui.add_enabled(valid && !busy, super::controls::dialog_style::primary("Checkout", palette)).dialog_accept() {
                     let choice = match dialog.mode { 0 => crate::branches::RemoteChoice::Local(dialog.local.clone()), 1 => crate::branches::RemoteChoice::Create(dialog.new_name.clone()), _ => crate::branches::RemoteChoice::Detached };
-                    app.checkout_remote(dialog.remote.clone(), choice);
-                    if app.branches.worktree_checkout.is_some() {
-                        keep = false;
-                    }
+                    checkout = Some((dialog.remote.clone(), choice));
                 }
-                if ui.add_enabled(!app.busy(), super::controls::dialog_style::button("Cancel")).dialog_cancel() { keep = false; }
+                if ui.add_enabled(!busy, super::controls::dialog_style::button("Cancel")).dialog_cancel() { keep = false; }
             });
         });
     });
-    if keep {
-        app.branches.remote_checkout = Some(dialog);
+    if !keep {
+        app.branches.remote_checkout = None;
+    } else if let Some((remote, choice)) = checkout {
+        app.checkout_remote(remote, choice);
     }
 }
 
@@ -1553,79 +1541,77 @@ fn rename_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     let ctx = ui.ctx().clone();
     let palette = app.palette();
     let mut cancel = false;
-    super::controls::dialog_style::modal(&ctx, palette, "branches.rename").show(&ctx, |ui| {
-        ui.set_width(440.0);
-        super::controls::dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        super::controls::dialog_style::header_with_icon(
-            ui,
-            palette,
+    super::controls::dialog_style::DialogScaffold::new("branches.rename", 440.0)
+        .header(
             "Rename local branch",
             "Choose a new local name. The remote branch keeps its name.",
             Icon::Branch,
-        );
-        let busy = app.busy();
-        super::controls::dialog_style::section(
-            ui,
-            palette.header,
-            eframe::egui::Margin::same(18),
-            |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                if let Some(dialog) = &mut app.branches.rename_branch_dialog {
+        )
+        .show(&ctx, palette, |ui| {
+            let busy = app.busy();
+            super::controls::dialog_style::section(
+                ui,
+                palette.header,
+                eframe::egui::Margin::same(18),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    if let Some(dialog) = &mut app.branches.rename_branch_dialog {
+                        ui.add(
+                            eframe::egui::Label::new(
+                                dialog
+                                    .source
+                                    .strip_prefix("refs/heads/")
+                                    .unwrap_or(&dialog.source),
+                            )
+                            .truncate()
+                            .show_tooltip_when_elided(false),
+                        )
+                        .help_text(&dialog.source);
+                        ui.add_enabled(
+                            !busy,
+                            crate::ui::controls::singleline(&mut dialog.name)
+                                .desired_width(f32::INFINITY),
+                        );
+                    }
+                    let blocker = app.rename_branch_blocker();
+                    let status = crate::i18n::tr_or(blocker, "Ready to rename");
                     ui.add(
                         eframe::egui::Label::new(
-                            dialog
-                                .source
-                                .strip_prefix("refs/heads/")
-                                .unwrap_or(&dialog.source),
+                            RichText::new(&status).small().color(palette.muted),
                         )
                         .truncate()
                         .show_tooltip_when_elided(false),
                     )
-                    .help_text(&dialog.source);
-                    ui.add_enabled(
-                        !busy,
-                        crate::ui::controls::singleline(&mut dialog.name)
-                            .desired_width(f32::INFINITY),
-                    );
-                }
-                let blocker = app.rename_branch_blocker();
-                let status = crate::i18n::tr_or(blocker, "Ready to rename");
-                ui.add(
-                    eframe::egui::Label::new(RichText::new(&status).small().color(palette.muted))
-                        .truncate()
-                        .show_tooltip_when_elided(false),
-                )
-                .help_text(status);
-            },
-        );
-        super::controls::dialog_style::section(
-            ui,
-            palette.header,
-            eframe::egui::Margin::symmetric(18, 12),
-            |ui| {
-                super::controls::dialog_style::button_row(ui, |ui| {
-                    let blocker = app.rename_branch_blocker();
-                    if ui
-                        .add_enabled(
-                            blocker.is_none(),
-                            super::controls::dialog_style::primary("Rename", palette),
-                        )
-                        .disabled_help_text(crate::i18n::tr_blocker(blocker))
-                        .dialog_accept()
-                    {
-                        app.rename_branch();
-                    }
-                    if ui
-                        .add_enabled(!busy, super::controls::dialog_style::button("Cancel"))
-                        .dialog_cancel()
-                    {
-                        cancel = true;
-                    }
-                });
-            },
-        );
-    });
+                    .help_text(status);
+                },
+            );
+            super::controls::dialog_style::section(
+                ui,
+                palette.header,
+                eframe::egui::Margin::symmetric(18, 12),
+                |ui| {
+                    super::controls::dialog_style::button_row(ui, |ui| {
+                        let blocker = app.rename_branch_blocker();
+                        if ui
+                            .add_enabled(
+                                blocker.is_none(),
+                                super::controls::dialog_style::primary("Rename", palette),
+                            )
+                            .disabled_help_text(crate::i18n::tr_blocker(blocker))
+                            .dialog_accept()
+                        {
+                            app.rename_branch();
+                        }
+                        if ui
+                            .add_enabled(!busy, super::controls::dialog_style::button("Cancel"))
+                            .dialog_cancel()
+                        {
+                            cancel = true;
+                        }
+                    });
+                },
+            );
+        });
     if cancel {
         app.branches.rename_branch_dialog = None;
     }
@@ -1639,81 +1625,79 @@ fn create_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
     let mut cancel = false;
-    super::controls::dialog_style::modal(&ctx, palette, "branches.create").show(&ctx, |ui| {
-        ui.set_width(440.0);
-        super::controls::dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        super::controls::dialog_style::header_with_icon(
-            ui,
-            palette,
+    super::controls::dialog_style::DialogScaffold::new("branches.create", 440.0)
+        .header(
             "Create branch",
             "Create a local branch from the current HEAD.",
             Icon::Branch,
-        );
-        super::controls::dialog_style::section(
-            ui,
-            palette.header,
-            eframe::egui::Margin::same(18),
-            |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                let source = crate::i18n::tr_args(
-                    "Create from HEAD (%{branch})",
-                    &[("branch", &app.branches.current_branch)],
-                );
-                ui.add(
-                    eframe::egui::Label::new(&source)
-                        .truncate()
-                        .show_tooltip_when_elided(false),
-                )
-                .help_text(&source);
-                ui.add_enabled_ui(!busy, |ui| {
+        )
+        .show(&ctx, palette, |ui| {
+            super::controls::dialog_style::section(
+                ui,
+                palette.header,
+                eframe::egui::Margin::same(18),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    let source = crate::i18n::tr_args(
+                        "Create from HEAD (%{branch})",
+                        &[("branch", &app.branches.current_branch)],
+                    );
                     ui.add(
-                        crate::ui::controls::singleline(&mut app.branches.new_branch_name)
-                            .hint_text("feature/my-change")
-                            .desired_width(f32::INFINITY),
-                    );
-                    ui.checkbox(
-                        &mut app.branches.switch_to_new_branch,
-                        crate::i18n::tr_msg("Switch to the new branch"),
-                    );
-                });
-                let blocker = app.create_branch_blocker();
-                let status = crate::i18n::tr_or(blocker, "Ready to create");
-                ui.add(
-                    eframe::egui::Label::new(RichText::new(&status).small().color(palette.muted))
+                        eframe::egui::Label::new(&source)
+                            .truncate()
+                            .show_tooltip_when_elided(false),
+                    )
+                    .help_text(&source);
+                    ui.add_enabled_ui(!busy, |ui| {
+                        ui.add(
+                            crate::ui::controls::singleline(&mut app.branches.new_branch_name)
+                                .hint_text("feature/my-change")
+                                .desired_width(f32::INFINITY),
+                        );
+                        ui.checkbox(
+                            &mut app.branches.switch_to_new_branch,
+                            crate::i18n::tr_msg("Switch to the new branch"),
+                        );
+                    });
+                    let blocker = app.create_branch_blocker();
+                    let status = crate::i18n::tr_or(blocker, "Ready to create");
+                    ui.add(
+                        eframe::egui::Label::new(
+                            RichText::new(&status).small().color(palette.muted),
+                        )
                         .truncate()
                         .show_tooltip_when_elided(false),
-                )
-                .help_text(status);
-            },
-        );
-        super::controls::dialog_style::section(
-            ui,
-            palette.header,
-            eframe::egui::Margin::symmetric(18, 12),
-            |ui| {
-                super::controls::dialog_style::button_row(ui, |ui| {
-                    let blocker = app.create_branch_blocker();
-                    if ui
-                        .add_enabled(
-                            blocker.is_none(),
-                            super::controls::dialog_style::primary("Create", palette),
-                        )
-                        .disabled_help_text(crate::i18n::tr_blocker(blocker))
-                        .dialog_accept()
-                    {
-                        app.create_branch();
-                    }
-                    if ui
-                        .add_enabled(!busy, super::controls::dialog_style::button("Cancel"))
-                        .dialog_cancel()
-                    {
-                        cancel = true;
-                    }
-                });
-            },
-        );
-    });
+                    )
+                    .help_text(status);
+                },
+            );
+            super::controls::dialog_style::section(
+                ui,
+                palette.header,
+                eframe::egui::Margin::symmetric(18, 12),
+                |ui| {
+                    super::controls::dialog_style::button_row(ui, |ui| {
+                        let blocker = app.create_branch_blocker();
+                        if ui
+                            .add_enabled(
+                                blocker.is_none(),
+                                super::controls::dialog_style::primary("Create", palette),
+                            )
+                            .disabled_help_text(crate::i18n::tr_blocker(blocker))
+                            .dialog_accept()
+                        {
+                            app.create_branch();
+                        }
+                        if ui
+                            .add_enabled(!busy, super::controls::dialog_style::button("Cancel"))
+                            .dialog_cancel()
+                        {
+                            cancel = true;
+                        }
+                    });
+                },
+            );
+        });
     if cancel {
         app.branches.branch_dialog_open = false;
     }

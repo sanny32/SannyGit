@@ -954,16 +954,7 @@ fn settings_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
     let mut job = None;
     let mut close = false;
-    super::controls::dialog_style::modal(ctx, palette, "repository.settings").show(ctx, |ui| {
-        ui.set_width(660.0_f32.min(ctx.content_rect().width() - 48.0));
-        super::controls::dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        super::controls::dialog_style::header(
-            ui,
-            palette,
-            "Edit the repository settings",
-            "Here you can edit the Git settings for the repository. The default settings can be found in the Preferences.",
-        );
+    super::controls::dialog_style::DialogScaffold::new("repository.settings", 660.0_f32.min(ctx.content_rect().width() - 48.0)).header("Edit the repository settings", "Here you can edit the Git settings for the repository. The default settings can be found in the Preferences.", super::controls::icons::Icon::Repository).show(ctx, palette, |ui| {
         super::controls::dialog_style::section(ui, palette.header, egui::Margin::same(12), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let tab_id = egui::Id::unique("repository.settings.tab");

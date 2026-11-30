@@ -2,7 +2,7 @@ use super::controls::dialog_style::DialogResponse;
 use super::controls::{dialog_style, icons::Icon, tooltips::TooltipResponse};
 use crate::{
     app::{
-        ref_management::{BranchAction, Dialog, Kind, RemoteEditor},
+        ref_management::{BranchAction, Kind, RemoteEditor},
         SannyGitApp,
     },
     branches::{ResetMode, ResetStrategy},
@@ -13,280 +13,289 @@ use eframe::egui::{self, Button, ComboBox, RichText};
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
     let current = app.state_current;
-    let Some(mut dialog) = app.branches.ref_dialog.take() else {
+    let Some(dialog) = app.branches.ref_dialog.as_ref() else {
         return;
     };
     let palette = app.palette();
     let (id, title, description, icon, width) = match &dialog.kind {
         Kind::Branch { .. } => {
-            show_branch_action(ctx, app, dialog);
+            show_branch_action(ctx, app);
             return;
         }
         Kind::Delete { .. } => ("ref.delete", "Delete Local Branch", "Delete a local branch. An unmerged branch is removed only after confirmation. The current branch and branches checked out in a worktree are protected.", Icon::Branch, 580.0),
         Kind::DeleteTag { .. } => {
-            show_tag_delete(ctx, app, dialog);
+            show_tag_delete(ctx, app);
             return;
         }
         Kind::Tag { .. } => ("ref.tag.push", "Push Selected Tag", "Push exactly one tag object to one reviewed push address. Other branches and tags are not sent. Existing remote tags are not replaced.", Icon::Tag, 580.0),
         Kind::AddTagRemote => ("ref.tag.add_remote", "Add a Remote?", "Configure a remote for this repository, then run Push again to send the tag.", Icon::Tag, 440.0),
         Kind::Reset { advanced: Some(_), choose_changes: false, .. } => {
-            show_advanced_reset(ctx, app, dialog);
+            show_advanced_reset(ctx, app);
             return;
         }
         Kind::Reset { .. } => {
-            show_tag_reset(ctx, app, dialog);
+            show_tag_reset(ctx, app);
             return;
         }
         Kind::Remotes(_) => ("remote.manager", "Manage Remotes", "Edit fetch and push URLs for this repository.", Icon::Repository, 620.0),
     };
+    let Some(dialog) = app.branches.ref_dialog.as_mut() else {
+        return;
+    };
+    let mut cancel_job = false;
     let mut close = false;
     let mut reload = false;
     let mut submit = false;
     let mut add_remote = false;
     let mut config_change = None;
     let needs_remote = matches!(dialog.kind, Kind::AddTagRemote);
-    dialog_style::modal(ctx, palette, id).show(ctx, |ui| {
-        ui.set_width(width);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(ui, palette, title, description, icon);
-        if needs_remote {
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    add_remote = ui
-                        .add_enabled(
-                            !busy && current,
-                            dialog_style::primary("Add Remote", palette),
-                        )
-                        .dialog_accept();
-                    let cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                    close = add_remote || cancel;
-                });
-            });
-            return;
-        }
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            if !matches!(dialog.kind, Kind::Remotes(_)) {
-                line(
-                    ui,
-                    crate::i18n::tr_args(
-                        "Repository: %{path}",
-                        &[("path", &format!("{:?}", dialog.root))],
-                    ),
-                    palette.muted,
-                );
-            }
-            match &mut dialog.kind {
-                Kind::Delete { source, prepared } => {
-                    line(
-                        ui,
-                        crate::i18n::tr_args("Branch: %{branch}", &[("branch", source)]),
-                        palette.text,
-                    );
-                    let loading = prepared.is_none()
-                        && dialog.error.is_none()
-                        && dialog.status == crate::app::ref_management::LOADING_STATUS;
-                    let unavailable = if loading {
-                        crate::i18n::tr_msg("Checking…")
-                    } else {
-                        crate::i18n::tr_msg("Not available")
-                    };
-                    line(
-                        ui,
-                        crate::i18n::tr_args(
-                            "Branch object: %{object}",
-                            &[(
-                                "object",
-                                prepared
-                                    .as_ref()
-                                    .map(|value| value.oid.as_str())
-                                    .unwrap_or(&unavailable),
-                            )],
-                        ),
-                        palette.muted,
-                    );
-                    line(
-                        ui,
-                        crate::i18n::tr_args(
-                            "Current HEAD: %{head}",
-                            &[(
-                                "head",
-                                prepared
-                                    .as_ref()
-                                    .map(|value| value.head.as_str())
-                                    .unwrap_or(&unavailable),
-                            )],
-                        ),
-                        palette.muted,
-                    );
-                    let confirm_label = crate::i18n::tr_msg(
-                        if prepared.as_ref().is_some_and(|value| !value.merged) {
-                            "Confirm deleting this unmerged local branch"
-                        } else {
-                            "Confirm deleting this merged local branch"
-                        },
-                    );
-                    let confirm = ui.add_enabled(
-                        !busy && prepared.is_some(),
-                        egui::Checkbox::new(&mut dialog.confirmed, confirm_label),
-                    );
-                    if prepared.is_none() && !loading {
-                        confirm.disabled_help_text(dialog.status.clone());
-                    }
-                }
-                Kind::Tag {
-                    source,
-                    names,
-                    remote,
-                    prepared,
-                } => {
-                    line(ui, source.clone(), palette.text);
-                    line(
-                        ui,
-                        crate::i18n::tr_args(
-                            "Tag object: %{object}",
-                            &[(
-                                "object",
-                                prepared
-                                    .as_ref()
-                                    .map(|value| value.oid.as_str())
-                                    .unwrap_or(&crate::i18n::tr_msg("Checking…")),
-                            )],
-                        ),
-                        palette.muted,
-                    );
-                    ui.horizontal(|ui| {
-                        ui.label(crate::i18n::tr_msg("Remote:"));
-                        ui.add_enabled_ui(!busy && !names.is_empty(), |ui| {
-                            ComboBox::from_id_salt("ref.tag.remote")
-                                .width(320.0)
-                                .truncate()
-                                .selected_text(remote.as_str())
-                                .show_ui(ui, |ui| {
-                                    for name in names {
-                                        if ui
-                                            .selectable_value(remote, name.clone(), name.as_str())
-                                            .changed()
-                                        {
-                                            *prepared = None;
-                                            dialog.confirmed = false;
-                                            reload = true;
-                                        }
-                                    }
-                                });
-                        });
+    dialog_style::DialogScaffold::new(id, width)
+        .header(title, description, icon)
+        .show(ctx, palette, |ui| {
+            if needs_remote {
+                dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
+                    dialog_style::button_row(ui, |ui| {
+                        add_remote = ui
+                            .add_enabled(
+                                !busy && current,
+                                dialog_style::primary("Add Remote", palette),
+                            )
+                            .dialog_accept();
+                        let cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
+                        close = add_remote || cancel;
                     });
+                });
+                return;
+            }
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                if !matches!(dialog.kind, Kind::Remotes(_)) {
                     line(
                         ui,
                         crate::i18n::tr_args(
-                            "Push address: %{address}",
-                            &[(
-                                "address",
-                                prepared
-                                    .as_ref()
-                                    .map(|value| value.endpoint_display.as_str())
-                                    .unwrap_or(&crate::i18n::tr_msg("Not yet verified")),
-                            )],
+                            "Repository: %{path}",
+                            &[("path", &format!("{:?}", dialog.root))],
                         ),
                         palette.muted,
                     );
-                    ui.add_enabled(
-                        !busy && prepared.is_some(),
-                        egui::Checkbox::new(
-                            &mut dialog.confirmed,
-                            crate::i18n::tr_msg(
-                                "Confirm pushing only this tag to the displayed address",
+                }
+                match &mut dialog.kind {
+                    Kind::Delete { source, prepared } => {
+                        line(
+                            ui,
+                            crate::i18n::tr_args("Branch: %{branch}", &[("branch", source)]),
+                            palette.text,
+                        );
+                        let loading = prepared.is_none()
+                            && dialog.error.is_none()
+                            && dialog.status == crate::app::ref_management::LOADING_STATUS;
+                        let unavailable = if loading {
+                            crate::i18n::tr_msg("Checking…")
+                        } else {
+                            crate::i18n::tr_msg("Not available")
+                        };
+                        line(
+                            ui,
+                            crate::i18n::tr_args(
+                                "Branch object: %{object}",
+                                &[(
+                                    "object",
+                                    prepared
+                                        .as_ref()
+                                        .map(|value| value.oid.as_str())
+                                        .unwrap_or(&unavailable),
+                                )],
                             ),
-                        ),
-                    );
-                }
-                Kind::Remotes(editor) => {
-                    config_change = remote_editor(ui, editor, busy, current);
-                }
-                Kind::AddTagRemote
-                | Kind::Reset { .. }
-                | Kind::DeleteTag { .. }
-                | Kind::Branch { .. } => {}
-            }
-            let message = if dialog.running {
-                app.status.as_str()
-            } else if dialog.status.is_empty() {
-                if let Kind::Remotes(editor) = &dialog.kind {
-                    editor
-                        .snapshot
-                        .as_ref()
-                        .and_then(|snapshot| {
-                            snapshot
-                                .entries
-                                .iter()
-                                .find(|entry| Some(&entry.name) == editor.selected.as_ref())
-                        })
-                        .map_or("", |entry| entry.note.as_str())
-                } else {
-                    ""
-                }
-            } else {
-                dialog.status.as_str()
-            };
-            line(ui, message.into(), palette.muted);
-        });
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            dialog_style::button_row(ui, |ui| {
-                let ready = match &dialog.kind {
-                    Kind::Delete { prepared, .. } => prepared.is_some(),
-                    Kind::Tag { prepared, .. } => prepared.is_some(),
+                            palette.muted,
+                        );
+                        line(
+                            ui,
+                            crate::i18n::tr_args(
+                                "Current HEAD: %{head}",
+                                &[(
+                                    "head",
+                                    prepared
+                                        .as_ref()
+                                        .map(|value| value.head.as_str())
+                                        .unwrap_or(&unavailable),
+                                )],
+                            ),
+                            palette.muted,
+                        );
+                        let confirm_label = crate::i18n::tr_msg(
+                            if prepared.as_ref().is_some_and(|value| !value.merged) {
+                                "Confirm deleting this unmerged local branch"
+                            } else {
+                                "Confirm deleting this merged local branch"
+                            },
+                        );
+                        let confirm = ui.add_enabled(
+                            !busy && prepared.is_some(),
+                            egui::Checkbox::new(&mut dialog.confirmed, confirm_label),
+                        );
+                        if prepared.is_none() && !loading {
+                            confirm.disabled_help_text(dialog.status.clone());
+                        }
+                    }
+                    Kind::Tag {
+                        source,
+                        names,
+                        remote,
+                        prepared,
+                    } => {
+                        line(ui, source.clone(), palette.text);
+                        line(
+                            ui,
+                            crate::i18n::tr_args(
+                                "Tag object: %{object}",
+                                &[(
+                                    "object",
+                                    prepared
+                                        .as_ref()
+                                        .map(|value| value.oid.as_str())
+                                        .unwrap_or(&crate::i18n::tr_msg("Checking…")),
+                                )],
+                            ),
+                            palette.muted,
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label(crate::i18n::tr_msg("Remote:"));
+                            ui.add_enabled_ui(!busy && !names.is_empty(), |ui| {
+                                ComboBox::from_id_salt("ref.tag.remote")
+                                    .width(320.0)
+                                    .truncate()
+                                    .selected_text(remote.as_str())
+                                    .show_ui(ui, |ui| {
+                                        for name in names {
+                                            if ui
+                                                .selectable_value(
+                                                    remote,
+                                                    name.clone(),
+                                                    name.as_str(),
+                                                )
+                                                .changed()
+                                            {
+                                                *prepared = None;
+                                                dialog.confirmed = false;
+                                                reload = true;
+                                            }
+                                        }
+                                    });
+                            });
+                        });
+                        line(
+                            ui,
+                            crate::i18n::tr_args(
+                                "Push address: %{address}",
+                                &[(
+                                    "address",
+                                    prepared
+                                        .as_ref()
+                                        .map(|value| value.endpoint_display.as_str())
+                                        .unwrap_or(&crate::i18n::tr_msg("Not yet verified")),
+                                )],
+                            ),
+                            palette.muted,
+                        );
+                        ui.add_enabled(
+                            !busy && prepared.is_some(),
+                            egui::Checkbox::new(
+                                &mut dialog.confirmed,
+                                crate::i18n::tr_msg(
+                                    "Confirm pushing only this tag to the displayed address",
+                                ),
+                            ),
+                        );
+                    }
+                    Kind::Remotes(editor) => {
+                        config_change = remote_editor(ui, editor, busy, current);
+                    }
                     Kind::AddTagRemote
                     | Kind::Reset { .. }
-                    | Kind::Remotes(_)
                     | Kind::DeleteTag { .. }
-                    | Kind::Branch { .. } => false,
-                };
-                if !matches!(dialog.kind, Kind::Remotes(_))
-                    && ui
-                        .add_enabled(
-                            !busy && current && ready && dialog.confirmed,
-                            dialog_style::primary(
-                                if matches!(dialog.kind, Kind::Delete { .. }) {
-                                    "Delete Branch"
-                                } else {
-                                    "Push Tag"
-                                },
-                                palette,
-                            ),
-                        )
-                        .dialog_accept()
-                {
-                    submit = true;
+                    | Kind::Branch { .. } => {}
                 }
-                if ui
-                    .add_enabled(
-                        !dialog.running || matches!(dialog.kind, Kind::Tag { .. }),
-                        dialog_style::button(if matches!(dialog.kind, Kind::Remotes(_)) {
-                            "Close"
-                        } else {
-                            "Cancel"
-                        }),
-                    )
-                    .dialog_cancel()
-                {
-                    if dialog.running && matches!(dialog.kind, Kind::Tag { .. }) {
-                        app.cancel_repository_job();
+                let message = if dialog.running {
+                    app.status.as_str()
+                } else if dialog.status.is_empty() {
+                    if let Kind::Remotes(editor) = &dialog.kind {
+                        editor
+                            .snapshot
+                            .as_ref()
+                            .and_then(|snapshot| {
+                                snapshot
+                                    .entries
+                                    .iter()
+                                    .find(|entry| Some(&entry.name) == editor.selected.as_ref())
+                            })
+                            .map_or("", |entry| entry.note.as_str())
                     } else {
-                        close = true;
+                        ""
                     }
-                }
-                if ui
-                    .add_enabled(!busy, dialog_style::button("Reload details"))
-                    .clicked()
-                {
-                    reload = true;
-                }
+                } else {
+                    dialog.status.as_str()
+                };
+                line(ui, message.into(), palette.muted);
+            });
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
+                dialog_style::button_row(ui, |ui| {
+                    let ready = match &dialog.kind {
+                        Kind::Delete { prepared, .. } => prepared.is_some(),
+                        Kind::Tag { prepared, .. } => prepared.is_some(),
+                        Kind::AddTagRemote
+                        | Kind::Reset { .. }
+                        | Kind::Remotes(_)
+                        | Kind::DeleteTag { .. }
+                        | Kind::Branch { .. } => false,
+                    };
+                    if !matches!(dialog.kind, Kind::Remotes(_))
+                        && ui
+                            .add_enabled(
+                                !busy && current && ready && dialog.confirmed,
+                                dialog_style::primary(
+                                    if matches!(dialog.kind, Kind::Delete { .. }) {
+                                        "Delete Branch"
+                                    } else {
+                                        "Push Tag"
+                                    },
+                                    palette,
+                                ),
+                            )
+                            .dialog_accept()
+                    {
+                        submit = true;
+                    }
+                    if ui
+                        .add_enabled(
+                            !dialog.running || matches!(dialog.kind, Kind::Tag { .. }),
+                            dialog_style::button(if matches!(dialog.kind, Kind::Remotes(_)) {
+                                "Close"
+                            } else {
+                                "Cancel"
+                            }),
+                        )
+                        .dialog_cancel()
+                    {
+                        if dialog.running && matches!(dialog.kind, Kind::Tag { .. }) {
+                            cancel_job = true;
+                        } else {
+                            close = true;
+                        }
+                    }
+                    if ui
+                        .add_enabled(!busy, dialog_style::button("Reload details"))
+                        .clicked()
+                    {
+                        reload = true;
+                    }
+                });
             });
         });
-    });
-    if !close {
-        app.branches.ref_dialog = Some(dialog);
+    if close {
+        app.branches.ref_dialog = None;
+    }
+    if cancel_job {
+        app.cancel_repository_job();
     }
     if add_remote {
         app.open_remote_manager();
@@ -302,7 +311,12 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 }
 
-fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Dialog) {
+fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp) {
+    let palette = app.palette();
+    let busy = app.busy();
+    let Some(dialog) = app.branches.ref_dialog.as_mut() else {
+        return;
+    };
     let Kind::Branch {
         source,
         prepared,
@@ -360,16 +374,10 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Di
             "ref.local_branch.untrack",
         ),
     };
-    let palette = app.palette();
-    let busy = app.busy();
     let mut close = false;
     let mut submit = false;
     let mut reload = false;
-    dialog_style::modal(ctx, palette, dialog_id).show(ctx, |ui| {
-        ui.set_width(500.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(ui, palette, &title, description, icon);
+    dialog_style::DialogScaffold::new(dialog_id, 500.0).header(&title, description, icon).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 8), |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
@@ -564,9 +572,9 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Di
             });
         });
     });
-    if !close {
-        dialog.confirmed = submit;
-        app.branches.ref_dialog = Some(dialog);
+    dialog.confirmed = submit && !close;
+    if close {
+        app.branches.ref_dialog = None;
     }
     if reload {
         app.reload_ref_dialog();
@@ -651,7 +659,12 @@ fn push_target(
         });
 }
 
-fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Dialog) {
+fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp) {
+    let palette = app.palette();
+    let busy = app.busy();
+    let Some(dialog) = app.branches.ref_dialog.as_mut() else {
+        return;
+    };
     let Kind::DeleteTag {
         source,
         prepared,
@@ -660,8 +673,6 @@ fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Dialo
     else {
         return;
     };
-    let busy = app.busy();
-    let palette = app.palette();
     let remotes = prepared
         .as_ref()
         .map_or(&[][..], |preview| preview.remotes.as_slice());
@@ -673,62 +684,58 @@ fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Dialo
     let mut close = false;
     let mut reload = false;
     let mut submit = false;
-    dialog_style::modal(ctx, palette, "ref.tag.delete").show(ctx, |ui| {
-        ui.set_width(430.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
+    dialog_style::DialogScaffold::new("ref.tag.delete", 430.0)
+        .header(
             "Delete Tag",
             "This will remove the selected tag from the local repository.",
             Icon::Warning,
-        );
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(18, 8), |ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
-            line(
-                ui,
-                crate::i18n::tr_args("Tag: %{name}", &[("name", name)]),
-                palette.text,
-            );
-            ui.add_enabled_ui(!busy, |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                ui.add_visible(
-                    !remotes.is_empty(),
-                    egui::Checkbox::new(also_remote, &label),
-                )
-                .help_text(label);
-            });
-            let status = if dialog.running {
-                crate::i18n::tr_msg("Deleting tag…")
-            } else if busy {
-                crate::i18n::tr_msg("Checking tag…")
-            } else {
-                String::new()
-            };
-            dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 18.0);
-        });
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            dialog_style::button_row(ui, |ui| {
-                close = ui
-                    .add_enabled(!busy, dialog_style::button("Cancel"))
-                    .dialog_close();
-                if !busy && prepared.is_none() && dialog.error.is_some() {
-                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
+        )
+        .show(ctx, palette, |ui| {
+            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(18, 8), |ui| {
+                ui.spacing_mut().item_spacing.y = 3.0;
+                line(
+                    ui,
+                    crate::i18n::tr_args("Tag: %{name}", &[("name", name)]),
+                    palette.text,
+                );
+                ui.add_enabled_ui(!busy, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    ui.add_visible(
+                        !remotes.is_empty(),
+                        egui::Checkbox::new(also_remote, &label),
+                    )
+                    .help_text(label);
+                });
+                let status = if dialog.running {
+                    crate::i18n::tr_msg("Deleting tag…")
+                } else if busy {
+                    crate::i18n::tr_msg("Checking tag…")
                 } else {
-                    submit = ui
-                        .add_enabled(
-                            !busy && app.state_current && prepared.is_some(),
-                            dialog_style::primary("Delete", palette),
-                        )
-                        .clicked();
-                }
+                    String::new()
+                };
+                dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 18.0);
+            });
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
+                dialog_style::button_row(ui, |ui| {
+                    close = ui
+                        .add_enabled(!busy, dialog_style::button("Cancel"))
+                        .dialog_close();
+                    if !busy && prepared.is_none() && dialog.error.is_some() {
+                        reload = ui.add(dialog_style::button("Reload Details")).clicked();
+                    } else {
+                        submit = ui
+                            .add_enabled(
+                                !busy && app.state_current && prepared.is_some(),
+                                dialog_style::primary("Delete", palette),
+                            )
+                            .clicked();
+                    }
+                });
             });
         });
-    });
-    if !close {
-        dialog.confirmed = submit;
-        app.branches.ref_dialog = Some(dialog);
+    dialog.confirmed = submit && !close;
+    if close {
+        app.branches.ref_dialog = None;
     }
     if reload {
         app.reload_ref_dialog();
@@ -738,7 +745,12 @@ fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Dialo
     }
 }
 
-fn show_tag_reset(ctx: &egui::Context, app: &mut SannyGitApp, dialog: Dialog) {
+fn show_tag_reset(ctx: &egui::Context, app: &mut SannyGitApp) {
+    let palette = app.palette();
+    let busy = app.busy();
+    let Some(dialog) = app.branches.ref_dialog.as_mut() else {
+        return;
+    };
     let Kind::Reset {
         source,
         prepared,
@@ -748,100 +760,97 @@ fn show_tag_reset(ctx: &egui::Context, app: &mut SannyGitApp, dialog: Dialog) {
     else {
         return;
     };
-    let palette = app.palette();
-    let busy = app.busy();
     let enabled = !busy && app.state_current && prepared.is_some();
     let target = reset_target_text(source, prepared.as_ref());
     let mut close = false;
     let mut reload = false;
     let mut mode = None;
-    dialog_style::modal(ctx, palette, "ref.tag.reset").show(ctx, |ui| {
-        ui.set_width(490.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
+    dialog_style::DialogScaffold::new("ref.tag.reset", 490.0)
+        .header(
             reset_heading(source),
             "Move HEAD, the index and the working tree to the selected commit.",
             Icon::Warning,
-        );
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(18, 10), |ui| {
-            line(
-                ui,
-                crate::i18n::tr_args("Target: %{target}", &[("target", &target)]),
-                palette.text,
-            );
-            let details = if dialog.running {
-                crate::i18n::tr_msg("Resetting HEAD…")
-            } else if *choose_changes {
-                crate::i18n::tr_msg(
-                    "Save the staged and unstaged changes to a stash, or discard them.",
-                )
-            } else if prepared.is_none() && busy {
-                crate::i18n::tr_msg("Checking the target and working tree…")
-            } else {
-                crate::i18n::tr_msg(
-                    "Reset will discard any staged and unstaged changes unless you save them.",
-                )
-            };
-            line(ui, details, palette.text);
-            line(
-                ui,
-                crate::i18n::tr_msg(
-                    "Untracked or ignored files in the way may be overwritten or removed.",
-                ),
-                palette.muted,
-            );
-        });
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            dialog_style::button_row(ui, |ui| {
-                let step = egui::Id::unique("ref.tag.reset.choose_changes");
-                let entering_choices = ui.data_mut(|data| {
-                    let was_choosing = data.get_temp::<bool>(step).unwrap_or_default();
-                    data.insert_temp(step, *choose_changes);
-                    *choose_changes && !was_choosing
-                });
-                close = ui
-                    .add_enabled(!busy, dialog_style::button("Cancel"))
-                    .dialog_cancel();
-                if *choose_changes {
-                    if ui
-                        .push_id("reset.discard", |ui| {
-                            ui.add_enabled(enabled, dialog_style::button("Discard"))
+        )
+        .show(ctx, palette, |ui| {
+            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(18, 10), |ui| {
+                line(
+                    ui,
+                    crate::i18n::tr_args("Target: %{target}", &[("target", &target)]),
+                    palette.text,
+                );
+                let details = if dialog.running {
+                    crate::i18n::tr_msg("Resetting HEAD…")
+                } else if *choose_changes {
+                    crate::i18n::tr_msg(
+                        "Save the staged and unstaged changes to a stash, or discard them.",
+                    )
+                } else if prepared.is_none() && busy {
+                    crate::i18n::tr_msg("Checking the target and working tree…")
+                } else {
+                    crate::i18n::tr_msg(
+                        "Reset will discard any staged and unstaged changes unless you save them.",
+                    )
+                };
+                line(ui, details, palette.text);
+                line(
+                    ui,
+                    crate::i18n::tr_msg(
+                        "Untracked or ignored files in the way may be overwritten or removed.",
+                    ),
+                    palette.muted,
+                );
+            });
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
+                dialog_style::button_row(ui, |ui| {
+                    let step = egui::Id::unique("ref.tag.reset.choose_changes");
+                    let entering_choices = ui.data_mut(|data| {
+                        let was_choosing = data.get_temp::<bool>(step).unwrap_or_default();
+                        data.insert_temp(step, *choose_changes);
+                        *choose_changes && !was_choosing
+                    });
+                    close = ui
+                        .add_enabled(!busy, dialog_style::button("Cancel"))
+                        .dialog_cancel();
+                    if *choose_changes {
+                        if ui
+                            .push_id("reset.discard", |ui| {
+                                ui.add_enabled(enabled, dialog_style::button("Discard"))
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            mode = Some(ResetMode::Discard);
+                        }
+                        let save = ui
+                            .push_id("reset.save_stash", |ui| {
+                                ui.add_enabled(
+                                    enabled,
+                                    dialog_style::primary("Save Stash", palette),
+                                )
+                            })
+                            .inner;
+                        if entering_choices && enabled {
+                            save.request_focus();
+                        }
+                        if save.dialog_accept() {
+                            mode = Some(ResetMode::SaveStash);
+                        }
+                    } else if !busy && prepared.is_none() && dialog.error.is_some() {
+                        reload = ui.add(dialog_style::button("Reload Details")).clicked();
+                    } else if ui
+                        .push_id("reset.confirm", |ui| {
+                            ui.add_enabled(enabled, dialog_style::primary("Reset", palette))
                         })
                         .inner
-                        .clicked()
+                        .dialog_accept()
                     {
-                        mode = Some(ResetMode::Discard);
+                        mode = Some(ResetMode::Clean);
                     }
-                    let save = ui
-                        .push_id("reset.save_stash", |ui| {
-                            ui.add_enabled(enabled, dialog_style::primary("Save Stash", palette))
-                        })
-                        .inner;
-                    if entering_choices && enabled {
-                        save.request_focus();
-                    }
-                    if save.dialog_accept() {
-                        mode = Some(ResetMode::SaveStash);
-                    }
-                } else if !busy && prepared.is_none() && dialog.error.is_some() {
-                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
-                } else if ui
-                    .push_id("reset.confirm", |ui| {
-                        ui.add_enabled(enabled, dialog_style::primary("Reset", palette))
-                    })
-                    .inner
-                    .dialog_accept()
-                {
-                    mode = Some(ResetMode::Clean);
-                }
+                });
             });
         });
-    });
-    if !close {
-        app.branches.ref_dialog = Some(dialog);
+    if close {
+        app.branches.ref_dialog = None;
     }
     if reload {
         app.reload_ref_dialog();
@@ -851,7 +860,12 @@ fn show_tag_reset(ctx: &egui::Context, app: &mut SannyGitApp, dialog: Dialog) {
     }
 }
 
-fn show_advanced_reset(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Dialog) {
+fn show_advanced_reset(ctx: &egui::Context, app: &mut SannyGitApp) {
+    let palette = app.palette();
+    let busy = app.busy();
+    let Some(dialog) = app.branches.ref_dialog.as_mut() else {
+        return;
+    };
     let Kind::Reset {
         source,
         prepared,
@@ -864,24 +878,12 @@ fn show_advanced_reset(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: D
     ctx.data_mut(|data| {
         data.remove::<bool>(egui::Id::unique("ref.tag.reset.choose_changes"));
     });
-    let palette = app.palette();
-    let busy = app.busy();
     let enabled = !busy && app.state_current && prepared.is_some();
     let target = reset_target_text(source, prepared.as_ref());
     let mut close = false;
     let mut reload = false;
     let mut submit = false;
-    dialog_style::modal(ctx, palette, "ref.tag.reset.advanced").show(ctx, |ui| {
-        ui.set_width(560.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
-            "Reset Advanced",
-            "Move HEAD to the selected commit. Choose what to update in the index and working tree.",
-            Icon::Warning,
-        );
+    dialog_style::DialogScaffold::new("ref.tag.reset.advanced", 560.0).header("Reset Advanced", "Move HEAD to the selected commit. Choose what to update in the index and working tree.", Icon::Warning).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.panel, egui::Margin::symmetric(18, 8), |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             ui.spacing_mut().interact_size.y = 18.0;
@@ -976,8 +978,8 @@ fn show_advanced_reset(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: D
             });
         });
     });
-    if !close {
-        app.branches.ref_dialog = Some(dialog);
+    if close {
+        app.branches.ref_dialog = None;
     }
     if reload {
         app.reload_ref_dialog();
@@ -1182,6 +1184,7 @@ fn remote_editor(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::ref_management::Dialog;
     use crate::test_support::SYSTEM_GIT;
     use crate::{
         mock_data::{self, RefDialogFixture},

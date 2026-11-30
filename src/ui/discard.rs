@@ -7,10 +7,10 @@ use eframe::egui::{self, RichText};
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let busy = app.busy();
     let current = app.state_current;
-    let Some(mut dialog) = app.discard_dialog.take() else {
+    let palette = app.palette();
+    let Some(dialog) = app.discard_dialog.as_mut() else {
         return;
     };
-    let palette = app.palette();
     let mut cancel = false;
     let mut reload = false;
     let mut submit = false;
@@ -32,11 +32,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     } else {
         dialog.action.explanation()
     };
-    dialog_style::modal(ctx, palette, "discard.file").show(ctx, |ui| {
-        ui.set_width(580.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(ui, palette, title, description, Icon::Discard);
+    dialog_style::DialogScaffold::new("discard.file", 580.0).header(title, description, Icon::Discard).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let repository = crate::i18n::tr_args(
@@ -93,14 +89,11 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             });
         });
     });
-    if !cancel {
-        app.discard_dialog = Some(dialog);
-    }
-    if reload {
-        app.reload_discard();
-    }
-    if submit {
-        app.confirm_discard();
+    match dialog_style::DialogOutcome::from_actions(cancel, submit.then_some(()), reload) {
+        dialog_style::DialogOutcome::Closed => app.discard_dialog = None,
+        dialog_style::DialogOutcome::Submitted(()) => app.confirm_discard(),
+        dialog_style::DialogOutcome::Reload => app.reload_discard(),
+        dialog_style::DialogOutcome::Open => {}
     }
 }
 

@@ -7,11 +7,11 @@ use crate::{app::SannyGitApp, theme::Palette};
 use eframe::egui::{self, RichText};
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    let Some(mut dialog) = app.push_up_to.take() else {
-        return;
-    };
     let palette = app.palette();
     let busy = app.busy();
+    let Some(dialog) = app.push_up_to.as_mut() else {
+        return;
+    };
     let ready = !busy && app.state_current && dialog.error.is_none();
     let force_lease = dialog
         .preview
@@ -84,11 +84,10 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         },
         palette,
     );
-    if push {
-        app.push_up_to = Some(dialog);
+    if close {
+        app.push_up_to = None;
+    } else if push {
         app.submit_push_up_to();
-    } else if !close {
-        app.push_up_to = Some(dialog);
     }
 }
 
@@ -108,17 +107,7 @@ struct Prompt<'a> {
 fn confirmation(ctx: &egui::Context, prompt: Prompt<'_>, palette: Palette) -> (bool, bool) {
     let mut close = false;
     let mut push = false;
-    dialog_style::modal(ctx, palette, "push.up_to").show(ctx, |ui| {
-        ui.set_width(560.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
-            "Push",
-            "All commits up to the selected commit will be pushed to the remote repository.",
-            Icon::Push,
-        );
+    dialog_style::DialogScaffold::new("push.up_to", 560.0).header("Push", "All commits up to the selected commit will be pushed to the remote repository.", Icon::Push).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let commit_line =

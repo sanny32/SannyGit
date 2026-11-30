@@ -4,28 +4,44 @@ use super::controls::tooltips::TooltipResponse;
 use crate::{app::SannyGitApp, remotes::Operation};
 use eframe::egui::{self, Align, ComboBox, Layout, RichText};
 
+struct RemoteUi<'a> {
+    palette: crate::theme::Palette,
+    current: bool,
+    has_error: bool,
+    status: &'a str,
+    branch: &'a str,
+    cancellable: bool,
+    cancel: std::cell::Cell<bool>,
+}
+
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     if app.remote_confirmation_hidden() {
         return;
     }
-    let Some(mut dialog) = app.network_dialog.take() else {
-        return;
-    };
     let palette = app.palette();
     let busy = app.busy();
+    let view = RemoteUi {
+        palette,
+        current: app.state_current,
+        has_error: app.error.is_some(),
+        status: &app.status,
+        branch: &app.branches.current_branch,
+        cancellable: app.manager.cancel.is_some(),
+        cancel: std::cell::Cell::new(false),
+    };
+    let Some(dialog) = app.network_dialog.as_mut() else {
+        return;
+    };
     let mut submit = false;
     let mut fetch_only = false;
     let mut keep = true;
-    super::controls::dialog_style::modal(ctx, palette, "remote.operation").show(ctx, |ui| {
-        ui.set_width(580.0);
-        super::controls::dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
+    super::controls::dialog_style::DialogScaffold::new("remote.operation", 580.0).show(ctx, palette, |ui| {
         if matches!(dialog.operation, Operation::Push | Operation::Sync) {
-            branch_confirmation(ui, app, &mut dialog, busy, &mut submit, &mut keep);
+            branch_confirmation(ui, &view, dialog, busy, &mut submit, &mut keep);
             return;
         }
         if dialog.operation == Operation::Pull {
-            pull_confirmation(ui, app, &mut dialog, busy, &mut submit, &mut fetch_only, &mut keep);
+            pull_confirmation(ui, &view, dialog, busy, &mut submit, &mut fetch_only, &mut keep);
             return;
         }
         let description = crate::i18n::tr_msg("Download remote branches and tags without changing your working tree.");
@@ -44,12 +60,12 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
 
                 });
             });
-            let (message, color) = if app.error.is_some() {
+            let (message, color) = if view.has_error {
                 (crate::i18n::tr_msg("Review the options and retry."), palette.muted)
             } else if !loaded {
                 (crate::i18n::tr_msg("Loading remotes…"), palette.muted)
             } else if busy {
-                (crate::i18n::tr_msg(&app.status), palette.muted)
+                (crate::i18n::tr_msg(view.status), palette.muted)
             } else if state.remotes.is_empty() {
                 (
                     crate::i18n::tr_msg("No configured remotes. Add one through Remote → Manage Remotes, then reopen this dialog."),
@@ -64,15 +80,18 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             super::controls::dialog_style::button_row(ui, |ui| {
                 let valid = dialog.state.as_ref().is_some_and(|state| state.remotes.contains(&dialog.remote)
                     && (dialog.operation == Operation::Fetch || (state.branch.is_some() && crate::branches::name_hint(&dialog.branch).is_none())));
-                if ui.add_enabled(!busy && valid && app.state_current, super::controls::dialog_style::primary(dialog.operation.label(), palette)).dialog_accept() { submit = true; }
+                if ui.add_enabled(!busy && valid && view.current, super::controls::dialog_style::primary(dialog.operation.label(), palette)).dialog_accept() { submit = true; }
                 if ui.add(super::controls::dialog_style::button("Cancel")).dialog_cancel() {
-                    if busy && app.manager.cancel.is_some() { app.cancel_repository_job(); } else { keep = false; }
+                    if busy && view.cancellable { view.cancel.set(true); } else { keep = false; }
                 }
             });
         });
     });
-    if keep {
-        app.network_dialog = Some(dialog);
+    if !keep {
+        app.network_dialog = None;
+    }
+    if view.cancel.get() {
+        app.cancel_repository_job();
     }
     if submit {
         app.run_remote();
@@ -83,7 +102,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
 
 fn pull_confirmation(
     ui: &mut egui::Ui,
-    app: &mut SannyGitApp,
+    view: &RemoteUi<'_>,
     dialog: &mut crate::app::RemoteDialog,
     busy: bool,
     submit: &mut bool,
@@ -91,7 +110,7 @@ fn pull_confirmation(
     keep: &mut bool,
 ) {
     use super::controls::{dialog_style, icons::Icon};
-    let palette = app.palette();
+    let palette = view.palette;
     let loaded = dialog.state.is_some();
     dialog_style::header_with_icon(ui, palette,
         "Pull commits from a remote repository",
@@ -160,7 +179,7 @@ fn pull_confirmation(
             }
         });
     });
-    let message = if app.error.is_some() {
+    let message = if view.has_error {
         crate::i18n::tr_msg("Review the options and retry.")
     } else if !loaded {
         crate::i18n::tr_msg("Loading remotes…")
@@ -186,19 +205,19 @@ fn pull_confirmation(
         dialog_style::button_row(ui, |ui| {
             *fetch_only = ui
                 .add_enabled(
-                    !busy && valid_remote && app.state_current,
+                    !busy && valid_remote && view.current,
                     dialog_style::button("Fetch Only"),
                 )
                 .clicked();
             *submit = ui
                 .add_enabled(
-                    !busy && valid_remote && valid_branch && app.state_current,
+                    !busy && valid_remote && valid_branch && view.current,
                     dialog_style::primary("Pull", palette),
                 )
                 .dialog_accept();
             if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
-                if busy && app.manager.cancel.is_some() {
-                    app.cancel_repository_job();
+                if busy && view.cancellable {
+                    view.cancel.set(true);
                 } else {
                     *keep = false;
                 }
@@ -211,13 +230,13 @@ fn pull_confirmation(
 
 fn branch_confirmation(
     ui: &mut egui::Ui,
-    app: &mut SannyGitApp,
+    view: &RemoteUi<'_>,
     dialog: &mut crate::app::RemoteDialog,
     busy: bool,
     submit: &mut bool,
     keep: &mut bool,
 ) {
-    let palette = app.palette();
+    let palette = view.palette;
     let sync = dialog.operation == Operation::Sync;
     let loaded = dialog.state.is_some();
     let state = dialog.state.clone().unwrap_or_default();
@@ -242,29 +261,33 @@ fn branch_confirmation(
             super::controls::icons::Icon::Push
         },
     );
-    super::controls::dialog_style::section(ui, palette.header, egui::Margin::same(20), |ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(20.0, 8.0);
-        ui.horizontal_top(|ui| {
+    super::controls::dialog_style::section(
+        ui,
+        palette.header,
+        egui::Margin::symmetric(20, 2),
+        |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(20.0, 8.0);
+            ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(464.0);
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
                 let branch = state.branch.as_deref().unwrap_or_else(|| {
-                    if !loaded && !app.branches.current_branch.is_empty() {
-                        &app.branches.current_branch
+                    if !loaded && !view.branch.is_empty() {
+                        view.branch
                     } else {
                         "—"
                     }
                 });
                 // Reuse one compact line for all operation states. Neither a spinner
                 // nor a long error may add rows or move the options and buttons.
-                let (message, tooltip, color, spinning) = if app.error.is_some() {
+                let (message, tooltip, color, spinning) = if view.has_error {
                     let text = crate::i18n::tr_msg("Review the options and retry.");
                     (text.clone(), text, palette.text, false)
                 } else if !loaded {
                     let text = crate::i18n::tr_msg("Loading remotes…");
                     (text.clone(), text, palette.text, true)
                 } else if busy {
-                    let text = crate::i18n::tr_msg(&app.status);
+                    let text = crate::i18n::tr_msg(view.status);
                     (text.clone(), text, palette.text, true)
                 } else if dialog.remote.is_empty() {
                     let text = crate::i18n::tr_msg("No configured remotes.");
@@ -463,7 +486,7 @@ fn branch_confirmation(
                         };
                         if ui
                             .add_enabled(
-                                !busy && valid && app.state_current,
+                                !busy && valid && view.current,
                                 super::controls::dialog_style::primary(action_label, palette),
                             )
                             .dialog_accept()
@@ -474,8 +497,8 @@ fn branch_confirmation(
                             .add(super::controls::dialog_style::button("Cancel"))
                             .dialog_cancel()
                         {
-                            if busy && app.manager.cancel.is_some() {
-                                app.cancel_repository_job();
+                            if busy && view.cancellable {
+                                view.cancel.set(true);
                             } else {
                                 *keep = false;
                             }
@@ -484,7 +507,8 @@ fn branch_confirmation(
                 });
             });
         });
-    });
+        },
+    );
 }
 
 #[cfg(test)]
@@ -719,7 +743,15 @@ mod tests {
                                         ui.spacing_mut().item_spacing.y = 0.0;
                                         branch_confirmation(
                                             ui,
-                                            &mut app,
+                                            &RemoteUi {
+                                                palette: app.palette(),
+                                                current: app.state_current,
+                                                has_error: app.error.is_some(),
+                                                status: &app.status,
+                                                branch: &app.branches.current_branch,
+                                                cancellable: app.manager.cancel.is_some(),
+                                                cancel: std::cell::Cell::new(false),
+                                            },
                                             &mut dialog,
                                             stage == 2,
                                             &mut false,
@@ -814,7 +846,7 @@ mod tests {
                         .collect::<Vec<_>>();
                     let title = texts
                         .iter()
-                        .find(|text| text.galley.job.text == "Do you want to push branch 'main'?")
+                        .find(|text| text.galley.job.text == "Push")
                         .expect("Push confirmation missing");
                     title_positions.push(title.pos.x);
                     let expected = match stage {
@@ -901,12 +933,13 @@ mod tests {
                             }
                         })
                         .collect::<Vec<_>>();
-                    let title = labels
+                    let title = labels.iter().find(|(text, _)| *text == "Push").unwrap().1;
+                    let push = labels
                         .iter()
-                        .find(|(text, _)| *text == "Do you want to push branch 'main'?")
+                        .rev()
+                        .find(|(text, _)| *text == "Push")
                         .unwrap()
                         .1;
-                    let push = labels.iter().find(|(text, _)| *text == "Push").unwrap().1;
                     assert!(labels
                         .iter()
                         .any(|(text, _)| *text == "1 branch will be pushed to 'origin'."));

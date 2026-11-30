@@ -3,6 +3,67 @@ use super::icons::{self, Icon};
 use crate::theme::{semibold_family, Palette, DIALOG_TITLE_FONT_SIZE};
 use eframe::egui::{self, Button, Frame, Id, Margin, Modal, RichText, Ui};
 
+/// Shared dialog chrome. Sections inside the body retain their own compact margins.
+pub struct DialogScaffold<'a> {
+    id: &'static str,
+    width: f32,
+    heading: Option<(&'a str, &'a str, Icon)>,
+}
+
+impl<'a> DialogScaffold<'a> {
+    pub fn new(id: &'static str, width: f32) -> Self {
+        Self {
+            id,
+            width,
+            heading: None,
+        }
+    }
+
+    pub fn header(mut self, title: &'a str, description: &'a str, icon: Icon) -> Self {
+        self.heading = Some((title, description, icon));
+        self
+    }
+
+    pub fn show<T>(
+        self,
+        ctx: &egui::Context,
+        palette: Palette,
+        contents: impl FnOnce(&mut Ui) -> T,
+    ) -> egui::ModalResponse<T> {
+        modal(ctx, palette, self.id).show(ctx, |ui| {
+            ui.set_width(self.width);
+            setup(ui);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if let Some((title, description, icon)) = self.heading {
+                header_with_icon(ui, palette, title, description, icon);
+            }
+            contents(ui)
+        })
+    }
+}
+
+/// Apply only one final action after the dialog has released its state borrow.
+pub enum DialogOutcome<T> {
+    Open,
+    Closed,
+    Submitted(T),
+    Reload,
+}
+
+impl<T> DialogOutcome<T> {
+    pub fn from_actions(closed: bool, submitted: Option<T>, reload: bool) -> Self {
+        if closed {
+            Self::Closed
+        } else if let Some(action) = submitted {
+            Self::Submitted(action)
+        } else if reload {
+            Self::Reload
+        } else {
+            Self::Open
+        }
+    }
+}
+
 /// Keyboard activation shares the exact availability and action of a dialog button.
 pub trait DialogResponse {
     fn dialog_accept(self) -> bool;

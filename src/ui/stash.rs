@@ -9,10 +9,10 @@ use eframe::egui::{self, Align, Button, Layout, RichText, ScrollArea, TextEdit};
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let allowed = app.stash_allowed();
     let busy = app.busy();
-    let Some(mut dialog) = app.stash_dialog.take() else {
+    let palette = app.palette();
+    let Some(dialog) = app.stash_dialog.as_mut() else {
         return;
     };
-    let palette = app.palette();
     let mut close = false;
     let mut preview = None;
     let mut action = None;
@@ -23,17 +23,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     } else {
         "stash.dialog"
     };
-    dialog_style::modal(ctx, palette, modal_id).show(ctx, |ui| {
-        ui.set_width(if managing { 680.0 } else { 500.0 });
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
-            if managing { "Saved Stashes" } else { "Save Stash" },
-            if managing { "Apply keeps the stash. Pop removes it after a successful apply." } else { "Save staged and unstaged changes for later." },
-            super::controls::icons::Icon::Stash,
-        );
+    dialog_style::DialogScaffold::new(modal_id, if managing { 680.0 } else { 500.0 }).header(if managing { "Saved Stashes" } else { "Save Stash" }, if managing { "Apply keeps the stash. Pop removes it after a successful apply." } else { "Save staged and unstaged changes for later." }, super::controls::icons::Icon::Stash).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             if !managing {
@@ -200,8 +190,8 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             });
         });
     });
-    if !close {
-        app.stash_dialog = Some(dialog);
+    if close {
+        app.stash_dialog = None;
     }
     if reload {
         app.reload_stashes();

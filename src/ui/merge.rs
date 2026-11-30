@@ -27,17 +27,7 @@ pub fn show_abort(ctx: &egui::Context, app: &mut SannyGitApp) {
     let palette = app.palette();
     let mut cancel = false;
     let mut abort = false;
-    dialog_style::modal(ctx, palette, "merge.abort").show(ctx, |ui| {
-        ui.set_width(440.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
-            "Abort merge?",
-            "Git will attempt to restore the working tree and index to their state before the merge. Conflict resolutions and changes made during the merge may be lost.",
-            Icon::Warning,
-        );
+    dialog_style::DialogScaffold::new("merge.abort", 440.0).header("Abort merge?", "Git will attempt to restore the working tree and index to their state before the merge. Conflict resolutions and changes made during the merge may be lost.", Icon::Warning).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
             dialog_style::button_row(ui, |ui| {
                 cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
@@ -55,11 +45,11 @@ pub fn show_abort(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    let Some(mut dialog) = app.merge_dialog.take() else {
-        return;
-    };
     let palette = app.palette();
     let busy = app.busy();
+    let Some(dialog) = app.merge_dialog.as_mut() else {
+        return;
+    };
     if let Some(tag) = &dialog.tag {
         let name = tag
             .strip_prefix("refs/tags/")
@@ -67,18 +57,18 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             .unwrap_or(tag)
             .to_owned();
         if dialog.operation == Operation::Rebase {
-            let (close, rebase) = rebase_confirmation(ctx, &dialog, &name, busy, palette);
-            if !close {
-                app.merge_dialog = Some(dialog);
+            let (close, rebase) = rebase_confirmation(ctx, dialog, &name, busy, palette);
+            if close {
+                app.merge_dialog = None;
             }
             if rebase {
                 app.submit_rebase();
             }
             return;
         }
-        let (close, mode) = tag_confirmation(ctx, &dialog, &name, busy, palette);
-        if !close {
-            app.merge_dialog = Some(dialog);
+        let (close, mode) = tag_confirmation(ctx, dialog, &name, busy, palette);
+        if close {
+            app.merge_dialog = None;
         }
         if let Some(mode) = mode {
             app.submit_merge(mode);
@@ -89,10 +79,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let mut submit = None;
     let mut rebase = false;
     let operation = dialog.operation;
-    dialog_style::modal(ctx, palette, operation.id()).show(ctx, |ui| {
-        ui.set_width(780.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
+    dialog_style::DialogScaffold::new(operation.id(), 780.0).show(ctx, palette, |ui| {
         let (title, description, icon) = match operation {
             Operation::Merge => ("Merge", "Select the branch or commit to merge and how it should be merged into the Working Tree.", Icon::Merge),
             Operation::Rebase => ("Rebase HEAD to", "Select the commit to which the HEAD commits should be rebased.", Icon::Rebase),
@@ -113,7 +100,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     dialog.branches_open = true;
                 }
             });
-            graph(ui, &mut dialog, palette, &app.preferences, busy);
+            graph(ui, dialog, palette, &app.preferences, busy);
             let status = match &dialog.snapshot {
                 None if busy => crate::i18n::tr_msg("Loading commits…"),
                 None => crate::i18n::tr_msg("Close and reopen the dialog to retry loading commits."),
@@ -158,10 +145,10 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     if dialog.branches_open {
-        branches(ctx, &mut dialog, palette);
+        branches(ctx, dialog, palette);
     }
-    if !close {
-        app.merge_dialog = Some(dialog);
+    if close {
+        app.merge_dialog = None;
     }
     if let Some(mode) = submit {
         app.submit_merge(mode);
@@ -196,21 +183,13 @@ fn tag_confirmation(
     let fast_forward = enabled && target.is_some_and(|tag| tag.fast_forward);
     let mut close = false;
     let mut mode = None;
-    dialog_style::modal(ctx, palette, "merge.tag").show(ctx, |ui| {
-        ui.set_width(575.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
-            if fast_forward_only {
+    dialog_style::DialogScaffold::new("merge.tag", 575.0).header(if fast_forward_only {
                 "Fast-Forward Merge"
             } else if commit {
                 "Merge Commit"
             } else {
                 "Merge Tag"
-            },
-            if branch {
+            }, if branch {
                 "Move the current branch to the selected branch’s commit without creating a merge commit."
             } else if fast_forward_only {
                 "Move the current branch to the tagged commit without creating a merge commit."
@@ -218,9 +197,7 @@ fn tag_confirmation(
                 "Choose how to merge the selected commit into the current branch."
             } else {
                 "Choose how to merge the selected tag into the current branch."
-            },
-            Icon::Merge,
-        );
+            }, Icon::Merge).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let tag_name = if commit {
@@ -285,17 +262,7 @@ fn rebase_confirmation(
     let enabled = !busy && target.is_some() && !same_commit;
     let mut close = false;
     let mut rebase = false;
-    dialog_style::modal(ctx, palette, "rebase.commit").show(ctx, |ui| {
-        ui.set_width(575.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
-            "Rebase HEAD to",
-            "Replay commits that are on the current branch and not in the selected commit. This rewrites those commits.",
-            Icon::Rebase,
-        );
+    dialog_style::DialogScaffold::new("rebase.commit", 575.0).header("Rebase HEAD to", "Replay commits that are on the current branch and not in the selected commit. This rewrites those commits.", Icon::Rebase).show(ctx, palette, |ui| {
         dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let commit_name = crate::i18n::tr_args("Commit: %{name}", &[("name", name)]);
@@ -702,107 +669,106 @@ fn branches(ctx: &egui::Context, dialog: &mut Dialog, palette: Palette) {
     let Some(snapshot) = &dialog.snapshot else {
         return;
     };
-    dialog_style::modal(ctx, palette, dialog.operation.branches_id()).show(ctx, |ui| {
-        ui.set_width(460.0);
-        dialog_style::setup(ui);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        dialog_style::header_with_icon(
-            ui,
-            palette,
+    dialog_style::DialogScaffold::new(dialog.operation.branches_id(), 460.0)
+        .header(
             "Select shown branches",
             "Select the branches for which to show commits in the graph.",
             Icon::Branch,
-        );
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(12, 10), |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            egui::Frame::new()
-                .fill(palette.panel)
-                .stroke((1.0, palette.border))
-                .inner_margin(6)
-                .show(ui, |ui| {
-                    ScrollArea::both()
-                        .id_salt((dialog.operation.id(), "branch.tree"))
-                        .min_scrolled_height(200.0)
-                        .max_height(200.0)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.checkbox(
-                                &mut dialog.include_head,
-                                crate::i18n::tr_args(
-                                    "HEAD (%{hash})",
-                                    &[("hash", snapshot.head.get(..8).unwrap_or(&snapshot.head))],
-                                ),
-                            );
-                            section_header(crate::i18n::tr_msg("Local Branches"))
-                                .id_salt((dialog.operation.id(), "local"))
-                                .default_open(true)
-                                .show(ui, |ui| {
-                                    for entry in snapshot
-                                        .refs
-                                        .iter()
-                                        .filter(|entry| entry.kind == RefKind::Local)
-                                    {
-                                        let label = format!(
-                                            "{}{}{}",
-                                            if entry.current { "▶ " } else { "" },
-                                            entry.name,
-                                            entry
-                                                .upstream
-                                                .as_ref()
-                                                .map(|upstream| format!(" → {upstream}"))
-                                                .unwrap_or_default()
-                                        );
-                                        branch_checkbox(
-                                            ui,
-                                            &mut dialog.shown,
-                                            &entry.full_name,
-                                            &label,
-                                        );
-                                    }
-                                });
-                            let remotes: std::collections::BTreeSet<_> = snapshot
-                                .refs
-                                .iter()
-                                .filter(|entry| entry.kind == RefKind::Remote)
-                                .filter_map(|entry| {
-                                    entry.name.split_once('/').map(|(remote, _)| remote)
-                                })
-                                .collect();
-                            for remote in remotes {
-                                section_header(remote)
-                                    .id_salt((dialog.operation.id(), "remote", remote))
+        )
+        .show(ctx, palette, |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(12, 10), |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                egui::Frame::new()
+                    .fill(palette.panel)
+                    .stroke((1.0, palette.border))
+                    .inner_margin(6)
+                    .show(ui, |ui| {
+                        ScrollArea::both()
+                            .id_salt((dialog.operation.id(), "branch.tree"))
+                            .min_scrolled_height(200.0)
+                            .max_height(200.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.checkbox(
+                                    &mut dialog.include_head,
+                                    crate::i18n::tr_args(
+                                        "HEAD (%{hash})",
+                                        &[(
+                                            "hash",
+                                            snapshot.head.get(..8).unwrap_or(&snapshot.head),
+                                        )],
+                                    ),
+                                );
+                                section_header(crate::i18n::tr_msg("Local Branches"))
+                                    .id_salt((dialog.operation.id(), "local"))
+                                    .default_open(true)
                                     .show(ui, |ui| {
-                                        for entry in snapshot.refs.iter().filter(|entry| {
-                                            entry.kind == RefKind::Remote
-                                                && entry
-                                                    .name
-                                                    .split_once('/')
-                                                    .is_some_and(|(name, _)| name == remote)
-                                        }) {
+                                        for entry in snapshot
+                                            .refs
+                                            .iter()
+                                            .filter(|entry| entry.kind == RefKind::Local)
+                                        {
+                                            let label = format!(
+                                                "{}{}{}",
+                                                if entry.current { "▶ " } else { "" },
+                                                entry.name,
+                                                entry
+                                                    .upstream
+                                                    .as_ref()
+                                                    .map(|upstream| format!(" → {upstream}"))
+                                                    .unwrap_or_default()
+                                            );
                                             branch_checkbox(
                                                 ui,
                                                 &mut dialog.shown,
                                                 &entry.full_name,
-                                                &entry.name,
+                                                &label,
                                             );
                                         }
                                     });
-                            }
-                        });
+                                let remotes: std::collections::BTreeSet<_> = snapshot
+                                    .refs
+                                    .iter()
+                                    .filter(|entry| entry.kind == RefKind::Remote)
+                                    .filter_map(|entry| {
+                                        entry.name.split_once('/').map(|(remote, _)| remote)
+                                    })
+                                    .collect();
+                                for remote in remotes {
+                                    section_header(remote)
+                                        .id_salt((dialog.operation.id(), "remote", remote))
+                                        .show(ui, |ui| {
+                                            for entry in snapshot.refs.iter().filter(|entry| {
+                                                entry.kind == RefKind::Remote
+                                                    && entry
+                                                        .name
+                                                        .split_once('/')
+                                                        .is_some_and(|(name, _)| name == remote)
+                                            }) {
+                                                branch_checkbox(
+                                                    ui,
+                                                    &mut dialog.shown,
+                                                    &entry.full_name,
+                                                    &entry.name,
+                                                );
+                                            }
+                                        });
+                                }
+                            });
+                    });
+                ui.checkbox(
+                    &mut dialog.include_tracked,
+                    crate::i18n::tr_msg("Include tracked remote branches"),
+                );
+            });
+            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.add(dialog_style::button("Close")).dialog_close() {
+                        dialog.branches_open = false;
+                    }
                 });
-            ui.checkbox(
-                &mut dialog.include_tracked,
-                crate::i18n::tr_msg("Include tracked remote branches"),
-            );
-        });
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(dialog_style::button("Close")).dialog_close() {
-                    dialog.branches_open = false;
-                }
             });
         });
-    });
 }
 
 fn branch_checkbox(ui: &mut egui::Ui, shown: &mut HashSet<String>, name: &str, label: &str) {
