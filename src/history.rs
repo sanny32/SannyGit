@@ -1,11 +1,11 @@
 //! Bounded history reads and graph preparation, executed by background workers.
-use crate::git::GitContext;
+use crate::git::{is_object_id as valid_hash, GitContext};
 use crate::{
     git,
     models::{Commit, History, HistoryEdge},
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     io::Read,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
@@ -260,19 +260,9 @@ pub fn compare_commits(
     if !valid_hash(from) || !valid_hash(to) {
         return Err("Invalid commit ID".into());
     }
-    let output = git::text(git::run(
-        git,
-        root,
-        &[
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "-p",
-            "--find-renames",
-            from,
-            to,
-        ],
-    )?)?;
+    let mut args: Vec<&str> = git::diff_args();
+    args.extend(["-p", "--find-renames", from, to]);
+    let output = git::text(git::run(git, root, &args)?)?;
     git::limit_diff(if output.is_empty() {
         "No differences between the selected commits.".into()
     } else {
@@ -408,7 +398,6 @@ fn first_with_limits(
         capped,
         page_size,
     };
-    verify(git, root, &cursor, cancel)?;
     read_to(git, root, cursor, Vec::new(), end, cancel)
 }
 
@@ -444,7 +433,10 @@ fn read_to(
     end: usize,
     cancel: &AtomicBool,
 ) -> Result<Page, String> {
-    verify(git, root, &cursor, cancel)?;
+    // The first page already captured its basis; subsequent pages verify it before reading.
+    if cursor.next > 0 {
+        verify(git, root, &cursor, cancel)?;
+    }
     while cursor.next < end {
         check_cancel(cancel)?;
         let next = (cursor.next + cursor.page_size).min(end);
@@ -504,10 +496,6 @@ fn load_limited(git: &GitContext, root: &Path, all: bool, limit: usize) -> Resul
     .map(|page| page.history)
 }
 
-fn valid_hash(hash: &str) -> bool {
-    matches!(hash.len(), 40 | 64) && hash.bytes().all(|c| c.is_ascii_hexdigit())
-}
-
 fn parse(bytes: &[u8]) -> Result<Vec<Commit>, String> {
     if bytes.is_empty() {
         return Ok(Vec::new());
@@ -551,26 +539,27 @@ fn parse(bytes: &[u8]) -> Result<Vec<Commit>, String> {
 }
 
 pub fn prepare(mut commits: Vec<Commit>, truncated: bool) -> History {
-    let mut lanes: Vec<String> = Vec::new();
+    let mut lanes = HashMap::new();
+    let mut vacant = BTreeSet::new();
+    let mut lane_count = 0;
     let mut max_lane = 0;
     for commit in &mut commits {
         let lane = lanes
-            .iter()
-            .position(|h| h == &commit.hash)
-            .unwrap_or_else(|| vacant_lane(&mut lanes));
+            .remove(&commit.hash)
+            .unwrap_or_else(|| vacant_lane(&mut vacant, &mut lane_count));
         commit.lane = lane;
         max_lane = max_lane.max(lane);
-        lanes[lane].clear();
+        vacant.insert(lane);
         for (index, parent) in commit.parents.iter().enumerate() {
-            if lanes.contains(parent) {
+            if lanes.contains_key(parent) {
                 continue;
             }
-            let next = if index == 0 && lanes[lane].is_empty() {
+            let next = if index == 0 && vacant.remove(&lane) {
                 lane
             } else {
-                vacant_lane(&mut lanes)
+                vacant_lane(&mut vacant, &mut lane_count)
             };
-            lanes[next] = parent.clone();
+            lanes.insert(parent.clone(), next);
         }
     }
     let positions: HashMap<_, _> = commits
@@ -599,10 +588,11 @@ pub fn prepare(mut commits: Vec<Commit>, truncated: bool) -> History {
     }
 }
 
-fn vacant_lane(lanes: &mut Vec<String>) -> usize {
-    lanes.iter().position(String::is_empty).unwrap_or_else(|| {
-        lanes.push(String::new());
-        lanes.len() - 1
+fn vacant_lane(vacant: &mut BTreeSet<usize>, lane_count: &mut usize) -> usize {
+    vacant.pop_first().unwrap_or_else(|| {
+        let lane = *lane_count;
+        *lane_count += 1;
+        lane
     })
 }
 

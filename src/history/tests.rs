@@ -2,6 +2,16 @@ use super::*;
 use crate::test_support::SYSTEM_GIT;
 use crate::test_support::{linear_repo, TempRepo};
 
+#[test]
+fn first_page_avoids_redundant_repository_snapshot_reads() {
+    let repo = linear_repo(3);
+    let commands = crate::test_support::GitCommandCount::new(&repo.0);
+    let page = first(&repo.0, false, 10);
+    assert_eq!(page.history.commits.len(), 2);
+    // One initial basis, the ID walk and page, and one final consistency check.
+    assert!(commands.get() <= 10, "{} Git commands", commands.get());
+}
+
 fn first(root: &Path, all: bool, limit: usize) -> Page {
     first_with_limits(
         &SYSTEM_GIT,
