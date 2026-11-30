@@ -1,0 +1,171 @@
+use crate::{app::SannyGitApp, menu::MenuAction, ui::controls::popup_menu};
+
+#[derive(Clone)]
+pub(super) enum GroupAction {
+    Add,
+    MoveUp(String),
+    MoveDown(String),
+    Rename(String),
+    Delete(String),
+}
+
+pub(super) fn group_menu_entries(
+    group: &str,
+    index: usize,
+    count: usize,
+    idle: bool,
+) -> Vec<popup_menu::Entry<GroupAction>> {
+    use popup_menu::Entry as E;
+    let busy_help = "Wait for the current operation to finish";
+    let move_up = E::item(
+        "Move Up",
+        idle && index > 0,
+        GroupAction::MoveUp(group.to_owned()),
+    );
+    let move_down = E::item(
+        "Move Down",
+        idle && index + 1 < count,
+        GroupAction::MoveDown(group.to_owned()),
+    );
+    let rename = E::item("Rename…", idle, GroupAction::Rename(group.to_owned()));
+    let delete = E::item("Delete…", idle, GroupAction::Delete(group.to_owned()));
+    if idle {
+        vec![move_up, move_down, E::Separator, rename, delete]
+    } else {
+        vec![
+            move_up.help(busy_help),
+            move_down.help(busy_help),
+            E::Separator,
+            rename.help(busy_help),
+            delete.help(busy_help),
+        ]
+    }
+}
+
+pub(super) fn apply_group_action(app: &mut SannyGitApp, action: GroupAction) {
+    match action {
+        GroupAction::Add => app.open_add_group(),
+        GroupAction::MoveUp(name) => {
+            app.move_group(&name, -1);
+        }
+        GroupAction::MoveDown(name) => {
+            app.move_group(&name, 1);
+        }
+        GroupAction::Rename(name) => app.open_rename_group(name),
+        GroupAction::Delete(name) => app.open_delete_group(name),
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum RepositoryAction {
+    Open,
+    NewWindow,
+    Reveal,
+    OpenInTerminal,
+    CopyPath,
+    Remove,
+    Commit,
+    Menu(MenuAction),
+    MoveTo(Option<String>),
+    Favorite,
+    Rename,
+}
+
+pub(super) fn repository_menu_entries(
+    active: bool,
+    favorite: bool,
+    groups: &[String],
+    enabled: &[MenuAction],
+) -> Vec<popup_menu::Entry<Option<RepositoryAction>>> {
+    use popup_menu::Entry as E;
+    let idle = enabled.contains(&MenuAction::NewWindow);
+    let item = |label, available, action| E::item(label, available, Some(action));
+    let reveal = if cfg!(target_os = "macos") {
+        "Reveal in Finder"
+    } else if cfg!(target_os = "windows") {
+        "Show in Explorer"
+    } else {
+        "Show in File Manager"
+    };
+    let mut entries = vec![
+        item("Open Repository", idle && !active, RepositoryAction::Open),
+        item(
+            "Open Repository in New Window",
+            idle,
+            RepositoryAction::NewWindow,
+        ),
+        E::submenu(
+            "Open",
+            vec![
+                item(reveal, idle, RepositoryAction::Reveal),
+                item("Open in Terminal", idle, RepositoryAction::OpenInTerminal)
+                    .help("Wait for the current operation to finish"),
+            ],
+        ),
+        item(
+            "Close Repository",
+            active && enabled.contains(&MenuAction::CloseRepository),
+            RepositoryAction::Menu(MenuAction::CloseRepository),
+        ),
+        E::Separator,
+        item("Commit…", active && idle, RepositoryAction::Commit),
+    ];
+    for (label, command) in [
+        ("Log", MenuAction::ReloadHistory),
+        ("Pull…", MenuAction::Pull),
+        ("Push", MenuAction::Push),
+        ("Synchronize…", MenuAction::Fetch),
+    ] {
+        entries.push(item(
+            label,
+            active && enabled.contains(&command),
+            RepositoryAction::Menu(command),
+        ));
+    }
+    entries.extend([
+        E::Separator,
+        item(
+            "Refresh",
+            active && enabled.contains(&MenuAction::Refresh),
+            RepositoryAction::Menu(MenuAction::Refresh),
+        ),
+        E::Separator,
+        E::submenu(
+            "Move To",
+            std::iter::once(E::item(
+                "Ungrouped",
+                true,
+                Some(RepositoryAction::MoveTo(None)),
+            ))
+            .chain(groups.iter().map(|group| {
+                E::item(
+                    group,
+                    true,
+                    Some(RepositoryAction::MoveTo(Some(group.clone()))),
+                )
+            }))
+            .collect(),
+        ),
+        item(
+            if favorite {
+                "Unmark as Favorite"
+            } else {
+                "Mark as Favorite"
+            },
+            true,
+            RepositoryAction::Favorite,
+        ),
+        item("Rename…", idle, RepositoryAction::Rename)
+            .help("Wait for the current operation to finish"),
+        item("Remove…", idle, RepositoryAction::Remove),
+        E::Separator,
+        item("Copy Path", true, RepositoryAction::CopyPath),
+        E::Separator,
+        item(
+            "Settings…",
+            active && enabled.contains(&MenuAction::RepositorySettings),
+            RepositoryAction::Menu(MenuAction::RepositorySettings),
+        ),
+    ]);
+    entries
+}

@@ -1,0 +1,313 @@
+use super::{stabilize_change_order, FileDiff, Update};
+use crate::app::{operation::OperationKind, SannyGitApp};
+use crate::git;
+
+impl SannyGitApp {
+    pub(in crate::app) fn apply_index_update(
+        &mut self,
+        update: Update,
+        staged: bool,
+        outcome: Result<(), String>,
+    ) {
+        let show_ignored = self.settings.preferences.show_ignored_files;
+        let Update {
+            path,
+            snapshot,
+            diff,
+            ignored,
+            refs,
+        } = update;
+        if !self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_some_and(|r| crate::repository::same_path(&r.path, &path))
+        {
+            return;
+        }
+        self.workspace.working_tree.invalidate();
+        let snapshot = snapshot.map(|mut snapshot| {
+            attach_ignored(&mut snapshot, ignored, show_ignored);
+            snapshot
+        });
+        let success = if staged {
+            OperationKind::FileStaged
+        } else {
+            OperationKind::IndexUpdated
+        };
+        if outcome.is_ok() && staged && self.settings.preferences.staged_only_after_staging {
+            self.workspace.commit.contents = git::CommitContents::Staged;
+        }
+        let refresh_error = match snapshot {
+            Ok(snapshot) => {
+                let head_moved = self.apply_working_tree_snapshot(snapshot);
+                self.tasks.diff_refresh_pending |= head_moved && diff.is_none();
+                self.sync_external_history(head_moved, false, refs);
+                if outcome.is_ok() {
+                    self.workspace.history.reveal_head();
+                }
+                None
+            }
+            Err(error) => {
+                self.set_view_current(false);
+                Some(format!(
+                    "Could not refresh repository: {error}. Refresh before further operations."
+                ))
+            }
+        };
+        self.workspace.status = if outcome.is_ok() {
+            success.message()
+        } else {
+            "Operation failed"
+        }
+        .into();
+        self.workspace.error = match (outcome, refresh_error) {
+            (Ok(()), error) => error.map(|error| format!("{success}. {error}")),
+            (Err(error), Some(refresh)) => Some(format!("{error}\n{refresh}")),
+            (Err(error), None) => Some(error),
+        };
+        if !self.view_is_current() {
+            self.workspace
+                .status
+                .push_str("; refresh required before further operations");
+        } else if let Some(diff) = diff {
+            if let Err(error) = self.apply_working_tree_diff(diff) {
+                let refresh = format!("Could not refresh diff: {error}");
+                self.workspace.error = Some(match self.workspace.error.take() {
+                    Some(error) => format!("{error}\n{refresh}"),
+                    None => refresh,
+                });
+            }
+        }
+    }
+
+    /// Returns whether HEAD moved while the branch name stayed the same.
+    /// A branch or repository change already reloads history.
+    pub(super) fn apply_working_tree_snapshot(&mut self, snapshot: git::Snapshot) -> bool {
+        if snapshot.branch != self.branches.current_branch
+            || !self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some_and(|r| crate::repository::same_path(&r.path, &snapshot.repository.path))
+        {
+            self.apply_snapshot(snapshot);
+            return false;
+        }
+        let head_moved = snapshot.head != self.branches.head_commit;
+        self.branches.head_commit.clone_from(&snapshot.head);
+        self.set_view_current(true);
+        let selected = self
+            .workspace
+            .changes
+            .get(self.workspace.selection.active)
+            .map(|c| c.path.clone());
+        let previous_diff = self.workspace.loaded_diff == Some(self.workspace.selection.active)
+            && self.workspace.diff_preview.is_some();
+        let retained_diff = self
+            .workspace
+            .changes
+            .get_mut(self.workspace.selection.active)
+            .map(|change| std::mem::take(&mut change.diff))
+            .unwrap_or_default();
+        self.update_merge_message(snapshot.merging, snapshot.merge_message, true);
+        let previous_paths: Vec<_> = self
+            .workspace
+            .changes
+            .iter()
+            .map(|change| change.path.clone())
+            .collect();
+        self.workspace.changes = if previous_paths.is_empty() {
+            snapshot.changes
+        } else {
+            stabilize_change_order(&previous_paths, snapshot.changes)
+        };
+        let index = selected.as_ref().and_then(|path| {
+            self.workspace
+                .changes
+                .iter()
+                .position(|change| &change.path == path)
+        });
+        self.update_commit_contents_after_refresh(false);
+        // Row indices and file contents may have changed during the read.
+        self.tasks.diff_refresh_pending |= self.tasks.diff_worker.take().is_some() && previous_diff;
+        self.workspace.selection.active = index
+            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
+            .unwrap_or(usize::MAX);
+        self.retain_change_selection();
+        if index.is_some()
+            && previous_diff
+            && self
+                .workspace
+                .changes
+                .get(self.workspace.selection.active)
+                .is_some_and(|c| Some(&c.path) == selected.as_ref())
+        {
+            self.workspace.loaded_diff = Some(self.workspace.selection.active);
+            self.workspace.changes[self.workspace.selection.active].diff = retained_diff;
+        } else {
+            self.workspace.loaded_diff = None;
+            self.workspace.diff_preview = None;
+            self.tasks.diff_refresh_pending = false;
+        }
+        head_moved
+    }
+
+    /// Reload the journal when another program moves HEAD or any ref.
+    /// A matching branch name is not enough: `git commit` keeps `refs/heads/main`.
+    pub(super) fn sync_external_history(
+        &mut self,
+        head_moved: bool,
+        explicit: bool,
+        refs: Option<Vec<u8>>,
+    ) {
+        if head_moved {
+            self.tracking.refresh();
+            self.workspace.history.reveal_head_on_reload();
+        }
+        let mut reload_history = explicit || head_moved;
+        let mut reload_branches = explicit || head_moved;
+        let refs =
+            if self.workspace.history.history_loading || self.workspace.history.history_pending {
+                None
+            } else {
+                refs
+            };
+        if let Some(refs) = refs {
+            if self.workspace.working_tree.refs_token.as_deref() != Some(refs.as_slice()) {
+                // The first sample after opening a repository matches the history
+                // already loaded. Later changes are commits made outside this window.
+                let adopt = !explicit
+                    && !head_moved
+                    && self.workspace.working_tree.refs_token.is_none()
+                    && (!self.workspace.history.history_all_branches
+                        || self.history_refs_match(&refs));
+                self.workspace.working_tree.refs_token = Some(refs);
+                if !adopt {
+                    reload_branches = true;
+                    if head_moved || self.workspace.history.history_all_branches {
+                        reload_history = true;
+                    }
+                }
+            }
+        }
+        if reload_branches {
+            self.branches.pending = true;
+            self.branches.loading = true;
+            self.branches.error = None;
+        }
+        if reload_history {
+            self.queue_history_reload();
+        }
+    }
+
+    pub(in crate::app) fn apply_early_index_diff(
+        &mut self,
+        diff: FileDiff,
+        ignore_whitespace: bool,
+    ) {
+        if self.settings.preferences.diff_ignore_whitespace != ignore_whitespace
+            || !self
+                .workspace
+                .changes
+                .get(self.workspace.selection.active)
+                .is_some_and(|change| change.path == diff.path)
+        {
+            self.tasks.diff_refresh_pending = true;
+            return;
+        }
+        if let Err(error) = self.apply_working_tree_diff(diff) {
+            self.workspace.error = Some(format!("Could not refresh diff: {error}"));
+        }
+    }
+
+    pub(super) fn apply_working_tree_diff(&mut self, diff: FileDiff) -> Result<(), String> {
+        let active = self.workspace.selection.active;
+        if !self
+            .workspace
+            .changes
+            .get(active)
+            .is_some_and(|change| change.path == diff.path)
+        {
+            return Ok(());
+        }
+        match diff.result {
+            Ok((patch, preview)) => {
+                if self.workspace.changes[active].diff != patch {
+                    self.workspace.diff_line_selection.clear();
+                }
+                if self.workspace.changes[active].diff != patch
+                    || self.workspace.diff_preview.is_none()
+                {
+                    self.workspace.diff_preview = Some(preview);
+                }
+                self.workspace.changes[active].diff = patch;
+                self.workspace.loaded_diff = Some(active);
+                self.tasks.diff_refresh_pending = false;
+            }
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+
+    pub fn set_show_ignored_files(&mut self, show: bool) {
+        if self.settings.preferences.show_ignored_files == show {
+            return;
+        }
+        self.settings.preferences.show_ignored_files = show;
+        if show {
+            self.workspace.working_tree.read_soon();
+            return;
+        }
+        let selected = self
+            .workspace
+            .changes
+            .get(self.workspace.selection.active)
+            .map(|change| change.path.clone());
+        self.workspace
+            .changes
+            .retain(|change| change.kind != crate::models::ChangeKind::Ignored);
+        self.workspace.selection.active = selected
+            .as_ref()
+            .and_then(|path| {
+                self.workspace
+                    .changes
+                    .iter()
+                    .position(|change| &change.path == path)
+            })
+            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
+            .unwrap_or(usize::MAX);
+        self.retain_change_selection();
+        if self
+            .workspace
+            .changes
+            .get(self.workspace.selection.active)
+            .map(|change| &change.path)
+            != selected.as_ref()
+        {
+            self.workspace.loaded_diff = None;
+            self.workspace.diff_preview = None;
+            self.workspace.diff_line_selection.clear();
+        }
+    }
+}
+
+pub(super) fn attach_ignored(
+    snapshot: &mut git::Snapshot,
+    ignored: Vec<crate::models::ChangeFile>,
+    show: bool,
+) {
+    if !show {
+        return;
+    }
+    let known: std::collections::BTreeSet<_> = snapshot
+        .changes
+        .iter()
+        .map(|change| change.path.clone())
+        .collect();
+    for change in ignored {
+        if !known.contains(&change.path) {
+            snapshot.changes.push(change);
+        }
+    }
+}

@@ -1,0 +1,264 @@
+use std::{
+    path::PathBuf,
+    sync::{atomic::AtomicBool, Arc},
+};
+
+use super::job_runner::{execute_job, JobContext};
+use super::{Job, ResultMessage};
+use crate::app::{SannyGitApp, WorkerResult};
+use crate::{
+    external_tools::{self, DiffTarget},
+    git, repository,
+};
+
+impl SannyGitApp {
+    pub fn open_external_diff(&mut self, index: usize) {
+        let Some(change) = self.workspace.changes.get(index) else {
+            return;
+        };
+        let target = DiffTarget {
+            path: change.path.clone(),
+            original_path: change.original_path.clone(),
+            kind: change.kind,
+        };
+        self.run_repository_job(Job::ExternalDiff(target));
+    }
+
+    pub fn open_external_merge(&mut self, path: String) {
+        self.run_repository_job(Job::ExternalMerge(path));
+    }
+
+    pub fn run_repository_job(&mut self, job: Job) {
+        if self.view_job_during_generation(&job) {
+            self.start_view_job(job);
+            return;
+        }
+        if self.busy() {
+            return;
+        }
+        let root = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|r| PathBuf::from(&r.path));
+        let needs_root = matches!(
+            job,
+            Job::ExternalDiff(_)
+                | Job::ExternalMerge(_)
+                | Job::ListWorktrees
+                | Job::PrepareAddWorktree
+                | Job::AddWorktree { .. }
+                | Job::RemoveWorktree(_)
+                | Job::PreviewPrune
+                | Job::Prune
+                | Job::ListSubmodules
+                | Job::AddSubmodule { .. }
+                | Job::InitSubmodule(_)
+                | Job::UpdateSubmodule { .. }
+                | Job::ResetSubmoduleGitlink(_)
+                | Job::InspectLfs
+                | Job::InstallLfs(_)
+                | Job::TrackLfs { .. }
+                | Job::UntrackLfsPattern(_)
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PreviewLfsPrune { .. }
+                | Job::PruneLfs(_)
+                | Job::InspectGitFlow
+                | Job::ConfigureGitFlow(_)
+                | Job::StartGitFlow { .. }
+                | Job::StartGitFlowSupport { .. }
+                | Job::IntegrateGitFlowDevelop
+                | Job::FinishGitFlow { .. }
+                | Job::LoadSettings
+                | Job::SaveSettings(_)
+                | Job::EditConfig { global: false }
+        );
+        if needs_root && root.is_none() {
+            return;
+        }
+        let diff_tool = self.settings.preferences.external_diff_tool.clone();
+        let merge_tool = self.settings.preferences.external_merge_tool.clone();
+        let repaint = self.tasks.index_repaint.clone();
+        let repository_path = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|r| r.path.clone())
+            .unwrap_or_default();
+        self.workspace.error = None;
+        self.workspace.status = match &job {
+            Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
+            Job::Reveal(_) => "Opening repository folder…",
+            Job::OpenInTerminal(_) => "Opening terminal…",
+            Job::OpenFile(_) => "Opening file…",
+            Job::RevealFile(_) => "Opening containing folder…",
+            Job::ExternalDiff(_) => "Opening external diff tool…",
+            Job::ExternalMerge(_) => "Opening external merge tool…",
+            Job::AddOrCreate(_) => "Opening repository…",
+            Job::InspectClone(_) => "Inspecting repository…",
+            Job::Clone { .. } => "Cloning repository…",
+            Job::Search { .. } => "Searching repositories…",
+            Job::ListWorktrees | Job::PrepareAddWorktree => "Loading worktrees…",
+            Job::AddWorktree { .. } => "Adding worktree…",
+            Job::RemoveWorktree(_) => "Removing worktree…",
+            Job::PreviewPrune => "Inspecting obsolete worktrees…",
+            Job::Prune => "Pruning obsolete worktree metadata…",
+            Job::ListSubmodules => "Loading submodules…",
+            Job::AddSubmodule { .. } => "Adding submodule…",
+            Job::InitSubmodule(_) => "Initializing submodule…",
+            Job::UpdateSubmodule { .. } => "Updating submodules…",
+            Job::ResetSubmoduleGitlink(_) => "Resetting submodule gitlink…",
+            Job::InspectLfs => "Loading Git LFS status…",
+            Job::InstallLfs(_) => "Installing Git LFS in repository…",
+            Job::TrackLfs { .. } => "Tracking Git LFS pattern…",
+            Job::UntrackLfsPattern(_) => "Untracking Git LFS pattern…",
+            Job::LockLfs(_) => "Locking files in Git LFS…",
+            Job::UnlockLfs { .. } => "Unlocking files in Git LFS…",
+            Job::PreviewLfsPrune { .. } => "Calculating prunable Git LFS objects…",
+            Job::PruneLfs(_) => "Pruning local Git LFS objects…",
+            Job::InspectGitFlow => "Loading Git-Flow configuration…",
+            Job::ConfigureGitFlow(_) => "Configuring Git-Flow…",
+            Job::StartGitFlow { .. } | Job::StartGitFlowSupport { .. } => {
+                "Starting Git-Flow branch…"
+            }
+            Job::IntegrateGitFlowDevelop => "Integrating develop into feature branch…",
+            Job::FinishGitFlow { .. } => "Finishing Git-Flow branch…",
+            Job::LoadSettings => "Loading repository settings…",
+            Job::SaveSettings(_) => "Saving repository settings…",
+            Job::EditConfig { .. } => "Opening Git config…",
+        }
+        .into();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.manager.cancel = matches!(
+            job,
+            Job::InspectClone(_)
+                | Job::Clone { .. }
+                | Job::Search { .. }
+                | Job::AddWorktree { .. }
+                | Job::AddSubmodule { .. }
+                | Job::UpdateSubmodule { .. }
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PreviewLfsPrune { .. }
+                | Job::PruneLfs(_)
+        )
+        .then(|| cancel.clone());
+        let close_on_start = matches!(
+            &job,
+            Job::AddOrCreate(_)
+                | Job::Clone { .. }
+                | Job::AddWorktree { .. }
+                | Job::RemoveWorktree(_)
+                | Job::Prune
+                | Job::AddSubmodule { .. }
+                | Job::InitSubmodule(_)
+                | Job::UpdateSubmodule { .. }
+                | Job::ResetSubmoduleGitlink(_)
+                | Job::InstallLfs(_)
+                | Job::TrackLfs { .. }
+                | Job::UntrackLfsPattern(_)
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PruneLfs(_)
+                | Job::ConfigureGitFlow(_)
+                | Job::StartGitFlow { .. }
+                | Job::StartGitFlowSupport { .. }
+                | Job::IntegrateGitFlowDevelop
+                | Job::FinishGitFlow { .. }
+                | Job::SaveSettings(_)
+        );
+        let ctx = JobContext {
+            root,
+            repository_path,
+            diff_tool,
+            merge_tool,
+            repaint,
+            cancel,
+        };
+        if !self.start_worker(move |git| {
+            WorkerResult::RepositoryTask(Box::new(execute_job(git, job, ctx)))
+        }) {
+            self.manager.cancel = None;
+        } else if close_on_start {
+            self.workspace.background_progress_only = true;
+        }
+    }
+
+    pub fn cancel_repository_job(&mut self) {
+        if let Some(cancel) = &self.manager.cancel {
+            git::signal_cancel(cancel);
+            self.workspace.status = "Cancelling operation…".into();
+        }
+    }
+
+    pub(super) fn view_job_during_generation(&self, job: &Job) -> bool {
+        self.workspace.commit.generating_message
+            && self.tasks.worker.is_none()
+            && matches!(
+                job,
+                Job::NewWindow
+                    | Job::NewRepositoryWindow(_)
+                    | Job::Reveal(_)
+                    | Job::OpenInTerminal(_)
+                    | Job::OpenFile(_)
+                    | Job::RevealFile(_)
+                    | Job::ExternalDiff(_)
+            )
+    }
+
+    fn start_view_job(&mut self, job: Job) {
+        let root = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|r| PathBuf::from(&r.path));
+        if matches!(job, Job::ExternalDiff(_)) && root.is_none() {
+            return;
+        }
+        let diff_tool = self.settings.preferences.external_diff_tool.clone();
+        self.workspace.error = None;
+        self.workspace.status = match &job {
+            Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
+            Job::Reveal(_) => "Opening repository folder…",
+            Job::OpenInTerminal(_) => "Opening terminal…",
+            Job::OpenFile(_) => "Opening file…",
+            Job::RevealFile(_) => "Opening containing folder…",
+            Job::ExternalDiff(_) => "Opening external diff tool…",
+            _ => return,
+        }
+        .into();
+        match self.spawn_reader(None, move |git| {
+            let result = match job {
+                Job::NewWindow => ResultMessage::Window(repository::new_window()),
+                Job::NewRepositoryWindow(path) => {
+                    ResultMessage::Window(repository::new_repository_window(&PathBuf::from(path)))
+                }
+                Job::Reveal(path) => {
+                    ResultMessage::Editor(repository::reveal(&PathBuf::from(path)))
+                }
+                Job::OpenInTerminal(path) => {
+                    ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
+                }
+                Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
+                Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
+                Job::ExternalDiff(target) => ResultMessage::Editor(external_tools::launch_diff(
+                    git,
+                    &root.unwrap_or_default(),
+                    &target,
+                    &diff_tool,
+                )),
+                _ => ResultMessage::Editor(Err("This action cannot run as a view job.".into())),
+            };
+            WorkerResult::RepositoryTask(Box::new(result))
+        }) {
+            Ok(receiver) => self.tasks.external_reader = Some(receiver),
+            Err(error) => {
+                self.workspace.error = Some(error);
+                if self.workspace.commit.generating_message {
+                    self.workspace.status = "Generating commit message…".into();
+                }
+            }
+        }
+    }
+}

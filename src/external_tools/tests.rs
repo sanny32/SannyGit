@@ -1,0 +1,252 @@
+use super::*;
+use crate::test_support::TempRepo;
+#[cfg(unix)]
+use std::time::Duration;
+
+#[test]
+fn splits_and_expands_quoted_arguments_and_spaces_in_paths() {
+    let args = expand_arguments(
+        "--diff \"${leftFile}\" '${rightFile}' --title=\"Compare Files\" -o=${rightFile}",
+        ExternalTool::DEFAULT_DIFF_ARGUMENTS,
+        &[
+            ("${leftFile}", Path::new("/tmp/left file.rs")),
+            ("${rightFile}", Path::new("/work/my repo/src/main.rs")),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        args,
+        vec![
+            "--diff",
+            "/tmp/left file.rs",
+            "/work/my repo/src/main.rs",
+            "--title=Compare Files",
+            "-o=/work/my repo/src/main.rs",
+        ]
+    );
+}
+
+#[test]
+fn empty_arguments_fall_back_to_default_placeholders() {
+    let args = expand_arguments(
+        "   ",
+        ExternalTool::DEFAULT_MERGE_ARGUMENTS,
+        &[
+            ("${baseFile}", Path::new("/tmp/base.txt")),
+            ("${leftFile}", Path::new("/tmp/left.txt")),
+            ("${rightFile}", Path::new("/tmp/right.txt")),
+            ("${mergedFile}", Path::new("/repo/file.txt")),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        args,
+        vec![
+            "/tmp/base.txt",
+            "/tmp/left.txt",
+            "/tmp/right.txt",
+            "/repo/file.txt",
+        ]
+    );
+}
+
+#[test]
+fn unclosed_quote_in_arguments_returns_error() {
+    let error = split_arguments("--diff \"${leftFile}").unwrap_err();
+    assert!(error.contains("unclosed quote"));
+}
+
+#[test]
+fn unconfigured_tools_return_clear_errors() {
+    let repo = TempRepo::new();
+    let git = GitContext::new(String::new());
+    let diff_error = launch_diff(
+        &git,
+        &repo.0,
+        &DiffTarget {
+            path: "file.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+        },
+        &ExternalTool::default_diff(),
+    )
+    .unwrap_err();
+    assert!(diff_error.contains("External diff tool is not configured"));
+
+    let merge_error = launch_merge(
+        &git,
+        &repo.0,
+        "file.txt",
+        &ExternalTool::default_merge(),
+        None,
+    )
+    .unwrap_err();
+    assert!(merge_error.contains("External merge tool is not configured"));
+}
+
+#[test]
+fn prepares_diff_files_from_head_and_working_tree() {
+    let repo = TempRepo::new();
+    repo.write("notes.txt", "before\n");
+    repo.git(&["add", "notes.txt"]);
+    repo.git(&["commit", "-m", "initial"]);
+    repo.write("notes.txt", "after\n");
+
+    let temp_dir = create_temp_dir().unwrap();
+    let git = GitContext::new(String::new());
+    let (left, right) = prepare_diff_files(
+        &git,
+        &repo.0,
+        &DiffTarget {
+            path: "notes.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+        },
+        &temp_dir,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&left).unwrap(), "before\n");
+    assert_eq!(right, repo.0.join("notes.txt"));
+    assert_eq!(fs::read_to_string(&right).unwrap(), "after\n");
+
+    let (untracked_left, untracked_right) = prepare_diff_files(
+        &git,
+        &repo.0,
+        &DiffTarget {
+            path: "new.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Untracked,
+        },
+        &temp_dir,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&untracked_left).unwrap(), "");
+    assert_eq!(fs::read_to_string(&untracked_right).unwrap(), "");
+    let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn launches_merge_tool_with_conflict_stages_and_cleans_up_temp_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = TempRepo::new();
+    repo.write("conflict.txt", "base\n");
+    repo.git(&["add", "conflict.txt"]);
+    repo.git(&["commit", "-m", "base"]);
+    repo.git(&["checkout", "-b", "feature"]);
+    repo.write("conflict.txt", "theirs\n");
+    repo.git(&["commit", "-am", "theirs"]);
+    repo.git(&["checkout", "main"]);
+    repo.write("conflict.txt", "ours\n");
+    repo.git(&["commit", "-am", "ours"]);
+    let merge_output = Command::new("git")
+        .current_dir(&repo.0)
+        .args(["merge", "feature"])
+        .output()
+        .unwrap();
+    assert!(!merge_output.status.success());
+
+    let record_dir = create_temp_dir().unwrap();
+    let record_file = record_dir.join("captured.txt");
+    let script = record_dir.join("fake-merge.sh");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf 'BASE=%s|LEFT=%s|RIGHT=%s|MERGED=%s\\n' \"$(cat \"$1\")\" \"$(cat \"$2\")\" \"$(cat \"$3\")\" \"$4\" > \"{}\"\nprintf '%s\\n' \"$1\" >> \"{}\"\nprintf 'resolved\\n' > \"$4\"\n",
+            record_file.display(),
+            record_file.display()
+        ),
+    )
+    .unwrap();
+    let mut perms = fs::metadata(&script).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&script, perms).unwrap();
+
+    let git = GitContext::new(String::new());
+    let tool = ExternalTool {
+        command: script.to_string_lossy().into_owned(),
+        arguments: ExternalTool::DEFAULT_MERGE_ARGUMENTS.into(),
+    };
+    let done = launch_merge(&git, &repo.0, "conflict.txt", &tool, None).unwrap();
+    done.receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("merge tool should finish");
+
+    let captured = fs::read_to_string(&record_file).unwrap();
+    let mut lines = captured.lines();
+    assert_eq!(
+        lines.next().unwrap(),
+        format!(
+            "BASE=base|LEFT=ours|RIGHT=theirs|MERGED={}",
+            repo.0.join("conflict.txt").display()
+        )
+    );
+    let temp_base_path = PathBuf::from(lines.next().unwrap());
+    assert!(
+        !temp_base_path.exists(),
+        "temporary conflict stage file should be cleaned up after tool exits"
+    );
+    assert_eq!(
+        fs::read_to_string(repo.0.join("conflict.txt")).unwrap(),
+        "resolved\n"
+    );
+    let _ = fs::remove_dir_all(&record_dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn launches_diff_tool_and_passes_head_and_working_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = TempRepo::new();
+    repo.write("item.txt", "v1\n");
+    repo.git(&["add", "item.txt"]);
+    repo.git(&["commit", "-m", "v1"]);
+    repo.write("item.txt", "v2\n");
+
+    let record_dir = create_temp_dir().unwrap();
+    let record_file = record_dir.join("diff-captured.txt");
+    let script = record_dir.join("fake-diff.sh");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf 'LEFT=%s|RIGHT=%s\\n' \"$(cat \"$1\")\" \"$(cat \"$2\")\" > \"{}\"\n",
+            record_file.display()
+        ),
+    )
+    .unwrap();
+    let mut perms = fs::metadata(&script).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&script, perms).unwrap();
+
+    let git = GitContext::new(String::new());
+    let tool = ExternalTool {
+        command: script.to_string_lossy().into_owned(),
+        arguments: ExternalTool::DEFAULT_DIFF_ARGUMENTS.into(),
+    };
+    launch_diff(
+        &git,
+        &repo.0,
+        &DiffTarget {
+            path: "item.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+        },
+        &tool,
+    )
+    .unwrap();
+
+    let mut captured = None;
+    for _ in 0..50 {
+        if let Ok(content) = fs::read_to_string(&record_file) {
+            if !content.is_empty() {
+                captured = Some(content);
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(captured.as_deref(), Some("LEFT=v1|RIGHT=v2\n"));
+    let _ = fs::remove_dir_all(&record_dir);
+}

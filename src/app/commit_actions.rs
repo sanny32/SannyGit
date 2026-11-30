@@ -66,4 +66,161 @@ impl SannyGitApp {
         }
         None
     }
+
+    pub fn staging_allowed(&self, index: usize, staged: bool) -> bool {
+        !self.busy()
+            && self.view_is_current()
+            && self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some()
+            && self.workspace.changes.get(index).is_some_and(|c| {
+                if c.kind == crate::models::ChangeKind::Conflicted {
+                    self.workspace.merging && staged
+                } else if staged {
+                    c.unstaged
+                } else {
+                    !self.workspace.merging && c.staged
+                }
+            })
+    }
+
+    pub fn set_staged(&mut self, index: usize, staged: bool) {
+        if !self.staging_allowed(index, staged) {
+            return;
+        }
+        self.update_index(vec![self.workspace.changes[index].path.clone()], staged);
+    }
+
+    pub fn amend_blocker(&self) -> Option<&'static str> {
+        if self.busy() {
+            Some("Wait for the current operation to finish")
+        } else if self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_none()
+        {
+            Some("Open a repository first")
+        } else if self.workspace.commit.amend {
+            None
+        } else if !self.view_is_current() || !self.branches.current {
+            Some("Refresh the repository before amending")
+        } else if self.workspace.merging {
+            Some("Finish the merge before amending")
+        } else if !self.branches.branch_head_exists {
+            Some("There is no commit to amend")
+        } else {
+            None
+        }
+    }
+
+    pub fn set_amend(&mut self, enabled: bool) {
+        if self.amend_blocker().is_some() || enabled == self.workspace.commit.amend {
+            return;
+        }
+        if !enabled {
+            self.workspace.commit.cancel_amend();
+            return;
+        }
+        let root = std::path::PathBuf::from(
+            &self.repository_list.repositories[self.repository_list.selected_repository].path,
+        );
+        self.workspace.error = None;
+        self.workspace.status = "Loading last commit message…".into();
+        self.start_worker(move |git| {
+            super::WorkerResult::AmendMessage(crate::git::amend_message(git, &root))
+        });
+    }
+
+    pub fn commit_blocker(&self) -> Option<&'static str> {
+        if self.busy() {
+            Some("Wait for the current operation to finish")
+        } else if self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_none()
+        {
+            Some("Open a repository first")
+        } else if !self.view_is_current() {
+            Some("Refresh the repository before committing")
+        } else if self
+            .workspace
+            .changes
+            .iter()
+            .any(|c| c.kind == crate::models::ChangeKind::Conflicted)
+        {
+            Some("Resolve all conflicts before committing")
+        } else if self.workspace.commit.amend && self.workspace.commit.amend_head.is_none() {
+            Some("Load the last commit before amending")
+        } else if self.workspace.merging && self.workspace.commit.amend {
+            Some("Turn off Amend to finish the merge")
+        } else if self.workspace.changes.is_empty()
+            && !self.workspace.commit.amend
+            && !self.workspace.merging
+        {
+            Some("There are no changes to commit")
+        } else if self.workspace.commit.contents == crate::git::CommitContents::Staged
+            && !self.workspace.commit.amend
+            && !self.workspace.merging
+            && !self.workspace.changes.iter().any(|c| c.staged)
+        {
+            Some("There are no staged changes to commit")
+        } else if self.workspace.commit.message.trim().is_empty() {
+            Some("Enter a commit message")
+        } else if self.workspace.commit.message.contains('\0')
+            || self.workspace.commit.message.len() > 65_536
+        {
+            Some("Use a message without NUL characters and no larger than 64 KiB")
+        } else {
+            None
+        }
+    }
+
+    pub fn create_commit(&mut self) {
+        if self.commit_blocker().is_some() {
+            return;
+        }
+        let message = self.workspace.commit.message.clone();
+        let contents = self.workspace.commit.contents;
+        let amend_head = self
+            .workspace
+            .commit
+            .amend_head
+            .clone()
+            .filter(|_| self.workspace.commit.amend);
+        let Some(launch) = self.begin_operation(
+            if amend_head.is_some() {
+                "Amending last commit…"
+            } else {
+                "Creating commit…"
+            },
+            false,
+        ) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
+            let outcome = if let Some(head) = &amend_head {
+                crate::git::amend_commit(git, &root, &message, head, contents)
+            } else {
+                crate::git::commit(git, &root, &message, contents)
+            };
+            let committed = outcome.is_ok();
+            let snapshot = crate::git::load(git, &root);
+            super::WorkerResult::Operation {
+                committed,
+                kind: if amend_head.is_some() {
+                    super::operation::OperationKind::CommitAmended
+                } else {
+                    super::operation::OperationKind::CommitCreated
+                },
+                outcome,
+                snapshot,
+            }
+        });
+        self.finish_operation_launch(launch, started);
+    }
 }

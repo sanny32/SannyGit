@@ -1,0 +1,343 @@
+use super::rows::sync_visible_selection;
+use crate::{
+    app::{ChangeFilter, SannyGitApp},
+    models::ChangeKind,
+    theme::{semibold_family, Palette},
+    ui::controls::{
+        icons::{self, Icon},
+        popup_menu,
+        tooltips::TooltipResponse,
+    },
+};
+use eframe::egui::{Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Ui, Vec2};
+
+const FILTER_WIDTH: f32 = 366.0;
+pub(super) const MERGE_BANNER_HEIGHT: f32 = 36.0;
+
+pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
+    let tight = ui.available_width() < FILTER_WIDTH + 150.0;
+    let filter_height = if tight { 50.0 } else { 30.0 };
+    let mut view_action = None;
+    crate::ui::header(ui, filter_height, palette, |ui| {
+        if tight {
+            ui.vertical(|ui| {
+                ui.add_space(3.0);
+                ui.horizontal(|ui| {
+                    changes_title(ui, app.workspace.changes.len());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        view_action = changes_view_button(ui, app);
+                    });
+                });
+                ui.horizontal(|ui| filters(ui, app, palette));
+            });
+        } else {
+            changes_title(ui, app.workspace.changes.len());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                view_action = changes_view_button(ui, app);
+                ui.add_space(4.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(FILTER_WIDTH, 22.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| filters(ui, app, palette),
+                );
+            });
+        }
+    });
+    if let Some(action) = view_action {
+        apply_view_action(app, action);
+    }
+}
+
+pub(super) fn merge_banner(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
+    if app.workspace.merging {
+        let banner_palette = Palette {
+            header: palette.warning_background,
+            panel_radius: 0,
+            ..palette
+        };
+        crate::ui::header(ui, MERGE_BANNER_HEIGHT, banner_palette, |ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add_enabled(
+                        app.abort_merge_allowed(),
+                        eframe::egui::Button::new(crate::i18n::tr_msg("Abort")),
+                    )
+                    .help_text(crate::i18n::tr_msg(app.workspace.sequencing.abort_help()))
+                    .disabled_help_text(crate::i18n::tr_msg(
+                        "Wait for the current operation or refresh the working tree",
+                    ))
+                    .clicked()
+                {
+                    app.open_abort_merge();
+                }
+                if app.workspace.sequencing.supports_skip()
+                    && ui
+                        .add_enabled(
+                            app.sequencer_skip_allowed(),
+                            eframe::egui::Button::new(crate::i18n::tr_msg("Skip")),
+                        )
+                        .help_text(crate::i18n::tr_msg(
+                            "Skip the current step after conflicts are resolved",
+                        ))
+                        .disabled_help_text(crate::i18n::tr_msg(
+                            "Resolve conflicts and refresh the working tree",
+                        ))
+                        .clicked()
+                {
+                    app.skip_sequence();
+                }
+                if matches!(
+                    app.workspace.sequencing,
+                    crate::git::Sequencing::CherryPick
+                        | crate::git::Sequencing::Revert
+                        | crate::git::Sequencing::Rebase
+                ) && ui
+                    .add_enabled(
+                        app.sequencer_continue_allowed(),
+                        eframe::egui::Button::new(crate::i18n::tr_msg("Continue")),
+                    )
+                    .help_text(crate::i18n::tr_msg(
+                        "Continue after all conflicts are resolved",
+                    ))
+                    .disabled_help_text(crate::i18n::tr_msg(
+                        "Resolve conflicts and refresh the working tree",
+                    ))
+                    .clicked()
+                {
+                    app.continue_sequence();
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    icons::paint(ui, Icon::Warning, palette.warning, 16.0);
+                    ui.add(
+                        eframe::egui::Label::new(crate::i18n::tr_msg(
+                            app.workspace.sequencing.banner(),
+                        ))
+                        .truncate(),
+                    );
+                });
+            });
+        });
+    }
+}
+
+pub(super) fn changes_title(ui: &mut Ui, count: usize) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(RichText::new(crate::i18n::tr_msg("Files")).family(semibold_family()));
+        ui.label(crate::i18n::tr_args(
+            "(%{count} files)",
+            &[("count", &count.to_string())],
+        ));
+    });
+}
+
+fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
+    let width_scale = (ui.available_width() / FILTER_WIDTH).min(1.0);
+    ui.spacing_mut().item_spacing.x = 0.0;
+    let counts = filter_counts(&app.workspace.changes);
+    for (filter, label, width) in [
+        (ChangeFilter::All, "All", 34.0),
+        (ChangeFilter::Modified, "Modified", 88.0),
+        (ChangeFilter::Added, "Added", 72.0),
+        (ChangeFilter::Deleted, "Deleted", 76.0),
+        (ChangeFilter::Conflicted, "Conflicted", 96.0),
+    ] {
+        let count = counts[filter_index(filter)];
+        let selected = app.workspace.change_filter == filter;
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(width * width_scale, 22.0), Sense::click());
+        let localized = crate::i18n::tr_msg(label);
+        let info = localized.clone();
+        response.widget_info(move || {
+            eframe::egui::WidgetInfo::selected(
+                eframe::egui::Role::Button,
+                true,
+                selected,
+                info.clone(),
+            )
+        });
+        ui.painter().rect_filled(
+            rect,
+            4.0,
+            if selected {
+                palette.accent
+            } else if response.hovered() {
+                palette.hover
+            } else {
+                palette.panel
+            },
+        );
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                rect,
+                4.0,
+                ui.visuals().selection.stroke,
+                eframe::egui::StrokeKind::Inside,
+            );
+        }
+        let text_color = if selected {
+            palette.on_accent
+        } else {
+            palette.text
+        };
+        ui.painter().text(
+            rect.left_center() + Vec2::new(6.0, 0.0),
+            Align2::LEFT_CENTER,
+            &localized,
+            FontId::proportional(crate::theme::ui_font_size()),
+            text_color,
+        );
+        if filter != ChangeFilter::All {
+            let badge = Rect::from_center_size(
+                rect.right_center() - Vec2::new(12.0, 0.0),
+                Vec2::new(16.0, 17.0),
+            );
+            ui.painter().rect_filled(
+                badge,
+                3.0,
+                if matches!(filter, ChangeFilter::Deleted | ChangeFilter::Conflicted) {
+                    palette.removed_background
+                } else {
+                    palette.border
+                },
+            );
+            ui.painter().text(
+                badge.center(),
+                Align2::CENTER_CENTER,
+                count,
+                FontId::proportional(crate::theme::ui_font_size()),
+                palette.text,
+            );
+        }
+        if response.clicked() {
+            app.workspace.change_filter = filter;
+            sync_visible_selection(app);
+        }
+    }
+}
+
+#[derive(Clone)]
+enum ViewAction {
+    Group,
+    Scope(crate::preferences::ChangesScope),
+    Ignored,
+}
+
+fn changes_view_button(ui: &mut Ui, app: &SannyGitApp) -> Option<ViewAction> {
+    popup_menu::button(ui, Icon::List, "Changes view", || view_menu(app))
+}
+
+fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
+    use crate::preferences::ChangesScope;
+    use popup_menu::Entry as E;
+    let mark = |on| if on { "✓ " } else { "" };
+    let scope = app.settings.preferences.changes_scope;
+    vec![
+        E::item(
+            crate::i18n::tr_args(
+                "%{mark}Group by Directory",
+                &[(
+                    "mark",
+                    mark(app.settings.preferences.changes_group_directories),
+                )],
+            ),
+            true,
+            ViewAction::Group,
+        ),
+        E::Separator,
+        E::item(
+            crate::i18n::tr_args(
+                "%{mark}Show All",
+                &[("mark", mark(scope == ChangesScope::All))],
+            ),
+            true,
+            ViewAction::Scope(ChangesScope::All),
+        ),
+        E::item(
+            crate::i18n::tr_args(
+                "%{mark}Only Staged",
+                &[("mark", mark(scope == ChangesScope::Staged))],
+            ),
+            true,
+            ViewAction::Scope(ChangesScope::Staged),
+        ),
+        E::item(
+            crate::i18n::tr_args(
+                "%{mark}Only Unstaged",
+                &[("mark", mark(scope == ChangesScope::Unstaged))],
+            ),
+            true,
+            ViewAction::Scope(ChangesScope::Unstaged),
+        ),
+        E::Separator,
+        E::item(
+            crate::i18n::tr_args(
+                "%{mark}Show Ignored Files",
+                &[("mark", mark(app.settings.preferences.show_ignored_files))],
+            ),
+            true,
+            ViewAction::Ignored,
+        ),
+    ]
+}
+
+fn apply_view_action(app: &mut SannyGitApp, action: ViewAction) {
+    match action {
+        ViewAction::Group => {
+            app.settings.preferences.changes_group_directories =
+                !app.settings.preferences.changes_group_directories;
+        }
+        ViewAction::Scope(scope) => {
+            app.settings.preferences.changes_scope = scope;
+            sync_visible_selection(app);
+        }
+        ViewAction::Ignored => {
+            app.set_show_ignored_files(!app.settings.preferences.show_ignored_files)
+        }
+    }
+}
+
+fn filter_index(filter: ChangeFilter) -> usize {
+    match filter {
+        ChangeFilter::All => 0,
+        ChangeFilter::Modified => 1,
+        ChangeFilter::Added => 2,
+        ChangeFilter::Deleted => 3,
+        ChangeFilter::Conflicted => 4,
+    }
+}
+
+fn filter_counts(changes: &[crate::models::ChangeFile]) -> [usize; 5] {
+    let mut counts = [0; 5];
+    for change in changes {
+        counts[0] += 1;
+        if let Some(index) = match change.kind {
+            ChangeKind::Modified => Some(1),
+            ChangeKind::Added => Some(2),
+            ChangeKind::Deleted => Some(3),
+            ChangeKind::Conflicted => Some(4),
+            ChangeKind::Renamed | ChangeKind::Untracked | ChangeKind::Ignored => None,
+        } {
+            counts[index] += 1;
+        }
+    }
+    counts
+}
+
+pub(super) fn filter_matches(filter: ChangeFilter, kind: ChangeKind) -> bool {
+    match filter {
+        ChangeFilter::All => true,
+        ChangeFilter::Modified => kind == ChangeKind::Modified,
+        ChangeFilter::Added => kind == ChangeKind::Added,
+        ChangeFilter::Deleted => kind == ChangeKind::Deleted,
+        ChangeFilter::Conflicted => kind == ChangeKind::Conflicted,
+    }
+}
+pub(super) fn status_color(kind: ChangeKind, palette: Palette) -> Color32 {
+    match kind {
+        ChangeKind::Added | ChangeKind::Untracked => palette.added_text,
+        ChangeKind::Ignored => palette.muted,
+        ChangeKind::Deleted | ChangeKind::Conflicted => palette.removed_text,
+        ChangeKind::Modified | ChangeKind::Renamed => palette.modified,
+    }
+}

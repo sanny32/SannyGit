@@ -1,0 +1,221 @@
+use std::{path::PathBuf, sync::atomic::Ordering};
+
+use super::{Action, SannyGitApp};
+use crate::{logging, theme::ThemeChoice, ui};
+
+impl eframe::App for SannyGitApp {
+    fn clear_color(&self, _visuals: &eframe::egui::Visuals) -> [f32; 4] {
+        self.palette().background.to_normalized_gamma_f32()
+    }
+
+    fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
+        crate::i18n::activate(self.settings.preferences.language);
+        #[cfg(target_os = "windows")]
+        if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
+            self.workspace.error = Some(error.to_string());
+        }
+        crate::branding::sync_main_window_title(
+            ui.ctx(),
+            self.repository_list
+                .repositories
+                .get(self.repository_list.selected_repository),
+        );
+        self.settings.llm_models.update();
+        if self.settings.preferences.follow_system_theme {
+            self.settings.theme = ThemeChoice::from_system(ui.ctx(), self.settings.theme);
+        }
+        if self.settings.applied_interface_style != self.settings.interface_style {
+            self.settings.interface_style.apply(ui.ctx());
+            self.settings.applied_interface_style = self.settings.interface_style;
+        }
+        self.settings
+            .theme
+            .select(ui.ctx(), self.settings.preferences.follow_system_theme);
+        ui.set_style(ui.ctx().global_style());
+        self.poll_worker();
+        self.refresh_visible_subscription_session(ui.ctx());
+        self.poll_refs();
+        self.poll_tag_message(ui.ctx());
+        self.poll_tag_patch();
+        self.poll_view_reads();
+        self.finish_startup();
+        self.poll_working_tree();
+        self.update_repository_hosting(ui.ctx());
+        self.update_repository_branches(ui.ctx());
+        self.update_worktree_availability(ui.ctx());
+        self.update_gitflow_availability(ui.ctx());
+        self.update_lfs_availability(ui.ctx());
+        let root = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|r| PathBuf::from(&r.path));
+        let allow_tracking = !self.busy()
+            && !self.branches.pending
+            && !self.branches.loading
+            && !self.workspace.history.history_pending
+            && !self.workspace.history.history_loading
+            && self.view_is_current()
+            && !self.repository_list.open_dialog
+            && !self.dialogs.welcome_open
+            && self.manager.dialog.is_none()
+            && self.dialogs.network_dialog.is_none()
+            && self.dialogs.stash_dialog.is_none()
+            && self.dialogs.discard_dialog.is_none()
+            && self.dialogs.diff_discard.is_none()
+            && self.dialogs.rename_dialog.is_none()
+            && self.dialogs.ignore_dialog.is_none()
+            && self.branches.ref_dialog.is_none()
+            && self.dialogs.merge_dialog.is_none()
+            && self.dialogs.push_up_to.is_none()
+            && self.dialogs.conflict_dialog.is_none()
+            && self.dialogs.abort_merge_dialog.is_none()
+            && self.branches.remote_checkout.is_none()
+            && self.branches.worktree_checkout.is_none();
+        self.tracking.update(
+            root,
+            allow_tracking,
+            self.allows(Action::MutateCurrent),
+            &self.settings.preferences.git_executable,
+            ui.ctx(),
+        );
+        if self.tracking.refs_changed {
+            self.tracking.refs_changed = false;
+            self.branches.pending = true;
+            self.branches.loading = true;
+            self.branches.current = false;
+            if self.workspace.history.history_all_branches {
+                self.queue_history_reload();
+            }
+        }
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
+        #[cfg(target_os = "macos")]
+        {
+            let (actions, edit_events) = self.native_menu.as_ref().map_or_else(
+                || (Vec::new(), Vec::new()),
+                |menu| (menu.take_actions(), menu.take_edit_events()),
+            );
+            // Settings viewports live outside the main egui viewport on macOS.
+            if self.settings.settings_window.open {
+                self.pending_native_edit_events.extend(edit_events);
+            } else {
+                ui.input_mut(|input| input.events.extend(edit_events));
+            }
+            for action in actions {
+                self.handle_menu_action(action, ui.ctx());
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        self.handle_shortcuts(ui.ctx());
+        ui::handle_branch_shortcuts(ui.ctx(), self);
+        ui::show(ui, self);
+        self.load_ref_pending();
+        self.load_pending_stashes();
+        self.load_selected_diff(ui.ctx());
+        self.load_refs();
+        self.load_history();
+        self.load_commit_preview();
+        if self.workspace.tag_log.is_some() {
+            self.with_history_window(|app| {
+                app.load_history();
+                app.load_commit_preview();
+            });
+        }
+        self.check_working_tree(ui.ctx());
+        #[cfg(target_os = "macos")]
+        {
+            let language = self.settings.preferences.language;
+            if let Some(menu) = &mut self.native_menu {
+                menu.update_language(language);
+            }
+            if let Some(menu) = &self.native_menu {
+                menu.update_enabled(|action| self.menu_action_enabled(action));
+            }
+        }
+        if self.busy()
+            || self.tasks.external_reader.is_some()
+            || self.branches.worker.is_some()
+            || self.workspace.history.history_worker.is_some()
+            || self.tasks.diff_worker.is_some()
+            || self.workspace.history.commit_preview_worker.is_some()
+            || self.workspace.tag_log.as_ref().is_some_and(|view| {
+                view.history_worker.is_some() || view.commit_preview_worker.is_some()
+            })
+        {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        }
+    }
+
+    fn on_exit(
+        &mut self,
+        #[cfg(any(target_os = "linux", target_os = "windows"))] _gl: Option<&eframe::glow::Context>,
+    ) {
+        #[cfg(target_os = "linux")]
+        crate::native_window::shutdown();
+        self.close_tag_log();
+        if let Some(cancel) = &self.workspace.commit.generation_cancel {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(cancel) = &self.workspace.history.history_session.cancel {
+            crate::git::signal_cancel(cancel);
+        }
+        self.tracking.cancel();
+        if let Some(cancel) = &self.manager.cancel {
+            crate::git::signal_cancel(cancel);
+            if let Some(receiver) = &self.tasks.worker {
+                let _ = receiver.recv_timeout(std::time::Duration::from_secs(3));
+            }
+        }
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        if self.settings.persistence_load_failed {
+            return;
+        }
+        self.remember_commit_draft();
+        self.settings.llm_models.update();
+        if let Err(error) = crate::persistence::save(self, storage) {
+            logging::record(logging::Level::Error, format_args!("{error}"));
+            if !self.workspace.error_dialogs.pending.contains(&error) {
+                self.workspace.error_dialogs.pending.push_back(error);
+            }
+            if let Some(ctx) = &self.tasks.index_repaint {
+                ctx.request_repaint();
+            }
+        }
+    }
+}
+
+impl SannyGitApp {
+    pub(crate) fn persistable_state(&self) -> crate::persistence::Loaded {
+        let paths: Vec<String> = self
+            .repository_list
+            .repositories
+            .iter()
+            .map(|repo| repo.path.clone())
+            .collect();
+        let active = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|repo| repo.path.clone());
+        crate::persistence::Loaded {
+            preferences: self.settings.preferences.clone(),
+            saved_theme: Some(self.settings.theme),
+            interface_style: self.settings.interface_style,
+            skip_push_confirmation: self.settings.skip_push_confirmation,
+            auto_fetch: self.tracking.auto_fetch,
+            reset_strategy: self.branches.last_reset_strategy,
+            llm_config: self.settings.llm_config.clone(),
+            repository_llm_configs: self.settings.repository_llm_configs.clone(),
+            repository_llm_instructions: self.settings.repository_llm_instructions.clone(),
+            llm_models: self.settings.llm_models.clone(),
+            repository_paths: paths,
+            repository_preferences: self.manager.preferences.clone(),
+            active_repository: active,
+            commit_drafts: self.workspace.commit.commit_drafts.clone(),
+        }
+    }
+}

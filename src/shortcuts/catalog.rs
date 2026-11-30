@@ -1,0 +1,183 @@
+use super::{BranchShortcut, ShortcutCommand, PRIMARY_MODIFIERS, REMOTE_MODIFIERS};
+use crate::menu::MenuAction;
+use eframe::egui::{Key, KeyboardShortcut, Modifiers};
+
+pub fn catalog() -> &'static [ShortcutCommand] {
+    use BranchShortcut as B;
+    use Key::*;
+    use MenuAction::*;
+
+    const CTRL: Modifiers = Modifiers::CTRL;
+    const ALT: Modifiers = Modifiers::ALT;
+    const NONE: Modifiers = Modifiers::NONE;
+    const CTRL_SHIFT: Modifiers = Modifiers::CTRL.plus(Modifiers::SHIFT);
+    const ALT_SHIFT: Modifiers = REMOTE_MODIFIERS.plus(Modifiers::SHIFT);
+    const PRIMARY_SHIFT: Modifiers = PRIMARY_MODIFIERS.plus(Modifiers::SHIFT);
+
+    const REPO: &str = "shortcut_category.repository";
+    const TOOLS: &str = "shortcut_category.tools";
+    const HELP: &str = "shortcut_category.help";
+    const VIEW: &str = "shortcut_category.view";
+    const WINDOW: &str = "shortcut_category.window";
+    const REMOTE: &str = "shortcut_category.remote";
+    const LOCAL: &str = "shortcut_category.local";
+    const BRANCH: &str = "shortcut_category.branch";
+    const QUERY: &str = "shortcut_category.query";
+
+    const fn menu(
+        id: &'static str,
+        category_key: &'static str,
+        action: MenuAction,
+    ) -> ShortcutCommand {
+        ShortcutCommand {
+            id,
+            category_key,
+            menu_action: Some(action),
+            branch: None,
+            default: None,
+        }
+    }
+
+    const fn menu_key(
+        id: &'static str,
+        category_key: &'static str,
+        action: MenuAction,
+        modifiers: Modifiers,
+        key: Key,
+    ) -> ShortcutCommand {
+        ShortcutCommand {
+            id,
+            category_key,
+            menu_action: Some(action),
+            branch: None,
+            default: Some(KeyboardShortcut::new(modifiers, key)),
+        }
+    }
+
+    const fn branch(id: &'static str, action: BranchShortcut) -> ShortcutCommand {
+        ShortcutCommand {
+            id,
+            category_key: BRANCH,
+            menu_action: None,
+            branch: Some(action),
+            default: None,
+        }
+    }
+
+    const fn branch_key(
+        id: &'static str,
+        action: BranchShortcut,
+        modifiers: Modifiers,
+        key: Key,
+    ) -> ShortcutCommand {
+        ShortcutCommand {
+            id,
+            category_key: BRANCH,
+            menu_action: None,
+            branch: Some(action),
+            default: Some(KeyboardShortcut::new(modifiers, key)),
+        }
+    }
+
+    static CATALOG: &[ShortcutCommand] = &[
+        menu_key("repository.new_window", REPO, NewWindow, CTRL_SHIFT, N),
+        menu_key("repository.add_or_create", REPO, Open, CTRL, O),
+        menu_key("repository.clone", REPO, Clone, CTRL_SHIFT, O),
+        menu("repository.add_group", REPO, AddGroup),
+        menu("repository.search", REPO, SearchRepositories),
+        menu_key(
+            "repository.close_repository",
+            REPO,
+            CloseRepository,
+            CTRL,
+            W,
+        ),
+        menu("repository.add_worktree", REPO, AddWorktree),
+        menu("repository.remove_worktree", REPO, RemoveWorktree),
+        menu("repository.prune_worktrees", REPO, PruneWorktrees),
+        menu("repository.submodules", REPO, Submodules),
+        menu("repository.edit_config", REPO, EditRepositoryConfig),
+        menu("repository.edit_user_config", REPO, EditUserConfig),
+        menu_key("repository.settings", REPO, RepositorySettings, ALT, Enter),
+        menu_key("repository.close", REPO, Close, CTRL, F4),
+        menu_key("repository.exit", REPO, Exit, ALT, X),
+        menu_key("tools.preferences", TOOLS, Preferences, CTRL, Comma),
+        menu("tools.light_theme", TOOLS, LightTheme),
+        menu("tools.dark_theme", TOOLS, DarkTheme),
+        menu("help.about", HELP, About),
+        menu_key("view.refresh", VIEW, Refresh, NONE, F5),
+        menu("window.maximize", WINDOW, MaximizeWindow),
+        menu("window.minimize", WINDOW, MinimizeWindow),
+        menu_key("window.full_screen", WINDOW, FullScreen, NONE, F11),
+        menu_key("remote.fetch", REMOTE, Fetch, ALT_SHIFT, PageDown),
+        menu_key("remote.pull", REMOTE, Pull, REMOTE_MODIFIERS, PageDown),
+        menu_key("remote.push", REMOTE, Push, REMOTE_MODIFIERS, PageUp),
+        menu("remote.push_tag", REMOTE, PushTag),
+        menu("remote.manage", REMOTE, ManageRemotes),
+        menu_key("local.stage", LOCAL, Stage, CTRL, T),
+        menu_key("local.unstage", LOCAL, Unstage, CTRL_SHIFT, T),
+        menu_key("local.commit", LOCAL, Commit, CTRL, K),
+        menu("local.lfs_install", LOCAL, LfsInstall),
+        menu("local.lfs_track", LOCAL, LfsTrack),
+        menu("local.lfs_lock", LOCAL, LfsLock),
+        menu("local.lfs_unlock", LOCAL, LfsUnlock),
+        menu("local.lfs_prune", LOCAL, LfsPrune),
+        menu("local.discard", LOCAL, Discard),
+        menu_key("local.stashes", LOCAL, Stashes, CTRL, S),
+        menu_key("branch.create", BRANCH, CreateBranch, NONE, F7),
+        menu("branch.switch", BRANCH, SwitchBranch),
+        menu("branch.delete", BRANCH, DeleteBranch),
+        menu("branch.merge_picker", BRANCH, Merge),
+        menu("branch.rebase_picker", BRANCH, Rebase),
+        menu("branch.git_flow", BRANCH, GitFlow),
+        menu("branch.git_flow_start_feature", BRANCH, GitFlowStartFeature),
+        menu(
+            "branch.git_flow_integrate_develop",
+            BRANCH,
+            GitFlowIntegrateDevelop,
+        ),
+        menu(
+            "branch.git_flow_finish_feature",
+            BRANCH,
+            GitFlowFinishFeature,
+        ),
+        menu("branch.git_flow_start_hotfix", BRANCH, GitFlowStartHotfix),
+        menu("branch.git_flow_finish_hotfix", BRANCH, GitFlowFinishHotfix),
+        menu("branch.git_flow_start_release", BRANCH, GitFlowStartRelease),
+        menu(
+            "branch.git_flow_finish_release",
+            BRANCH,
+            GitFlowFinishRelease,
+        ),
+        menu("branch.git_flow_start_support", BRANCH, GitFlowStartSupport),
+        menu("branch.git_flow_configure", BRANCH, GitFlowConfigure),
+        menu_key("query.reload_history", QUERY, ReloadHistory, CTRL_SHIFT, F5),
+        branch_key("branch.check_out", B::CheckOut, PRIMARY_MODIFIERS, G),
+        branch_key("branch.merge", B::Merge, PRIMARY_MODIFIERS, M),
+        branch_key(
+            "branch.rebase_head_to",
+            B::RebaseHeadTo,
+            PRIMARY_MODIFIERS,
+            D,
+        ),
+        branch_key("branch.push", B::Push, REMOTE_MODIFIERS, PageUp),
+        branch_key("branch.push_to", B::PushTo, ALT_SHIFT, PageUp),
+        branch_key("branch.log", B::Log, PRIMARY_MODIFIERS, L),
+        branch_key("branch.reset", B::Reset, PRIMARY_MODIFIERS, R),
+        branch_key("branch.reset_advanced", B::ResetAdvanced, PRIMARY_SHIFT, R),
+        ShortcutCommand {
+            id: "branch.rename",
+            category_key: BRANCH,
+            menu_action: Some(RenameBranch),
+            branch: Some(B::Rename),
+            default: Some(KeyboardShortcut::new(NONE, F2)),
+        },
+        branch_key("branch.copy", B::Copy, PRIMARY_MODIFIERS, C),
+        branch("branch.fast_forward", B::FastForward),
+        branch("branch.set_tracking", B::SetTracking),
+        branch("branch.stop_tracking", B::StopTracking),
+        branch("branch.copy_message", B::CopyMessage),
+        branch("branch.copy_id", B::CopyId),
+    ];
+    CATALOG
+}

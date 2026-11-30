@@ -1,0 +1,306 @@
+use super::{repositories, Action, RepositoryDialog, RepositoryJob, SannyGitApp};
+use crate::theme::ThemeChoice;
+
+impl SannyGitApp {
+    pub fn menu_action_enabled(&self, action: crate::menu::MenuAction) -> bool {
+        use crate::menu::MenuAction;
+        match action {
+            MenuAction::NewWindow
+            | MenuAction::AddGroup
+            | MenuAction::Clone
+            | MenuAction::SearchRepositories
+            | MenuAction::EditUserConfig => !self.busy(),
+            MenuAction::CloseRepository
+            | MenuAction::AddWorktree
+            | MenuAction::Submodules
+            | MenuAction::GitFlow
+            | MenuAction::GitFlowConfigure
+            | MenuAction::RepositorySettings
+            | MenuAction::EditRepositoryConfig => {
+                !self.busy()
+                    && self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                        .is_some()
+            }
+            MenuAction::LfsInstall => self.lfs_install_blocker().is_none(),
+            MenuAction::LfsTrack => self.lfs_track_blocker().is_none(),
+            MenuAction::LfsLock => self.lfs_lock_blocker().is_none(),
+            MenuAction::LfsUnlock => self.lfs_unlock_blocker().is_none(),
+            MenuAction::LfsPrune => self.lfs_prune_blocker().is_none(),
+            MenuAction::GitFlowStartFeature => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(|state| state.initialized)
+            }
+            MenuAction::GitFlowIntegrateDevelop => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(crate::gitflow::GitFlowState::on_feature_branch)
+            }
+            MenuAction::GitFlowFinishFeature => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.initialized && state.has_active(crate::gitflow::FlowKind::Feature)
+                    })
+            }
+            MenuAction::GitFlowStartHotfix
+            | MenuAction::GitFlowStartRelease
+            | MenuAction::GitFlowStartSupport => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(crate::gitflow::GitFlowState::is_full)
+            }
+            MenuAction::GitFlowFinishHotfix => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.is_full() && state.has_active(crate::gitflow::FlowKind::Hotfix)
+                    })
+            }
+            MenuAction::GitFlowFinishRelease => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.is_full() && state.has_active(crate::gitflow::FlowKind::Release)
+                    })
+            }
+            MenuAction::RemoveWorktree | MenuAction::PruneWorktrees => {
+                !self.busy()
+                    && self.manager.worktree_availability.as_ref().is_some_and(
+                        |(path, remove, prune)| {
+                            self.repository_list
+                                .repositories
+                                .get(self.repository_list.selected_repository)
+                                .is_some_and(|r| crate::repository::same_path(&r.path, path))
+                                && if action == MenuAction::RemoveWorktree {
+                                    *remove
+                                } else {
+                                    *prune
+                                }
+                        },
+                    )
+            }
+            MenuAction::Open
+            | MenuAction::Preferences
+            | MenuAction::LightTheme
+            | MenuAction::DarkTheme
+            | MenuAction::MaximizeWindow
+            | MenuAction::MinimizeWindow
+            | MenuAction::FullScreen
+            | MenuAction::Close
+            | MenuAction::Exit
+            | MenuAction::About => true,
+            MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
+            MenuAction::Stage => self.selected_staging_allowed(true),
+            MenuAction::Unstage => self.selected_staging_allowed(false),
+            MenuAction::Commit => self.commit_blocker().is_none(),
+            MenuAction::CreateBranch => {
+                self.allows(Action::RefsCurrent) && self.branches.branch_head_exists
+            }
+            MenuAction::SwitchBranch => self.switch_branch_blocker().is_none(),
+            MenuAction::RenameBranch => self
+                .rename_branch_target_blocker(&self.branches.selected_branch)
+                .is_none(),
+            MenuAction::DeleteBranch => self.delete_branch_blocker().is_none(),
+            MenuAction::PushTag => self.push_tag_blocker().is_none(),
+            MenuAction::ManageRemotes => self.remote_allowed(),
+            MenuAction::Discard => self.discard_blocker().is_none(),
+            MenuAction::Stashes => self.stash_allowed(),
+            MenuAction::Merge => self.merge_allowed(),
+            MenuAction::Rebase => self.merge_allowed(),
+            MenuAction::Fetch | MenuAction::Pull | MenuAction::Push => self.remote_allowed(),
+        }
+    }
+
+    pub fn handle_menu_action(
+        &mut self,
+        action: crate::menu::MenuAction,
+        context: &eframe::egui::Context,
+    ) {
+        if !self.menu_action_enabled(action) {
+            return;
+        }
+        use crate::menu::MenuAction;
+        match action {
+            MenuAction::NewWindow => self.run_repository_job(RepositoryJob::NewWindow),
+            MenuAction::MaximizeWindow => {
+                context.send_viewport_cmd(eframe::egui::ViewportCommand::Maximized(true))
+            }
+            MenuAction::MinimizeWindow => {
+                context.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(true))
+            }
+            MenuAction::FullScreen => {
+                let fullscreen =
+                    context.input(|input| input.viewport().fullscreen.unwrap_or(false));
+                context.send_viewport_cmd(eframe::egui::ViewportCommand::Fullscreen(!fullscreen));
+            }
+            MenuAction::AddGroup => self.manager.dialog = Some(RepositoryDialog::Group),
+            MenuAction::Clone => {
+                self.manager.clone_step = 0;
+                self.manager.dialog = Some(RepositoryDialog::Clone);
+            }
+            MenuAction::SearchRepositories => self.manager.dialog = Some(RepositoryDialog::Search),
+            MenuAction::CloseRepository => self.close_repository(false),
+            MenuAction::AddWorktree => {
+                self.run_repository_job(RepositoryJob::PrepareAddWorktree);
+            }
+            MenuAction::RemoveWorktree => {
+                self.manager.dialog = Some(RepositoryDialog::Worktrees);
+                self.manager.confirm_remove = false;
+                self.run_repository_job(RepositoryJob::ListWorktrees);
+            }
+            MenuAction::PruneWorktrees => {
+                self.manager.dialog = Some(RepositoryDialog::Prune);
+                self.manager.prune_preview = None;
+                self.run_repository_job(RepositoryJob::PreviewPrune);
+            }
+            MenuAction::Submodules => {
+                self.manager.dialog = Some(RepositoryDialog::Submodules);
+                self.manager.submodules_loaded = false;
+                self.manager.submodules.clear();
+                self.manager.selected_submodule = None;
+                self.manager.confirm_reset_submodule = false;
+                self.run_repository_job(RepositoryJob::ListSubmodules);
+            }
+            MenuAction::LfsInstall => self.open_lfs_install_dialog(),
+            MenuAction::LfsTrack => self.open_lfs_track_dialog(),
+            MenuAction::LfsLock => self.lock_selected_lfs_files(),
+            MenuAction::LfsUnlock => self.unlock_selected_lfs_files(),
+            MenuAction::LfsPrune => self.open_lfs_prune_dialog(),
+            MenuAction::GitFlow => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::Overview)
+            }
+            MenuAction::GitFlowStartFeature => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Feature),
+            ),
+            MenuAction::GitFlowIntegrateDevelop => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::IntegrateDevelop)
+            }
+            MenuAction::GitFlowFinishFeature => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Feature),
+            ),
+            MenuAction::GitFlowStartHotfix => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Hotfix),
+            ),
+            MenuAction::GitFlowFinishHotfix => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Hotfix),
+            ),
+            MenuAction::GitFlowStartRelease => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Release),
+            ),
+            MenuAction::GitFlowFinishRelease => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Release),
+            ),
+            MenuAction::GitFlowStartSupport => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Support),
+            ),
+            MenuAction::GitFlowConfigure => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::Configure)
+            }
+            MenuAction::RepositorySettings => {
+                self.manager.dialog = Some(RepositoryDialog::Settings);
+                self.manager.settings = None;
+                self.run_repository_job(RepositoryJob::LoadSettings);
+            }
+            MenuAction::EditRepositoryConfig => {
+                self.run_repository_job(RepositoryJob::EditConfig { global: false })
+            }
+            MenuAction::EditUserConfig => {
+                self.run_repository_job(RepositoryJob::EditConfig { global: true })
+            }
+            MenuAction::Open => self.repository_list.open_dialog = true,
+            MenuAction::Refresh => self.refresh(),
+            MenuAction::Stage => self.set_selected_staged(true),
+            MenuAction::Unstage => self.set_selected_staged(false),
+            MenuAction::Commit => self.create_commit(),
+            MenuAction::DeleteBranch => self.open_delete_branch(),
+            MenuAction::PushTag => self.open_push_tag(),
+            MenuAction::ManageRemotes => self.open_remote_manager(),
+            MenuAction::Discard => self.open_discard(),
+            MenuAction::Stashes => self.open_stashes(),
+            MenuAction::Merge => self.open_merge(),
+            MenuAction::Rebase => self.open_rebase(),
+            MenuAction::CreateBranch => self.branches.branch_dialog_open = true,
+            MenuAction::SwitchBranch => self.switch_branch(),
+            MenuAction::RenameBranch => self.open_rename_branch(),
+            MenuAction::Fetch => self.open_remote(crate::remotes::Operation::Fetch),
+            MenuAction::Pull => self.open_remote(crate::remotes::Operation::Pull),
+            MenuAction::Push => self.open_remote(crate::remotes::Operation::Push),
+            MenuAction::ReloadHistory => self.reload_history(),
+            MenuAction::Preferences => self.open_settings(),
+            MenuAction::LightTheme => {
+                self.settings.preferences.follow_system_theme = false;
+                self.settings.theme = ThemeChoice::Light;
+            }
+            MenuAction::DarkTheme => {
+                self.settings.preferences.follow_system_theme = false;
+                self.settings.theme = ThemeChoice::Dark;
+            }
+            MenuAction::Close | MenuAction::Exit => {
+                context.send_viewport_cmd(eframe::egui::ViewportCommand::Close)
+            }
+            MenuAction::About => self.dialogs.about_dialog = true,
+        }
+        context.request_repaint();
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn handle_shortcuts(&mut self, context: &eframe::egui::Context) {
+        use crate::menu::MenuAction;
+        use crate::shortcuts::ShortcutBindings;
+        use eframe::egui::Event;
+
+        if self.modal_dialog_open()
+            || self.history_window().commit_details_open
+            || context.memory(|memory| memory.top_modal_layer().is_some())
+            || eframe::egui::Popup::is_any_open(context)
+        {
+            return;
+        }
+        let editing = context.text_edit_focused();
+        let commit_editor = context
+            .memory(|memory| memory.focused() == Some(eframe::egui::Id::unique("commit.message")));
+        let mut selected = None;
+        context.input_mut(|input| {
+            input.events.retain(|event| {
+                let Event::Key {
+                    key,
+                    modifiers,
+                    pressed: true,
+                    repeat,
+                    ..
+                } = event
+                else {
+                    return true;
+                };
+                let bindings: &ShortcutBindings = &self.settings.preferences.shortcuts;
+                if !editing && crate::ui::branch_shortcut_handles(self, *key, *modifiers) {
+                    return true;
+                }
+                let Some(action) = ShortcutBindings::menu_actions_with_shortcuts().find(|action| {
+                    bindings.menu_action(*action).is_some_and(|shortcut| {
+                        shortcut.logical_key == *key && modifiers.matches_exact(shortcut.modifiers)
+                    })
+                }) else {
+                    return true;
+                };
+                if editing
+                    && action != MenuAction::FullScreen
+                    && !(action == MenuAction::Commit && commit_editor)
+                {
+                    return true;
+                }
+                if !repeat && selected.is_none() && self.menu_action_enabled(action) {
+                    selected = Some(action);
+                }
+                false
+            });
+        });
+        if let Some(action) = selected {
+            self.handle_menu_action(action, context);
+        }
+    }
+}

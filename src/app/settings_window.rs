@@ -1,0 +1,339 @@
+use std::collections::BTreeMap;
+
+use super::tasks::TaskHandle;
+use super::SannyGitApp;
+use crate::{
+    git,
+    theme::{InterfaceStyle, ThemeChoice},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsPage {
+    General,
+    Appearance,
+    DateTime,
+    Logging,
+    Git,
+    Remote,
+    ExternalTools,
+    Llm,
+    CommitMessages,
+    CommitContext,
+    KeyboardShortcuts,
+}
+
+#[derive(Clone, Default)]
+pub struct LlmSettings {
+    pub config: crate::llm::Config,
+    pub api_key_dirty: bool,
+    pub secret_error: Option<String>,
+}
+
+impl LlmSettings {
+    pub fn save_secret(
+        &self,
+        previous: &crate::llm::Config,
+        repository: Option<&str>,
+    ) -> Result<(), String> {
+        if self.secret_changed(previous) {
+            crate::llm::save_api_key(&self.config, repository)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn secret_changed(&self, previous: &crate::llm::Config) -> bool {
+        let config = &self.config;
+        // An unloaded key is empty in the draft. Preserve it when only the
+        // model, endpoint or other preferences change; never read it to save.
+        self.api_key_dirty
+            || (!config.store_api_key && previous.store_api_key)
+            || (!config.api_key.is_empty()
+                && (config.store_api_key != previous.store_api_key
+                    || config.endpoint != previous.endpoint
+                    || config.model != previous.model))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AiConnectionStatus {
+    Unknown,
+    Checking,
+    SignedOut,
+    ChangingSession,
+    Connected,
+    Failed,
+}
+
+#[derive(Clone)]
+pub(super) struct GlobalAiConnectionSnapshot {
+    pub(super) chatgpt_subscription: bool,
+    pub(super) subscription_provider: crate::llm::SubscriptionProvider,
+    pub(super) subscription_models:
+        std::collections::BTreeMap<String, crate::llm::SubscriptionModelSettings>,
+}
+
+impl From<&crate::llm::Config> for GlobalAiConnectionSnapshot {
+    fn from(config: &crate::llm::Config) -> Self {
+        Self {
+            chatgpt_subscription: config.chatgpt_subscription,
+            subscription_provider: config.subscription_provider,
+            subscription_models: config.subscription_models.clone(),
+        }
+    }
+}
+
+pub struct SettingsWindow {
+    pub open: bool,
+    pub(super) resume_after_ai_action: bool,
+    pub(super) global_ai_connection_snapshot: Option<GlobalAiConnectionSnapshot>,
+    pub initial_position_set: bool,
+    pub initial_position: Option<eframe::egui::Pos2>,
+    pub needs_reveal: bool,
+    pub page: SettingsPage,
+    pub theme: ThemeChoice,
+    pub preferences: crate::preferences::Preferences,
+    pub interface_style: InterfaceStyle,
+    pub auto_fetch: bool,
+    pub skip_push_confirmation: bool,
+    pub restore_all_confirmations: bool,
+    pub llm: LlmSettings,
+    pub llm_repositories: BTreeMap<String, LlmSettings>,
+    pub llm_instructions: BTreeMap<String, String>,
+    pub llm_repository: Option<String>,
+    pub chatgpt_status: AiConnectionStatus,
+    pub(super) chatgpt_status_reader: Option<TaskHandle<Result<bool, String>>>,
+    pub copilot_status: AiConnectionStatus,
+    pub(super) copilot_status_reader: Option<TaskHandle<Result<bool, String>>>,
+    pub chatgpt_models: Vec<crate::llm::chatgpt::Model>,
+    pub(super) chatgpt_models_reader:
+        Option<TaskHandle<Result<Vec<crate::llm::chatgpt::Model>, String>>>,
+    pub chatgpt_models_attempted: bool,
+    pub shortcut_filter: String,
+    pub shortcut_selected: Option<String>,
+    pub shortcut_assign_text: String,
+    pub shortcut_pending: Option<eframe::egui::KeyboardShortcut>,
+    pub shortcut_conflict: Option<ShortcutConflict>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShortcutConflict {
+    pub command_id: String,
+    pub shortcut: eframe::egui::KeyboardShortcut,
+    pub others: Vec<String>,
+}
+
+impl SettingsWindow {
+    pub(super) fn new(theme: ThemeChoice) -> Self {
+        Self {
+            open: false,
+            resume_after_ai_action: false,
+            global_ai_connection_snapshot: None,
+            initial_position_set: false,
+            initial_position: None,
+            needs_reveal: false,
+            page: SettingsPage::Appearance,
+            theme,
+            preferences: crate::preferences::Preferences {
+                follow_system_theme: false,
+                ..Default::default()
+            },
+            interface_style: InterfaceStyle::default(),
+            auto_fetch: true,
+            skip_push_confirmation: false,
+            restore_all_confirmations: false,
+            llm: LlmSettings::default(),
+            llm_repositories: BTreeMap::new(),
+            llm_instructions: BTreeMap::new(),
+            llm_repository: None,
+            chatgpt_status: AiConnectionStatus::Unknown,
+            chatgpt_status_reader: None,
+            copilot_status: AiConnectionStatus::Unknown,
+            copilot_status_reader: None,
+            chatgpt_models: Vec::new(),
+            chatgpt_models_reader: None,
+            chatgpt_models_attempted: false,
+            shortcut_filter: String::new(),
+            shortcut_selected: None,
+            shortcut_assign_text: String::new(),
+            shortcut_pending: None,
+            shortcut_conflict: None,
+        }
+    }
+}
+
+impl SannyGitApp {
+    pub fn open_settings(&mut self) {
+        if self
+            .settings
+            .settings_window
+            .chatgpt_models_reader
+            .is_none()
+        {
+            self.settings.settings_window.chatgpt_models_attempted = false;
+        }
+        if !std::mem::take(&mut self.settings.settings_window.resume_after_ai_action) {
+            self.load_settings_draft();
+        }
+        self.settings.settings_window.llm_repository = None;
+        self.settings.settings_window.initial_position_set = false;
+        self.settings.settings_window.initial_position = None;
+        self.settings.settings_window.needs_reveal = true;
+        self.settings.settings_window.open = true;
+    }
+
+    fn load_settings_draft(&mut self) {
+        self.settings.settings_window.shortcut_filter.clear();
+        self.settings.settings_window.shortcut_selected = None;
+        self.settings.settings_window.shortcut_assign_text.clear();
+        self.settings.settings_window.shortcut_pending = None;
+        self.settings.settings_window.shortcut_conflict = None;
+        self.settings.settings_window.preferences = self.settings.preferences.clone();
+        if self
+            .settings
+            .settings_window
+            .preferences
+            .git_executable
+            .is_empty()
+        {
+            if let Some(path) = git::find_executable() {
+                self.settings.settings_window.preferences.git_executable =
+                    path.to_string_lossy().into_owned();
+            }
+        }
+        self.settings.settings_window.interface_style = self.settings.interface_style;
+        self.settings.settings_window.theme = self.settings.theme;
+        self.settings.settings_window.auto_fetch = self.tracking.auto_fetch;
+        self.settings.settings_window.skip_push_confirmation = self.settings.skip_push_confirmation;
+        self.settings.settings_window.restore_all_confirmations = false;
+        self.settings.settings_window.llm = LlmSettings {
+            config: self.settings.llm_config.clone(),
+            ..Default::default()
+        };
+        self.settings.settings_window.llm_repositories = self
+            .settings
+            .repository_llm_configs
+            .iter()
+            .map(|(path, config)| {
+                (
+                    path.clone(),
+                    LlmSettings {
+                        config: config.clone(),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect();
+        self.settings.settings_window.llm_instructions =
+            self.settings.repository_llm_instructions.clone();
+        // The prompt tab tracks overrides by their dedicated map entry; mirror
+        // per-repository configs saved before the instructions were split out.
+        for (path, config) in &self.settings.repository_llm_configs {
+            if config.instructions != self.settings.llm_config.instructions {
+                self.settings
+                    .settings_window
+                    .llm_instructions
+                    .entry(path.clone())
+                    .or_insert_with(|| config.instructions.clone());
+            }
+        }
+        self.settings.settings_window.global_ai_connection_snapshot =
+            Some((&self.settings.llm_config).into());
+    }
+
+    pub(crate) fn strip_repository_connection_mode(
+        config: &mut crate::llm::Config,
+        global: &crate::llm::Config,
+    ) {
+        config.chatgpt_subscription = false;
+        if !global.chatgpt_subscription {
+            config.subscription_models.clear();
+        }
+    }
+
+    pub(crate) fn repository_model_matches_global(
+        repo: &crate::llm::Config,
+        global: &crate::llm::Config,
+    ) -> bool {
+        let mut repo = repo.clone();
+        Self::strip_repository_connection_mode(&mut repo, global);
+        let models = if global.chatgpt_subscription {
+            repo.subscription_models == global.subscription_models
+        } else {
+            repo.endpoint == global.endpoint
+                && repo.model == global.model
+                && repo.store_api_key == global.store_api_key
+        };
+        models && repo.commit_context_matches(global)
+    }
+
+    pub(crate) fn sync_global_ai_connection_from_draft(&mut self) {
+        let draft = &self.settings.settings_window.llm.config;
+        self.settings.llm_config.chatgpt_subscription = draft.chatgpt_subscription;
+        self.settings.llm_config.subscription_provider = draft.subscription_provider;
+        if draft.chatgpt_subscription {
+            self.settings
+                .llm_config
+                .subscription_models
+                .clone_from(&draft.subscription_models);
+        }
+        for config in self.settings.repository_llm_configs.values_mut() {
+            Self::strip_repository_connection_mode(config, &self.settings.llm_config);
+        }
+    }
+
+    pub(crate) fn revert_global_ai_connection(&mut self) {
+        let Some(snapshot) = self
+            .settings
+            .settings_window
+            .global_ai_connection_snapshot
+            .clone()
+        else {
+            return;
+        };
+        self.settings.llm_config.chatgpt_subscription = snapshot.chatgpt_subscription;
+        self.settings.llm_config.subscription_provider = snapshot.subscription_provider;
+        self.settings.llm_config.subscription_models = snapshot.subscription_models;
+        for config in self.settings.repository_llm_configs.values_mut() {
+            Self::strip_repository_connection_mode(config, &self.settings.llm_config);
+        }
+    }
+
+    pub(crate) fn discard_unsaved_global_ai_connection(&mut self) {
+        self.revert_global_ai_connection();
+        self.settings.settings_window.global_ai_connection_snapshot = None;
+    }
+
+    pub(crate) fn commit_global_ai_connection_session(&mut self) {
+        self.settings.settings_window.global_ai_connection_snapshot = None;
+    }
+
+    /// Subscription mode captured when settings opened. While this is set, the
+    /// live config may already follow the dialog draft.
+    pub(crate) fn applied_ai_connection(&self) -> Option<(bool, crate::llm::SubscriptionProvider)> {
+        self.settings
+            .settings_window
+            .global_ai_connection_snapshot
+            .as_ref()
+            .map(|snapshot| {
+                (
+                    snapshot.chatgpt_subscription,
+                    snapshot.subscription_provider,
+                )
+            })
+    }
+
+    pub fn open_repository_llm_settings(&mut self) {
+        let Some(path) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|repository| repository.path.clone())
+        else {
+            return;
+        };
+        self.settings.settings_window.resume_after_ai_action = false;
+        self.open_settings();
+        self.settings.settings_window.page = SettingsPage::Llm;
+        self.settings.settings_window.llm_repository = Some(path);
+    }
+}

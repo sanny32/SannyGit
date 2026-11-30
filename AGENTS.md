@@ -65,6 +65,12 @@ Project dependency versions take precedence over older skill examples.
   practical solution.
 - Follow the existing style and idiomatic Rust. Avoid unnecessary abstractions,
   duplication, and refactoring unrelated to the task.
+- Keep production Rust source files under `src/` at or below 500 lines (and
+  never let a production file grow toward 1,000 lines). When a change would
+  push a file past 500 lines, extract cohesive responsibilities into submodules
+  and move inline `#[cfg(test)] mod tests` blocks into a sibling `tests.rs`
+  file. Standalone test files (`tests.rs` and `tests/`) are exempt from this
+  line limit.
 - Maintain compatibility with Rust 1.95. Do not upgrade dependencies or add
   libraries unless the current task requires them.
 - Handle errors explicitly. Do not use `unwrap()` or `expect()` for recoverable

@@ -1,0 +1,161 @@
+use super::*;
+use crate::{
+    preferences::{FileDoubleClick, Preferences as AppPreferences},
+    repository::{BookmarkPreferences as RepositoryPreferences, RepositoryGroup},
+};
+
+fn temporary_dir(label: &str) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "sannygit-persistence-{label}-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn missing_documents_use_defaults_without_losing_existing_documents() {
+    let dir = temporary_dir("missing");
+    assert!(read_json::<AppPreferences>(dir.join(PREFERENCES_FILE))
+        .unwrap()
+        .is_none());
+    let document = RepositoriesDocument {
+        paths: vec!["/kept".into()],
+        ..Default::default()
+    };
+    write_json(dir.join(REPOSITORIES_FILE), &document).unwrap();
+    let loaded = load_from_dirs(&dir, &dir).unwrap();
+    assert_eq!(loaded.repository_paths, vec!["/kept"]);
+    assert_eq!(loaded.preferences, AppPreferences::default());
+    assert_eq!(loaded.saved_theme, Some(ThemeChoice::Light));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn malformed_and_unreadable_documents_are_errors_not_defaults() {
+    let dir = temporary_dir("invalid");
+    let path = dir.join(PREFERENCES_FILE);
+    let contents = "{invalid private contents}";
+    fs::write(&path, contents).unwrap();
+    let error = match load_from_dirs(&dir, &dir) {
+        Err(error) => error,
+        Ok(_) => panic!("invalid document must not be silently replaced"),
+    };
+    assert!(error.contains(PREFERENCES_FILE));
+    assert!(!error.contains("private contents"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(read_json::<AppPreferences>(path).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn concurrent_writers_publish_complete_json_and_clean_temporary_files() {
+    let dir = temporary_dir("concurrent");
+    let path = dir.join("settings.json");
+    std::thread::scope(|scope| {
+        let writers: Vec<_> = (0..8)
+            .map(|writer| {
+                let path = &path;
+                scope.spawn(move || write_json(path.clone(), &vec![writer; 500]))
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap().unwrap();
+        }
+    });
+    let values: Vec<u32> = read_json(path).unwrap().unwrap();
+    assert_eq!(values.len(), 500);
+    assert!(values.iter().all(|value| *value == values[0]));
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn failed_publication_preserves_destination_and_removes_temporary_file() {
+    let dir = temporary_dir("publish-failure");
+    let target = dir.join("settings.json");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("keep"), "kept").unwrap();
+    assert!(write_json(target.clone(), &true).is_err());
+    assert_eq!(fs::read_to_string(target.join("keep")).unwrap(), "kept");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn json_round_trip_preferences() {
+    let preferences = AppPreferences {
+        file_double_click: FileDoubleClick::ToggleStage,
+        git_executable: "git".into(),
+        ..Default::default()
+    };
+    let dir = std::env::temp_dir().join(format!(
+        "sannygit-persist-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(PREFERENCES_FILE);
+    write_json(path.clone(), &preferences).unwrap();
+    let restored: AppPreferences = read_json(path).unwrap().unwrap();
+    assert_eq!(restored, preferences);
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn test_storage_uses_json_encoding() {
+    #[derive(Default)]
+    struct MemoryStorage(std::collections::BTreeMap<String, String>);
+    impl eframe::Storage for MemoryStorage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.to_owned(), value);
+        }
+        fn remove_string(&mut self, _: &str) {}
+        fn flush(&mut self) {}
+    }
+
+    let mut storage = MemoryStorage::default();
+    set_value(&mut storage, "sannygit.auto_fetch", &false);
+    let value: bool = get_value(&storage, "sannygit.auto_fetch").unwrap();
+    assert!(!value);
+    assert!(storage
+        .0
+        .get("sannygit.auto_fetch")
+        .unwrap()
+        .starts_with("false"));
+}
+
+#[test]
+fn repositories_document_keeps_bookmarks() {
+    let document = RepositoriesDocument {
+        paths: vec!["/a".into(), "/b".into()],
+        active: Some("/a".into()),
+        bookmarks: RepositoryPreferences {
+            groups: vec![RepositoryGroup {
+                name: "Team".into(),
+                paths: vec!["/a".into()],
+            }],
+            selected_group: Some("Team".into()),
+            ..Default::default()
+        },
+    };
+    let dir = std::env::temp_dir().join(format!("sannygit-repos-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(REPOSITORIES_FILE);
+    write_json(path.clone(), &document).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\"Team\""));
+    let restored: RepositoriesDocument = read_json(path).unwrap().unwrap();
+    assert_eq!(restored.paths, document.paths);
+    assert_eq!(restored.bookmarks.groups[0].name, "Team");
+    fs::remove_dir_all(dir).ok();
+}
