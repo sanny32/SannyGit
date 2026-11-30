@@ -318,7 +318,10 @@ pub const MENUS: &[Menu] = &[
                 "menu.submodule",
                 &[
                     action("menu.submodule_initialize", MenuAction::SubmoduleInitialize),
-                    action("menu.submodule_synchronize", MenuAction::SubmoduleSynchronize),
+                    action(
+                        "menu.submodule_synchronize",
+                        MenuAction::SubmoduleSynchronize,
+                    ),
                     action("menu.submodule_reset", MenuAction::SubmoduleReset),
                     separator(),
                     action("menu.submodule_add", MenuAction::SubmoduleAdd),
