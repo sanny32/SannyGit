@@ -152,7 +152,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     app.repositories
                         .iter()
                         .enumerate()
-                        .find(|(_, r)| r.path == *fav_path)
+                        .find(|(_, r)| crate::repository::same_path(&r.path, fav_path))
                 })
                 .collect();
             if !favorite_repositories.is_empty() {
@@ -377,7 +377,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 if app
                     .repositories
                     .get(app.selected_repository)
-                    .is_some_and(|repository| repository.path == path)
+                    .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
                 {
                     app.handle_menu_action(action, ui.ctx());
                 }
@@ -755,9 +755,9 @@ fn repository_row_in_section(
         .map(String::as_str)
         .unwrap_or(repository.name.as_str());
     let modern = palette.panel_radius > 0;
-    let selected_row = highlighted
-        .as_deref()
-        .map_or(active, |path| path == repository.path);
+    let selected_row = highlighted.as_deref().map_or(active, |path| {
+        crate::repository::same_path(path, &repository.path)
+    });
     let icon_color =
         if active && branch_status.is_some_and(|(badge, _, _)| badge.contains(['↑', '↓'])) {
             palette.accent
@@ -1041,7 +1041,7 @@ fn is_favorite(preferences: &crate::repository::BookmarkPreferences, path: &str)
     preferences
         .favorites
         .iter()
-        .any(|candidate| candidate == path)
+        .any(|candidate| crate::repository::same_path(candidate, path))
 }
 
 /// `None` is the ungrouped section. Group membership follows bookmark paths.
@@ -1052,7 +1052,12 @@ fn repository_section(
     preferences
         .groups
         .iter()
-        .find(|group| group.paths.iter().any(|candidate| candidate == path))
+        .find(|group| {
+            group
+                .paths
+                .iter()
+                .any(|candidate| crate::repository::same_path(candidate, path))
+        })
         .map(|group| group.name.clone())
 }
 
@@ -1076,10 +1081,16 @@ fn reorder_favorite_repositories(
     if path == target {
         return false;
     }
-    let Some(from) = favorites.iter().position(|entry| entry == path) else {
+    let Some(from) = favorites
+        .iter()
+        .position(|entry| crate::repository::same_path(entry, path))
+    else {
         return false;
     };
-    let Some(target_at) = favorites.iter().position(|entry| entry == target) else {
+    let Some(target_at) = favorites
+        .iter()
+        .position(|entry| crate::repository::same_path(entry, target))
+    else {
         return false;
     };
     let mut dest = if before { target_at } else { target_at + 1 };
@@ -1118,13 +1129,13 @@ fn reorder_listed_repositories(
         .collect();
     let Some(from) = slots
         .iter()
-        .position(|&index| repositories[index].path == path)
+        .position(|&index| crate::repository::same_path(&repositories[index].path, path))
     else {
         return false;
     };
     let Some(target_at) = slots
         .iter()
-        .position(|&index| repositories[index].path == target)
+        .position(|&index| crate::repository::same_path(&repositories[index].path, target))
     else {
         return false;
     };
@@ -1150,7 +1161,7 @@ fn reorder_listed_repositories(
     if let Some(selected_path) = selected_path {
         if let Some(index) = repositories
             .iter()
-            .position(|repository| repository.path == selected_path)
+            .position(|repository| crate::repository::same_path(&repository.path, &selected_path))
         {
             *selected = index;
         }
@@ -1222,7 +1233,9 @@ fn repository_drag(
             if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
                 let before = pointer.y < response.rect.center().y;
                 repository_drop_line(ui, response.rect, before, palette.accent);
-                if drag.path != path && ui.input(|input| input.pointer.any_released()) {
+                if !crate::repository::same_path(&drag.path, path)
+                    && ui.input(|input| input.pointer.any_released())
+                {
                     ui.data_mut(|data| {
                         data.insert_temp(
                             repository_reorder_id(),

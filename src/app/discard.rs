@@ -161,7 +161,7 @@ impl SannyGitApp {
         if !self
             .repositories
             .get(self.selected_repository)
-            .is_some_and(|repo| repo.path == dialog.root)
+            .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
         }
@@ -215,11 +215,9 @@ impl SannyGitApp {
         path: String,
         result: Result<backend::Prepared, String>,
     ) {
-        let Some(dialog) = self
-            .discard_dialog
-            .as_mut()
-            .filter(|dialog| dialog.root == root && dialog.path == path)
-        else {
+        let Some(dialog) = self.discard_dialog.as_mut().filter(|dialog| {
+            crate::repository::same_path(&dialog.root, &root) && dialog.path == path
+        }) else {
             return;
         };
         match result {
@@ -235,11 +233,9 @@ impl SannyGitApp {
         paths: Vec<String>,
         result: Result<Vec<backend::Prepared>, String>,
     ) {
-        let Some(dialog) = self
-            .discard_dialog
-            .as_mut()
-            .filter(|dialog| dialog.root == root && dialog.paths == paths)
-        else {
+        let Some(dialog) = self.discard_dialog.as_mut().filter(|dialog| {
+            crate::repository::same_path(&dialog.root, &root) && dialog.paths == paths
+        }) else {
             return;
         };
         match result {

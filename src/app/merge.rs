@@ -293,7 +293,7 @@ impl SannyGitApp {
         let Some(dialog) = self
             .merge_dialog
             .as_mut()
-            .filter(|dialog| dialog.root == root)
+            .filter(|dialog| crate::repository::same_path(&dialog.root, &root))
         else {
             return;
         };

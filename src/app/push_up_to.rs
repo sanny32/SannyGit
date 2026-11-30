@@ -65,7 +65,7 @@ impl SannyGitApp {
         let Some(dialog) = self
             .push_up_to
             .as_mut()
-            .filter(|dialog| dialog.root == root)
+            .filter(|dialog| crate::repository::same_path(&dialog.root, &root))
         else {
             return;
         };
@@ -107,7 +107,7 @@ impl SannyGitApp {
         if !self
             .repositories
             .get(self.selected_repository)
-            .is_some_and(|repository| repository.path == dialog.root)
+            .is_some_and(|repository| crate::repository::same_path(&repository.path, &dialog.root))
         {
             return;
         }

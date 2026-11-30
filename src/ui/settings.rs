@@ -1337,7 +1337,7 @@ fn repository_ai_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, path
     let name = app
         .repositories
         .iter()
-        .find(|repository| repository.path == path)
+        .find(|repository| crate::repository::same_path(&repository.path, path))
         .map_or(path, |repository| repository.name.as_str());
     heading(ui, &crate::i18n::tr_msg("AI"));
     ui.label(

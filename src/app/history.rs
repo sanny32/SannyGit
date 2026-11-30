@@ -139,7 +139,7 @@ impl SannyGitApp {
     fn commit_preview_matches(&self, path: &str, hash: &str, generation: u64) -> bool {
         self.repositories
             .get(self.selected_repository)
-            .is_some_and(|repo| repo.path == path)
+            .is_some_and(|repo| crate::repository::same_path(&repo.path, path))
             && self.history.selected_commit.as_deref() == Some(hash)
             && self.history.commit_preview_generation == generation
     }
@@ -493,7 +493,7 @@ impl SannyGitApp {
         if !self
             .repositories
             .get(self.selected_repository)
-            .is_some_and(|repository| repository.path == path)
+            .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
             || self.history.history_all_branches != all
             || self.history.history_session.generation != generation
         {

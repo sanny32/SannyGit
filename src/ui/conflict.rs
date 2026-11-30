@@ -130,8 +130,12 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     let Some(dialog) = &mut app.conflict_dialog else {
         return;
     };
-    let repository_active =
-        repository.is_some_and(|repository| dialog.root == std::path::Path::new(&repository.path));
+    let repository_active = repository.is_some_and(|repository| {
+        dialog
+            .root
+            .to_str()
+            .is_some_and(|root| crate::repository::same_path(root, &repository.path))
+    });
     let mut save = false;
     let mut external_merge = false;
     let mut discard = false;

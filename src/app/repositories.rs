@@ -404,7 +404,7 @@ impl SannyGitApp {
                     if self
                         .repositories
                         .get(self.selected_repository)
-                        .is_some_and(|r| r.path == update.path)
+                        .is_some_and(|r| repository::same_path(&r.path, &update.path))
                     {
                         match update.result {
                             Ok((remove, prune)) => {
@@ -472,7 +472,7 @@ impl SannyGitApp {
         self.manager
             .gitflow_availability
             .as_ref()
-            .filter(|(path, _)| path == active_path)
+            .filter(|(path, _)| repository::same_path(path, active_path))
             .map(|(_, state)| state)
     }
 
@@ -484,7 +484,7 @@ impl SannyGitApp {
                     if self
                         .repositories
                         .get(self.selected_repository)
-                        .is_some_and(|r| r.path == update.path)
+                        .is_some_and(|r| repository::same_path(&r.path, &update.path))
                     {
                         match update.result {
                             Ok(state) => {
@@ -547,7 +547,7 @@ impl SannyGitApp {
         self.manager
             .lfs_availability
             .as_ref()
-            .filter(|(path, _)| path == active_path)
+            .filter(|(path, _)| repository::same_path(path, active_path))
             .map(|(_, availability)| availability)
     }
 
@@ -559,7 +559,7 @@ impl SannyGitApp {
                     if self
                         .repositories
                         .get(self.selected_repository)
-                        .is_some_and(|r| r.path == update.path)
+                        .is_some_and(|r| repository::same_path(&r.path, &update.path))
                     {
                         match update.result {
                             Ok(availability) => {
@@ -715,7 +715,11 @@ impl SannyGitApp {
         if let Some(receiver) = &self.manager.hosting_receiver {
             match receiver.poll_next() {
                 Some(Ok(update)) => {
-                    if self.repositories.iter().any(|r| r.path == update.path) {
+                    if self
+                        .repositories
+                        .iter()
+                        .any(|r| repository::same_path(&r.path, &update.path))
+                    {
                         // Keep the last known icon on read errors and retry later.
                         if let Ok(provider) = update.provider {
                             self.apply_repository_icon(&update.path, provider);
@@ -835,7 +839,11 @@ impl SannyGitApp {
     }
 
     fn apply_repository_branch(&mut self, update: BranchRead) {
-        if !self.repositories.iter().any(|r| r.path == update.path) {
+        if !self
+            .repositories
+            .iter()
+            .any(|r| repository::same_path(&r.path, &update.path))
+        {
             return;
         }
         if self
@@ -2182,7 +2190,7 @@ impl SannyGitApp {
         if !self
             .repositories
             .iter()
-            .any(|repository| repository.path == path)
+            .any(|repository| repository::same_path(&repository.path, path))
         {
             return;
         }
@@ -2191,7 +2199,7 @@ impl SannyGitApp {
             .preferences
             .favorites
             .iter()
-            .position(|favorite| favorite == path)
+            .position(|favorite| repository::same_path(favorite, path))
         {
             self.manager.preferences.favorites.remove(index);
             self.status = "Repository unmarked as a favorite".into();
@@ -2208,7 +2216,7 @@ impl SannyGitApp {
         let Some(repository) = self
             .repositories
             .iter()
-            .find(|repository| repository.path == path)
+            .find(|repository| repository::same_path(&repository.path, &path))
         else {
             return;
         };
@@ -2241,7 +2249,7 @@ impl SannyGitApp {
         let Some(repository) = self
             .repositories
             .iter_mut()
-            .find(|repository| repository.path == path)
+            .find(|repository| repository::same_path(&repository.path, &path))
         else {
             return;
         };
@@ -2264,7 +2272,7 @@ impl SannyGitApp {
 
     pub fn assign_group(&mut self, path: &str, group: Option<String>) {
         for entry in &mut self.manager.preferences.groups {
-            entry.paths.retain(|p| p != path);
+            entry.paths.retain(|p| !repository::same_path(p, path));
         }
         if let Some(group) = group {
             if let Some(entry) = self
@@ -2288,7 +2296,11 @@ impl SannyGitApp {
             .map(|r| (r.0.clone(), r.1.clone()))
             .collect();
         for (name, path) in paths {
-            if !self.repositories.iter().any(|r| r.path == path) {
+            if !self
+                .repositories
+                .iter()
+                .any(|r| repository::same_path(&r.path, &path))
+            {
                 self.repositories.push(crate::models::Repository {
                     name,
                     path: path.clone(),
@@ -2302,7 +2314,12 @@ impl SannyGitApp {
     }
 
     pub fn request_remove_repository(&mut self, path: String) {
-        if self.busy() || !self.repositories.iter().any(|r| r.path == path) {
+        if self.busy()
+            || !self
+                .repositories
+                .iter()
+                .any(|r| repository::same_path(&r.path, &path))
+        {
             return;
         }
         self.manager.repository_to_remove = Some(path);
@@ -2317,7 +2334,11 @@ impl SannyGitApp {
             return;
         };
         self.manager.dialog = None;
-        let Some(index) = self.repositories.iter().position(|r| r.path == path) else {
+        let Some(index) = self
+            .repositories
+            .iter()
+            .position(|r| repository::same_path(&r.path, &path))
+        else {
             return;
         };
         if self.selected_repository == index {
@@ -2330,7 +2351,7 @@ impl SannyGitApp {
         self.manager
             .preferences
             .favorites
-            .retain(|favorite| favorite != &path);
+            .retain(|favorite| !repository::same_path(favorite, &path));
         self.manager.preferences.names.remove(&path);
         self.commit.commit_drafts.remove(&path);
         self.manager.hosting.remove(&path);
@@ -3292,7 +3313,10 @@ mod tests {
             );
             assert_eq!(app.commit.message, "Keep this draft");
             assert!(!app.commit.commit_drafts.contains_key(&path));
-            assert!(!app.repositories.iter().any(|r| r.path == path));
+            assert!(!app
+                .repositories
+                .iter()
+                .any(|r| repository::same_path(&r.path, &path)));
         }
     }
 

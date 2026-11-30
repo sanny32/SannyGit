@@ -308,7 +308,7 @@ impl SannyGitApp {
         if !self
             .repositories
             .get(self.selected_repository)
-            .is_some_and(|r| r.path == update.path)
+            .is_some_and(|r| crate::repository::same_path(&r.path, &update.path))
         {
             return;
         }

@@ -312,7 +312,7 @@ impl SannyGitApp {
         if self
             .repositories
             .get(self.selected_repository)
-            .is_some_and(|r| r.path == path)
+            .is_some_and(|r| crate::repository::same_path(&r.path, &path))
         {
             self.branches.apply(result);
         }
@@ -458,7 +458,7 @@ impl SannyGitApp {
         if !self
             .repositories
             .get(self.selected_repository)
-            .is_some_and(|repo| repo.path == root)
+            .is_some_and(|repo| crate::repository::same_path(&repo.path, &root))
         {
             return;
         }
@@ -694,7 +694,7 @@ impl SannyGitApp {
             || !self
                 .repositories
                 .get(self.selected_repository)
-                .is_some_and(|repo| repo.path == dialog.root)
+                .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
         }
@@ -875,7 +875,7 @@ impl SannyGitApp {
             || !self
                 .repositories
                 .get(self.selected_repository)
-                .is_some_and(|repo| repo.path == dialog.root)
+                .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
         }
@@ -931,7 +931,7 @@ impl SannyGitApp {
         if !self
             .repositories
             .get(self.selected_repository)
-            .is_some_and(|repo| repo.path == dialog.root)
+            .is_some_and(|repo| crate::repository::same_path(&repo.path, &dialog.root))
         {
             return;
         }
@@ -989,7 +989,7 @@ impl SannyGitApp {
             .branches
             .ref_dialog
             .as_mut()
-            .filter(|dialog| dialog.root == root)
+            .filter(|dialog| crate::repository::same_path(&dialog.root, &root))
         else {
             return;
         };

@@ -292,7 +292,7 @@ impl SannyGitApp {
         let Some(dialog) = self
             .stash_dialog
             .as_mut()
-            .filter(|dialog| dialog.path == path)
+            .filter(|dialog| crate::repository::same_path(&dialog.path, &path))
         else {
             return;
         };

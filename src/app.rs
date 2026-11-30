@@ -557,7 +557,7 @@ impl SannyGitApp {
         if self
             .repositories
             .iter()
-            .any(|repository| repository.path == path)
+            .any(|repository| crate::repository::same_path(&repository.path, &path))
         {
             self.open_repository(path);
         }
@@ -987,7 +987,7 @@ impl SannyGitApp {
                         |(path, remove, prune)| {
                             self.repositories
                                 .get(self.selected_repository)
-                                .is_some_and(|r| r.path == *path)
+                                .is_some_and(|r| crate::repository::same_path(&r.path, path))
                                 && if action == MenuAction::RemoveWorktree {
                                     *remove
                                 } else {

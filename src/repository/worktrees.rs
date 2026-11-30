@@ -146,7 +146,7 @@ pub fn remove_worktree(
     let target = trees
         .iter()
         .find(|t| {
-            Path::new(&t.path) == path
+            path.to_str().is_some_and(|text| same_path(&t.path, text))
                 || path.canonicalize().ok().is_some_and(|canonical| {
                     Path::new(&t.path).canonicalize().ok().as_ref() == Some(&canonical)
                 })
