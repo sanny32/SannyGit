@@ -355,7 +355,8 @@ mod tests {
         egui_extras::install_image_loaders(&ctx);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.manager.clone_step = usize::MAX;
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| show(ui.ctx(), &mut app));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| show(ui.ctx(), &mut app));
+        output.textures_delta.clear();
         assert_eq!(app.manager.clone_step, 0);
         assert!(!app.busy());
     }
