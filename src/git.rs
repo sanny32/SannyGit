@@ -92,6 +92,7 @@ pub enum Sequencing {
     CherryPick,
     Revert,
     Rebase,
+    Sequencer,
 }
 
 impl Sequencing {
@@ -102,6 +103,7 @@ impl Sequencing {
             Self::CherryPick => "Cherry-pick in progress",
             Self::Revert => "Revert in progress",
             Self::Rebase => "Rebase in progress",
+            Self::Sequencer => "Git sequence in progress",
         }
     }
 
@@ -112,6 +114,7 @@ impl Sequencing {
             Self::CherryPick => "Abort the current cherry-pick",
             Self::Revert => "Abort the current revert",
             Self::Rebase => "Abort the current rebase",
+            Self::Sequencer => "Finish the current Git sequence outside SannyGit",
         }
     }
 
@@ -1433,30 +1436,14 @@ pub(crate) fn check_operation(
     root: &Path,
     allow_merge: bool,
 ) -> Result<bool, String> {
-    // These operation markers belong to the per-worktree Git directory, not
-    // the shared common directory. Resolve it once, including for linked trees.
-    let directory = operation_directory(git, root)?;
-    let mut merging = false;
-    for marker in [
-        "MERGE_HEAD",
-        "CHERRY_PICK_HEAD",
-        "REVERT_HEAD",
-        "rebase-merge",
-        "rebase-apply",
-        "sequencer",
-    ] {
-        match directory.join(marker).try_exists() {
-            Ok(false) => {}
-            Ok(true)
-                if allow_merge && matches!(marker, "MERGE_HEAD" | "CHERRY_PICK_HEAD" | "REVERT_HEAD") =>
-            {
-                merging = true;
-            }
-            Ok(true) => return Err("Finish the in-progress merge, rebase, cherry-pick or revert outside SannyGit before retrying this action.".into()),
-            Err(error) => return Err(format!("Could not check unfinished Git operations: {error}")),
-        }
+    let state = OperationState::read(&operation_directory(git, root)?)?;
+    if state.sequencing == Sequencing::None {
+        return Ok(false);
     }
-    Ok(merging)
+    if allow_merge && state.allows_resolution {
+        return Ok(true);
+    }
+    Err("Finish the in-progress merge, rebase, cherry-pick or revert outside SannyGit before retrying this action.".into())
 }
 
 /// Porcelain status omits ignored files; reject collisions before Git can
@@ -1667,29 +1654,79 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
 }
 
 fn detect_sequencing(directory: &Path) -> Result<Sequencing, String> {
-    for marker in ["rebase-merge", "rebase-apply"] {
-        if directory
-            .join(marker)
-            .try_exists()
-            .map_err(|error| format!("Could not check rebase state: {error}"))?
-        {
-            return Ok(Sequencing::Rebase);
-        }
+    Ok(OperationState::read(directory)?.sequencing)
+}
+
+/// One view of the per-worktree operation markers, used by snapshots,
+/// mutation guards and abort dispatch alike.
+pub(crate) struct OperationState {
+    pub(crate) sequencing: Sequencing,
+    pub(crate) allows_resolution: bool,
+}
+
+impl OperationState {
+    pub(crate) fn read(directory: &Path) -> Result<Self, String> {
+        let exists = |marker: &str| {
+            directory
+                .join(marker)
+                .try_exists()
+                .map_err(|error| format!("Could not check unfinished Git operations: {error}"))
+        };
+        let merge = exists("MERGE_HEAD")?;
+        let cherry_pick = exists("CHERRY_PICK_HEAD")?;
+        let revert = exists("REVERT_HEAD")?;
+        let rebase = exists("rebase-merge")? | exists("rebase-apply")?;
+        let sequencer = exists("sequencer")?;
+        let sequencing = if rebase {
+            Sequencing::Rebase
+        } else if cherry_pick {
+            Sequencing::CherryPick
+        } else if revert {
+            Sequencing::Revert
+        } else if sequencer {
+            Self::read_sequence(directory)?
+        } else if merge {
+            Sequencing::Merge
+        } else {
+            Sequencing::None
+        };
+        let allows_resolution = !rebase
+            && matches!(
+                sequencing,
+                Sequencing::Merge | Sequencing::CherryPick | Sequencing::Revert
+            );
+        Ok(Self {
+            sequencing,
+            allows_resolution,
+        })
     }
-    for (marker, sequencing) in [
-        ("MERGE_HEAD", Sequencing::Merge),
-        ("CHERRY_PICK_HEAD", Sequencing::CherryPick),
-        ("REVERT_HEAD", Sequencing::Revert),
-    ] {
-        if directory
-            .join(marker)
-            .try_exists()
-            .map_err(|error| format!("Could not check merge state: {error}"))?
-        {
-            return Ok(sequencing);
-        }
+
+    fn read_sequence(directory: &Path) -> Result<Sequencing, String> {
+        let todo = match std::fs::read_to_string(directory.join("sequencer/todo")) {
+            Ok(todo) => todo,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                return Ok(Sequencing::Sequencer)
+            }
+            Err(error) => return Err(format!("Could not read Git sequence: {error}")),
+        };
+        Ok(
+            match todo
+                .lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty() && !line.starts_with('#'))
+                .and_then(|line| line.split_whitespace().next())
+            {
+                Some("pick") => Sequencing::CherryPick,
+                Some("revert") => Sequencing::Revert,
+                _ => Sequencing::Sequencer,
+            },
+        )
     }
-    Ok(Sequencing::None)
 }
 
 /// Shared preflight for cherry-pick, revert, and similar apply-commit operations.

@@ -3,6 +3,89 @@ use crate::test_support::TempRepo;
 use crate::test_support::SYSTEM_GIT;
 
 #[test]
+fn operation_state_classifies_sequences_without_head_markers_and_keeps_unknown_state_blocked() {
+    let repo = TempRepo::new();
+    let directory = operation_directory(&SYSTEM_GIT, &repo.0).unwrap();
+    let sequencer = directory.join("sequencer");
+    std::fs::create_dir(&sequencer).unwrap();
+    for (todo, expected) in [
+        (
+            "# comment\n\npick deadbeef subject\n",
+            Sequencing::CherryPick,
+        ),
+        ("revert deadbeef subject\n", Sequencing::Revert),
+        ("", Sequencing::Sequencer),
+        ("unknown deadbeef subject\n", Sequencing::Sequencer),
+    ] {
+        std::fs::write(sequencer.join("todo"), todo).unwrap();
+        let state = OperationState::read(&directory).unwrap();
+        assert_eq!(state.sequencing, expected);
+        assert_eq!(detect_sequencing(&directory).unwrap(), expected);
+        assert_eq!(state.allows_resolution, expected != Sequencing::Sequencer);
+        assert!(require_no_operation(&SYSTEM_GIT, &repo.0).is_err());
+        assert_eq!(
+            check_operation(&SYSTEM_GIT, &repo.0, true).is_ok(),
+            state.allows_resolution
+        );
+    }
+    std::fs::write(sequencer.join("todo"), "pick deadbeef subject\n").unwrap();
+    std::fs::create_dir(directory.join("rebase-merge")).unwrap();
+    let state = OperationState::read(&directory).unwrap();
+    assert_eq!(state.sequencing, Sequencing::Rebase);
+    assert!(!state.allows_resolution);
+    assert!(check_operation(&SYSTEM_GIT, &repo.0, true).is_err());
+}
+
+#[test]
+fn multi_commit_sequences_can_stage_resolution_and_abort() {
+    for (command, expected) in [
+        ("cherry-pick", Sequencing::CherryPick),
+        ("revert", Sequencing::Revert),
+    ] {
+        let repo = TempRepo::new();
+        repo.write("file", "base\n");
+        commit(&SYSTEM_GIT, &repo.0, "base", CommitContents::All).unwrap();
+        repo.git(&["checkout", "-b", "feature"]);
+        repo.write("file", "one\n");
+        commit(&SYSTEM_GIT, &repo.0, "one", CommitContents::All).unwrap();
+        let one = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        repo.write("file", "two\n");
+        commit(&SYSTEM_GIT, &repo.0, "two", CommitContents::All).unwrap();
+        let two = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        repo.git(&["checkout", "main"]);
+        repo.write("file", "local\n");
+        commit(&SYSTEM_GIT, &repo.0, "local", CommitContents::All).unwrap();
+        let before = repo.git(&["rev-parse", "HEAD"]);
+        let targets = if command == "cherry-pick" {
+            [&one, &two]
+        } else {
+            [&two, &one]
+        };
+        assert!(run(&SYSTEM_GIT, &repo.0, &[command, targets[0], targets[1]]).is_err());
+        let snapshot = load(&SYSTEM_GIT, &repo.0).unwrap();
+        assert_eq!(snapshot.sequencing, expected);
+        assert!(operation_directory(&SYSTEM_GIT, &repo.0)
+            .unwrap()
+            .join("sequencer")
+            .exists());
+        assert!(check_operation(&SYSTEM_GIT, &repo.0, false).is_err());
+        repo.write("file", "resolved\n");
+        set_staged(&SYSTEM_GIT, &repo.0, "file", true).unwrap();
+        assert_eq!(repo.git(&["show", ":file"]), "resolved\n");
+        crate::merge::abort(&SYSTEM_GIT, &repo.0).unwrap();
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), before);
+        assert_eq!(
+            std::fs::read_to_string(repo.0.join("file")).unwrap(),
+            "local\n"
+        );
+        assert_eq!(
+            load(&SYSTEM_GIT, &repo.0).unwrap().sequencing,
+            Sequencing::None
+        );
+    }
+}
+
+#[test]
 fn head_branch_reads_the_checked_out_name_and_a_detached_head() {
     let repo = TempRepo::new();
     assert_eq!(head_branch(&SYSTEM_GIT, &repo.0).unwrap(), "main");

@@ -22,40 +22,16 @@ pub fn head(git: &GitContext, root: &Path) -> Result<String, String> {
 
 pub fn abort(git: &GitContext, root: &Path) -> Result<(), String> {
     let directory = git::operation_directory(git, root)?;
-    if directory
-        .join("rebase-merge")
-        .try_exists()
-        .map_err(|error| format!("Could not check rebase state: {error}"))?
-        || directory
-            .join("rebase-apply")
-            .try_exists()
-            .map_err(|error| format!("Could not check rebase state: {error}"))?
-    {
-        return crate::rebase::abort(git, root);
-    }
-    let args = if directory
-        .join("MERGE_HEAD")
-        .try_exists()
-        .map_err(|error| format!("Could not check merge state: {error}"))?
-    {
-        ["merge", "--abort"]
-    } else if directory
-        .join("CHERRY_PICK_HEAD")
-        .try_exists()
-        .map_err(|error| format!("Could not check cherry-pick state: {error}"))?
-    {
-        ["cherry-pick", "--abort"]
-    } else if directory
-        .join("REVERT_HEAD")
-        .try_exists()
-        .map_err(|error| format!("Could not check revert state: {error}"))?
-    {
-        ["revert", "--abort"]
-    } else {
-        return Err(
+    let args = match git::OperationState::read(&directory)?.sequencing {
+        git::Sequencing::Rebase => return crate::rebase::abort(git, root),
+        git::Sequencing::Merge => ["merge", "--abort"],
+        git::Sequencing::CherryPick => ["cherry-pick", "--abort"],
+        git::Sequencing::Revert => ["revert", "--abort"],
+        git::Sequencing::Sequencer => return Err("Could not identify the in-progress Git sequence. Finish it outside SannyGit before retrying.".into()),
+        git::Sequencing::None => return Err(
             "There is no merge, cherry-pick, or revert in progress. Refresh the working tree."
                 .into(),
-        );
+        ),
     };
     git::run(git, root, &args).map(|_| ())
 }
