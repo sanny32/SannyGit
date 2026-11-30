@@ -264,7 +264,6 @@ impl SannyGitApp {
         {
             return;
         }
-        let root = PathBuf::from(&dialog.root);
         let paths = dialog.paths.clone();
         let target_dir = if dialog.use_parent {
             dialog.parent.clone().unwrap_or_default()
@@ -272,16 +271,17 @@ impl SannyGitApp {
             PathBuf::new()
         };
         let pattern = dialog.use_pattern.then(|| dialog.pattern.clone());
-        self.error = None;
-        self.status = "Updating .gitignore…".into();
-        if self.start_background_operation(move |git| WorkerResult::Operation {
+        let Some(launch) = self.begin_operation("Updating .gitignore…", false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             kind: OperationKind::IgnoreUpdated,
             outcome: git::ignore_paths(git, &root, &paths, &target_dir, pattern.as_deref()),
             snapshot: git::load(git, &root),
-        }) {
-            self.state_current = false;
-        }
+        });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn selected_staging_allowed(&self, staged: bool) -> bool {
@@ -310,7 +310,12 @@ impl SannyGitApp {
     }
 
     pub(super) fn update_index(&mut self, paths: Vec<String>, staged: bool) {
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
+        let Some(launch) =
+            self.begin_operation(if staged { "Staging?" } else { "Unstaging?" }, false)
+        else {
+            return;
+        };
+        let root = launch.root.clone();
         let mut refresh_paths = paths.clone();
         if !staged {
             // Unstaging a rename can recreate a separate row for its source.
@@ -323,8 +328,6 @@ impl SannyGitApp {
             refresh_paths.sort_unstable();
             refresh_paths.dedup();
         }
-        self.error = None;
-        self.status = if staged { "Staging?" } else { "Unstaging?" }.into();
         let selected = self
             .changes
             .get(self.selection.active)
@@ -460,12 +463,13 @@ impl SannyGitApp {
                 // Keep immutable previews and history reads while replacing stale working-tree reads.
                 self.working_tree.invalidate();
                 self.diff_worker = None;
-                self.state_current = false;
                 self.worker = Some(receiver);
+                self.finish_operation_launch(launch, true);
             }
             Err(error) => {
                 self.error = Some(format!("Cannot start index worker: {error}"));
                 self.status = "Operation failed".into();
+                self.finish_operation_launch(launch, false);
             }
         }
     }

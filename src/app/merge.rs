@@ -7,7 +7,7 @@ use crate::{
 };
 use std::{
     collections::{HashMap, HashSet},
-    path::Path,
+    path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
 
@@ -210,7 +210,11 @@ impl SannyGitApp {
             crate::git::Sequencing::Rebase => ("Aborting rebase…", OperationKind::RebaseAborted),
             _ => ("Aborting merge…", OperationKind::MergeAborted),
         };
-        if self.start_worker(move |git| {
+        let Some(launch) = self.begin_operation(status, false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
             let root = Path::new(&root);
             WorkerResult::Operation {
                 committed: false,
@@ -218,9 +222,8 @@ impl SannyGitApp {
                 outcome: merge::abort(git, root),
                 snapshot: crate::git::load(git, root),
             }
-        }) {
-            self.status = status.into();
-        }
+        });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn merge_allowed(&self) -> bool {
@@ -406,14 +409,24 @@ impl SannyGitApp {
         let Some(target) = target else {
             return;
         };
-        let root = dialog.root.clone();
+        let job_root = PathBuf::from(&dialog.root);
         let head = snapshot.head.clone();
         let branch = snapshot.branch.clone();
         let target = target.clone();
         let preferred_ref = self.branches.selected_branch.clone();
         let operation = dialog.operation;
-        if self.start_background_operation(move |git| {
-            let root = Path::new(&root);
+        let Some(launch) = self.begin_operation(
+            if operation == Operation::Rebase {
+                "Rebasing…"
+            } else {
+                "Merging…"
+            },
+            false,
+        ) else {
+            return;
+        };
+        let started = self.start_background_operation(move |git| {
+            let root = job_root.as_path();
             let result = match mode {
                 Some(mode) => {
                     merge::execute(git, root, &head, &branch, &target, &preferred_ref, mode)
@@ -439,17 +452,11 @@ impl SannyGitApp {
                 outcome: result.map(|_| ()),
                 snapshot,
             }
-        }) {
-            if close_when_started {
-                self.merge_dialog = None;
-            }
-            self.status = if operation == Operation::Rebase {
-                "Rebasing…"
-            } else {
-                "Merging…"
-            }
-            .into();
+        });
+        if started && close_when_started {
+            self.merge_dialog = None;
         }
+        self.finish_operation_launch(launch, started);
     }
 }
 

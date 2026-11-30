@@ -249,10 +249,10 @@ impl SannyGitApp {
         dialog.status = "Stash operation in progress…".into();
         dialog.invalidate_preview();
         dialog.entries_current = false;
-        self.error = None;
-        self.state_current = false;
-        self.status = "Stash operation in progress…".into();
-        self.start_background_operation(move |git| {
+        let Some(launch) = self.begin_operation("Stash operation in progress…", false) else {
+            return;
+        };
+        let started = self.start_background_operation(move |git| {
             let (outcome, success) = match action {
                 Action::Save => (
                     prepared
@@ -285,6 +285,7 @@ impl SannyGitApp {
                 snapshot: git::load(git, &root),
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 
     pub(super) fn apply_stash_result(&mut self, path: String, result: ResultMessage) {

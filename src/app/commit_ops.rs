@@ -1,7 +1,7 @@
 use super::{SannyGitApp, WorkerResult};
 use crate::app::operation::OperationKind;
 use crate::branches;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Clone, Copy)]
 enum PickOrRevert {
@@ -126,9 +126,12 @@ impl SannyGitApp {
         expected_branch: String,
         mainline: Option<u8>,
     ) {
-        let root = self.repositories[self.selected_repository].path.clone();
         let target = commit.clone();
-        if self.start_background_operation(move |git| {
+        let Some(launch) = self.begin_operation("Revert…", false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| {
             let root = Path::new(&root);
             let result = PickOrRevert::Revert.run(
                 git,
@@ -147,21 +150,19 @@ impl SannyGitApp {
                 outcome: result.map(|_| ()),
                 snapshot,
             }
-        }) {
-            self.status = "Revert…".into();
-        }
+        });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn checkout_commit(&mut self, commit: String) {
         if self.busy() || self.branch_base_blocker().is_some() || !branches::is_commit_id(&commit) {
             return;
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
-        self.state_current = false;
-        self.branches.current = false;
-        self.error = None;
-        self.status = "Checking out commit…".into();
-        self.start_background_operation(move |git| {
+        let Some(launch) = self.begin_operation("Checking out commit…", true) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| {
             let outcome = crate::branches::checkout_commit(git, &root, &commit);
             WorkerResult::Operation {
                 committed: false,
@@ -170,6 +171,7 @@ impl SannyGitApp {
                 snapshot: crate::git::load(git, &root),
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn open_branch_at_commit(&mut self, commit: String) {
@@ -185,11 +187,14 @@ impl SannyGitApp {
         if !self.merge_allowed() || !branches::is_commit_id(&commit) {
             return;
         }
-        let root = self.repositories[self.selected_repository].path.clone();
         let expected_head = self.branches.head_commit.clone();
         let expected_branch = self.branches.current_branch.clone();
         let target = commit.clone();
-        if self.start_background_operation(move |git| {
+        let Some(launch) = self.begin_operation(operation.progress(), false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| {
             let root = Path::new(&root);
             let result = operation.run(git, root, &expected_head, &expected_branch, &target, None);
             let snapshot = crate::git::load(git, root);
@@ -200,8 +205,7 @@ impl SannyGitApp {
                 outcome: result.map(|_| ()),
                 snapshot,
             }
-        }) {
-            self.status = operation.progress().into();
-        }
+        });
+        self.finish_operation_launch(launch, started);
     }
 }

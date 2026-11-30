@@ -710,19 +710,20 @@ impl SannyGitApp {
             || self.branches.tag_dialog_open
     }
 
-    /// Marks the open repository stale, then restores that view if the worker does not start.
-    fn begin_operation(
+    /// Marks the view stale without requiring a selected repository.
+    /// Callers that run Git against the open repository use [`begin_operation`].
+    fn mark_operation(
         &mut self,
         status: impl Into<String>,
         refresh_branches: bool,
-    ) -> Option<OperationLaunch> {
-        let path = self
+    ) -> OperationLaunch {
+        let root = self
             .repositories
-            .get(self.selected_repository)?
-            .path
-            .clone();
+            .get(self.selected_repository)
+            .map(|repository| PathBuf::from(&repository.path))
+            .unwrap_or_default();
         let launch = OperationLaunch {
-            root: PathBuf::from(path),
+            root,
             previous_state: self.state_current,
             previous_branches: refresh_branches.then_some(self.branches.current),
         };
@@ -732,7 +733,17 @@ impl SannyGitApp {
         }
         self.error = None;
         self.status = status.into();
-        Some(launch)
+        launch
+    }
+
+    /// Marks the open repository stale, then restores that view if the worker does not start.
+    fn begin_operation(
+        &mut self,
+        status: impl Into<String>,
+        refresh_branches: bool,
+    ) -> Option<OperationLaunch> {
+        self.repositories.get(self.selected_repository)?;
+        Some(self.mark_operation(status, refresh_branches))
     }
 
     fn finish_operation_launch(&mut self, launch: OperationLaunch, started: bool) -> bool {
@@ -903,12 +914,11 @@ impl SannyGitApp {
         if self.busy() {
             return;
         }
-        self.error = None;
-        self.state_current = false;
-        self.status = "Loading repository…".into();
-        self.start_worker(move |git| {
+        let launch = self.mark_operation("Loading repository…", false);
+        let started = self.start_worker(move |git| {
             WorkerResult::Repository(git::load(git, &PathBuf::from(path)))
         });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn menu_action_enabled(&self, action: crate::menu::MenuAction) -> bool {

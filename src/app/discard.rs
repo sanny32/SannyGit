@@ -184,9 +184,9 @@ impl SannyGitApp {
         }
         dialog.running = true;
         dialog.error = None;
-        self.state_current = false;
-        self.error = None;
-        self.status = "Discard operation in progress…".into();
+        let Some(launch) = self.begin_operation("Discard operation in progress…", false) else {
+            return;
+        };
         if !self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             kind: if prepared.action == backend::Action::Remove {
@@ -205,6 +205,7 @@ impl SannyGitApp {
             snapshot: git::load(git, &root),
         }) {
             self.finish_discard(false);
+            self.finish_operation_launch(launch, false);
         }
     }
 

@@ -200,7 +200,6 @@ impl SannyGitApp {
         } else {
             None
         };
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         if dialog.operation == Operation::Pull {
             let path = self.repositories[self.selected_repository].path.clone();
             if dialog.pull.remember {
@@ -224,14 +223,17 @@ impl SannyGitApp {
                 _ => {}
             }
         }
+        let Some(launch) = self.begin_operation(
+            crate::i18n::tr_args(
+                "%{operation} in progress…",
+                &[("operation", &crate::i18n::tr_msg(operation.label()))],
+            ),
+            true,
+        ) else {
+            return;
+        };
+        let root = launch.root.clone();
         self.manager.cancel = Some(cancel.clone());
-        self.error = None;
-        self.status = crate::i18n::tr_args(
-            "%{operation} in progress…",
-            &[("operation", &crate::i18n::tr_msg(operation.label()))],
-        );
-        self.state_current = false;
-        self.branches.current = false;
         if !self.start_background_operation(move |git| {
             let outcome = remotes::run_with_options(
                 git,
@@ -268,12 +270,15 @@ impl SannyGitApp {
                 snapshot: crate::git::load(git, &root),
             }
         }) {
-            self.manager.cancel = None;
+            self.finish_operation_launch(launch, false);
             if self.remote_confirmation_hidden() {
                 self.finish_hidden_remote();
             }
-        } else if operation == Operation::Pull {
-            self.network_dialog = None;
+        } else {
+            self.finish_operation_launch(launch, true);
+            if operation == Operation::Pull {
+                self.network_dialog = None;
+            }
         }
     }
 

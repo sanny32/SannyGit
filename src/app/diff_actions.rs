@@ -130,15 +130,12 @@ impl SannyGitApp {
     }
 
     fn run_diff_edit(&mut self, request: crate::hunk::Request) {
-        let Some(repository) = self.repositories.get(self.selected_repository) else {
+        let success = edit_success(request.edit, self.request_is_hunk(&request));
+        let Some(launch) = self.begin_operation("Editing lines…", false) else {
             return;
         };
-        let root = PathBuf::from(&repository.path);
-        let success = edit_success(request.edit, self.request_is_hunk(&request));
-        self.state_current = false;
-        self.error = None;
-        self.status = "Editing lines…".into();
-        self.start_worker(move |git| {
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
             let outcome = crate::hunk::apply(git, &root, &request);
             WorkerResult::Operation {
                 committed: false,
@@ -147,6 +144,7 @@ impl SannyGitApp {
                 snapshot: crate::git::load(git, &root),
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 
     fn request_is_hunk(&self, request: &crate::hunk::Request) -> bool {
@@ -206,10 +204,8 @@ impl SannyGitApp {
         let from = dialog.from;
         let to = dialog.to;
         self.rename_dialog = None;
-        self.state_current = false;
-        self.error = None;
-        self.status = "Renaming file…".into();
-        self.start_worker(move |git| {
+        let launch = self.mark_operation("Renaming file…", false);
+        let started = self.start_worker(move |git| {
             let outcome = crate::git::move_path(git, &root, &from, &to);
             WorkerResult::Operation {
                 committed: false,
@@ -218,6 +214,7 @@ impl SannyGitApp {
                 snapshot: crate::git::load(git, &root),
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 }
 

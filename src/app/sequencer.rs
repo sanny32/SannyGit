@@ -27,7 +27,6 @@ impl SannyGitApp {
         if !self.sequencer_continue_allowed() {
             return;
         }
-        let root = self.repositories[self.selected_repository].path.clone();
         let sequencing = self.sequencing;
         let status = match sequencing {
             Sequencing::CherryPick => "Continuing cherry-pick…",
@@ -35,7 +34,11 @@ impl SannyGitApp {
             Sequencing::Rebase => "Continuing rebase…",
             _ => return,
         };
-        if self.start_worker(move |git| {
+        let Some(launch) = self.begin_operation(status, false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
             let root = Path::new(&root);
             let (outcome, paused) = match sequencing {
                 Sequencing::CherryPick => {
@@ -67,16 +70,14 @@ impl SannyGitApp {
                 outcome,
                 snapshot: crate::git::load(git, root),
             }
-        }) {
-            self.status = status.into();
-        }
+        });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn skip_sequence(&mut self) {
         if !self.sequencer_skip_allowed() {
             return;
         }
-        let root = self.repositories[self.selected_repository].path.clone();
         let sequencing = self.sequencing;
         let (status, success) = match sequencing {
             Sequencing::CherryPick => (
@@ -87,7 +88,11 @@ impl SannyGitApp {
             Sequencing::Rebase => ("Skipping rebase commit…", OperationKind::RebaseSkipped),
             _ => return,
         };
-        if self.start_worker(move |git| {
+        let Some(launch) = self.begin_operation(status, false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
             let root = Path::new(&root);
             let outcome = match sequencing {
                 Sequencing::CherryPick => crate::cherry_pick::skip(git, root),
@@ -101,8 +106,7 @@ impl SannyGitApp {
                 outcome,
                 snapshot: crate::git::load(git, root),
             }
-        }) {
-            self.status = status.into();
-        }
+        });
+        self.finish_operation_launch(launch, started);
     }
 }

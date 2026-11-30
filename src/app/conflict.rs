@@ -551,10 +551,12 @@ impl SannyGitApp {
         } else {
             None
         };
-        let root = PathBuf::from(&repository.path);
         let path = dialog.path.clone();
-        self.status = "Applying conflict resolution…".into();
-        self.start_background_operation(move |git| {
+        let Some(launch) = self.begin_operation("Applying conflict resolution…", false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| {
             let outcome = conflict::apply(git, &root, &path, action, &review, draft);
             WorkerResult::Operation {
                 committed: false,
@@ -567,5 +569,6 @@ impl SannyGitApp {
                 snapshot: git::load(git, &root),
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 }

@@ -389,11 +389,20 @@ impl SannyGitApp {
         };
         let source = tag.full_name.clone();
         let oid = tag.hash.clone();
-        let root = self.repositories[self.selected_repository].path.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = cancel.clone();
-        self.error = None;
-        if self.start_background_operation(move |git| {
+        let Some(root) = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|repository| repository.path.clone())
+        else {
+            return;
+        };
+        let Some(launch) = self.begin_operation("Pushing tag…", false) else {
+            return;
+        };
+        self.manager.cancel = Some(cancel);
+        let started = self.start_background_operation(move |git| {
             let path = PathBuf::from(&root);
             let outcome = match remotes::load(git, &path) {
                 Ok(state) => {
@@ -427,10 +436,8 @@ impl SannyGitApp {
                 outcome,
                 snapshot: git::load(git, &path),
             }
-        }) {
-            self.manager.cancel = Some(cancel);
-            self.status = "Pushing tag…".into();
-        }
+        });
+        self.finish_operation_launch(launch, started);
     }
 
     pub(super) fn apply_tag_push_selection(
@@ -739,11 +746,12 @@ impl SannyGitApp {
         }
         dialog.running = true;
         dialog.error = None;
-        self.state_current = false;
-        self.error = None;
-        self.status = remote_branch_progress
-            .unwrap_or("Ref operation in progress…")
-            .into();
+        let Some(launch) = self.begin_operation(
+            remote_branch_progress.unwrap_or("Ref operation in progress…"),
+            false,
+        ) else {
+            return;
+        };
         if !self.start_background_operation(move |git| {
             let (outcome, success) = match action {
                 RefAction::Branch(
@@ -846,10 +854,13 @@ impl SannyGitApp {
                 snapshot: git::load(git, &root),
             }
         }) {
-            self.manager.cancel = None;
             self.ref_worker_failed();
-        } else if remote_branch_progress.is_some() {
-            self.branches.ref_dialog = None;
+            self.finish_operation_launch(launch, false);
+        } else {
+            self.finish_operation_launch(launch, true);
+            if remote_branch_progress.is_some() {
+                self.branches.ref_dialog = None;
+            }
         }
     }
 
@@ -952,14 +963,14 @@ impl SannyGitApp {
                 push_url: editor.push_url.clone(),
             }
         };
-        let root = PathBuf::from(&dialog.root);
         editor.current = false;
         editor.confirm_remove = false;
         dialog.running = true;
         dialog.error = None;
-        self.state_current = false;
-        self.error = None;
-        self.status = "Updating remote configuration…".into();
+        let Some(launch) = self.begin_operation("Updating remote configuration…", false) else {
+            return;
+        };
+        let root = launch.root.clone();
         if !self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             kind: OperationKind::RemoteConfigurationUpdated,
@@ -967,6 +978,9 @@ impl SannyGitApp {
             snapshot: git::load(git, &root),
         }) {
             self.ref_worker_failed();
+            self.finish_operation_launch(launch, false);
+        } else {
+            self.finish_operation_launch(launch, true);
         }
     }
 
