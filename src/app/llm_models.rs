@@ -1,13 +1,13 @@
+use crate::app::tasks::TaskHandle;
 use crate::{
     llm::Config,
     logging::{self, Level},
 };
 use eframe::egui::Context;
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    sync::mpsc::{self, Receiver},
-};
+use std::collections::BTreeMap;
+#[cfg(test)]
+use std::sync::mpsc;
 
 pub const STORAGE_KEY: &str = "sannygit.llm_models";
 
@@ -34,7 +34,7 @@ pub struct ModelList {
     #[serde(skip)]
     pub attempted: bool,
     #[serde(skip)]
-    receiver: Option<Receiver<Result<Vec<String>, String>>>,
+    receiver: Option<TaskHandle<Result<Vec<String>, String>>>,
 }
 
 impl Clone for ModelList {
@@ -108,10 +108,12 @@ impl ModelCatalog {
         let mut config = config.clone();
         let repository = repository.map(str::to_owned);
         let context = context.clone();
-        let (sender, receiver) = mpsc::channel();
-        match std::thread::Builder::new()
-            .name("llm-models".into())
-            .spawn(move || {
+        match TaskHandle::spawn_channel(
+            "llm-models",
+            Some(context.clone()),
+            None,
+            false,
+            move |sender, _cancel| {
                 let result = (|| {
                     if let ModelLoad::SavedKey(read_key) = load {
                         read_key(&mut config, repository.as_deref())?;
@@ -120,8 +122,9 @@ impl ModelCatalog {
                 })();
                 let _ = sender.send(result);
                 context.request_repaint();
-            }) {
-            Ok(_) => models.receiver = Some(receiver),
+            },
+        ) {
+            Ok(receiver) => models.receiver = Some(receiver),
             Err(error) => {
                 logging::record(Level::Warn, format_args!("Cannot start model list worker"));
                 models.error = Some(format!("Cannot start model list worker: {error}"));
@@ -139,12 +142,10 @@ impl ModelList {
         let Some(receiver) = &self.receiver else {
             return;
         };
-        let result = match receiver.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                Err("Model list worker stopped unexpectedly".into())
-            }
+        let result = match receiver.poll_next() {
+            Some(Ok(result)) => result,
+            None => return,
+            Some(Err(())) => Err("Model list worker stopped unexpectedly".into()),
         };
         self.receiver = None;
         match result {
@@ -268,7 +269,7 @@ mod tests {
         assert_eq!(models.options, ["cached-model"]);
         assert!(!models.attempted);
         let (sender, receiver) = mpsc::channel();
-        models.receiver = Some(receiver);
+        models.receiver = Some(receiver.into());
         models.update();
         assert!(models.loading());
         assert_eq!(models.options, ["cached-model"]);
@@ -278,7 +279,7 @@ mod tests {
         assert_eq!(models.options, ["cached-model"]);
         assert_eq!(models.error.as_deref(), Some("HTTP 401"));
         let (sender, receiver) = mpsc::channel();
-        models.receiver = Some(receiver);
+        models.receiver = Some(receiver.into());
         sender.send(Ok(vec!["updated-model".into()])).unwrap();
         models.update();
         assert_eq!(models.options, ["updated-model"]);

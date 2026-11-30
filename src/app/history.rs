@@ -1,13 +1,14 @@
 use super::{SannyGitApp, WorkerResult};
 #[cfg(test)]
 use crate::app::operation::OperationKind;
+use crate::app::tasks::TaskHandle;
 use crate::{
     history as backend,
     models::{Commit, DiffPreview, HistoryEdge},
 };
 use std::{
     path::PathBuf,
-    sync::{atomic::AtomicBool, mpsc::Receiver, Arc},
+    sync::{atomic::AtomicBool, Arc},
 };
 
 #[derive(Default)]
@@ -30,10 +31,10 @@ pub struct View {
     pub comparison_commit: Option<String>,
     pub comparing_with: Option<String>,
     pub reveal_commit: Option<String>,
-    pub(super) history_worker: Option<Receiver<WorkerResult>>,
+    pub(super) history_worker: Option<TaskHandle<WorkerResult>>,
     pub(super) history_pending: bool,
     pub(super) history_session: Session,
-    pub(super) commit_preview_worker: Option<Receiver<WorkerResult>>,
+    pub(super) commit_preview_worker: Option<TaskHandle<WorkerResult>>,
     pub(super) loaded_commit: Option<String>,
     pub(super) loaded_commit_file: Option<String>,
     pub(super) commit_preview_generation: u64,
@@ -444,30 +445,34 @@ impl SannyGitApp {
         let cancel = Arc::new(AtomicBool::new(false));
         self.history.history_session.cancel = Some(cancel.clone());
         self.history.history_pending = false;
-        match self.spawn_reader(None, move |git| {
-            let root = PathBuf::from(&path);
-            let result = if append {
-                cursor
-                    .as_ref()
-                    .ok_or_else(|| "Reload history before loading more.".to_owned())
-                    .and_then(|cursor| backend::more(git, &root, cursor, previous, &cancel))
-            } else if let Some(tag) = tag.as_deref() {
-                if let Some(file) = tag.strip_prefix("file:") {
-                    backend::reload_file(git, &root, file, requested, &keep, &cancel)
+        match self.spawn_reader_with_cancel(
+            None,
+            self.history.history_session.cancel.clone(),
+            move |git| {
+                let root = PathBuf::from(&path);
+                let result = if append {
+                    cursor
+                        .as_ref()
+                        .ok_or_else(|| "Reload history before loading more.".to_owned())
+                        .and_then(|cursor| backend::more(git, &root, cursor, previous, &cancel))
+                } else if let Some(tag) = tag.as_deref() {
+                    if let Some(file) = tag.strip_prefix("file:") {
+                        backend::reload_file(git, &root, file, requested, &keep, &cancel)
+                    } else {
+                        backend::reload_tag(git, &root, tag, requested, &keep, &cancel)
+                    }
                 } else {
-                    backend::reload_tag(git, &root, tag, requested, &keep, &cancel)
+                    backend::reload(git, &root, all, requested, &keep, &cancel)
+                };
+                WorkerResult::History {
+                    path,
+                    all,
+                    generation,
+                    append,
+                    result,
                 }
-            } else {
-                backend::reload(git, &root, all, requested, &keep, &cancel)
-            };
-            WorkerResult::History {
-                path,
-                all,
-                generation,
-                append,
-                result,
-            }
-        }) {
+            },
+        ) {
             Ok(receiver) => self.history.history_worker = Some(receiver),
             Err(error) => {
                 self.history.history_session.cancel = None;
@@ -846,7 +851,7 @@ mod tests {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.queue_history_reload();
         let (sender, receiver) = std::sync::mpsc::channel();
-        app.worker = Some(receiver);
+        app.worker = Some(receiver.into());
         app.cancel_history();
         assert!(app.busy());
         assert!(!app.history.history_pending && !app.history.history_loading);

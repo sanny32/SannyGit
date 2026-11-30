@@ -480,7 +480,7 @@ mod tests {
         dialog.running = true;
         app.state_current = false;
         let (sender, receiver) = std::sync::mpsc::channel();
-        app.worker = Some(receiver);
+        app.worker = Some(receiver.into());
         drop(sender);
         app.poll_worker();
         assert!(!app.busy());

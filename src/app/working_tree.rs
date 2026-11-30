@@ -1,13 +1,15 @@
 //! Periodic, read-only working-tree checks, independent of interactive operations.
 use super::SannyGitApp;
 use crate::app::operation::OperationKind;
+use crate::app::tasks::TaskHandle;
 use crate::git::GitContext;
 use crate::models::{ChangeFile, ChangeKind};
 use crate::{git, models::DiffPreview};
+#[cfg(test)]
+use std::sync::mpsc;
 use std::{
     collections::HashMap,
     path::Path,
-    sync::mpsc::{self, Receiver},
     time::{Duration, Instant},
 };
 
@@ -145,7 +147,7 @@ impl Update {
 }
 
 pub(super) struct Monitor {
-    receiver: Option<Receiver<Update>>,
+    receiver: Option<TaskHandle<Update>>,
     next_read: Instant,
     refresh_requested: bool,
     /// Last full ref identity. Not cleared when a read is cancelled.
@@ -239,14 +241,17 @@ impl SannyGitApp {
             .get(self.selection.active)
             .map(|c| c.path.clone());
         let context = context.clone();
-        let (sender, receiver) = mpsc::channel();
         self.working_tree.next_read = Instant::now() + CHECK_INTERVAL;
         let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
         let ignore_whitespace = self.preferences.diff_ignore_whitespace;
         let show_ignored = self.preferences.show_ignored_files;
-        match std::thread::Builder::new()
-            .name("sannygit-working-tree".into())
-            .spawn(move || {
+        match TaskHandle::spawn_channel(
+            "sannygit-working-tree",
+            None,
+            None,
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
                 let _ = sender.send(Update::read(
                     git,
@@ -257,8 +262,9 @@ impl SannyGitApp {
                     true,
                 ));
                 context.request_repaint();
-            }) {
-            Ok(_) => self.working_tree.receiver = Some(receiver),
+            },
+        ) {
+            Ok(receiver) => self.working_tree.receiver = Some(receiver),
             Err(error) => self.working_tree_error(
                 format!("Cannot check working tree: {error}"),
                 self.working_tree.refresh_requested,
@@ -287,10 +293,10 @@ impl SannyGitApp {
         let Some(receiver) = &self.working_tree.receiver else {
             return;
         };
-        let update = match receiver.try_recv() {
-            Ok(update) => update,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => {
+        let update = match receiver.poll_next() {
+            Some(Ok(update)) => update,
+            None => return,
+            Some(Err(())) => {
                 let explicit = self.working_tree.refresh_requested;
                 self.working_tree.invalidate();
                 self.working_tree_error("Background worker stopped unexpectedly".into(), explicit);
@@ -707,9 +713,9 @@ mod tests {
         app.history.loaded_commit = Some("commit-to-keep".into());
         let generation = app.history.history_session.generation;
         let (history_sender, history_receiver) = mpsc::channel();
-        app.history.history_worker = Some(history_receiver);
+        app.history.history_worker = Some(history_receiver.into());
         let (refs_sender, refs_receiver) = mpsc::channel();
-        app.branches.worker = Some(refs_receiver);
+        app.branches.worker = Some(refs_receiver.into());
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         app.history.history_session.cancel = Some(cancel.clone());
 
@@ -959,7 +965,7 @@ mod tests {
     fn deliver(app: &mut SannyGitApp, update: Update) {
         let (sender, receiver) = mpsc::channel();
         sender.send(update).unwrap();
-        app.working_tree.receiver = Some(receiver);
+        app.working_tree.receiver = Some(receiver.into());
         app.poll_working_tree();
     }
 
@@ -1009,7 +1015,7 @@ mod tests {
         let mut app = opened(&repo);
         let path = app.repositories[0].path.clone();
         let (sender, receiver) = mpsc::channel();
-        app.working_tree.receiver = Some(receiver);
+        app.working_tree.receiver = Some(receiver.into());
         app.open_repository(path.clone());
         assert!(sender
             .send(Update::read(

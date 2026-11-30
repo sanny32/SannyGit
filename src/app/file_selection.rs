@@ -3,6 +3,7 @@ use super::{
     SannyGitApp, WorkerResult,
 };
 use crate::app::operation::OperationKind;
+use crate::app::tasks::TaskHandle;
 use crate::git::GitContext;
 use crate::{git, models::ChangeKind};
 use std::path::{Path, PathBuf};
@@ -333,12 +334,15 @@ impl SannyGitApp {
         // The file list already shows this HEAD. Unstage does not ask Git again.
         let has_head = !self.branches.head_commit.is_empty();
         let rows = index_rows(&self.changes, &paths);
-        let (sender, receiver) = std::sync::mpsc::channel();
         let git = GitContext::new(self.preferences.git_executable.clone());
         let repaint = self.index_repaint.clone();
-        let worker = std::thread::Builder::new()
-            .name("sannygit-index".into())
-            .spawn(move || {
+        let worker = TaskHandle::spawn_channel(
+            "sannygit-index",
+            repaint.clone(),
+            None,
+            true,
+            move |sender, task_cancel| {
+                let git = git.with_cancel(task_cancel);
                 let publish = |result| {
                     if sender.send(result).is_err() {
                         return false;
@@ -449,9 +453,10 @@ impl SannyGitApp {
                     outcome,
                     update,
                 });
-            });
+            },
+        );
         match worker {
-            Ok(_) => {
+            Ok(receiver) => {
                 // Keep immutable previews and history reads while replacing stale working-tree reads.
                 self.working_tree.invalidate();
                 self.diff_worker = None;

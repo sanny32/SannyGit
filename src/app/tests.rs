@@ -92,7 +92,7 @@ fn shortcuts_match_exact_modifiers_ignore_repeats_and_respect_disabled_actions()
     }
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let (_sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver);
+    app.worker = Some(receiver.into());
     shortcut_frame(
         &mut app,
         &egui::Context::default(),
@@ -330,7 +330,7 @@ fn startup_refreshes_cached_models_and_keeps_failures_out_of_error_dialogs() {
 
 fn deliver(app: &mut SannyGitApp, result: WorkerResult) {
     let (sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver);
+    app.worker = Some(receiver.into());
     sender.send(result).ok().unwrap();
     app.poll_worker();
 }
@@ -398,7 +398,7 @@ fn cancelling_generation_preserves_draft_and_discards_late_results() {
     app.commit.generation_cancel = Some(cancel.clone());
     app.commit.generating_message = true;
     let (sender, receiver) = mpsc::channel();
-    app.generation_worker = Some(receiver);
+    app.generation_worker = Some(receiver.into());
     sender
         .send(commit_message_result(Ok("Already queued response".into())))
         .unwrap();
@@ -424,7 +424,7 @@ fn cancelling_generation_preserves_draft_and_discards_late_results() {
 fn cancelling_generation_does_not_cancel_other_workers() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let (_sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver);
+    app.worker = Some(receiver.into());
     app.status = "Loading repository".into();
     app.cancel_commit_message_generation();
     assert!(app.busy());
@@ -629,7 +629,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                     app.state_current = true;
                     assert!(app.remote_allowed());
                     let (_sender, receiver) = mpsc::channel();
-                    app.worker = Some(receiver);
+                    app.worker = Some(receiver.into());
                     assert_eq!(app.modal_dialog_open(), !skip);
                     assert!(!app.remote_allowed());
                     deliver(
@@ -664,7 +664,9 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                     assert_eq!(app.error.is_some(), failed || refresh_failed);
                     assert_eq!(app.modal_dialog_open(), failed || refresh_failed);
                     if !failed {
-                        assert!(app.status.starts_with(operation.success()));
+                        assert!(app
+                            .status
+                            .starts_with(OperationKind::from(operation).message()));
                         assert!(!app.status.contains("Push failed"));
                     }
                 }
@@ -704,7 +706,7 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                     let mut baseline = None;
                     let mut button_positions = None;
                     let (sender, receiver) = mpsc::channel();
-                    app.worker = Some(receiver);
+                    app.worker = Some(receiver.into());
                     for stage in 0..6 {
                         match stage {
                             1 => {
@@ -724,7 +726,7 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                             3 => {
                                 app.error = None;
                                 let (_sender, receiver) = mpsc::channel();
-                                app.worker = Some(receiver);
+                                app.worker = Some(receiver.into());
                                 app.manager.cancel = Some(Arc::new(AtomicBool::new(false)));
                                 app.status = "Network operation in progress…".into();
                             }
@@ -1303,7 +1305,7 @@ fn disconnected_view_readers_keep_drafts_and_report_modal_errors() {
         &mut app.history.commit_preview_worker,
     ] {
         let (sender, receiver) = mpsc::channel();
-        *slot = Some(receiver);
+        *slot = Some(receiver.into());
         drop(sender);
     }
     app.poll_view_reads();
@@ -1449,7 +1451,7 @@ fn panel_reads_keep_repository_actions_available_and_reject_superseded_results()
                         |ui| {
                             toolbar_id = Some(
                                 ui.scope_id()
-                                    .with_salt(egui::IdSalt::new("working_tree.v2.toolbar")),
+                                    .with_salt(egui::IdSalt::new("working_tree.v3.toolbar")),
                             );
                             ui::show(ui, app);
                         },
@@ -1531,7 +1533,7 @@ fn ref_reader_failure_and_superseding_operations_keep_previous_rows() {
     app.branches.current = true;
     let count = app.branches.entries.len();
     let (sender, receiver) = mpsc::channel();
-    app.branches.worker = Some(receiver);
+    app.branches.worker = Some(receiver.into());
     app.branches.loading = true;
     drop(sender);
     app.poll_refs();
@@ -1540,7 +1542,7 @@ fn ref_reader_failure_and_superseding_operations_keep_previous_rows() {
     assert_eq!(app.branches.entries.len(), count);
 
     let (sender, receiver) = mpsc::channel();
-    app.branches.worker = Some(receiver);
+    app.branches.worker = Some(receiver.into());
     assert!(app.start_worker(|_| WorkerResult::Repository(Err("Read failed".into()))));
     assert!(app.branches.worker.is_none() && app.branches.pending);
     assert!(sender
@@ -1686,7 +1688,7 @@ fn tag_patch_export_reports_progress_and_path_in_the_status_bar() {
         let ctx = egui::Context::default();
         theme.apply(&ctx);
         let (sender, reader) = mpsc::channel();
-        app.branches.tag_patch_reader = Some(reader);
+        app.branches.tag_patch_reader = Some(reader.into());
         let shows = |app: &mut SannyGitApp, expected: &str| {
             let displayed = crate::i18n::tr_msg(expected);
             let mut visible = false;
@@ -1715,7 +1717,7 @@ fn tag_patch_export_reports_progress_and_path_in_the_status_bar() {
         shows(&mut app, &exported);
 
         let (sender, reader) = mpsc::channel();
-        app.branches.tag_patch_reader = Some(reader);
+        app.branches.tag_patch_reader = Some(reader.into());
         sender.send(Err("Cannot save patch".into())).unwrap();
         app.poll_tag_patch();
         assert_eq!(app.error.as_deref(), Some("Cannot save patch"));
@@ -1802,7 +1804,7 @@ fn welcome_waits_for_restore_and_only_opens_without_an_active_repository() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.welcome_pending = true;
     let (_sender, receiver) = mpsc::channel();
-    app.worker = Some(receiver);
+    app.worker = Some(receiver.into());
     app.finish_startup();
     assert!(app.welcome_pending);
     assert!(!app.welcome_open);
@@ -2123,7 +2125,7 @@ fn empty_state_and_open_dialog_fit_in_both_themes() {
             };
             let before = buttons(&output.shapes);
             let (_sender, receiver) = mpsc::channel();
-            app.worker = Some(receiver);
+            app.worker = Some(receiver.into());
             app.status = "Loading repository ".repeat(40);
             for _ in 0..3 {
                 output = context.run_ui(input.clone(), |ui| ui::show(ui, &mut app));

@@ -1,6 +1,7 @@
 use super::controls::icons::{self, Icon};
 use super::controls::popup_menu::{self, Entry};
 use super::controls::tooltips::TooltipResponse;
+use crate::app::commit_actions::CommitAction;
 use crate::{
     app::SannyGitApp,
     models::{HistoryEdge, RefKind},
@@ -404,38 +405,13 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         app.history.commit_details_open = details_open || open_details;
     }
     if let Some(action) = menu_action {
-        match action {
-            CommitAction::Log(hash) if !history_window => {
-                if app.open_commit_history(&hash) {
-                    ui.data_mut(|data| {
-                        data.insert_temp(egui::Id::unique("history.reveal"), hash);
-                    });
-                    focus_history(ui.ctx());
-                }
-            }
-            action => apply_commit_action(ui.ctx(), app, action),
+        if let Some(hash) = app.apply_commit_action(ui.ctx(), action, history_window) {
+            ui.data_mut(|data| {
+                data.insert_temp(egui::Id::unique("history.reveal"), hash);
+            });
+            focus_history(ui.ctx());
         }
     }
-}
-
-#[derive(Clone)]
-enum CommitAction {
-    Log(String),
-    Merge(String),
-    Rebase(String),
-    CherryPick(String),
-    Revert(String),
-    Checkout(String),
-    NewBranch(String),
-    CompareWithHead,
-    SetComparison(String),
-    CompareWithComparison,
-    ClearComparison,
-    Reset(String),
-    ResetAdvanced(String),
-    Push(String),
-    CopyMessage(String),
-    CopyId(String),
 }
 
 fn commit_menu(app: &SannyGitApp, index: usize) -> Vec<Entry<CommitAction>> {
@@ -575,33 +551,6 @@ fn commit_menu(app: &SannyGitApp, index: usize) -> Vec<Entry<CommitAction>> {
         Entry::item("Copy Message", true, CommitAction::CopyMessage(message)),
         Entry::item("Copy ID", true, CommitAction::CopyId(hash)),
     ]
-}
-
-fn apply_commit_action(ctx: &egui::Context, app: &mut SannyGitApp, action: CommitAction) {
-    match action {
-        CommitAction::Log(hash) => {
-            if app.history.commits.iter().any(|commit| commit.hash == hash) {
-                app.select_commit(hash.clone());
-                app.history.commit_details_open = true;
-                app.history.reveal_commit = Some(hash);
-            }
-        }
-        CommitAction::Merge(hash) => app.open_merge_commit(hash),
-        CommitAction::Rebase(hash) => app.open_rebase_commit(hash),
-        CommitAction::CherryPick(hash) => app.cherry_pick_commit(hash),
-        CommitAction::Revert(hash) => app.revert_commit(hash),
-        CommitAction::Checkout(hash) => app.checkout_commit(hash),
-        CommitAction::NewBranch(hash) => app.open_branch_at_commit(hash),
-        CommitAction::CompareWithHead => app.compare_selected_with_head(),
-        CommitAction::SetComparison(hash) => app.set_comparison_commit(hash),
-        CommitAction::CompareWithComparison => app.compare_selected_with_marker(),
-        CommitAction::ClearComparison => app.clear_commit_comparison(),
-        CommitAction::Reset(hash) => app.open_commit_reset(hash),
-        CommitAction::ResetAdvanced(hash) => app.open_advanced_commit_reset(hash),
-        CommitAction::Push(hash) => app.open_push_up_to(hash),
-        CommitAction::CopyMessage(message) => crate::app::copy_to_clipboard(ctx, message),
-        CommitAction::CopyId(hash) => ctx.copy_text(hash),
-    }
 }
 
 fn pair_drag_delta(

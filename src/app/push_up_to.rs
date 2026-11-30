@@ -1,10 +1,7 @@
 use super::{SannyGitApp, WorkerResult};
 use crate::app::operation::OperationKind;
 use crate::{branches, models::RefKind, remotes};
-use std::{
-    path::PathBuf,
-    sync::{atomic::AtomicBool, Arc},
-};
+use std::sync::{atomic::AtomicBool, Arc};
 
 pub struct Dialog {
     pub root: String,
@@ -124,23 +121,22 @@ impl SannyGitApp {
         }) else {
             return;
         };
-        let root = PathBuf::from(&dialog.root);
+        let Some(launch) = self.begin_operation("Pushing commits…", false) else {
+            return;
+        };
+        let root = launch.root.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         self.manager.cancel = Some(cancel.clone());
-        self.state_current = false;
-        self.error = None;
-        self.status = "Pushing commits…".into();
-        if self.start_background_operation(move |git| WorkerResult::Operation {
+        let started = self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             kind: OperationKind::CommitsPushed,
             outcome: remotes::push_up_to(git, &root, &preview, force_with_lease, &cancel),
             snapshot: crate::git::load(git, &root),
-        }) {
+        });
+        if started {
             self.push_up_to = None;
-        } else {
-            self.state_current = true;
-            self.manager.cancel = None;
         }
+        self.finish_operation_launch(launch, started);
     }
 }
 

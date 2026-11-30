@@ -1,5 +1,10 @@
+pub(crate) mod clone_wizard;
+pub(crate) mod commit_actions;
+pub(crate) mod settings;
+use crate::app::tasks::TaskHandle;
 use crate::git::GitContext;
 mod operation;
+mod tasks;
 use operation::OperationKind;
 mod commit;
 mod commit_ops;
@@ -30,15 +35,22 @@ pub use repositories::{
     LfsTrackMode, RepositoryManager,
 };
 
+#[cfg(test)]
+use std::sync::mpsc;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver},
         Arc,
     },
 };
+
+struct OperationLaunch {
+    root: PathBuf,
+    previous_state: bool,
+    previous_branches: Option<bool>,
+}
 
 enum WorkerResult {
     ConflictReview(Result<Box<crate::conflict::Review>, String>),
@@ -265,11 +277,11 @@ pub struct SettingsWindow {
     pub llm_instructions: BTreeMap<String, String>,
     pub llm_repository: Option<String>,
     pub chatgpt_status: AiConnectionStatus,
-    chatgpt_status_reader: Option<Receiver<Result<bool, String>>>,
+    chatgpt_status_reader: Option<TaskHandle<Result<bool, String>>>,
     pub copilot_status: AiConnectionStatus,
-    copilot_status_reader: Option<Receiver<Result<bool, String>>>,
+    copilot_status_reader: Option<TaskHandle<Result<bool, String>>>,
     pub chatgpt_models: Vec<crate::llm::chatgpt::Model>,
-    chatgpt_models_reader: Option<Receiver<Result<Vec<crate::llm::chatgpt::Model>, String>>>,
+    chatgpt_models_reader: Option<TaskHandle<Result<Vec<crate::llm::chatgpt::Model>, String>>>,
     pub chatgpt_models_attempted: bool,
     pub shortcut_filter: String,
     pub shortcut_selected: Option<String>,
@@ -397,16 +409,16 @@ pub struct SannyGitApp {
     /// Never replace unreadable settings with the defaults used for this session.
     persistence_load_failed: bool,
     pub status: String,
-    worker: Option<Receiver<WorkerResult>>,
+    worker: Option<TaskHandle<WorkerResult>>,
     /// Commit-message generation. It reads a patch and calls the model, so it
     /// must not take the mutation worker or cancel diff and history reads.
-    generation_worker: Option<Receiver<WorkerResult>>,
+    generation_worker: Option<TaskHandle<WorkerResult>>,
     /// Open and reveal requests started while a commit message is generating.
-    external_reader: Option<Receiver<WorkerResult>>,
+    external_reader: Option<TaskHandle<WorkerResult>>,
     /// Active external merge tool processes that trigger a repository refresh on exit.
-    external_merge_watchers: Vec<(String, Receiver<()>)>,
+    external_merge_watchers: Vec<(String, TaskHandle<()>)>,
     index_repaint: Option<eframe::egui::Context>,
-    diff_worker: Option<Receiver<WorkerResult>>,
+    diff_worker: Option<TaskHandle<WorkerResult>>,
     diff_refresh_pending: bool,
     working_tree: working_tree::Monitor,
     loaded_diff: Option<usize>,
@@ -698,6 +710,43 @@ impl SannyGitApp {
             || self.branches.tag_dialog_open
     }
 
+    /// Marks the open repository stale, then restores that view if the worker does not start.
+    fn begin_operation(
+        &mut self,
+        status: impl Into<String>,
+        refresh_branches: bool,
+    ) -> Option<OperationLaunch> {
+        let path = self
+            .repositories
+            .get(self.selected_repository)?
+            .path
+            .clone();
+        let launch = OperationLaunch {
+            root: PathBuf::from(path),
+            previous_state: self.state_current,
+            previous_branches: refresh_branches.then_some(self.branches.current),
+        };
+        self.state_current = false;
+        if refresh_branches {
+            self.branches.current = false;
+        }
+        self.error = None;
+        self.status = status.into();
+        Some(launch)
+    }
+
+    fn finish_operation_launch(&mut self, launch: OperationLaunch, started: bool) -> bool {
+        if !started {
+            self.state_current = launch.previous_state;
+            if let Some(current) = launch.previous_branches {
+                self.branches.current = current;
+            }
+            self.background_progress_only = false;
+            self.manager.cancel = None;
+        }
+        started
+    }
+
     fn start_background_operation(
         &mut self,
         job: impl FnOnce(&GitContext) -> WorkerResult + Send + 'static,
@@ -721,20 +770,31 @@ impl SannyGitApp {
         // A user operation supersedes any in-flight automatic read.
         self.working_tree.invalidate();
         self.tracking.cancel();
-        let (sender, receiver) = mpsc::channel();
+        // Drop the previous worker before the replacement observes `manager.cancel`.
+        // A shared flag would otherwise be raised by that drop and abort the new job.
+        let previous = self.worker.take();
+        if previous.as_ref().is_some_and(|task| {
+            self.manager
+                .cancel
+                .as_ref()
+                .is_some_and(|flag| Arc::ptr_eq(flag, &task.cancellation()))
+        }) {
+            self.manager.cancel = None;
+        }
+        drop(previous);
         let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
-        match std::thread::Builder::new()
-            .name("sannygit-reader".into())
-            .spawn(move || {
-                let git = &git_context;
-                let _ = sender.send(job(git));
-            }) {
-            Ok(_) => {
-                self.worker = Some(receiver);
+        match TaskHandle::spawn(
+            "sannygit-worker",
+            self.index_repaint.clone(),
+            self.manager.cancel.clone(),
+            move |cancel| job(&git_context.with_cancel(cancel)),
+        ) {
+            Ok(worker) => {
+                self.worker = Some(worker);
                 true
             }
-            Err(e) => {
-                self.error = Some(format!("Cannot start background worker: {e}"));
+            Err(error) => {
+                self.error = Some(format!("Cannot start background worker: {error}"));
                 self.status = "Operation failed".into();
                 false
             }
@@ -745,20 +805,24 @@ impl SannyGitApp {
         &self,
         repaint: Option<eframe::egui::Context>,
         job: impl FnOnce(&GitContext) -> T + Send + 'static,
-    ) -> Result<Receiver<T>, String> {
-        let (sender, receiver) = mpsc::channel();
+    ) -> Result<TaskHandle<T>, String> {
+        self.spawn_reader_with_cancel(repaint, None, job)
+    }
+
+    fn spawn_reader_with_cancel<T: Send + 'static>(
+        &self,
+        repaint: Option<eframe::egui::Context>,
+        cancel: Option<Arc<AtomicBool>>,
+        job: impl FnOnce(&GitContext) -> T + Send + 'static,
+    ) -> Result<TaskHandle<T>, String> {
         let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
-        std::thread::Builder::new()
-            .name("sannygit-view".into())
-            .spawn(move || {
-                let git = &git_context;
-                let _ = sender.send(job(git));
-                if let Some(context) = repaint {
-                    context.request_repaint();
-                }
-            })
-            .map_err(|error| format!("Cannot start background reader: {error}"))?;
-        Ok(receiver)
+        TaskHandle::spawn(
+            "sannygit-view",
+            repaint.or_else(|| self.index_repaint.clone()),
+            cancel,
+            move |cancel| job(&git_context.with_cancel(cancel)),
+        )
+        .map_err(|error| format!("Cannot start background reader: {error}"))
     }
 
     fn invalidate_view_reads(&mut self) {
@@ -775,16 +839,8 @@ impl SannyGitApp {
         }
     }
 
-    fn poll_reader<T>(receiver: &mut Option<Receiver<T>>) -> Option<Result<T, String>> {
-        let result = match receiver.as_ref()?.try_recv() {
-            Ok(result) => Ok(result),
-            Err(mpsc::TryRecvError::Empty) => return None,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                Err("Background reader stopped unexpectedly".into())
-            }
-        };
-        *receiver = None;
-        Some(result)
+    fn poll_reader<T>(receiver: &mut Option<TaskHandle<T>>) -> Option<Result<T, String>> {
+        TaskHandle::poll(receiver)
     }
 
     fn poll_view_reads(&mut self) {
@@ -810,14 +866,14 @@ impl SannyGitApp {
             .get(self.selected_repository)
             .map(|repository| repository.path.clone());
         self.external_merge_watchers
-            .retain(|(repo_path, receiver)| match receiver.try_recv() {
-                Ok(()) | Err(mpsc::TryRecvError::Disconnected) => {
+            .retain(|(repo_path, receiver)| match receiver.poll_next() {
+                Some(Ok(())) | Some(Err(())) => {
                     if current_repo.as_deref() == Some(repo_path.as_str()) {
                         refresh_after_merge = true;
                     }
                     false
                 }
-                Err(mpsc::TryRecvError::Empty) => true,
+                None => true,
             });
         if refresh_after_merge && !self.busy() {
             self.refresh();
@@ -1525,19 +1581,12 @@ impl SannyGitApp {
         };
         let path = repository.path.clone();
         self.branches.pending = false;
-        let (sender, receiver) = mpsc::channel();
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
-        match std::thread::Builder::new()
-            .name("sannygit-refs".into())
-            .spawn(move || {
-                let git = &git_context;
-                let _ = sender.send(WorkerResult::Refs {
-                    result: crate::branches::load(git, &PathBuf::from(&path)),
-                    path,
-                });
-            }) {
-            Ok(_) => self.branches.worker = Some(receiver),
-            Err(error) => self.ref_read_failed(format!("Cannot start background worker: {error}")),
+        match self.spawn_reader(self.index_repaint.clone(), move |git| WorkerResult::Refs {
+            result: crate::branches::load(git, &PathBuf::from(&path)),
+            path,
+        }) {
+            Ok(receiver) => self.branches.worker = Some(receiver),
+            Err(error) => self.ref_read_failed(error),
         }
     }
 
@@ -1660,10 +1709,10 @@ impl SannyGitApp {
         let Some(receiver) = &self.branches.worker else {
             return;
         };
-        let result = match receiver.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => {
+        let result = match receiver.poll_next() {
+            Some(Ok(result)) => result,
+            None => return,
+            Some(Err(())) => {
                 self.branches.worker = None;
                 self.ref_read_failed("Background worker stopped unexpectedly".into());
                 return;
@@ -1760,12 +1809,11 @@ impl SannyGitApp {
         };
         let source = dialog.source.clone();
         let name = dialog.name.clone();
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
-        self.state_current = false;
-        self.branches.current = false;
-        self.error = None;
-        self.status = "Renaming branch…".into();
-        self.start_background_operation(move |git| {
+        let Some(launch) = self.begin_operation("Renaming branch…", true) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| {
             let outcome = crate::branches::rename(git, &root, &source, &name);
             WorkerResult::Operation {
                 committed: false,
@@ -1774,6 +1822,7 @@ impl SannyGitApp {
                 snapshot: git::load(git, &root),
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn create_tag_blocker(&self) -> Option<&'static str> {
@@ -1801,23 +1850,24 @@ impl SannyGitApp {
         if self.create_tag_blocker().is_some() {
             return;
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         let name = self.branches.new_tag_name.clone();
         let message = self.branches.new_tag_message.clone();
-        self.state_current = false;
-        self.branches.current = false;
-        self.error = None;
+        let Some(launch) = self.begin_operation(
+            if push {
+                "Creating and pushing tag…"
+            } else {
+                "Creating tag…"
+            },
+            true,
+        ) else {
+            return;
+        };
+        let root = launch.root.clone();
         let cancel = Arc::new(AtomicBool::new(false));
-        self.status = if push {
-            "Creating and pushing tag…"
-        } else {
-            "Creating tag…"
-        }
-        .into();
         if push {
             self.manager.cancel = Some(cancel.clone());
         }
-        if self.start_background_operation(move |git| WorkerResult::Operation {
+        let started = self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             kind: if push {
                 OperationKind::TagCreatedAndPushed
@@ -1830,11 +1880,11 @@ impl SannyGitApp {
                 crate::branches::create_tag(git, &root, &name, &message)
             },
             snapshot: git::load(git, &root),
-        }) {
+        });
+        if started {
             self.branches.tag_dialog_open = false;
-        } else if push {
-            self.manager.cancel = None;
         }
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn create_branch_blocker(&self) -> Option<&'static str> {
@@ -1906,13 +1956,12 @@ impl SannyGitApp {
                 return;
             }
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         let target = self.branches.selected_branch.clone();
-        self.state_current = false;
-        self.branches.current = false;
-        self.error = None;
-        self.status = "Switching branch or tag…".into();
-        self.start_worker(move |git| {
+        let Some(launch) = self.begin_operation("Switching branch or tag…", true) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
             let outcome = crate::branches::switch(git, &root, &target);
             let snapshot = git::load(git, &root);
             WorkerResult::Operation {
@@ -1922,6 +1971,7 @@ impl SannyGitApp {
                 snapshot,
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn open_checked_out_worktree(&mut self, new_window: bool) {
@@ -1965,12 +2015,11 @@ impl SannyGitApp {
                 }
             }
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
-        self.state_current = false;
-        self.branches.current = false;
-        self.error = None;
-        self.status = "Checking out remote branch…".into();
-        self.start_background_operation(move |git| {
+        let Some(launch) = self.begin_operation("Checking out remote branch…", true) else {
+            return false;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| {
             let outcome = crate::branches::checkout_remote(git, &root, &remote, &choice);
             WorkerResult::Operation {
                 committed: false,
@@ -1978,22 +2027,22 @@ impl SannyGitApp {
                 outcome,
                 snapshot: git::load(git, &root),
             }
-        })
+        });
+        self.finish_operation_launch(launch, started)
     }
 
     pub fn create_branch(&mut self) {
         if self.create_branch_blocker().is_some() {
             return;
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         let name = self.branches.new_branch_name.clone();
         let switch_to = self.branches.switch_to_new_branch;
-        self.state_current = false;
-        self.branches.current = false;
-        self.error = None;
-        self.status = "Creating branch…".into();
+        let Some(launch) = self.begin_operation("Creating branch…", true) else {
+            return;
+        };
+        let root = launch.root.clone();
         let start = self.branches.create_from_commit.take();
-        self.start_background_operation(move |git| {
+        let started = self.start_background_operation(move |git| {
             let outcome = crate::branches::create(git, &root, &name, switch_to, start.as_deref());
             let snapshot = git::load(git, &root);
             WorkerResult::Operation {
@@ -2007,6 +2056,7 @@ impl SannyGitApp {
                 snapshot,
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 
     fn clear_commit_preview(&mut self) {
@@ -2226,19 +2276,21 @@ impl SannyGitApp {
         if self.commit_blocker().is_some() {
             return;
         }
-        let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         let message = self.commit.message.clone();
         let contents = self.commit.contents;
-        self.state_current = false;
-        self.error = None;
         let amend_head = self.commit.amend_head.clone().filter(|_| self.commit.amend);
-        self.status = if self.commit.amend {
-            "Amending last commit…"
-        } else {
-            "Creating commit…"
-        }
-        .into();
-        self.start_worker(move |git| {
+        let Some(launch) = self.begin_operation(
+            if amend_head.is_some() {
+                "Amending last commit…"
+            } else {
+                "Creating commit…"
+            },
+            false,
+        ) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
             let outcome = if let Some(head) = &amend_head {
                 git::amend_commit(git, &root, &message, head, contents)
             } else {
@@ -2257,6 +2309,7 @@ impl SannyGitApp {
                 snapshot,
             }
         });
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn generate_commit_message_blocker(&self) -> Option<&'static str> {
@@ -2331,36 +2384,44 @@ impl SannyGitApp {
         self.status = "Generating commit message…".into();
         let cancel = Arc::new(AtomicBool::new(false));
         self.commit.generation_cancel = Some(cancel.clone());
-        match self.spawn_reader(None, move |git| {
-            let branch = if include_branch {
-                git::run(git, &root, &["branch", "--show-current"])
-                    .ok()
-                    .and_then(|bytes| git::text(bytes).ok())
-                    .map(|name| name.trim().to_owned())
-                    .filter(|name| !name.is_empty())
-            } else {
-                None
-            };
-            let branch = branch.as_deref();
-            let result = git::commit_patch(git, &root, contents, head.as_deref(), patch_options)
-                .and_then(git::limit_diff)
-                .and_then(|patch| {
-                    if patch.trim().is_empty() {
-                        return Err("The commit diff is empty".into());
-                    }
-                    if cancel.load(Ordering::Relaxed) {
-                        return Err("Commit message generation cancelled".into());
-                    }
-                    crate::llm::load_api_key_if_needed(&mut config, repository_scope.as_deref())?;
-                    config.validate()?;
-                    crate::llm::generate(&config, &patch, branch, &cancel)
-                });
-            WorkerResult::CommitMessage {
-                result,
-                config,
-                repository: repository_scope,
-            }
-        }) {
+        match self.spawn_reader_with_cancel(
+            None,
+            self.commit.generation_cancel.clone(),
+            move |git| {
+                let branch = if include_branch {
+                    git::run(git, &root, &["branch", "--show-current"])
+                        .ok()
+                        .and_then(|bytes| git::text(bytes).ok())
+                        .map(|name| name.trim().to_owned())
+                        .filter(|name| !name.is_empty())
+                } else {
+                    None
+                };
+                let branch = branch.as_deref();
+                let result =
+                    git::commit_patch(git, &root, contents, head.as_deref(), patch_options)
+                        .and_then(git::limit_diff)
+                        .and_then(|patch| {
+                            if patch.trim().is_empty() {
+                                return Err("The commit diff is empty".into());
+                            }
+                            if cancel.load(Ordering::Relaxed) {
+                                return Err("Commit message generation cancelled".into());
+                            }
+                            crate::llm::load_api_key_if_needed(
+                                &mut config,
+                                repository_scope.as_deref(),
+                            )?;
+                            config.validate()?;
+                            crate::llm::generate(&config, &patch, branch, &cancel)
+                        });
+                WorkerResult::CommitMessage {
+                    result,
+                    config,
+                    repository: repository_scope,
+                }
+            },
+        ) {
             Ok(receiver) => {
                 self.generation_worker = Some(receiver);
                 self.commit.generating_message = true;
@@ -2479,12 +2540,10 @@ impl SannyGitApp {
                 let Some(reader) = reader else {
                     return;
                 };
-                match reader.try_recv() {
-                    Ok(result) => result,
-                    Err(mpsc::TryRecvError::Empty) => return,
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        Err("Could not check the saved AI provider session".into())
-                    }
+                match reader.poll_next() {
+                    Some(Ok(result)) => result,
+                    None => return,
+                    Some(Err(())) => Err("Could not check the saved AI provider session".into()),
                 }
             }
             None => return,
@@ -2506,12 +2565,10 @@ impl SannyGitApp {
             return;
         }
         if let Some(reader) = &self.settings_window.chatgpt_models_reader {
-            let result = match reader.try_recv() {
-                Ok(result) => result,
-                Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    Err("Could not load ChatGPT models".into())
-                }
+            let result = match reader.poll_next() {
+                Some(Ok(result)) => result,
+                None => return,
+                Some(Err(())) => Err("Could not load ChatGPT models".into()),
             };
             self.settings_window.chatgpt_models_reader = None;
             match result {
@@ -2556,10 +2613,10 @@ impl SannyGitApp {
         let Some(receiver) = &self.worker else {
             return;
         };
-        let result = match receiver.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => {
+        let result = match receiver.poll_next() {
+            Some(Ok(result)) => result,
+            None => return,
+            Some(Err(())) => {
                 self.worker = None;
                 if self.settings_window.chatgpt_status == AiConnectionStatus::ChangingSession {
                     self.settings_window.chatgpt_status = AiConnectionStatus::Unknown;

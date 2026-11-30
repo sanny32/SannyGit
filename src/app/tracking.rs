@@ -1,14 +1,13 @@
+use crate::app::tasks::TaskHandle;
 use crate::{
     logging::{self, Level},
     tracking::{self, Status},
 };
+#[cfg(test)]
+use std::sync::mpsc;
 use std::{
     path::PathBuf,
-    sync::{
-        atomic::AtomicBool,
-        mpsc::{self, Receiver},
-        Arc,
-    },
+    sync::{atomic::AtomicBool, Arc},
     time::{Duration, Instant},
 };
 
@@ -21,7 +20,7 @@ pub struct Monitor {
     pub checking: bool,
     pub refs_changed: bool,
     root: Option<PathBuf>,
-    receiver: Option<Receiver<Update>>,
+    receiver: Option<TaskHandle<Update>>,
     cancel: Option<Arc<AtomicBool>>,
     next_read: Instant,
     next_fetch: Instant,
@@ -134,8 +133,8 @@ impl Monitor {
             self.next_fetch = Instant::now();
         }
         if let Some(receiver) = &self.receiver {
-            match receiver.try_recv() {
-                Ok((result, error, fetched)) => {
+            match receiver.poll_next() {
+                Some(Ok((result, error, fetched))) => {
                     let fast = self.fast_worker;
                     self.receiver = None;
                     self.cancel = None;
@@ -177,14 +176,14 @@ impl Monitor {
                         }
                     }
                 }
-                Err(mpsc::TryRecvError::Disconnected) => {
+                Some(Err(())) => {
                     self.receiver = None;
                     self.cancel = None;
                     self.checking = false;
                     self.fast_worker = false;
                     self.error = Some("Remote status worker stopped".into());
                 }
-                Err(mpsc::TryRecvError::Empty) => {}
+                None => {}
             }
         }
         if self.receiver.is_some() || Instant::now() < self.next_read {
@@ -204,12 +203,15 @@ impl Monitor {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
-        let (sender, receiver) = mpsc::channel();
         let context = context.clone();
         let git_context = crate::git::GitContext::new(git_executable.to_owned());
-        match std::thread::Builder::new()
-            .name("sannygit-upstream".into())
-            .spawn(move || {
+        match TaskHandle::spawn_channel(
+            "sannygit-upstream",
+            None,
+            Some(cancel.clone()),
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
                 let mut error = None;
                 let mut fetched = false;
@@ -234,10 +236,11 @@ impl Monitor {
                 };
                 let _ = sender.send((result, error, fetched));
                 context.request_repaint();
-            }) {
-            Ok(_) => {
+            },
+        ) {
+            Ok(receiver) => {
+                self.cancel = Some(receiver.cancellation());
                 self.receiver = Some(receiver);
-                self.cancel = Some(cancel);
                 self.checking = fetch;
                 self.fast_pending = false;
                 self.fast_worker = fast;
@@ -263,7 +266,7 @@ mod tests {
     fn deliver(monitor: &mut Monitor, update: Update) {
         let (sender, receiver) = mpsc::channel();
         sender.send(update).unwrap();
-        monitor.receiver = Some(receiver);
+        monitor.receiver = Some(receiver.into());
         monitor.update(
             monitor.root.clone(),
             false,
@@ -302,7 +305,7 @@ mod tests {
             ..Default::default()
         };
         let (sender, receiver) = mpsc::channel();
-        monitor.receiver = Some(receiver);
+        monitor.receiver = Some(receiver.into());
         monitor.checking = true;
         monitor.next_fetch = Instant::now() + Duration::from_secs(60);
         monitor.cancel();
@@ -330,7 +333,7 @@ mod tests {
         let mut monitor = Monitor {
             checked: true,
             status: Some(status()),
-            receiver: Some(receiver),
+            receiver: Some(receiver.into()),
             fast_worker: true,
             ..Default::default()
         };

@@ -1,5 +1,6 @@
 use super::{SannyGitApp, WorkerResult};
 use crate::app::operation::OperationKind;
+use crate::app::tasks::TaskHandle;
 use crate::git::GitContext;
 use crate::{branches, git, models::RefKind, remote_config, remotes};
 use std::{
@@ -203,11 +204,10 @@ pub struct BranchState {
     pub loading: bool,
     pub error: Option<String>,
     pub(super) pending: bool,
-    pub(super) worker: Option<std::sync::mpsc::Receiver<WorkerResult>>,
-    pub(super) tag_message_reader: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
-    pub(super) commit_message_reader: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
-    pub(super) tag_patch_reader:
-        Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>>,
+    pub(super) worker: Option<TaskHandle<WorkerResult>>,
+    pub(super) tag_message_reader: Option<TaskHandle<Result<String, String>>>,
+    pub(super) commit_message_reader: Option<TaskHandle<Result<String, String>>>,
+    pub(super) tag_patch_reader: Option<TaskHandle<Result<std::path::PathBuf, String>>>,
     /// Directory chooser for Format Patch. The flag becomes true after one
     /// frame has been painted with the context menu closed, so the menu is
     /// gone on every platform before the native dialog takes focus.
@@ -890,23 +890,24 @@ impl SannyGitApp {
             *choose_changes = true;
             return;
         }
-        let root = PathBuf::from(&dialog.root);
         let prepared = prepared.clone();
         let advanced = *advanced;
         dialog.running = true;
         dialog.error = None;
-        self.state_current = false;
-        self.error = None;
-        self.status = "Resetting HEAD…".into();
-        if !self.start_background_operation(move |git| WorkerResult::Operation {
+        let Some(launch) = self.begin_operation("Resetting HEAD…", false) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             kind: OperationKind::Reset,
             outcome: branches::reset_tag(git, &root, &prepared, mode, advanced),
             snapshot: git::load(git, &root),
-        }) {
-            self.state_current = true;
+        });
+        if !started {
             self.ref_worker_failed();
         }
+        self.finish_operation_launch(launch, started);
     }
 
     pub fn change_remote(&mut self, remove: bool) {

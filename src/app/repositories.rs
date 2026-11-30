@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::tasks::TaskHandle;
 use crate::{
     external_tools::{self, DiffTarget},
     git,
@@ -10,11 +11,7 @@ use crate::{
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{
-        atomic::AtomicBool,
-        mpsc::{self, Receiver},
-        Arc,
-    },
+    sync::{atomic::AtomicBool, Arc},
     time::{Duration, Instant},
 };
 
@@ -91,23 +88,23 @@ pub enum Dialog {
 }
 
 pub struct RepositoryManager {
-    availability_receiver: Option<Receiver<WorktreeAvailability>>,
+    availability_receiver: Option<TaskHandle<WorktreeAvailability>>,
     availability_checked: Option<Instant>,
     pub worktree_availability: Option<(String, bool, bool)>,
-    lfs_availability_receiver: Option<Receiver<LfsAvailabilityUpdate>>,
+    lfs_availability_receiver: Option<TaskHandle<LfsAvailabilityUpdate>>,
     lfs_availability_checked: Option<Instant>,
     pub lfs_availability: Option<(String, LfsAvailability)>,
-    gitflow_availability_receiver: Option<Receiver<GitFlowAvailability>>,
+    gitflow_availability_receiver: Option<TaskHandle<GitFlowAvailability>>,
     gitflow_availability_checked: Option<Instant>,
     pub gitflow_availability: Option<(String, GitFlowState)>,
     pub hosting: HashMap<String, crate::clone_source::Provider>,
     hosting_checked: HashMap<String, Instant>,
-    hosting_receiver: Option<Receiver<HostingUpdate>>,
+    hosting_receiver: Option<TaskHandle<HostingUpdate>>,
     /// Last known checked-out branch for each listed repository.
     pub repository_branches: HashMap<String, String>,
     repository_branch_generation: HashMap<String, u64>,
     repository_branches_checked: HashMap<String, Instant>,
-    repository_branches_receiver: Option<Receiver<Vec<BranchRead>>>,
+    repository_branches_receiver: Option<TaskHandle<Vec<BranchRead>>>,
     pub preferences: Preferences,
     pub dialog: Option<Dialog>,
     pub highlighted_repository: Option<String>,
@@ -389,7 +386,7 @@ pub enum ResultMessage {
     Editor(Result<(), String>),
     ExternalMerge {
         repository: String,
-        result: Result<Receiver<()>, String>,
+        result: Result<std::sync::mpsc::Receiver<()>, String>,
     },
 }
 
@@ -401,8 +398,8 @@ impl SannyGitApp {
 
     pub(super) fn update_worktree_availability(&mut self, context: &eframe::egui::Context) {
         if let Some(receiver) = &self.manager.availability_receiver {
-            match receiver.try_recv() {
-                Ok(update) => {
+            match receiver.poll_next() {
+                Some(Ok(update)) => {
                     self.manager.availability_receiver = None;
                     if self
                         .repositories
@@ -421,8 +418,8 @@ impl SannyGitApp {
                         }
                     }
                 }
-                Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => {
+                None => return,
+                Some(Err(())) => {
                     self.manager.availability_receiver = None;
                     self.manager.worktree_availability = None;
                     self.error = Some("Worktree availability worker disconnected".into());
@@ -443,17 +440,21 @@ impl SannyGitApp {
         let path = repository.path.clone();
         let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         let context = context.clone();
-        let (sender, receiver) = mpsc::channel();
         self.manager.availability_checked = Some(Instant::now());
-        match std::thread::Builder::new()
-            .name("sannygit-worktree-availability".into())
-            .spawn(move || {
+        match TaskHandle::spawn_channel(
+            "sannygit-worktree-availability",
+            None,
+            None,
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
                 let result = repository::worktree_availability(git, std::path::Path::new(&path));
                 let _ = sender.send(WorktreeAvailability { path, result });
                 context.request_repaint();
-            }) {
-            Ok(_) => self.manager.availability_receiver = Some(receiver),
+            },
+        ) {
+            Ok(receiver) => self.manager.availability_receiver = Some(receiver),
             Err(error) => self.error = Some(format!("Cannot inspect worktrees: {error}")),
         }
     }
@@ -477,8 +478,8 @@ impl SannyGitApp {
 
     pub(super) fn update_gitflow_availability(&mut self, context: &eframe::egui::Context) {
         if let Some(receiver) = &self.manager.gitflow_availability_receiver {
-            match receiver.try_recv() {
-                Ok(update) => {
+            match receiver.poll_next() {
+                Some(Ok(update)) => {
                     self.manager.gitflow_availability_receiver = None;
                     if self
                         .repositories
@@ -495,8 +496,8 @@ impl SannyGitApp {
                         }
                     }
                 }
-                Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => {
+                None => return,
+                Some(Err(())) => {
                     self.manager.gitflow_availability_receiver = None;
                     self.manager.gitflow_availability = None;
                 }
@@ -516,17 +517,19 @@ impl SannyGitApp {
         let path = repository.path.clone();
         let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         let context = context.clone();
-        let (sender, receiver) = mpsc::channel();
         self.manager.gitflow_availability_checked = Some(Instant::now());
-        if std::thread::Builder::new()
-            .name("sannygit-gitflow-availability".into())
-            .spawn(move || {
+        if let Ok(receiver) = TaskHandle::spawn_channel(
+            "sannygit-gitflow-availability",
+            None,
+            None,
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
                 let result = gitflow::inspect(&git_context, std::path::Path::new(&path));
                 let _ = sender.send(GitFlowAvailability { path, result });
                 context.request_repaint();
-            })
-            .is_ok()
-        {
+            },
+        ) {
             self.manager.gitflow_availability_receiver = Some(receiver);
         }
     }
@@ -550,8 +553,8 @@ impl SannyGitApp {
 
     pub(super) fn update_lfs_availability(&mut self, context: &eframe::egui::Context) {
         if let Some(receiver) = &self.manager.lfs_availability_receiver {
-            match receiver.try_recv() {
-                Ok(update) => {
+            match receiver.poll_next() {
+                Some(Ok(update)) => {
                     self.manager.lfs_availability_receiver = None;
                     if self
                         .repositories
@@ -568,8 +571,8 @@ impl SannyGitApp {
                         }
                     }
                 }
-                Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => {
+                None => return,
+                Some(Err(())) => {
                     self.manager.lfs_availability_receiver = None;
                     self.manager.lfs_availability = None;
                 }
@@ -589,17 +592,19 @@ impl SannyGitApp {
         let path = repository.path.clone();
         let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         let context = context.clone();
-        let (sender, receiver) = mpsc::channel();
         self.manager.lfs_availability_checked = Some(Instant::now());
-        if std::thread::Builder::new()
-            .name("sannygit-lfs-availability".into())
-            .spawn(move || {
+        if let Ok(receiver) = TaskHandle::spawn_channel(
+            "sannygit-lfs-availability",
+            None,
+            None,
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
                 let result = lfs::availability(&git_context, std::path::Path::new(&path));
                 let _ = sender.send(LfsAvailabilityUpdate { path, result });
                 context.request_repaint();
-            })
-            .is_ok()
-        {
+            },
+        ) {
             self.manager.lfs_availability_receiver = Some(receiver);
         }
     }
@@ -708,8 +713,8 @@ impl SannyGitApp {
 
     pub(super) fn update_repository_hosting(&mut self, context: &eframe::egui::Context) {
         if let Some(receiver) = &self.manager.hosting_receiver {
-            match receiver.try_recv() {
-                Ok(update) => {
+            match receiver.poll_next() {
+                Some(Ok(update)) => {
                     if self.repositories.iter().any(|r| r.path == update.path) {
                         // Keep the last known icon on read errors and retry later.
                         if let Ok(provider) = update.provider {
@@ -721,8 +726,8 @@ impl SannyGitApp {
                     }
                     self.manager.hosting_receiver = None;
                 }
-                Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => {
+                None => return,
+                Some(Err(())) => {
                     self.manager.hosting_receiver = None;
                 }
             }
@@ -737,37 +742,39 @@ impl SannyGitApp {
         };
         let path = repository.path.clone();
         let context = context.clone();
-        let (sender, receiver) = mpsc::channel();
         // Rate-limit retries even when a thread cannot be started.
         self.manager
             .hosting_checked
             .insert(path.clone(), Instant::now());
         let git_context = git::GitContext::new(self.preferences.git_executable.clone());
-        if std::thread::Builder::new()
-            .name("sannygit-hosting".into())
-            .spawn(move || {
+        if let Ok(receiver) = TaskHandle::spawn_channel(
+            "sannygit-hosting",
+            None,
+            None,
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
                 let provider = repository::hosting_provider(git, std::path::Path::new(&path));
                 let _ = sender.send(HostingUpdate { path, provider });
                 context.request_repaint();
-            })
-            .is_ok()
-        {
+            },
+        ) {
             self.manager.hosting_receiver = Some(receiver);
         }
     }
 
     pub(super) fn update_repository_branches(&mut self, context: &eframe::egui::Context) {
         if let Some(receiver) = &self.manager.repository_branches_receiver {
-            match receiver.try_recv() {
-                Ok(updates) => {
+            match receiver.poll_next() {
+                Some(Ok(updates)) => {
                     for update in updates {
                         self.apply_repository_branch(update);
                     }
                     self.manager.repository_branches_receiver = None;
                 }
-                Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => {
+                None => return,
+                Some(Err(())) => {
                     self.manager.repository_branches_receiver = None;
                 }
             }
@@ -802,11 +809,14 @@ impl SannyGitApp {
                 .insert(path.clone(), now);
         }
         let context = context.clone();
-        let (sender, receiver) = mpsc::channel();
         let git_context = git::GitContext::new(self.preferences.git_executable.clone());
-        if std::thread::Builder::new()
-            .name("sannygit-repository-branches".into())
-            .spawn(move || {
+        if let Ok(receiver) = TaskHandle::spawn_channel(
+            "sannygit-repository-branches",
+            None,
+            None,
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
                 let updates = stale
                     .into_iter()
@@ -818,9 +828,8 @@ impl SannyGitApp {
                     .collect();
                 let _ = sender.send(updates);
                 context.request_repaint();
-            })
-            .is_ok()
-        {
+            },
+        ) {
             self.manager.repository_branches_receiver = Some(receiver);
         }
     }
@@ -1561,7 +1570,8 @@ impl SannyGitApp {
             }),
             ResultMessage::Window(result) | ResultMessage::Editor(result) => result,
             ResultMessage::ExternalMerge { repository, result } => result.map(|receiver| {
-                self.external_merge_watchers.push((repository, receiver));
+                self.external_merge_watchers
+                    .push((repository, receiver.into()));
             }),
             ResultMessage::Open(result) => result.map(|snapshot| {
                 crate::logging::record(
@@ -2416,6 +2426,8 @@ mod tests {
     use super::*;
     use crate::test_support::SYSTEM_GIT;
     use crate::theme::ThemeChoice;
+    #[cfg(test)]
+    use std::sync::mpsc;
     use std::{collections::HashMap, path::Path};
 
     #[test]
@@ -2438,7 +2450,7 @@ mod tests {
         }
         app.manager.worktree_availability = Some((path, true, true));
         let (_sender, receiver) = mpsc::channel();
-        app.worker = Some(receiver);
+        app.worker = Some(receiver.into());
         assert!(!app.menu_action_enabled(MenuAction::RemoveWorktree));
         assert!(!app.menu_action_enabled(MenuAction::PruneWorktrees));
     }
@@ -2489,7 +2501,7 @@ mod tests {
                     provider,
                 })
                 .unwrap();
-            app.manager.hosting_receiver = Some(receiver);
+            app.manager.hosting_receiver = Some(receiver.into());
             app.update_repository_hosting(&context);
             assert_eq!(app.manager.hosting.get(&path).copied(), expected);
             assert_eq!(
@@ -2548,7 +2560,7 @@ mod tests {
                 branch: Ok("feature".into()),
             }])
             .unwrap();
-        app.manager.repository_branches_receiver = Some(receiver);
+        app.manager.repository_branches_receiver = Some(receiver.into());
         app.update_repository_branches(&context);
         assert_eq!(
             app.manager
@@ -2574,7 +2586,7 @@ mod tests {
                 branch: Ok("stale".into()),
             }])
             .unwrap();
-        app.manager.repository_branches_receiver = Some(receiver);
+        app.manager.repository_branches_receiver = Some(receiver.into());
         app.update_repository_branches(&context);
         assert_eq!(
             app.manager
@@ -3291,7 +3303,7 @@ mod tests {
         assert_eq!(app.repositories.len(), 4);
         app.request_remove_repository(path);
         let (_sender, receiver) = mpsc::channel();
-        app.worker = Some(receiver);
+        app.worker = Some(receiver.into());
         app.confirm_remove_repository();
         assert_eq!(app.repositories.len(), 4);
         assert_eq!(app.manager.dialog, Some(Dialog::RemoveRepository));
@@ -3312,7 +3324,7 @@ mod tests {
         app.assign_group(&path, Some("Work".into()));
         app.commit.message = "Unsaved message".into();
         let (sender, receiver) = mpsc::channel();
-        app.branches.worker = Some(receiver);
+        app.branches.worker = Some(receiver.into());
         app.close_repository(false);
         assert_eq!(app.manager.dialog, Some(Dialog::CloseRepository));
         assert_eq!(app.selected_repository, 0);

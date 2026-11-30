@@ -360,9 +360,9 @@ fn footer(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, repository: bool
                         .add(dialog_style::primary("OK", palette))
                         .dialog_accept()
                     {
-                        match apply_settings(app) {
+                        match app.apply_settings() {
                             Ok(()) => close_after_save(ui.ctx(), app),
-                            Err(error) => report_settings_error(app, error),
+                            Err(error) => app.report_settings_error(error),
                         }
                     }
                     if ui
@@ -1317,100 +1317,6 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
             }
         });
     });
-}
-
-#[derive(Debug)]
-enum SettingsError {
-    Credential(String),
-    Logging(String),
-}
-
-fn apply_settings(app: &mut SannyGitApp) -> Result<(), SettingsError> {
-    if let Some(path) = &app.settings_window.llm_repository {
-        app.settings_window
-            .llm
-            .save_secret(&app.llm_config, None)
-            .map_err(SettingsError::Credential)?;
-        app.llm_config = app.settings_window.llm.config.clone();
-        for config in app.repository_llm_configs.values_mut() {
-            SannyGitApp::strip_repository_connection_mode(config, &app.llm_config);
-        }
-        let global = &app.llm_config;
-        if let Some(draft) = app.settings_window.llm_repositories.get(path) {
-            let previous = app.repository_llm_configs.get(path).unwrap_or(global);
-            let mut config = draft.config.clone();
-            SannyGitApp::strip_repository_connection_mode(&mut config, global);
-            let store_override = !SannyGitApp::repository_model_matches_global(&config, global)
-                || draft.secret_changed(previous);
-            if store_override {
-                draft
-                    .save_secret(previous, Some(path))
-                    .map_err(SettingsError::Credential)?;
-                app.repository_llm_configs.insert(path.clone(), config);
-            } else {
-                app.repository_llm_configs.remove(path);
-            }
-        } else {
-            app.repository_llm_configs.remove(path);
-        }
-        let global_instructions = &app.settings_window.llm.config.instructions;
-        match app.settings_window.llm_instructions.get(path) {
-            Some(instructions) if instructions != global_instructions => {
-                app.repository_llm_instructions
-                    .insert(path.clone(), instructions.clone());
-            }
-            _ => {
-                app.repository_llm_instructions.remove(path);
-            }
-        }
-    } else {
-        app.settings_window
-            .llm
-            .save_secret(&app.llm_config, None)
-            .map_err(SettingsError::Credential)?;
-        let log_level = app.settings_window.preferences.log_level;
-        if log_level != app.preferences.log_level {
-            logging::configure(log_level).map_err(SettingsError::Logging)?;
-            logging::record(
-                Level::Info,
-                format_args!("Log level set to {}", log_level.label()),
-            );
-        }
-        app.theme = app.settings_window.theme;
-        if app.settings_window.restore_all_confirmations {
-            app.settings_window.skip_push_confirmation = false;
-            app.settings_window.preferences.skip_sync_confirmation = false;
-        }
-        app.preferences = app.settings_window.preferences.clone();
-        crate::i18n::activate(app.preferences.language);
-        app.interface_style = app.settings_window.interface_style;
-        app.skip_push_confirmation = app.settings_window.skip_push_confirmation;
-        app.tracking.set_auto_fetch(app.settings_window.auto_fetch);
-        app.llm_config = app.settings_window.llm.config.clone();
-        for config in app.repository_llm_configs.values_mut() {
-            SannyGitApp::strip_repository_connection_mode(config, &app.llm_config);
-        }
-    }
-    Ok(())
-}
-
-fn report_settings_error(app: &mut SannyGitApp, error: SettingsError) {
-    let error = match error {
-        SettingsError::Credential(error) => error,
-        SettingsError::Logging(error) => {
-            app.settings_window.page = SettingsPage::Logging;
-            app.error = Some(error);
-            return;
-        }
-    };
-    app.settings_window.page = SettingsPage::Llm;
-    let draft = match app.settings_window.llm_repository.as_deref() {
-        Some(path) => app.settings_window.llm_repositories.get_mut(path),
-        None => Some(&mut app.settings_window.llm),
-    };
-    if let Some(draft) = draft {
-        draft.secret_error = Some(error);
-    }
 }
 
 fn ensure_repository_model_draft(app: &mut SannyGitApp, path: &str) {

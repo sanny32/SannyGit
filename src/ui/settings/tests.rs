@@ -87,7 +87,7 @@ fn repository_instructions_are_editable_with_global_model_settings() {
             );
         }
         render(&mut app, vec![Event::Text("custom".into())]);
-        apply_settings(&mut app).unwrap();
+        app.apply_settings().unwrap();
         assert!(app.repository_llm_configs.is_empty());
         assert!(app
             .effective_generation_config("/project")
@@ -109,7 +109,7 @@ fn repository_instructions_are_editable_with_global_model_settings() {
             .contains("custom"));
         app.open_repository_llm_settings();
         app.settings_window.llm_instructions.clear();
-        apply_settings(&mut app).unwrap();
+        app.apply_settings().unwrap();
         assert_eq!(
             app.effective_generation_config("/project").instructions,
             "Global generation text"
@@ -199,7 +199,7 @@ fn repository_prompt_tab_restores_global_instructions_without_touching_model_set
         );
         output.textures_delta.clear();
         app.settings_window.llm_instructions.remove("/project");
-        apply_settings(&mut app).unwrap();
+        app.apply_settings().unwrap();
         assert!(app.repository_llm_instructions.is_empty());
         let config = app.effective_generation_config("/project");
         assert_eq!(config.instructions, "Global instructions");
@@ -353,7 +353,7 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             } else {
                 ThemeChoice::Light
             };
-            apply_settings(&mut app).unwrap();
+            app.apply_settings().unwrap();
             assert_eq!(
                 app.effective_generation_config(&path).instructions,
                 "Project instructions"
@@ -387,7 +387,7 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             draft.config.endpoint = global.endpoint;
             draft.config.model = global.model;
             draft.config.store_api_key = global.store_api_key;
-            apply_settings(&mut app).unwrap();
+            app.apply_settings().unwrap();
             assert!(!app.repository_llm_configs.contains_key(&path));
             assert_eq!(app.effective_llm_config(&path), &app.llm_config);
         }
@@ -418,7 +418,7 @@ fn global_ai_connection_mode_persists_and_applies_to_repositories() {
             reasoning_effort: "low".into(),
         },
     );
-    apply_settings(&mut app).unwrap();
+    app.apply_settings().unwrap();
     assert!(app.llm_config.chatgpt_subscription);
     assert_eq!(
         app.llm_config.subscription_provider,
@@ -503,7 +503,7 @@ fn global_preferences_leave_repository_overrides_unchanged() {
     app.settings_window.llm.config.instructions = "New global instructions".into();
     // Even a modified repository draft cannot be applied from global preferences.
     app.settings_window.llm_repositories.clear();
-    apply_settings(&mut app).unwrap();
+    app.apply_settings().unwrap();
     assert_eq!(app.llm_config.instructions, "New global instructions");
     assert_eq!(app.effective_llm_config("/project"), &custom);
 }
@@ -1127,7 +1127,7 @@ fn restore_all_confirmations_clears_skips_on_ok_and_reopens_unchecked() {
     app.open_settings();
     assert!(!app.settings_window.restore_all_confirmations);
     app.settings_window.restore_all_confirmations = true;
-    apply_settings(&mut app).unwrap();
+    app.apply_settings().unwrap();
     assert!(!app.skip_push_confirmation);
     assert!(!app.preferences.skip_sync_confirmation);
     app.open_settings();
@@ -1516,7 +1516,7 @@ fn opening_and_applying_llm_settings_never_reads_saved_credentials() {
             assert!(draft.config.api_key.is_empty());
             assert!(draft.secret_error.is_none());
             draft.config.model = "new-model".into();
-            apply_settings(&mut app).unwrap();
+            app.apply_settings().unwrap();
             let config = if repository {
                 app.effective_llm_config(&path)
             } else {

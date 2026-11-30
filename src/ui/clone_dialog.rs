@@ -2,7 +2,7 @@ use super::controls::dialog_style::DialogResponse;
 use super::controls::icons::{self, Icon};
 use super::controls::tooltips::TooltipResponse;
 use crate::{
-    app::{RepositoryJob, SannyGitApp},
+    app::{clone_wizard::CloneWizardAction, SannyGitApp},
     clone_source::Provider,
     repository,
 };
@@ -25,12 +25,10 @@ pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) {
 }
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    if app.manager.clone_step > 2 {
-        app.manager.clone_step = 0;
-    }
+    app.prepare_clone_wizard();
     let palette = app.palette();
     let busy = app.busy();
-    let mut job = None;
+    let mut action = None;
     super::controls::dialog_style::modal(ctx, palette, "clone.wizard").show(ctx, |ui| {
         ui.set_width(760.0);
         super::controls::dialog_style::setup(ui);
@@ -126,26 +124,10 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                 .add(super::controls::dialog_style::button("Cancel"))
                                 .dialog_cancel()
                             {
-                                if busy {
-                                    app.cancel_repository_job();
-                                } else {
-                                    app.manager.dialog = None;
-                                }
+                                action = Some(CloneWizardAction::Cancel);
                             }
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let valid_name = !app.manager.clone_name.is_empty()
-                                    && std::path::Path::new(&app.manager.clone_name)
-                                        .components()
-                                        .count()
-                                        == 1
-                                    && !matches!(app.manager.clone_name.as_str(), "." | "..")
-                                    && !app.manager.clone_name.contains(['/', '\\']);
-                                let enabled = !busy
-                                    && match step {
-                                        0 => app.manager.clone_form.resolve().is_ok(),
-                                        2 => valid_name && !app.manager.clone_parent.is_empty(),
-                                        _ => true,
-                                    };
+                                let enabled = app.clone_wizard_can_continue();
                                 if ui
                                     .add_enabled(
                                         enabled,
@@ -156,28 +138,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                     )
                                     .dialog_accept()
                                 {
-                                    match step {
-                                        0 => match app.manager.clone_form.resolve() {
-                                            Ok(source) => {
-                                                app.manager.clone_source = source.clone();
-                                                job = Some(RepositoryJob::InspectClone(source));
-                                            }
-                                            Err(error) => app.error = Some(error),
-                                        },
-                                        1 => app.manager.clone_step = 2,
-                                        _ => {
-                                            job = Some(RepositoryJob::Clone {
-                                                source: app.manager.clone_source.clone(),
-                                                destination: repository::expand_path(
-                                                    &app.manager.clone_parent,
-                                                )
-                                                .join(&app.manager.clone_name)
-                                                .display()
-                                                .to_string(),
-                                                options: app.manager.clone_options.clone(),
-                                            })
-                                        }
-                                    }
+                                    action = Some(CloneWizardAction::Continue);
                                 }
                                 if ui
                                     .add_enabled(
@@ -186,7 +147,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                     )
                                     .clicked()
                                 {
-                                    app.manager.clone_step -= 1;
+                                    action = Some(CloneWizardAction::Back);
                                 }
                             });
                         });
@@ -195,8 +156,8 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             });
         });
     });
-    if let Some(job) = job {
-        app.run_repository_job(job);
+    if let Some(action) = action {
+        app.apply_clone_wizard_action(action);
     }
 }
 
