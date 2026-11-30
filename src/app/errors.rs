@@ -55,6 +55,12 @@ impl SannyGitApp {
             // they surface as the "?" badge and its tooltip, not as a modal.
             ("working tree", self.working_tree.error.as_deref()),
             (
+                "rename",
+                self.rename_dialog
+                    .as_ref()
+                    .and_then(|dialog| dialog.error.as_deref()),
+            ),
+            (
                 "discard",
                 self.discard_dialog
                     .as_ref()
@@ -123,6 +129,23 @@ impl SannyGitApp {
 mod tests {
     use super::*;
     use crate::theme::ThemeChoice;
+
+    #[test]
+    fn rename_validation_errors_use_the_modal_queue_and_preserve_the_draft() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.rename_dialog = Some(super::super::diff_actions::RenamePathDialog {
+            root: "test".into(),
+            from: "old".into(),
+            to: "../invalid".into(),
+            error: Some("Enter a relative path inside the repository.".into()),
+        });
+        app.collect_errors();
+        assert_eq!(app.error_dialogs.pending.len(), 1);
+        app.dismiss_error();
+        app.collect_errors();
+        assert!(app.error_dialogs.pending.is_empty());
+        assert_eq!(app.rename_dialog.as_ref().unwrap().to, "../invalid");
+    }
 
     #[test]
     fn simultaneous_errors_are_queued_deduplicated_and_retained_until_dismissed() {

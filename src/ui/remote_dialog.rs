@@ -227,19 +227,24 @@ fn branch_confirmation(
     if force_lease.is_none() {
         dialog.force_with_lease = false;
     }
+    super::controls::dialog_style::header_with_icon(
+        ui,
+        palette,
+        if sync { "Sync" } else { "Push" },
+        if sync {
+            "Push local changes, then pull remote changes."
+        } else {
+            "Push the selected branch to a remote repository."
+        },
+        if sync {
+            super::controls::icons::Icon::Fetch
+        } else {
+            super::controls::icons::Icon::Push
+        },
+    );
     super::controls::dialog_style::section(ui, palette.header, egui::Margin::same(20), |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(20.0, 8.0);
         ui.horizontal_top(|ui| {
-            let icon_color = if !sync && dialog.force_with_lease && force_lease.is_some() {
-                palette.warning
-            } else {
-                palette.accent
-            };
-            ui.add(super::controls::icons::image(
-                if sync { super::controls::icons::Icon::Fetch } else { super::controls::icons::Icon::Push },
-                icon_color,
-                56.0,
-            ));
             ui.vertical(|ui| {
                 ui.set_width(464.0);
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
@@ -250,24 +255,6 @@ fn branch_confirmation(
                         "—"
                     }
                 });
-                let title = if sync {
-                    crate::i18n::tr_msg("Do you want to proceed with sync?")
-                } else {
-                    crate::i18n::tr_args("Do you want to push branch '%{branch}'?", &[("branch", branch)])
-                };
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&title)
-                            .size(crate::theme::DIALOG_TITLE_FONT_SIZE)
-                            .family(crate::theme::semibold_family()),
-                    )
-                    .truncate().show_tooltip_when_elided(false),
-                )
-                .help_text(&title);
-                ui.add_space(6.0);
-                if sync {
-                    ui.label(crate::i18n::tr_msg("First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically."));
-                }
                 // Reuse one compact line for all operation states. Neither a spinner
                 // nor a long error may add rows or move the options and buttons.
                 let (message, tooltip, color, spinning) = if app.error.is_some() {
@@ -283,7 +270,7 @@ fn branch_confirmation(
                     let text = crate::i18n::tr_msg("No configured remotes.");
                     (text.clone(), text, palette.text, false)
                 } else if let Some(lease) = &force_lease {
-                    let short_oid = &lease.expected_remote_oid[..lease.expected_remote_oid.len().min(7)];
+                    let short_oid = lease.expected_remote_oid.get(..7).unwrap_or(&lease.expected_remote_oid);
                     let local_oid = state.branch_oid.as_deref().unwrap_or("");
                     if dialog.force_with_lease {
                         let text = crate::i18n::tr_args(

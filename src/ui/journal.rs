@@ -106,7 +106,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             (
                 crate::i18n::tr_msg("History unavailable"),
                 crate::i18n::tr_msg("Reload to retry; displayed rows are from the previous load."),
-                palette.removed_text,
+                palette.muted,
             )
         } else if app.history.history_loading {
             (

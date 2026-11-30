@@ -68,16 +68,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         Vec2::new(ui.available_width(), super::WORKSPACE_HEADER_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
-            let heading = ui.heading(RichText::new(crate::i18n::tr_msg("Branches")).color(
-                if app.branches.error.is_some() {
-                    palette.removed_text
-                } else {
-                    palette.text
-                },
-            ));
-            if app.branches.error.is_some() {
-                heading.help_text(crate::i18n::tr_msg("Reload branches to retry."));
-            }
+            ui.heading(RichText::new(crate::i18n::tr_msg("Branches")).color(palette.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_enabled_ui(!app.busy(), |ui| {
                     if icons::button(ui, Icon::Plus, "Create local branch from HEAD").clicked() {

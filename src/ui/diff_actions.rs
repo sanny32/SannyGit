@@ -76,10 +76,6 @@ fn show_rename(ctx: &egui::Context, app: &mut SannyGitApp) {
                 !busy,
                 crate::ui::controls::singleline(&mut dialog.to).desired_width(f32::INFINITY),
             );
-            if let Some(error) = &dialog.error {
-                dialog_style::text_line(ui, RichText::new(error).color(palette.removed_text), 26.0)
-                    .help_text(error);
-            }
         });
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
             dialog_style::button_row(ui, |ui| {
