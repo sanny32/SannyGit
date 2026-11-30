@@ -46,6 +46,8 @@ fn stored_windows_paths_match_git_paths_without_merging_distinct_repositories() 
     ));
     assert!(!same_path(r"\\?\C:\Work\repo", "D:/Work/repo"));
     assert!(!same_path(r"\\?\C:\Work\repo", "C:/Work/other"));
+    assert!(same_path(r"C:\Work\Repo", "c:/work/repo"));
+    assert!(!same_path(r"C:\Work\repo", "C:/Work/report"));
 }
 
 #[test]

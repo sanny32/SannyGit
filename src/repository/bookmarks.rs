@@ -75,8 +75,13 @@ pub struct PullDefaults {
 /// Compare stored and Git-reported paths without filesystem work on the UI thread.
 pub fn same_path(left: &str, right: &str) -> bool {
     #[cfg(target_os = "windows")]
-    let (left, right) = (windows_path(left), windows_path(right));
-    Path::new(&left) == Path::new(&right)
+    {
+        windows_path(left).eq_ignore_ascii_case(&windows_path(right))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Path::new(left) == Path::new(right)
+    }
 }
 
 #[cfg(target_os = "windows")]

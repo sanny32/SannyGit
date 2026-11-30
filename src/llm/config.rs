@@ -218,6 +218,12 @@ impl Config {
         if self.instructions.trim().is_empty() {
             return Err("Enter instructions for commit message generation".into());
         }
+        if !PATCH_BYTE_LIMITS
+            .iter()
+            .any(|(limit, _)| *limit == self.max_patch_bytes)
+        {
+            return Err("Choose a supported commit context size".into());
+        }
         Ok(())
     }
 }

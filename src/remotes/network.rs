@@ -157,7 +157,9 @@ pub fn run_with_options(
         }
     }
     match operation {
-        Operation::Fetch => unreachable!(),
+        Operation::Fetch => {
+            return Err("Fetch already completed before the branch update.".into());
+        }
         Operation::Push => {
             let force_lease = if let Some(reviewed) = force_push {
                 if !branches::is_commit_id(&reviewed.expected_local_oid)

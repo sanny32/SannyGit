@@ -45,10 +45,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 } else {
                     app.branches.current_branch.clone()
                 });
-                let badge = app.tracking.badge();
-                if !badge.is_empty() {
+                let marks = app.tracking.marks();
+                if !marks.is_empty() {
                     ui.add(
-                        eframe::egui::Label::new(super::sync_badge(&badge, palette))
+                        eframe::egui::Label::new(super::sync_badge(&marks, palette))
                             .selectable(false),
                     )
                     .help_text(app.tracking.description());

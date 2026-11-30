@@ -86,19 +86,24 @@ impl Monitor {
         self.next_fetch = Instant::now();
         self.next_read = Instant::now();
     }
-    pub fn badge(&self) -> String {
+    pub fn marks(&self) -> Vec<crate::tracking::SyncMark> {
+        use crate::tracking::SyncMark;
         let Some(status) = &self.status else {
-            return String::new();
+            return Vec::new();
         };
-        let mut badge = status.badge();
+        let mut marks = status.marks();
         if status.upstream.is_some() && (!self.checked || self.error.is_some()) {
-            if badge == "✓" {
-                badge = "?".into();
-            } else if !badge.contains('?') {
-                badge.push_str(" ?");
+            if marks == [SyncMark::Synced] {
+                marks = vec![SyncMark::Unknown];
+            } else if !marks.contains(&SyncMark::Unknown) {
+                marks.push(SyncMark::Unknown);
             }
         }
-        badge
+        marks
+    }
+
+    pub fn badge(&self) -> String {
+        crate::tracking::format_marks(&self.marks())
     }
     pub fn description(&self) -> String {
         let mut text = self

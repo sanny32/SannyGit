@@ -95,9 +95,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         header.response.rect.expand2(eframe::egui::vec2(8.0, 0.0)),
         palette,
     );
+    let marks = app.tracking.marks();
     let badge = app.tracking.badge();
     let tracking_help = app.tracking.description();
-    let branch_status = Some((badge.as_str(), tracking_help.as_str()));
+    let branch_status = Some((badge.as_str(), tracking_help.as_str(), marks.as_slice()));
     let conflicted = app
         .changes
         .iter()
@@ -687,7 +688,7 @@ fn repository_row(
     selected: usize,
     merging: bool,
     conflicted: bool,
-    branch_status: Option<(&str, &str)>,
+    branch_status: Option<(&str, &str, &[crate::tracking::SyncMark])>,
     highlighted: &mut Option<String>,
     palette: crate::theme::Palette,
     groups: &[String],
@@ -731,7 +732,7 @@ fn repository_row_in_section(
     selected: usize,
     merging: bool,
     conflicted: bool,
-    branch_status: Option<(&str, &str)>,
+    branch_status: Option<(&str, &str, &[crate::tracking::SyncMark])>,
     highlighted: &mut Option<String>,
     palette: crate::theme::Palette,
     groups: &[String],
@@ -757,14 +758,14 @@ fn repository_row_in_section(
     let selected_row = highlighted
         .as_deref()
         .map_or(active, |path| path == repository.path);
-    let icon_color = if active && branch_status.is_some_and(|(badge, _)| badge.contains(['↑', '↓']))
-    {
-        palette.accent
-    } else if active {
-        palette.text
-    } else {
-        inactive_repository_icon_color(palette)
-    };
+    let icon_color =
+        if active && branch_status.is_some_and(|(badge, _, _)| badge.contains(['↑', '↓'])) {
+            palette.accent
+        } else if active {
+            palette.text
+        } else {
+            inactive_repository_icon_color(palette)
+        };
     let response = super::controls::selectable_row_with_outset(
         ui,
         selected_row,
@@ -792,10 +793,10 @@ fn repository_row_in_section(
                 icon_response.help_text(crate::i18n::tr_msg("Unresolved conflicts"));
             }
             let name = RichText::new(label).color(palette.text);
-            let (badge, _) = if active {
-                branch_status.unwrap_or(("", ""))
+            let (badge, _, marks) = if active {
+                branch_status.unwrap_or(("", "", &[][..]))
             } else {
-                ("", "")
+                ("", "", &[][..])
             };
             let suffix = badge.to_owned();
             let suffix_width = ui
@@ -864,7 +865,7 @@ fn repository_row_in_section(
             );
             if !suffix.is_empty() {
                 ui.add(
-                    eframe::egui::Label::new(super::sync_badge(&suffix, palette))
+                    eframe::egui::Label::new(super::sync_badge(marks, palette))
                         .sense(eframe::egui::Sense::hover()),
                 );
             }
@@ -885,7 +886,7 @@ fn repository_row_in_section(
             format!(
                 "{}\n{}",
                 repository.path,
-                branch_status.map(|(_, help)| help).unwrap_or("")
+                branch_status.map(|(_, help, _)| help).unwrap_or("")
             )
         } else {
             repository.path.clone()
@@ -1852,7 +1853,14 @@ mod tests {
                                 0,
                                 true,
                                 true,
-                                Some(("↑1 ↓1", "Upstream: origin/main")),
+                                Some((
+                                    "↑1 ↓1",
+                                    "Upstream: origin/main",
+                                    &[
+                                        crate::tracking::SyncMark::Outgoing(1),
+                                        crate::tracking::SyncMark::Incoming(1),
+                                    ][..],
+                                )),
                                 &mut highlighted,
                                 palette,
                                 &[],

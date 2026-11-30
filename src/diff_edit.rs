@@ -285,7 +285,8 @@ fn emit_hunk(
             selected: chosen,
         } = action
         else {
-            unreachable!("skip is handled above");
+            *index += 1;
+            continue;
         };
         let group = group.get_or_insert_with(|| Group {
             old_cursor,

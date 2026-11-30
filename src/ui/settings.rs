@@ -524,11 +524,16 @@ const NAV_ICON_GAP: f32 = 4.0;
 
 fn nav_icon(page: SettingsPage) -> Icon {
     match page {
-        SettingsPage::General => Icon::DeviceDesktop,
+        SettingsPage::General | SettingsPage::Appearance => Icon::DeviceDesktop,
         SettingsPage::KeyboardShortcuts => Icon::Command,
         SettingsPage::Git => Icon::Repository,
         SettingsPage::Llm => Icon::SparklesOutline,
-        _ => unreachable!("Only top-level settings pages have navigation icons"),
+        SettingsPage::DateTime => Icon::Info,
+        SettingsPage::Logging => Icon::List,
+        SettingsPage::Remote => Icon::Globe,
+        SettingsPage::ExternalTools => Icon::ExternalLink,
+        SettingsPage::CommitMessages => Icon::TextFile,
+        SettingsPage::CommitContext => Icon::Code,
     }
 }
 

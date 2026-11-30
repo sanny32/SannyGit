@@ -43,10 +43,14 @@ const PANEL_GAP: i8 = 2;
 const SIDEBAR_BRANCHES_SHARE: f32 = 1.0 / 3.0;
 const WORKSPACE_HEADER_HEIGHT: f32 = 34.0;
 
-fn sync_badge(text: &str, palette: Palette) -> eframe::egui::text::LayoutJob {
+fn sync_badge(
+    marks: &[crate::tracking::SyncMark],
+    palette: Palette,
+) -> eframe::egui::text::LayoutJob {
+    use crate::tracking::SyncMark;
     use eframe::egui::{text::LayoutJob, FontId, TextFormat};
     let mut job = LayoutJob::default();
-    for (index, part) in text.split_whitespace().enumerate() {
+    for (index, mark) in marks.iter().enumerate() {
         if index > 0 {
             job.append(
                 " ",
@@ -58,15 +62,13 @@ fn sync_badge(text: &str, palette: Palette) -> eframe::egui::text::LayoutJob {
                 },
             );
         }
-        let color = if part.starts_with('↑') {
-            palette.outgoing
-        } else if part.starts_with(['↓', '✓']) {
-            palette.incoming
-        } else {
-            palette.muted
+        let color = match mark {
+            SyncMark::Outgoing(_) => palette.outgoing,
+            SyncMark::Incoming(_) | SyncMark::Synced => palette.incoming,
+            SyncMark::Unknown => palette.muted,
         };
         job.append(
-            part,
+            &crate::tracking::format_marks(&[*mark]),
             0.0,
             TextFormat {
                 font_id: FontId::proportional(crate::theme::ui_font_size()),

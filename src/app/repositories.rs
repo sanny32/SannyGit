@@ -1443,7 +1443,9 @@ impl SannyGitApp {
                             })
                             .and_then(|path| repository::edit_config(&path)),
                         ),
-                        _ => unreachable!("handled above"),
+                        _ => ResultMessage::Editor(Err(
+                            "This repository action is not available.".into()
+                        )),
                     }
                 }
             };
@@ -1517,7 +1519,7 @@ impl SannyGitApp {
                     &target,
                     &diff_tool,
                 )),
-                _ => unreachable!("only read-only external jobs use this path"),
+                _ => ResultMessage::Editor(Err("This action cannot run as a view job.".into())),
             };
             WorkerResult::RepositoryTask(Box::new(result))
         }) {

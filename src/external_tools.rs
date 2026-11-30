@@ -59,7 +59,9 @@ pub fn split_arguments(input: &str) -> Result<Vec<String>, String> {
                     current.push(ch);
                 }
             }
-            Some(_) => unreachable!(),
+            Some(_) => {
+                return Err("External tool arguments contain an unsupported quote".into());
+            }
             None => {
                 if ch.is_whitespace() {
                     if in_token {

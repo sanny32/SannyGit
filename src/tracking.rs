@@ -16,15 +16,40 @@ pub struct Status {
     pub local_ref: Option<String>,
 }
 
+/// One painted token of an upstream badge. The UI colors these directly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncMark {
+    Outgoing(u64),
+    Incoming(u64),
+    Synced,
+    Unknown,
+}
+
+pub fn format_marks(marks: &[SyncMark]) -> String {
+    marks
+        .iter()
+        .map(|mark| match mark {
+            SyncMark::Outgoing(count) => format!("↑{count}"),
+            SyncMark::Incoming(count) => format!("↓{count}"),
+            SyncMark::Synced => "✓".into(),
+            SyncMark::Unknown => "?".into(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 impl Status {
-    pub fn badge(&self) -> String {
+    pub fn marks(&self) -> Vec<SyncMark> {
         match (self.ahead, self.behind) {
-            (Some(a), Some(b)) if a != 0 || b != 0 => format!("↑{a} ↓{b}"),
-            (Some(_), Some(_)) => "✓".into(),
-            _ if self.upstream.is_some() => "?".into(),
-            _ => String::new(),
+            (Some(ahead), Some(behind)) if ahead != 0 || behind != 0 => {
+                vec![SyncMark::Outgoing(ahead), SyncMark::Incoming(behind)]
+            }
+            (Some(_), Some(_)) => vec![SyncMark::Synced],
+            _ if self.upstream.is_some() => vec![SyncMark::Unknown],
+            _ => Vec::new(),
         }
     }
+
     pub fn description(&self) -> String {
         let Some(upstream) = &self.upstream else {
             return "No upstream branch. Select ‘Set as upstream’ when pushing to track a remote branch.".into();
@@ -207,7 +232,7 @@ mod tests {
     fn fetch_reveals_divergence_and_counts_files_without_changing_head_or_fetch_head() {
         let (_temp, source, client) = fixture();
         let initial = read(&SYSTEM_GIT, &client).unwrap();
-        assert_eq!(initial.badge(), "✓");
+        assert_eq!(format_marks(&initial.marks()), "✓");
         assert_eq!(initial.upstream.as_deref(), Some("origin/main"));
         commit(&client, "local.txt", "local\n");
         commit(&source, "remote.txt", "remote 1\n");
@@ -225,7 +250,7 @@ mod tests {
             (status.outgoing_files, status.incoming_files),
             (Some(1), Some(1))
         );
-        assert_eq!(status.badge(), "↑1 ↓2");
+        assert_eq!(format_marks(&status.marks()), "↑1 ↓2");
         assert_eq!(command(&client, &["rev-parse", "HEAD"]), head);
         assert_eq!(fs::read(client.join(".git/index")).unwrap(), index);
         assert!(!client.join("remote.txt").exists());
@@ -243,7 +268,7 @@ mod tests {
         let missing = read(&SYSTEM_GIT, &client).unwrap();
         assert!(missing.upstream.is_some());
         assert_eq!(missing.ahead, None);
-        assert_eq!(missing.badge(), "?");
+        assert_eq!(format_marks(&missing.marks()), "?");
         command(&client, &["branch", "--unset-upstream"]);
         assert!(read(&SYSTEM_GIT, &client).unwrap().upstream.is_none());
         command(&client, &["switch", "--detach"]);
