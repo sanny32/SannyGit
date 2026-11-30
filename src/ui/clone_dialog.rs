@@ -77,8 +77,6 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.set_width(114.0);
                     ui.spacing_mut().item_spacing.y = 10.0;
-                    ui.strong(crate::i18n::tr_msg("Steps"));
-                    ui.add_space(8.0);
                     for (index, title) in ["Repository", "Selection", "Local Directory"]
                         .iter()
                         .enumerate()
@@ -450,8 +448,8 @@ mod tests {
                         if quiet && provider == Provider::Url {
                             url_field = Some(path_field_rect(&output.shapes));
                             assert_steps_panel_reaches_page_bottom(&output.shapes);
-                            let mut previous = text("Steps");
-                            for label in ["› Repository", "Selection", "Local Directory"] {
+                            let mut previous = text("› Repository");
+                            for label in ["Selection", "Local Directory"] {
                                 let pos = text(label);
                                 assert!(
                                     (pos.x - previous.x).abs() < 1.0 && pos.y > previous.y + 8.0,
@@ -508,13 +506,15 @@ mod tests {
         for shape in shapes {
             shape_rects(&shape.shape, &mut rects);
         }
-        let steps = shapes
-            .iter()
-            .find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.job.text == "Steps" => Some(text.pos),
-                _ => None,
+        let steps = ["› Repository", "› Selection", "› Local Directory"]
+            .into_iter()
+            .find_map(|label| {
+                shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == label => Some(text.pos),
+                    _ => None,
+                })
             })
-            .expect("Steps label");
+            .expect("current step label");
         let panel = rects
             .iter()
             .copied()

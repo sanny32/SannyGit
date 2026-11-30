@@ -54,8 +54,6 @@ fn show_add_wizard(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.set_width(STEPS_INNER_WIDTH);
                     ui.spacing_mut().item_spacing.y = 10.0;
-                    ui.strong(crate::i18n::tr_msg("Steps"));
-                    ui.add_space(8.0);
                     for (index, title) in ["Repository", "Path"].iter().enumerate() {
                         let title = crate::i18n::tr_msg(title);
                         let text = if index == step {

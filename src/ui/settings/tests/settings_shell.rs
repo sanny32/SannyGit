@@ -57,23 +57,115 @@ fn logging_path_shares_a_row_with_its_label_and_open_button() {
             let level = bounds("Log level:");
             let file = bounds("Log file:");
             let path = bounds(&path);
+            let mut rects = Vec::new();
+            for shape in &output.shapes {
+                shape_rects(&shape.shape, &mut rects);
+            }
+            let field = rects
+                .iter()
+                .copied()
+                .filter(|rect| {
+                    rect.contains(path.center())
+                        && (rect.height() - crate::theme::CONTROL_HEIGHT).abs() < 0.6
+                        && rect.width() > path.width()
+                })
+                .min_by(|left, right| left.width().total_cmp(&right.width()))
+                .expect("read-only log path field");
             assert_eq!(level.left(), file.left());
             let selection = bounds("Information");
             assert!(
                 (path.left() - selection.left()).abs() < 10.0,
                 "Path {path:?} and level {selection:?} should start in the same column"
             );
-            assert!((file.center().y - path.center().y).abs() < 2.0);
-            assert!((path.center().y - open.center().y).abs() < 2.0);
-            assert!(file.right() < path.left() && path.right() < open.left());
+            assert!(field.contains_rect(path));
+            assert!((file.center().y - field.center().y).abs() < 2.0);
+            assert!((field.center().y - open.center().y).abs() < 2.0);
+            assert!(file.right() < field.left() && field.right() < open.left());
             assert!(
-                open.left() - path.right() < 16.0,
-                "Open button {open:?} should sit right after path {path:?}"
+                open.left() - field.right() < 16.0,
+                "Open button {open:?} should sit right after field {field:?}"
             );
             assert!(open.right() < size.x);
         }
     }
 }
+
+#[test]
+fn log_path_text_edit_keeps_focus_and_ignores_typing() {
+    let Some(path) = logging::path() else {
+        return;
+    };
+    let path = path.to_string_lossy().into_owned();
+    let context = egui::Context::default();
+    crate::theme::install_fonts(&context);
+    ThemeChoice::Dark.apply(&context);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
+    app.settings.settings_window.page = SettingsPage::Logging;
+    let render = |app: &mut SannyGitApp, events| {
+        context.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(740.0, 420.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| window_contents(ui, app),
+        )
+    };
+    let mut output = render(&mut app, vec![]);
+    let target = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.job.text == path => {
+                Some(text.pos + text.galley.size() / 2.0)
+            }
+            _ => None,
+        })
+        .expect("log path text");
+    output.textures_delta.clear();
+    for pressed in [true, false] {
+        let mut output = render(
+            &mut app,
+            vec![
+                Event::PointerMoved(target),
+                Event::PointerButton {
+                    pos: target,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        output.textures_delta.clear();
+    }
+    let mut output = render(&mut app, vec![]);
+    output.textures_delta.clear();
+    assert!(context.text_edit_focused());
+    let mut output = render(&mut app, vec![Event::Text("x".into())]);
+    assert!(output.shapes.iter().any(|shape| {
+        matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == path)
+    }));
+    assert!(!output.shapes.iter().any(|shape| {
+        matches!(
+            &shape.shape,
+            egui::Shape::Text(text) if text.galley.job.text == format!("{path}x")
+        )
+    }));
+    output.textures_delta.clear();
+}
+
+fn shape_rects(shape: &egui::Shape, rects: &mut Vec<Rect>) {
+    match shape {
+        egui::Shape::Rect(rect) => rects.push(rect.rect),
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                shape_rects(shape, rects);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[test]
 fn copilot_sign_in_controls_fit_in_both_themes() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {

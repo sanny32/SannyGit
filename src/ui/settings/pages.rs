@@ -14,7 +14,7 @@ use crate::{
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{self, Label, RichText, TextWrapMode, Ui};
+use eframe::egui::{self, RichText, TextWrapMode, Ui};
 pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     ui.style_mut().wrap_mode = Some(TextWrapMode::Wrap);
     match app.settings.settings_window.page {
@@ -274,29 +274,16 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                     let display = path.to_string_lossy().into_owned();
                     ui.horizontal(|ui| {
                         label(ui, "Log file:");
-                        let max_path_width = (ui.available_width()
-                            - icons::BUTTON_SIZE
-                            - ui.spacing().item_spacing.x)
-                            .max(0.0);
-                        let natural_width = ui
-                            .painter()
-                            .layout_no_wrap(
-                                display.clone(),
-                                egui::TextStyle::Body.resolve(ui.style()),
-                                palette.text,
-                            )
-                            .size()
-                            .x
-                            .ceil()
-                            + 1.0;
-                        ui.allocate_ui_with_layout(
-                            egui::Vec2::new(natural_width.min(max_path_width), icons::BUTTON_SIZE),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.add(Label::new(display.as_str()).truncate())
-                                    .help_text(&display);
-                            },
-                        );
+                        let gap = ui.spacing().item_spacing.x;
+                        let field_width =
+                            (ui.available_width() - icons::BUTTON_SIZE - gap).max(80.0);
+                        // Same text edit as the other fields. Edits are discarded.
+                        let mut text = LockedText(&display);
+                        ui.add_sized(
+                            [field_width, crate::theme::CONTROL_HEIGHT],
+                            singleline(&mut text).id_salt("preferences.log_path"),
+                        )
+                        .help_text(&display);
                         if icons::button(ui, Icon::ExternalLink, "Open log file").clicked() {
                             app.open_log_file(path);
                         }
@@ -443,4 +430,27 @@ fn external_tool_group(
                 .color(palette.muted),
         );
     });
+}
+
+/// Text-edit buffer that keeps the caret, selection, and I-beam, and ignores edits.
+struct LockedText<'a>(&'a str);
+
+impl egui::TextBuffer for LockedText<'_> {
+    fn is_mutable(&self) -> bool {
+        true
+    }
+
+    fn as_str(&self) -> &str {
+        self.0
+    }
+
+    fn insert_text(&mut self, _text: &str, _char_index: egui::text::CharIndex) -> usize {
+        0
+    }
+
+    fn delete_char_range(&mut self, _char_range: std::ops::Range<egui::text::CharIndex>) {}
+
+    fn type_id(&self) -> std::any::TypeId {
+        std::any::TypeId::of::<LockedText<'static>>()
+    }
 }

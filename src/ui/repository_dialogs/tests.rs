@@ -406,12 +406,15 @@ mod submodule_form_tests {
             .unwrap_or_else(|| panic!("Missing {label}"))
     }
 
-    fn assert_steps_panel_reaches_dialog_bottom(shapes: &[egui::epaint::ClippedShape]) {
+    fn assert_steps_panel_reaches_dialog_bottom(
+        shapes: &[egui::epaint::ClippedShape],
+        anchor: &str,
+    ) {
         let mut rects = Vec::new();
         for shape in shapes {
             shape_rects(&shape.shape, &mut rects);
         }
-        let steps = text_pos(shapes, "Steps");
+        let steps = text_pos(shapes, anchor);
         let panel = rects
             .iter()
             .copied()
@@ -488,21 +491,25 @@ mod submodule_form_tests {
                         }
                         previous = Some(rect.size());
                         if action == MenuAction::SubmoduleAdd {
-                            assert_steps_panel_reaches_dialog_bottom(&output.shapes);
-                            let steps_pos = text_pos(&output.shapes, "Steps");
                             let expected_steps = if step == 0 {
                                 ["› Repository", "Path"]
                             } else {
                                 ["Repository", "› Path"]
                             };
-                            let mut prev_pos = steps_pos;
+                            assert_steps_panel_reaches_dialog_bottom(
+                                &output.shapes,
+                                expected_steps[0],
+                            );
+                            let mut previous_pos: Option<egui::Pos2> = None;
                             for label in expected_steps {
                                 let pos = text_pos(&output.shapes, label);
-                                assert!(
-                                    (pos.x - prev_pos.x).abs() < 1.0 && pos.y > prev_pos.y + 8.0,
-                                    "step labels should stack: {label} at {pos:?}, prev {prev_pos:?}"
-                                );
-                                prev_pos = pos;
+                                if let Some(earlier) = previous_pos {
+                                    assert!(
+                                        (pos.x - earlier.x).abs() < 1.0 && pos.y > earlier.y + 8.0,
+                                        "step labels should stack: {label} at {pos:?}, prev {earlier:?}"
+                                    );
+                                }
+                                previous_pos = Some(pos);
                             }
                             if step == 0 {
                                 let label =
@@ -566,7 +573,6 @@ mod submodule_form_tests {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let font = egui::TextStyle::Body.resolve(ui.style());
             for (key, max_width) in [
-                ("Steps", 114.0),
                 ("Repository", 114.0),
                 ("Path", 114.0),
                 ("Repository URL or local path:", 474.0),
