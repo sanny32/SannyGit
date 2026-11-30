@@ -20,13 +20,16 @@ pub fn load(git: &GitContext, root: &Path) -> Result<RefSnapshot, String> {
             "for-each-ref",
             "--sort=refname",
             "--count=5001",
-            "--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:remotename)%00%(HEAD)%00%(symref)%00%(if:equals=tag)%(objecttype)%(then)%(contents:subject)%(end)%00",
+            "--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:remotename)%00%(HEAD)%00%(symref)%00%(upstream:track,nobracket)%00%(if:equals=tag)%(objecttype)%(then)%(contents:subject)%(end)%00",
             "refs/heads/",
             "refs/remotes/",
             "refs/tags/",
         ],
     )?;
-    let refs = parse(&output)?;
+    let mut refs = parse(&output)?;
+    if let Ok(trees) = crate::repository::worktrees(git, root) {
+        mark_other_worktrees(&mut refs, root, &trees);
+    }
     let has_head = !git::run(git, root, &["rev-parse", "--revs-only", "HEAD"])?.is_empty();
     Ok(RefSnapshot { refs, has_head })
 }
@@ -125,10 +128,10 @@ fn parse(bytes: &[u8]) -> Result<Vec<BranchRef>, String> {
         let record = record
             .strip_suffix(&[0])
             .ok_or("Malformed Git ref record")?;
-        let mut parts = record.splitn(7, |b| *b == 0);
+        let mut parts = record.splitn(8, |b| *b == 0);
         let fields: Vec<_> = parts
             .by_ref()
-            .take(6)
+            .take(7)
             .map(|s| std::str::from_utf8(s).map_err(|_| "Non-UTF-8 ref names are not supported"))
             .collect::<Result<_, _>>()?;
         let subject = parts.next().ok_or("Malformed Git ref record")?;
@@ -184,13 +187,32 @@ fn parse(bytes: &[u8]) -> Result<Vec<BranchRef>, String> {
             // a resolved upstream ref there is nothing to show on the row.
             upstream_remote: (!fields[2].is_empty() && !matches!(fields[3], "" | "."))
                 .then(|| fields[3].to_owned()),
+            upstream_delta: (!fields[2].is_empty())
+                .then(|| parse_delta(fields[6]))
+                .flatten(),
             upstream_gone: false,
+            worktree_path: None,
             current: fields[4] == "*",
             kind,
         });
     }
     mark_missing_upstreams(&mut refs, upstream_refs);
     Ok(refs)
+}
+
+fn parse_delta(track: &str) -> Option<(usize, usize)> {
+    let mut counts = (0, 0);
+    if !track.is_empty() {
+        for part in track.split(", ") {
+            let (direction, count) = part.split_once(' ')?;
+            match direction {
+                "ahead" => counts.0 = count.parse().ok()?,
+                "behind" => counts.1 = count.parse().ok()?,
+                _ => return None,
+            }
+        }
+    }
+    Some(counts)
 }
 
 /// A configured upstream counts as gone only when its remote already has loaded
@@ -214,6 +236,31 @@ fn mark_missing_upstreams(refs: &mut [BranchRef], upstream_refs: Vec<Option<Stri
             continue;
         };
         entry.upstream_gone = remotes.contains(remote) && !loaded.contains(upstream.as_str());
+    }
+}
+
+fn mark_other_worktrees(
+    refs: &mut [BranchRef],
+    root: &Path,
+    trees: &[crate::repository::Worktree],
+) {
+    let root_text = root.to_string_lossy();
+    let active_canonical = root.canonicalize().ok();
+    for entry in refs
+        .iter_mut()
+        .filter(|entry| entry.kind == RefKind::Local && !entry.current)
+    {
+        entry.worktree_path = trees
+            .iter()
+            .find(|tree| {
+                !tree.bare
+                    && tree.branch.as_deref() == Some(entry.name.as_str())
+                    && !crate::repository::same_path(&tree.path, &root_text)
+                    && active_canonical.as_ref().is_none_or(|active| {
+                        Path::new(&tree.path).canonicalize().ok().as_ref() != Some(active)
+                    })
+            })
+            .map(|tree| tree.path.clone());
     }
 }
 
@@ -324,6 +371,12 @@ pub fn switch(git: &GitContext, root: &Path, full_name: &str) -> Result<(), Stri
         return Err("This branch is already checked out.".into());
     }
     if target.kind == RefKind::Local {
+        if let Some(path) = &target.worktree_path {
+            return Err(format!(
+                "Branch '{}' is already checked out in another worktree ({path}). Open that worktree instead.",
+                target.name
+            ));
+        }
         if let Some(reason) = name_hint(&target.name) {
             return Err(reason.into());
         }

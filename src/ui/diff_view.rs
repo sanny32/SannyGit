@@ -28,11 +28,42 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         });
         return;
     };
-    if file_header(ui, &change.path, palette) {
+    let path = change.path.clone();
+    let conflicted = change.kind == ChangeKind::Conflicted;
+    let has_repository = app.repositories.get(app.selected_repository).is_some();
+    let external_diff_reason = if !app.preferences.external_diff_tool.is_configured() {
+        Some("Configure an external diff tool in Preferences")
+    } else if !has_repository || app.blocks_reads() {
+        Some("Wait for the current operation to finish")
+    } else {
+        None
+    };
+    let external_merge_reason = conflicted.then(|| {
+        if !app.preferences.external_merge_tool.is_configured() {
+            Some("Configure an external merge tool in Preferences")
+        } else if !has_repository || app.busy() {
+            Some("Wait for the current operation to finish")
+        } else {
+            None
+        }
+    });
+    let header_action = file_header(
+        ui,
+        &path,
+        palette,
+        external_diff_reason,
+        external_merge_reason,
+    );
+    if header_action.close {
         app.selection.active = usize::MAX;
         return;
-    };
-    if change.kind == ChangeKind::Conflicted {
+    }
+    if header_action.external_diff {
+        app.open_external_diff(index);
+    } else if header_action.external_merge {
+        app.open_external_merge(path.clone());
+    }
+    if conflicted {
         conflict_bar(ui, app, index);
     }
     if app.selected_diff().is_none() {
@@ -43,8 +74,6 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         }
         return;
     }
-    let path = app.changes[index].path.clone();
-    let conflicted = app.changes[index].kind == ChangeKind::Conflicted;
     let added = app
         .selected_diff()
         .map(|preview| preview.added)
@@ -270,71 +299,155 @@ fn line_action(
     }
 }
 
-fn file_header(ui: &mut Ui, path: &str, palette: crate::theme::Palette) -> bool {
-    let mut close = false;
+#[derive(Default)]
+struct FileHeaderAction {
+    close: bool,
+    external_diff: bool,
+    external_merge: bool,
+}
+
+fn header_tool_button(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    tooltip: &str,
+    reason: Option<&str>,
+) -> bool {
+    let label = crate::i18n::tr_msg(label);
+    let enabled = reason.is_none();
+    let response = ui
+        .add_enabled_ui(enabled, |ui| {
+            ui.add(
+                Button::image_and_text(
+                    icons::image(icon, ui.visuals().text_color(), 14.0),
+                    label.as_str(),
+                )
+                .gap(4.0)
+                .frame(true)
+                .frame_when_inactive(false)
+                .wrap_mode(TextWrapMode::Extend),
+            )
+        })
+        .inner;
+    response.widget_info(|| {
+        eframe::egui::WidgetInfo::labeled(eframe::egui::Role::Button, enabled, label.clone())
+    });
+    if let Some(help) = reason {
+        response
+            .disabled_help_text(crate::i18n::tr_msg(help))
+            .clicked()
+    } else {
+        response.help_text(crate::i18n::tr_msg(tooltip)).clicked()
+    }
+}
+
+fn file_header(
+    ui: &mut Ui,
+    path: &str,
+    palette: crate::theme::Palette,
+    external_diff_reason: Option<&str>,
+    external_merge_reason: Option<Option<&str>>,
+) -> FileHeaderAction {
+    let mut action = FileHeaderAction::default();
     super::header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
         ui.spacing_mut().interact_size.y = 20.0;
-        ui.label(
-            RichText::new(crate::i18n::tr_msg("Changes")).family(crate::theme::semibold_family()),
+        ui.scope_builder(
+            eframe::egui::UiBuilder::new()
+                .layout(Layout::right_to_left(Align::Center))
+                .sense(eframe::egui::Sense::empty()),
+            |ui| {
+                if let Some(merge_reason) = external_merge_reason {
+                    action.external_merge = header_tool_button(
+                        ui,
+                        Icon::ExternalLink,
+                        "External Merge",
+                        "Resolve this conflict using the configured external merge tool",
+                        merge_reason,
+                    );
+                }
+                action.external_diff = header_tool_button(
+                    ui,
+                    Icon::ExternalLink,
+                    "External Diff",
+                    "Compare this file using the configured external diff tool",
+                    external_diff_reason,
+                );
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(crate::i18n::tr_msg("Changes"))
+                            .family(crate::theme::semibold_family()),
+                    );
+                    ui.add_space(8.0);
+                    let font = eframe::egui::TextStyle::Body.resolve(ui.style());
+                    let text =
+                        ui.painter()
+                            .layout_no_wrap(file_name(path).to_owned(), font, palette.text);
+                    let width = (text.size().x + 64.0).min(ui.available_width()).max(64.0);
+                    let (rect, response) = ui
+                        .allocate_exact_size(Vec2::new(width, 26.0), eframe::egui::Sense::hover());
+                    ui.painter().rect(
+                        rect,
+                        4,
+                        palette.panel,
+                        (1.0, palette.border),
+                        eframe::egui::StrokeKind::Inside,
+                    );
+                    response.help_text(path);
+                    icons::image(Icon::for_file(path), palette.accent, 14.0).paint_at(
+                        ui,
+                        eframe::egui::Rect::from_center_size(
+                            eframe::egui::pos2(rect.left() + 13.0, rect.center().y),
+                            Vec2::splat(14.0),
+                        ),
+                    );
+                    let close_rect = eframe::egui::Rect::from_min_max(
+                        eframe::egui::pos2(rect.right() - 27.0, rect.top() + 1.0),
+                        eframe::egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+                    );
+                    let close_response = ui.interact(
+                        close_rect,
+                        ui.scope_id().with("diff.close"),
+                        eframe::egui::Sense::click(),
+                    );
+                    close_response.widget_info(|| {
+                        eframe::egui::WidgetInfo::labeled(
+                            eframe::egui::Role::Button,
+                            true,
+                            "Close diff",
+                        )
+                    });
+                    if close_response.hovered() {
+                        ui.painter().rect_filled(close_rect, 3, palette.hover);
+                    }
+                    icons::image(Icon::Close, palette.text, 16.0).paint_at(
+                        ui,
+                        eframe::egui::Rect::from_center_size(
+                            close_rect.center(),
+                            Vec2::splat(16.0),
+                        ),
+                    );
+                    action.close = close_response
+                        .help_text(crate::i18n::tr_msg("Close diff"))
+                        .clicked();
+                    let text_rect = eframe::egui::Rect::from_min_max(
+                        eframe::egui::pos2(rect.left() + 24.0, rect.top() + 1.0),
+                        eframe::egui::pos2(close_rect.left() - 4.0, rect.bottom() - 1.0),
+                    );
+                    ui.painter()
+                        .with_clip_rect(ui.clip_rect().intersect(text_rect))
+                        .galley(
+                            eframe::egui::pos2(
+                                text_rect.left(),
+                                rect.center().y - text.size().y / 2.0,
+                            ),
+                            text,
+                            palette.text,
+                        );
+                });
+            },
         );
-        ui.add_space(8.0);
-        let font = eframe::egui::TextStyle::Body.resolve(ui.style());
-        let text = ui
-            .painter()
-            .layout_no_wrap(file_name(path).to_owned(), font, palette.text);
-        let width = (text.size().x + 64.0).min(ui.available_width()).max(64.0);
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(width, 26.0), eframe::egui::Sense::hover());
-        ui.painter().rect(
-            rect,
-            4,
-            palette.panel,
-            (1.0, palette.border),
-            eframe::egui::StrokeKind::Inside,
-        );
-        response.help_text(path);
-        icons::image(Icon::for_file(path), palette.accent, 14.0).paint_at(
-            ui,
-            eframe::egui::Rect::from_center_size(
-                eframe::egui::pos2(rect.left() + 13.0, rect.center().y),
-                Vec2::splat(14.0),
-            ),
-        );
-        let close_rect = eframe::egui::Rect::from_min_max(
-            eframe::egui::pos2(rect.right() - 27.0, rect.top() + 1.0),
-            eframe::egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
-        );
-        let close_response = ui.interact(
-            close_rect,
-            ui.scope_id().with("diff.close"),
-            eframe::egui::Sense::click(),
-        );
-        close_response.widget_info(|| {
-            eframe::egui::WidgetInfo::labeled(eframe::egui::Role::Button, true, "Close diff")
-        });
-        if close_response.hovered() {
-            ui.painter().rect_filled(close_rect, 3, palette.hover);
-        }
-        icons::image(Icon::Close, palette.text, 16.0).paint_at(
-            ui,
-            eframe::egui::Rect::from_center_size(close_rect.center(), Vec2::splat(16.0)),
-        );
-        close = close_response
-            .help_text(crate::i18n::tr_msg("Close diff"))
-            .clicked();
-        let text_rect = eframe::egui::Rect::from_min_max(
-            eframe::egui::pos2(rect.left() + 24.0, rect.top() + 1.0),
-            eframe::egui::pos2(close_rect.left() - 4.0, rect.bottom() - 1.0),
-        );
-        ui.painter()
-            .with_clip_rect(ui.clip_rect().intersect(text_rect))
-            .galley(
-                eframe::egui::pos2(text_rect.left(), rect.center().y - text.size().y / 2.0),
-                text,
-                palette.text,
-            );
     });
-    close
+    action
 }
 
 #[derive(Default)]
@@ -933,7 +1046,7 @@ mod tests {
             theme.apply(&ctx);
             for _ in 0..3 {
                 let mut output = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
-                    file_header(ui, "app.rs", theme.palette());
+                    file_header(ui, "app.rs", theme.palette(), None, None);
                     super::super::header(ui, 26.0, theme.palette(), |ui| {
                         ui.label(crate::i18n::tr_msg("src/app.rs"));
                     });
@@ -1247,6 +1360,45 @@ mod tests {
                 picked.3
             );
             assert!(plain.4.is_none(), "Unselected diff draws an accent stroke");
+        }
+    }
+
+    #[test]
+    fn external_tool_buttons_render_in_file_header_in_both_themes() {
+        use crate::theme::{install_fonts, ThemeChoice};
+        use eframe::egui::{Context, Pos2, RawInput, Rect, Shape};
+
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            let ctx = Context::default();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(620.0, 120.0))),
+                    ..Default::default()
+                },
+                |ui| {
+                    file_header(ui, "src/conflict.rs", theme.palette(), None, Some(None));
+                },
+            );
+            let texts: Vec<String> = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    Shape::Text(text) => Some(text.galley.job.text.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                texts.iter().any(|text| text == "External Diff"),
+                "External Diff missing in {theme:?}: {texts:?}"
+            );
+            assert!(
+                texts.iter().any(|text| text == "External Merge"),
+                "External Merge missing in {theme:?}: {texts:?}"
+            );
+            output.textures_delta.clear();
         }
     }
 }

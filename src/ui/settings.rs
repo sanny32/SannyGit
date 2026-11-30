@@ -194,36 +194,47 @@ fn scrollable_page(
         .show(ui, |ui| draw(ui));
 }
 
+// Settings pages share a background, padding and title style. Editors that
+// consume the remaining height stay fixed; other pages scroll within the shell.
+fn settings_page_panel(
+    ui: &mut Ui,
+    palette: Palette,
+    page: SettingsPage,
+    repository: bool,
+    mut draw: impl FnMut(&mut Ui),
+) {
+    CentralPanel::default()
+        .frame(Frame::new().fill(palette.header).inner_margin(12))
+        .show(ui, |ui| {
+            let content_height = ui.available_height();
+            if page == SettingsPage::Llm && content_height < 350.0 {
+                ui.spacing_mut().item_spacing.y = 3.0;
+            }
+            if matches!(
+                page,
+                SettingsPage::CommitMessages | SettingsPage::KeyboardShortcuts
+            ) {
+                fixed_height_page(ui, content_height, |ui| draw(ui));
+            } else {
+                let id = if repository {
+                    "repository.preferences.page"
+                } else {
+                    "preferences.page"
+                };
+                scrollable_page(ui, content_height, id, |ui| draw(ui));
+            }
+        });
+}
+
 fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     dialog_style::prepare_keyboard(ui);
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
     footer(ui, app, palette, false);
     navigation(ui, app, palette);
-    let page_background = match app.settings_window.page {
-        SettingsPage::Llm => palette.panel_alt,
-        _ => palette.header,
-    };
-    let page_margin = Margin::same(12);
-    CentralPanel::default()
-        .frame(Frame::new().fill(page_background).inner_margin(page_margin))
-        .show(ui, |ui| {
-            let page_height = ui.available_height();
-            if app.settings_window.page == SettingsPage::Llm && page_height < 350.0 {
-                ui.spacing_mut().item_spacing.y = 3.0;
-            }
-            let content_height = page_height;
-            if matches!(
-                app.settings_window.page,
-                SettingsPage::CommitMessages | SettingsPage::KeyboardShortcuts
-            ) {
-                fixed_height_page(ui, content_height, |ui| page(ui, app, palette));
-            } else {
-                scrollable_page(ui, content_height, "preferences.page", |ui| {
-                    page(ui, app, palette)
-                });
-            }
-        });
+    settings_page_panel(ui, palette, app.settings_window.page, false, |ui| {
+        page(ui, app, palette)
+    });
     super::show_errors(ui, app);
 }
 
@@ -233,20 +244,9 @@ fn repository_window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
     footer(ui, app, palette, true);
     repository_navigation(ui, app, palette);
-    CentralPanel::default()
-        .frame(Frame::new().fill(palette.panel_alt).inner_margin(12))
-        .show(ui, |ui| {
-            let page_height = ui.available_height();
-            let content_height = page_height;
-            match app.settings_window.page {
-                SettingsPage::CommitMessages => {
-                    fixed_height_page(ui, content_height, |ui| repository_page(ui, app, palette));
-                }
-                _ => scrollable_page(ui, content_height, "repository.preferences.page", |ui| {
-                    repository_page(ui, app, palette)
-                }),
-            }
-        });
+    settings_page_panel(ui, palette, app.settings_window.page, true, |ui| {
+        repository_page(ui, app, palette)
+    });
     super::show_errors(ui, app);
 }
 
@@ -480,6 +480,12 @@ fn navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                                         SettingsPage::Remote,
                                         &crate::i18n::tr_msg("Remote"),
                                     );
+                                    entry(
+                                        ui,
+                                        app,
+                                        SettingsPage::ExternalTools,
+                                        &crate::i18n::tr_msg("External Tools"),
+                                    );
                                 },
                             );
                             section(
@@ -513,6 +519,19 @@ fn nav_title_offset(ui: &Ui) -> f32 {
     ui.spacing().indent + ui.spacing().item_spacing.x
 }
 
+const NAV_ICON_SIZE: f32 = 14.0;
+const NAV_ICON_GAP: f32 = 4.0;
+
+fn nav_icon(page: SettingsPage) -> Icon {
+    match page {
+        SettingsPage::General => Icon::DeviceDesktop,
+        SettingsPage::KeyboardShortcuts => Icon::Command,
+        SettingsPage::Git => Icon::Repository,
+        SettingsPage::Llm => Icon::SparklesOutline,
+        _ => unreachable!("Only top-level settings pages have navigation icons"),
+    }
+}
+
 fn section(
     ui: &mut Ui,
     app: &mut SannyGitApp,
@@ -523,8 +542,11 @@ fn section(
     let id = ui.make_persistent_id(("preferences.section", title));
     let mut state =
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
+    let color = app.palette().text;
     let response = selectable_row(ui, app.settings_window.page == page, 23.0, |ui| {
         state.show_toggle_button(ui, icons::collapsing_icon);
+        ui.spacing_mut().item_spacing.x = NAV_ICON_GAP;
+        icons::paint(ui, nav_icon(page), color, NAV_ICON_SIZE);
         ui.label(crate::i18n::tr_msg(title));
     });
     if response.clicked() {
@@ -537,8 +559,11 @@ fn leaf(ui: &mut Ui, app: &mut SannyGitApp, page: SettingsPage, label: &str) {
     let label = crate::i18n::tr_msg(label);
     let selected = app.settings_window.page == page;
     let offset = nav_title_offset(ui);
+    let color = app.palette().text;
     let response = selectable_row(ui, selected, 23.0, |ui| {
         ui.add_space(offset);
+        ui.spacing_mut().item_spacing.x = NAV_ICON_GAP;
+        icons::paint(ui, nav_icon(page), color, NAV_ICON_SIZE);
         ui.label(&label);
     });
     response.widget_info(|| {
@@ -552,7 +577,7 @@ fn leaf(ui: &mut Ui, app: &mut SannyGitApp, page: SettingsPage, label: &str) {
 fn entry(ui: &mut Ui, app: &mut SannyGitApp, page: SettingsPage, label: &str) {
     let label = crate::i18n::tr_msg(label);
     let selected = app.settings_window.page == page;
-    let offset = nav_title_offset(ui) + tree_step(ui);
+    let offset = nav_title_offset(ui) + NAV_ICON_SIZE + NAV_ICON_GAP + tree_step(ui);
     let response = selectable_row(ui, selected, 23.0, |ui| {
         ui.add_space(offset);
         ui.label(&label);
@@ -572,7 +597,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             ui.spacing_mut().item_spacing.y = 4.0;
             heading(ui, &crate::i18n::tr_msg("User Interface"));
             ui.horizontal(|ui| {
-                ui.label(crate::i18n::tr_msg("Language:"));
+                form_label(ui, "Language:");
                 egui::ComboBox::from_id_salt("preferences.language")
                     .selected_text(app.settings_window.preferences.language.label())
                     .width(150.0)
@@ -776,7 +801,7 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                     label(ui, "Log level:");
                     egui::ComboBox::from_id_salt("preferences.logging.level")
                         .selected_text(crate::i18n::tr_msg(level.label()))
-                        .width(160.0)
+                        .width(150.0)
                         .show_ui(ui, |ui| {
                             for option in Level::ALL {
                                 ui.selectable_value(
@@ -850,6 +875,28 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 );
             });
         }
+        SettingsPage::ExternalTools => {
+            heading(ui, &crate::i18n::tr_msg("External Tools"));
+            external_tool_group(
+                ui,
+                palette,
+                "External diff tool",
+                &mut app.settings_window.preferences.external_diff_tool,
+                "Choose external diff tool",
+                "Placeholders: ${leftFile}, ${rightFile}",
+                crate::preferences::ExternalTool::DEFAULT_DIFF_ARGUMENTS,
+            );
+            ui.add_space(6.0);
+            external_tool_group(
+                ui,
+                palette,
+                "External merge tool",
+                &mut app.settings_window.preferences.external_merge_tool,
+                "Choose external merge tool",
+                "Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}",
+                crate::preferences::ExternalTool::DEFAULT_MERGE_ARGUMENTS,
+            );
+        }
         SettingsPage::Llm => {
             ai_page(ui, app, palette, true, None);
         }
@@ -878,6 +925,54 @@ fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             );
         }
     }
+}
+
+fn external_tool_group(
+    ui: &mut Ui,
+    palette: Palette,
+    title: &str,
+    tool: &mut crate::preferences::ExternalTool,
+    picker_title: &str,
+    placeholders: &str,
+    default_arguments: &str,
+) {
+    group(ui, palette, &crate::i18n::tr_msg(title), |ui| {
+        ui.horizontal(|ui| {
+            form_label(ui, "Command:");
+            ui.add_sized(
+                [
+                    (ui.available_width() - 34.0).max(80.0),
+                    ui.spacing().interact_size.y,
+                ],
+                singleline(&mut tool.command),
+            );
+            if icons::button(ui, Icon::Folder, picker_title).clicked() {
+                let mut picker =
+                    rfd::FileDialog::new().set_title(crate::i18n::tr_msg(picker_title));
+                if let Some(parent) = std::path::Path::new(&tool.command)
+                    .parent()
+                    .filter(|parent| parent.is_dir())
+                {
+                    picker = picker.set_directory(parent);
+                }
+                if let Some(path) = picker.pick_file() {
+                    tool.command = path.to_string_lossy().into_owned();
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            form_label(ui, "Arguments:");
+            ui.add_sized(
+                [ui.available_width().max(80.0), ui.spacing().interact_size.y],
+                singleline(&mut tool.arguments).hint_text(default_arguments),
+            );
+        });
+        ui.label(
+            RichText::new(crate::i18n::tr_msg(placeholders))
+                .small()
+                .color(palette.muted),
+        );
+    });
 }
 
 const COMMAND_COLUMN_MIN: f32 = 80.0;
@@ -1015,7 +1110,7 @@ fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
     // Keep the command list in its own box so the last row cannot cover the editor.
     let table_height = (ui.available_height() - bar_height - conflict_height - 6.0).max(80.0);
     Frame::new()
-        .fill(palette.panel)
+        .fill(ui.visuals().text_edit_bg_color())
         .stroke((1.0, palette.border))
         .inner_margin(0)
         .show(ui, |ui| {
@@ -1287,6 +1382,7 @@ fn apply_settings(app: &mut SannyGitApp) -> Result<(), SettingsError> {
             app.settings_window.preferences.skip_sync_confirmation = false;
         }
         app.preferences = app.settings_window.preferences.clone();
+        crate::i18n::activate(app.preferences.language);
         app.interface_style = app.settings_window.interface_style;
         app.skip_push_confirmation = app.settings_window.skip_push_confirmation;
         app.tracking.set_auto_fetch(app.settings_window.auto_fetch);
@@ -1338,6 +1434,7 @@ fn repository_ai_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, path
             "Model settings used to generate commit messages for %{name}. Matching Preferences uses the application defaults.",
             &[("name", name)],
         ))
+        .small()
         .color(palette.muted),
     );
     ui.add_space(8.0);
@@ -1403,6 +1500,7 @@ fn ai_page(
             RichText::new(crate::i18n::tr_msg(
                 "Connect a service to generate commit messages.",
             ))
+            .small()
             .color(palette.muted),
         );
     }
@@ -2072,7 +2170,8 @@ fn llm_api_form(
                 .spacing([8.0, 6.0])
                 .show(ui, |ui| {
                     form_label(ui, &crate::i18n::tr_msg("Endpoint:"));
-                    let mut endpoint = draft.config.endpoint.clone();
+                    let original_endpoint = crate::llm::base_endpoint(&draft.config.endpoint);
+                    let mut endpoint = original_endpoint.to_owned();
                     let endpoints: Vec<_> = crate::llm::PROVIDER_PRESETS
                         .iter()
                         .map(|provider| provider.endpoint.to_owned())
@@ -2091,12 +2190,12 @@ fn llm_api_form(
                     let custom_endpoint = crate::i18n::tr_msg("Custom endpoint");
                     let provider = crate::llm::PROVIDER_PRESETS.iter()
                         .find(|provider| provider.endpoint == endpoint)
-                        .map_or(custom_endpoint.as_str(), |provider| provider.name);
+                        .map_or(custom_endpoint.as_str(), |provider| provider.name.as_str());
                     endpoint_response.clone().help_text(crate::i18n::tr_args(
                         "%{provider}. HTTPS is required outside loopback. HTTP is allowed for localhost and loopback IPs. Redirects are blocked. Use the API key field; URL credentials, queries and fragments are rejected.",
                         &[("provider", provider)],
                     ));
-                    if endpoint != draft.config.endpoint {
+                    if endpoint != original_endpoint {
                         draft.config.endpoint = endpoint;
                         draft.config.api_key.clear();
                         draft.api_key_dirty = false;
@@ -2245,37 +2344,39 @@ fn commit_context_page(
         RichText::new(crate::i18n::tr_msg(
             "What is sent when you generate a commit message.",
         ))
+        .small()
         .color(palette.muted),
     );
     ui.add_space(8.0);
-    egui::Grid::new(format!("{id_prefix}.fields"))
-        .spacing([12.0, 6.0])
-        .show(ui, |ui| {
-            form_label(ui, &crate::i18n::tr_msg("Changes:"));
-            egui::ComboBox::from_id_salt(format!("{id_prefix}.generation_scope"))
-                .selected_text(crate::i18n::tr_msg(config.generation_scope.label()))
-                .width(200.0)
-                .show_ui(ui, |ui| {
-                    for scope in [
-                        crate::llm::CommitGenerationScope::FollowCommitPanel,
-                        crate::llm::CommitGenerationScope::AllChanges,
-                        crate::llm::CommitGenerationScope::StagedOnly,
-                    ] {
-                        ui.selectable_value(
-                            &mut config.generation_scope,
-                            scope,
-                            crate::i18n::tr_msg(scope.label()),
-                        );
-                    }
-                })
-                .response
-                .help_text(crate::i18n::tr_msg(
-                    "Used only when generating a commit message.",
-                ));
-            ui.end_row();
-            form_label(ui, &crate::i18n::tr_msg("Patch size:"));
-            let mut limit = config.max_patch_bytes;
-            egui::ComboBox::from_id_salt(format!("{id_prefix}.patch_limit"))
+    group(ui, palette, "Changes", |ui| {
+        egui::Grid::new(format!("{id_prefix}.fields"))
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                form_label(ui, &crate::i18n::tr_msg("Changes:"));
+                egui::ComboBox::from_id_salt(format!("{id_prefix}.generation_scope"))
+                    .selected_text(crate::i18n::tr_msg(config.generation_scope.label()))
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        for scope in [
+                            crate::llm::CommitGenerationScope::FollowCommitPanel,
+                            crate::llm::CommitGenerationScope::AllChanges,
+                            crate::llm::CommitGenerationScope::StagedOnly,
+                        ] {
+                            ui.selectable_value(
+                                &mut config.generation_scope,
+                                scope,
+                                crate::i18n::tr_msg(scope.label()),
+                            );
+                        }
+                    })
+                    .response
+                    .help_text(crate::i18n::tr_msg(
+                        "Used only when generating a commit message.",
+                    ));
+                ui.end_row();
+                form_label(ui, &crate::i18n::tr_msg("Patch size:"));
+                let mut limit = config.max_patch_bytes;
+                egui::ComboBox::from_id_salt(format!("{id_prefix}.patch_limit"))
                 .selected_text(crate::llm::patch_byte_limit_label(limit))
                 .width(200.0)
                 .show_ui(ui, |ui| {
@@ -2287,29 +2388,30 @@ fn commit_context_page(
                 .help_text(crate::i18n::tr_msg(
                     "Generation stops if the diff is larger. Each new file sends at most 64 KiB.",
                 ));
-            config.max_patch_bytes = limit;
-            ui.end_row();
-        });
-    ui.add_space(4.0);
-    ui.checkbox(
-        &mut config.include_branch_in_prompt,
-        crate::i18n::tr_msg("Include the current branch name"),
-    );
-    ui.add_space(6.0);
-    ui.label(crate::i18n::tr_msg("Excluded paths:"));
-    ui.label(
-        RichText::new(crate::i18n::tr_msg(
-            "One pattern per line. Matching files are left out.",
-        ))
-        .small()
-        .color(palette.muted),
-    );
-    egui::TextEdit::multiline(&mut config.patch_path_excludes)
-        .id_salt(format!("{id_prefix}.path_excludes"))
-        .desired_width(f32::INFINITY)
-        .desired_rows(4)
-        .hint_text("*.lock\npackage-lock.json\ndist/")
-        .show(ui);
+                config.max_patch_bytes = limit;
+                ui.end_row();
+            });
+        ui.add_space(4.0);
+        ui.checkbox(
+            &mut config.include_branch_in_prompt,
+            crate::i18n::tr_msg("Include the current branch name"),
+        );
+        ui.add_space(6.0);
+        ui.label(crate::i18n::tr_msg("Excluded paths:"));
+        ui.label(
+            RichText::new(crate::i18n::tr_msg(
+                "One pattern per line. Matching files are left out.",
+            ))
+            .small()
+            .color(palette.muted),
+        );
+        egui::TextEdit::multiline(&mut config.patch_path_excludes)
+            .id_salt(format!("{id_prefix}.path_excludes"))
+            .desired_width(f32::INFINITY)
+            .desired_rows(4)
+            .hint_text("*.lock\npackage-lock.json\ndist/")
+            .show(ui);
+    });
 }
 
 fn commit_message_language_selector(
@@ -2320,7 +2422,7 @@ fn commit_message_language_selector(
     mut apply: impl FnMut(crate::llm::CommitMessageLanguage),
 ) {
     ui.horizontal(|ui| {
-        ui.label(crate::i18n::tr_msg("Language:"));
+        form_label(ui, "Language:");
         let previous = selected;
         egui::ComboBox::from_id_salt(id)
             .selected_text(selected.label())

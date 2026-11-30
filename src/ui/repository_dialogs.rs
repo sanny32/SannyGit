@@ -326,9 +326,327 @@ pub(super) fn group_picker(ui: &mut Ui, app: &mut SannyGitApp) {
         });
 }
 
+fn submodules_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
+    use super::controls::{dialog_style as style, tooltips::TooltipResponse};
+    use crate::submodules::SubmoduleStatus;
+
+    let palette = app.palette();
+    let busy = app.busy();
+    let repository_root = app
+        .repositories
+        .get(app.selected_repository)
+        .map(|repository| std::path::PathBuf::from(&repository.path));
+    let mut close = false;
+    let mut job = None;
+
+    style::modal(ctx, palette, "repository.submodules").show(ctx, |ui| {
+        ui.set_width(580.0);
+        style::setup(ui);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        style::header(
+            ui,
+            palette,
+            "Submodules",
+            "Add, initialize, update, or reset submodule gitlinks in this repository.",
+        );
+        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
+            ScrollArea::vertical()
+                .id_salt("repository.submodules.body")
+                .max_height((ctx.content_rect().height() - 180.0).max(200.0))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.add_enabled_ui(!busy, |ui| {
+                        egui::Frame::new()
+                            .fill(palette.panel)
+                            .stroke((1.0, palette.border))
+                            .inner_margin(6)
+                            .show(ui, |ui| {
+                                ScrollArea::vertical()
+                                    .id_salt("repository.submodules.list")
+                                    .max_height(132.0)
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        if !app.manager.submodules_loaded {
+                                            ui.label(
+                                                RichText::new(crate::i18n::tr_msg(
+                                                    "Loading submodules…",
+                                                ))
+                                                .color(palette.muted),
+                                            );
+                                        } else if app.manager.submodules.is_empty() {
+                                            ui.label(
+                                                RichText::new(crate::i18n::tr_msg(
+                                                    "No submodules registered in this repository.",
+                                                ))
+                                                .color(palette.muted),
+                                            );
+                                        } else {
+                                            for entry in &app.manager.submodules {
+                                                let selected = app
+                                                    .manager
+                                                    .selected_submodule
+                                                    .as_deref()
+                                                    == Some(entry.path.as_str());
+                                                let status =
+                                                    crate::i18n::tr_msg(entry.status.label());
+                                                let describe = entry
+                                                    .describe
+                                                    .as_deref()
+                                                    .map(|value| format!(" ({value})"))
+                                                    .unwrap_or_default();
+                                                let label = format!(
+                                                    "{}  {}  [{status}]{describe}",
+                                                    entry.path,
+                                                    entry.short_commit(),
+                                                );
+                                                let response =
+                                                    ui.selectable_label(selected, label);
+                                                if let Some(url) = &entry.url {
+                                                    let detail = match &entry.branch {
+                                                        Some(branch) => {
+                                                            format!("{url} ({branch})")
+                                                        }
+                                                        None => url.clone(),
+                                                    };
+                                                    response.clone().help_text(detail);
+                                                }
+                                                if response.clicked() {
+                                                    app.manager.selected_submodule =
+                                                        Some(entry.path.clone());
+                                                    app.manager.confirm_reset_submodule = false;
+                                                }
+                                            }
+                                        }
+                                    });
+                            });
+
+                        let selected = app.manager.selected_submodule.as_deref().and_then(|path| {
+                            app.manager
+                                .submodules
+                                .iter()
+                                .find(|entry| entry.path == path)
+                                .cloned()
+                        });
+                        let has_submodules = !app.manager.submodules.is_empty();
+                        ui.horizontal_wrapped(|ui| {
+                            let can_init = selected.as_ref().is_some_and(|entry| {
+                                entry.status == SubmoduleStatus::Uninitialized
+                            });
+                            if ui
+                                .add_enabled(can_init, Button::new(crate::i18n::tr_msg("Init")))
+                                .help_text(crate::i18n::tr_msg(
+                                    "Initialize the selected submodule in Git config",
+                                ))
+                                .disabled_help_text(crate::i18n::tr_msg(
+                                    "Select an uninitialized submodule",
+                                ))
+                                .clicked()
+                            {
+                                if let Some(entry) = &selected {
+                                    job = Some(Job::InitSubmodule(Some(entry.path.clone())));
+                                }
+                            }
+                            if ui
+                                .add_enabled(
+                                    selected.is_some(),
+                                    Button::new(crate::i18n::tr_msg("Update")),
+                                )
+                                .help_text(crate::i18n::tr_msg(
+                                    "Update the selected submodule to its recorded commit",
+                                ))
+                                .disabled_help_text(crate::i18n::tr_msg("Select a submodule first"))
+                                .clicked()
+                            {
+                                if let Some(entry) = &selected {
+                                    job = Some(Job::UpdateSubmodule {
+                                        path: Some(entry.path.clone()),
+                                        init: true,
+                                        recursive: app.manager.submodule_recursive,
+                                    });
+                                }
+                            }
+                            if ui
+                                .add_enabled(
+                                    selected.is_some(),
+                                    Button::new(crate::i18n::tr_msg("Reset Gitlink…")),
+                                )
+                                .help_text(crate::i18n::tr_msg(
+                                    "Reset the selected submodule gitlink and checkout to HEAD",
+                                ))
+                                .disabled_help_text(crate::i18n::tr_msg("Select a submodule first"))
+                                .clicked()
+                            {
+                                app.manager.confirm_reset_submodule = true;
+                            }
+                            if ui
+                                .add_enabled(
+                                    has_submodules,
+                                    Button::new(crate::i18n::tr_msg("Update All")),
+                                )
+                                .help_text(crate::i18n::tr_msg(
+                                    "Initialize and update all submodules in this repository",
+                                ))
+                                .disabled_help_text(crate::i18n::tr_msg(
+                                    "No submodules registered in this repository.",
+                                ))
+                                .clicked()
+                            {
+                                job = Some(Job::UpdateSubmodule {
+                                    path: None,
+                                    init: true,
+                                    recursive: app.manager.submodule_recursive,
+                                });
+                            }
+                            let can_open = repository_root.is_some()
+                                && selected.as_ref().is_some_and(|entry| {
+                                    entry.status != SubmoduleStatus::Uninitialized
+                                });
+                            if ui
+                                .add_enabled(can_open, Button::new(crate::i18n::tr_msg("Open")))
+                                .help_text(crate::i18n::tr_msg(
+                                    "Open the selected submodule as a repository",
+                                ))
+                                .disabled_help_text(crate::i18n::tr_msg(
+                                    "Select an initialized submodule",
+                                ))
+                                .clicked()
+                            {
+                                if let (Some(root), Some(entry)) = (&repository_root, &selected) {
+                                    let path = root.join(&entry.path);
+                                    job = Some(Job::AddOrCreate(
+                                        path.to_string_lossy().into_owned(),
+                                    ));
+                                }
+                            }
+                        });
+
+                        ui.checkbox(
+                            &mut app.manager.submodule_recursive,
+                            crate::i18n::tr_msg("Include nested submodules (--recursive)"),
+                        );
+
+                        if app.manager.confirm_reset_submodule {
+                            if let Some(entry) = &selected {
+                                ui.separator();
+                                ui.label(crate::i18n::tr_args(
+                                    "Reset gitlink for %{path} to HEAD?",
+                                    &[("path", &entry.path)],
+                                ));
+                                ui.label(
+                                    RichText::new(crate::i18n::tr_msg(
+                                        "Restores the recorded gitlink in the index and checks out that commit in the submodule. Uncommitted files inside the submodule are not overwritten.",
+                                    ))
+                                    .small()
+                                    .color(palette.muted),
+                                );
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .button(crate::i18n::tr_msg("Cancel"))
+                                        .clicked()
+                                    {
+                                        app.manager.confirm_reset_submodule = false;
+                                    }
+                                    if ui
+                                        .add(style::primary("Reset Gitlink", palette))
+                                        .clicked()
+                                    {
+                                        job = Some(Job::ResetSubmoduleGitlink(entry.path.clone()));
+                                    }
+                                });
+                            }
+                        }
+
+                        ui.separator();
+                        ui.label(
+                            RichText::new(crate::i18n::tr_msg("Add submodule"))
+                                .family(crate::theme::semibold_family()),
+                        );
+                        let label_width = 72.0;
+                        let field_width = (ui.available_width() - label_width - 8.0).max(160.0);
+                        egui::Grid::new("submodules.add.fields")
+                            .num_columns(2)
+                            .min_col_width(label_width)
+                            .spacing([8.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.add(egui::Label::new(crate::i18n::tr_msg("URL:")).extend());
+                                ui.add(
+                                    crate::ui::controls::singleline(&mut app.manager.submodule_url)
+                                        .desired_width(field_width),
+                                );
+                                ui.end_row();
+                                ui.add(egui::Label::new(crate::i18n::tr_msg("Path:")).extend());
+                                ui.add(
+                                    crate::ui::controls::singleline(&mut app.manager.submodule_path)
+                                        .desired_width(field_width)
+                                        .hint_text("libs/example"),
+                                );
+                                ui.end_row();
+                                ui.add(egui::Label::new(crate::i18n::tr_msg("Branch:")).extend());
+                                ui.add(
+                                    crate::ui::controls::singleline(
+                                        &mut app.manager.submodule_branch,
+                                    )
+                                    .desired_width(field_width)
+                                    .hint_text(crate::i18n::tr_msg("Optional")),
+                                );
+                                ui.end_row();
+                            });
+                    });
+                });
+        });
+        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
+            style::button_row(ui, |ui| {
+                let can_add = !busy
+                    && !app.manager.submodule_url.trim().is_empty()
+                    && !app.manager.submodule_path.trim().is_empty();
+                let add_response =
+                    ui.add_enabled(can_add, style::primary("Add Submodule", palette));
+                let add_triggered = if app.manager.confirm_reset_submodule {
+                    add_response.clicked()
+                } else {
+                    add_response.dialog_accept()
+                };
+                if add_triggered {
+                    let branch = app.manager.submodule_branch.trim();
+                    job = Some(Job::AddSubmodule {
+                        url: app.manager.submodule_url.clone(),
+                        path: app.manager.submodule_path.clone(),
+                        branch: (!branch.is_empty()).then(|| branch.to_owned()),
+                    });
+                }
+                close = ui
+                    .add_enabled(!busy, style::button("Close"))
+                    .dialog_cancel();
+                if busy {
+                    ui.spinner();
+                }
+            });
+        });
+    });
+
+    if close {
+        app.manager.dialog = None;
+        app.manager.confirm_reset_submodule = false;
+    } else if let Some(job) = job {
+        app.run_repository_job(job);
+    }
+}
+
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if app.manager.dialog == Some(Dialog::AddWorktree) {
         add_worktree_dialog(ui.ctx(), app);
+        return;
+    }
+    if app.manager.dialog == Some(Dialog::Submodules) {
+        submodules_dialog(ui.ctx(), app);
+        return;
+    }
+    if let Some(Dialog::Lfs(kind)) = app.manager.dialog {
+        super::lfs_dialogs::show(ui.ctx(), app, kind);
+        return;
+    }
+    if let Some(Dialog::GitFlow(kind)) = app.manager.dialog {
+        super::gitflow_dialog::show(ui.ctx(), app, kind);
         return;
     }
     if app.network_dialog.is_some() {
@@ -395,6 +713,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         Dialog::Worktrees => "Worktrees",
         Dialog::AddWorktree => "Add Worktree",
         Dialog::Prune => "Prune Obsolete Worktrees",
+        Dialog::Submodules => "Submodules",
+        Dialog::Lfs(_) => "Git LFS",
+        Dialog::GitFlow(_) => "Git-Flow",
         Dialog::Settings => "Repository Settings",
         Dialog::CloseRepository => "Close Repository",
         Dialog::RemoveRepository => "Remove Repository",
@@ -480,6 +801,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 Dialog::Settings
                 | Dialog::RemoveRepository
                 | Dialog::AddWorktree
+                | Dialog::Submodules
+                | Dialog::Lfs(_)
+                | Dialog::GitFlow(_)
                 | Dialog::RenameGroup
                 | Dialog::DeleteGroup
                 | Dialog::RenameRepository => {}
@@ -1075,6 +1399,110 @@ mod search_tests {
                         empty_size = Some(rect.size());
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn submodules_dialog_fits_in_both_themes_and_handles_reset_confirmation_and_escape() {
+        use crate::submodules::{Submodule, SubmoduleStatus};
+
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
+                let ctx = egui::Context::default();
+                install_fonts(&ctx);
+                theme.apply(&ctx);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.manager.dialog = Some(Dialog::Submodules);
+                app.manager.submodules_loaded = true;
+                app.manager.submodules = vec![
+                    Submodule {
+                        path: "libs/core".into(),
+                        commit: "1234567890abcdef1234567890abcdef12345678".into(),
+                        describe: Some("v1.0.0".into()),
+                        url: Some("https://example.com/core.git".into()),
+                        branch: Some("main".into()),
+                        status: SubmoduleStatus::Clean,
+                    },
+                    Submodule {
+                        path: "libs/extra".into(),
+                        commit: "abcdef1234567890abcdef1234567890abcdef12".into(),
+                        describe: None,
+                        url: Some("https://example.com/extra.git".into()),
+                        branch: None,
+                        status: SubmoduleStatus::Uninitialized,
+                    },
+                ];
+                app.manager.selected_submodule = Some("libs/core".into());
+                app.manager.confirm_reset_submodule = false;
+
+                for frame in 0..4 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                            ..Default::default()
+                        },
+                        |ui| submodules_dialog(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
+                    if frame == 3 {
+                        for label in ["URL:", "Path:", "Branch:"] {
+                            let text = output
+                                .shapes
+                                .iter()
+                                .find_map(|shape| match &shape.shape {
+                                    egui::Shape::Text(text) if text.galley.job.text == label => {
+                                        Some(text)
+                                    }
+                                    _ => None,
+                                })
+                                .unwrap_or_else(|| panic!("Missing {label}"));
+                            assert_eq!(
+                                text.galley.rows.len(),
+                                1,
+                                "Wrapped {label}: {theme:?} {size:?}"
+                            );
+                        }
+                    }
+                }
+
+                app.manager.confirm_reset_submodule = true;
+                for _ in 0..4 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                            ..Default::default()
+                        },
+                        |ui| submodules_dialog(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
+                }
+
+                let rect = ctx
+                    .memory(|memory| memory.area_rect(egui::Id::unique("repository.submodules")))
+                    .unwrap();
+                assert!(
+                    egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect),
+                    "{theme:?} {size:?}: {rect:?}"
+                );
+                assert!(rect.width() <= 600.0, "{rect:?}");
+
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        events: vec![egui::Event::Key {
+                            key: egui::Key::Escape,
+                            physical_key: None,
+                            pressed: true,
+                            repeat: false,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
+                        ..Default::default()
+                    },
+                    |ui| submodules_dialog(ui.ctx(), &mut app),
+                );
+                output.textures_delta.clear();
+                assert!(app.manager.dialog.is_none());
             }
         }
     }

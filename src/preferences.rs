@@ -96,11 +96,44 @@ pub enum ChangesScope {
     Unstaged,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExternalTool {
+    pub command: String,
+    pub arguments: String,
+}
+
+impl ExternalTool {
+    pub const DEFAULT_DIFF_ARGUMENTS: &str = "\"${leftFile}\" \"${rightFile}\"";
+    pub const DEFAULT_MERGE_ARGUMENTS: &str =
+        "\"${baseFile}\" \"${leftFile}\" \"${rightFile}\" \"${mergedFile}\"";
+
+    pub fn default_diff() -> Self {
+        Self {
+            command: String::new(),
+            arguments: Self::DEFAULT_DIFF_ARGUMENTS.into(),
+        }
+    }
+
+    pub fn default_merge() -> Self {
+        Self {
+            command: String::new(),
+            arguments: Self::DEFAULT_MERGE_ARGUMENTS.into(),
+        }
+    }
+
+    pub fn is_configured(&self) -> bool {
+        !self.command.trim().is_empty()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub language: Language,
     pub git_executable: String,
+    pub external_diff_tool: ExternalTool,
+    pub external_merge_tool: ExternalTool,
     pub follow_system_theme: bool,
     pub show_welcome: bool,
     pub file_double_click: FileDoubleClick,
@@ -124,6 +157,8 @@ impl Default for Preferences {
         Self {
             language: Language::English,
             git_executable: String::new(),
+            external_diff_tool: ExternalTool::default_diff(),
+            external_merge_tool: ExternalTool::default_merge(),
             follow_system_theme: true,
             show_welcome: true,
             file_double_click: FileDoubleClick::default(),
@@ -228,9 +263,21 @@ mod tests {
             skip_sync_confirmation: true,
             log_level: crate::logging::Level::Debug,
             git_executable: "/Applications/Git Tools/git".into(),
+            external_diff_tool: ExternalTool {
+                command: "/usr/bin/meld".into(),
+                arguments: "--diff \"${leftFile}\" \"${rightFile}\"".into(),
+            },
+            external_merge_tool: ExternalTool {
+                command: "/usr/bin/kdiff3".into(),
+                arguments: "${baseFile} ${leftFile} ${rightFile} -o ${mergedFile}".into(),
+            },
             show_commit_token_usage: false,
             ..Default::default()
         };
+        assert!(preferences.external_diff_tool.is_configured());
+        assert!(preferences.external_merge_tool.is_configured());
+        assert!(!Preferences::default().external_diff_tool.is_configured());
+        assert!(!Preferences::default().external_merge_tool.is_configured());
         let json = serde_json::to_string(&preferences).unwrap();
         assert_eq!(
             serde_json::from_str::<Preferences>(&json).unwrap(),

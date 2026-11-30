@@ -76,31 +76,17 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             if !groups.is_empty() {
                                 entries.push(E::Separator);
                             }
-                            for group in &groups {
+                            let group_count = groups.len();
+                            for (index, group) in groups.iter().enumerate() {
                                 entries.push(E::submenu(
                                     group.clone(),
-                                    vec![
-                                        E::item(
-                                            "Rename…",
-                                            true,
-                                            GroupAction::Rename(group.clone()),
-                                        ),
-                                        E::item(
-                                            "Delete…",
-                                            true,
-                                            GroupAction::Delete(group.clone()),
-                                        ),
-                                    ],
+                                    group_menu_entries(group, index, group_count, true),
                                 ));
                             }
                             entries
                         })
                     {
-                        match action {
-                            GroupAction::Add => app.open_add_group(),
-                            GroupAction::Rename(name) => app.open_rename_group(name),
-                            GroupAction::Delete(name) => app.open_delete_group(name),
-                        }
+                        apply_group_action(app, action);
                     }
                 }
                 if icons::button(ui, Icon::Plus, "Open repository").clicked() {
@@ -124,15 +110,18 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let modern = palette.panel_radius > 0;
     let height = repository_row_height(ui, modern);
     let ungrouped_exists = app.repositories.iter().any(|repository| {
-        !app.manager
-            .preferences
-            .groups
-            .iter()
-            .any(|group| group.paths.contains(&repository.path))
+        !is_favorite(&app.manager.preferences, &repository.path)
+            && !app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .any(|group| group.paths.contains(&repository.path))
     });
     let mut requested = None;
     let mut move_to = None;
     let mut context_action = None;
+    let mut group_context_action = None;
     let enabled_actions: Vec<_> = [
         MenuAction::NewWindow,
         MenuAction::CloseRepository,
@@ -158,62 +147,163 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .iter()
                 .map(|g| g.name.clone())
                 .collect();
-            for group in app.manager.preferences.groups.clone() {
+            let favorite_repositories: Vec<_> = app
+                .manager
+                .preferences
+                .favorites
+                .iter()
+                .filter_map(|fav_path| {
+                    app.repositories
+                        .iter()
+                        .enumerate()
+                        .find(|(_, r)| r.path == *fav_path)
+                })
+                .collect();
+            if !favorite_repositories.is_empty() {
+                let favorites_count = favorite_repositories.len();
+                let _ = section_header(crate::i18n::tr_msg("Favorites"))
+                    .id_salt("repository.favorites")
+                    .default_open(true)
+                    .show_unindented(ui, |ui| {
+                        super::controls::tree_indent(ui, "repository.favorites.body", |ui| {
+                            for (position, (index, repository)) in
+                                favorite_repositories.into_iter().enumerate()
+                            {
+                                let draw_separator = modern && position + 1 < favorites_count;
+                                let branch = shown_branch(
+                                    index,
+                                    app.selected_repository,
+                                    &app.branches.current_branch,
+                                    app.manager
+                                        .repository_branches
+                                        .get(&repository.path)
+                                        .map(String::as_str),
+                                );
+                                if let Some(action) = repository_row_in_section(
+                                    ui,
+                                    index,
+                                    repository,
+                                    branch.as_deref(),
+                                    app.manager
+                                        .hosting
+                                        .get(&repository.path)
+                                        .copied()
+                                        .map_or(Icon::Repository, Icon::for_provider),
+                                    app.selected_repository,
+                                    app.merging,
+                                    conflicted,
+                                    branch_status,
+                                    &mut app.manager.highlighted_repository,
+                                    palette,
+                                    &group_names,
+                                    &app.manager.preferences,
+                                    &mut requested,
+                                    &mut move_to,
+                                    height,
+                                    &enabled_actions,
+                                    draw_separator,
+                                    true,
+                                ) {
+                                    context_action = Some((repository.path.clone(), action));
+                                }
+                            }
+                        })
+                    });
+                if modern && group_names.is_empty() && ungrouped_exists {
+                    let (gap, _) = ui.allocate_exact_size(
+                        eframe::egui::Vec2::new(
+                            ui.available_width(),
+                            MODERN_REPOSITORY_SEPARATOR_GAP,
+                        ),
+                        eframe::egui::Sense::hover(),
+                    );
+                    repository_row_separator(ui, gap, palette);
+                }
+            }
+            let total_groups = group_names.len();
+            let idle = !app.busy();
+            for (group_index, group) in app
+                .manager
+                .preferences
+                .groups
+                .clone()
+                .into_iter()
+                .enumerate()
+            {
                 let response = section_header(group.name.as_str())
                     .id_salt(("repository.group", &group.name))
                     .default_open(true)
-                    .show(ui, |ui| {
-                        let group_repositories: Vec<_> = app
-                            .repositories
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, r)| group.paths.contains(&r.path))
-                            .collect();
-                        let group_count = group_repositories.len();
-                        for (position, (index, repository)) in
-                            group_repositories.into_iter().enumerate()
-                        {
-                            let draw_separator = modern
-                                && (position + 1 < group_count
-                                    || (position + 1 == group_count && ungrouped_exists));
-                            let branch = shown_branch(
-                                index,
-                                app.selected_repository,
-                                &app.branches.current_branch,
-                                app.manager
-                                    .repository_branches
-                                    .get(&repository.path)
-                                    .map(String::as_str),
-                            );
-                            if let Some(action) = repository_row(
-                                ui,
-                                index,
-                                repository,
-                                branch.as_deref(),
-                                app.manager
-                                    .hosting
-                                    .get(&repository.path)
-                                    .copied()
-                                    .map_or(Icon::Repository, Icon::for_provider),
-                                app.selected_repository,
-                                app.merging,
-                                conflicted,
-                                branch_status,
-                                &mut app.manager.highlighted_repository,
-                                palette,
-                                &group_names,
-                                &app.manager.preferences,
-                                &mut requested,
-                                &mut move_to,
-                                height,
-                                &enabled_actions,
-                                draw_separator,
-                            ) {
-                                context_action = Some((repository.path.clone(), action));
-                            }
-                        }
+                    .show_unindented(ui, |ui| {
+                        super::controls::tree_indent(
+                            ui,
+                            ("repository.group.body", &group.name),
+                            |ui| {
+                                let group_repositories: Vec<_> = app
+                                    .repositories
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, r)| {
+                                        !is_favorite(&app.manager.preferences, &r.path)
+                                            && group.paths.contains(&r.path)
+                                    })
+                                    .collect();
+                                let group_count = group_repositories.len();
+                                for (position, (index, repository)) in
+                                    group_repositories.into_iter().enumerate()
+                                {
+                                    let draw_separator = modern
+                                        && (position + 1 < group_count
+                                            || (position + 1 == group_count && ungrouped_exists));
+                                    let branch = shown_branch(
+                                        index,
+                                        app.selected_repository,
+                                        &app.branches.current_branch,
+                                        app.manager
+                                            .repository_branches
+                                            .get(&repository.path)
+                                            .map(String::as_str),
+                                    );
+                                    if let Some(action) = repository_row(
+                                        ui,
+                                        index,
+                                        repository,
+                                        branch.as_deref(),
+                                        app.manager
+                                            .hosting
+                                            .get(&repository.path)
+                                            .copied()
+                                            .map_or(Icon::Repository, Icon::for_provider),
+                                        app.selected_repository,
+                                        app.merging,
+                                        conflicted,
+                                        branch_status,
+                                        &mut app.manager.highlighted_repository,
+                                        palette,
+                                        &group_names,
+                                        &app.manager.preferences,
+                                        &mut requested,
+                                        &mut move_to,
+                                        height,
+                                        &enabled_actions,
+                                        draw_separator,
+                                    ) {
+                                        context_action = Some((repository.path.clone(), action));
+                                    }
+                                }
+                            },
+                        )
                     });
-                if response.header_response.clicked() {
+                let header_response = if idle && total_groups > 1 {
+                    group_drag(ui, response.header_response, &group.name, palette)
+                } else {
+                    response.header_response
+                };
+                if let Some(action) = popup_menu::context(&header_response, palette, || {
+                    group_menu_entries(&group.name, group_index, total_groups, idle)
+                }) {
+                    group_context_action = Some(action);
+                }
+                if header_response.clicked() || header_response.secondary_clicked() {
                     app.manager.preferences.selected_group = Some(group.name);
                 }
             }
@@ -222,11 +312,13 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .iter()
                 .enumerate()
                 .filter(|(_, r)| {
-                    !app.manager
-                        .preferences
-                        .groups
-                        .iter()
-                        .any(|g| g.paths.contains(&r.path))
+                    !is_favorite(&app.manager.preferences, &r.path)
+                        && !app
+                            .manager
+                            .preferences
+                            .groups
+                            .iter()
+                            .any(|g| g.paths.contains(&r.path))
                 })
                 .collect();
             let ungrouped_count = ungrouped_repositories.len();
@@ -277,6 +369,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 app.run_repository_job(RepositoryJob::NewRepositoryWindow(path))
             }
             RepositoryAction::Reveal => app.run_repository_job(RepositoryJob::Reveal(path)),
+            RepositoryAction::OpenInTerminal => {
+                app.run_repository_job(RepositoryJob::OpenInTerminal(path))
+            }
             RepositoryAction::CopyPath => ui.ctx().copy_text(path),
             RepositoryAction::Remove => app.request_remove_repository(path),
             RepositoryAction::Commit => ui.ctx().memory_mut(|memory| {
@@ -295,23 +390,43 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             RepositoryAction::Rename => app.open_rename_repository(path),
         }
     }
+    if let Some(action) = group_context_action {
+        apply_group_action(app, action);
+    }
     if let Some((path, group)) = move_to {
         app.assign_group(&path, group);
     }
     let reorder = ui.data(|data| data.get_temp::<RepositoryReorder>(repository_reorder_id()));
     ui.data_mut(|data| data.remove::<RepositoryReorder>(repository_reorder_id()));
     if let Some(reorder) = reorder {
-        reorder_listed_repositories(
-            &mut app.repositories,
-            &app.manager.preferences,
-            &mut app.selected_repository,
-            &reorder.path,
-            &reorder.target,
-            reorder.before,
-        );
+        if reorder.in_favorites {
+            reorder_favorite_repositories(
+                &mut app.manager.preferences.favorites,
+                &reorder.path,
+                &reorder.target,
+                reorder.before,
+            );
+        } else {
+            reorder_listed_repositories(
+                &mut app.repositories,
+                &app.manager.preferences,
+                &mut app.selected_repository,
+                &reorder.path,
+                &reorder.target,
+                reorder.before,
+            );
+        }
+    }
+    let group_reorder = ui.data(|data| data.get_temp::<GroupReorder>(group_reorder_id()));
+    ui.data_mut(|data| data.remove::<GroupReorder>(group_reorder_id()));
+    if let Some(reorder) = group_reorder {
+        app.reorder_group(&reorder.name, &reorder.target, reorder.before);
     }
     if ui.input(|input| input.pointer.any_released()) {
-        ui.data_mut(|data| data.remove::<RepositoryDrag>(repository_drag_id()));
+        ui.data_mut(|data| {
+            data.remove::<RepositoryDrag>(repository_drag_id());
+            data.remove::<GroupDrag>(group_drag_id());
+        });
     }
     if let Some(path) = requested {
         app.open_repository(path);
@@ -321,8 +436,57 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 #[derive(Clone)]
 enum GroupAction {
     Add,
+    MoveUp(String),
+    MoveDown(String),
     Rename(String),
     Delete(String),
+}
+
+fn group_menu_entries(
+    group: &str,
+    index: usize,
+    count: usize,
+    idle: bool,
+) -> Vec<popup_menu::Entry<GroupAction>> {
+    use popup_menu::Entry as E;
+    let busy_help = "Wait for the current operation to finish";
+    let move_up = E::item(
+        "Move Up",
+        idle && index > 0,
+        GroupAction::MoveUp(group.to_owned()),
+    );
+    let move_down = E::item(
+        "Move Down",
+        idle && index + 1 < count,
+        GroupAction::MoveDown(group.to_owned()),
+    );
+    let rename = E::item("Rename…", idle, GroupAction::Rename(group.to_owned()));
+    let delete = E::item("Delete…", idle, GroupAction::Delete(group.to_owned()));
+    if idle {
+        vec![move_up, move_down, E::Separator, rename, delete]
+    } else {
+        vec![
+            move_up.help(busy_help),
+            move_down.help(busy_help),
+            E::Separator,
+            rename.help(busy_help),
+            delete.help(busy_help),
+        ]
+    }
+}
+
+fn apply_group_action(app: &mut SannyGitApp, action: GroupAction) {
+    match action {
+        GroupAction::Add => app.open_add_group(),
+        GroupAction::MoveUp(name) => {
+            app.move_group(&name, -1);
+        }
+        GroupAction::MoveDown(name) => {
+            app.move_group(&name, 1);
+        }
+        GroupAction::Rename(name) => app.open_rename_group(name),
+        GroupAction::Delete(name) => app.open_delete_group(name),
+    }
 }
 
 #[derive(Clone)]
@@ -330,6 +494,7 @@ enum RepositoryAction {
     Open,
     NewWindow,
     Reveal,
+    OpenInTerminal,
     CopyPath,
     Remove,
     Commit,
@@ -480,6 +645,30 @@ fn inactive_repository_icon_color(palette: crate::theme::Palette) -> eframe::egu
 
 /// Classic rows are a single line. Modern rows stack the path under the name
 /// and stay only as tall as those two lines, plus the row inset.
+fn repository_icon(
+    ui: &mut Ui,
+    icon: Icon,
+    color: eframe::egui::Color32,
+) -> eframe::egui::Response {
+    const GUTTER: f32 = 16.0;
+    // Filled provider marks cover much more of their SVG viewport than the
+    // outlined Git icon. Keep their layout gutter equal while balancing weight.
+    let size = match icon {
+        Icon::GitHub | Icon::GitLab | Icon::Bitbucket => 13.0,
+        Icon::AzureDevOps => 14.0,
+        _ => GUTTER,
+    };
+    let (rect, response) = ui.allocate_exact_size(
+        eframe::egui::Vec2::splat(GUTTER),
+        eframe::egui::Sense::hover(),
+    );
+    icons::image(icon, color, size).paint_at(
+        ui,
+        eframe::egui::Rect::from_center_size(rect.center(), eframe::egui::Vec2::splat(size)),
+    );
+    response
+}
+
 fn repository_row_height(ui: &Ui, modern: bool) -> f32 {
     if !modern {
         return 24.0;
@@ -514,6 +703,51 @@ fn repository_row(
     enabled: &[MenuAction],
     draw_separator: bool,
 ) -> Option<RepositoryAction> {
+    repository_row_in_section(
+        ui,
+        index,
+        repository,
+        branch,
+        icon,
+        selected,
+        merging,
+        conflicted,
+        branch_status,
+        highlighted,
+        palette,
+        groups,
+        preferences,
+        requested,
+        move_to,
+        height,
+        enabled,
+        draw_separator,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn repository_row_in_section(
+    ui: &mut Ui,
+    index: usize,
+    repository: &crate::models::Repository,
+    branch: Option<&str>,
+    icon: Icon,
+    selected: usize,
+    merging: bool,
+    conflicted: bool,
+    branch_status: Option<(&str, &str)>,
+    highlighted: &mut Option<String>,
+    palette: crate::theme::Palette,
+    groups: &[String],
+    preferences: &crate::repository::Preferences,
+    requested: &mut Option<String>,
+    move_to: &mut Option<(String, Option<String>)>,
+    height: f32,
+    enabled: &[MenuAction],
+    draw_separator: bool,
+    in_favorites: bool,
+) -> Option<RepositoryAction> {
     let active = selected == index;
     let favorite = preferences
         .favorites
@@ -546,7 +780,7 @@ fn repository_row(
             if modern {
                 ui.spacing_mut().item_spacing.y = MODERN_REPOSITORY_PATH_GAP;
             }
-            let icon_response = ui.add(icons::image(icon, icon_color, 16.0));
+            let icon_response = repository_icon(ui, icon, icon_color);
             if active && conflicted {
                 let badge = eframe::egui::Rect::from_min_size(
                     icon_response.rect.right_bottom() - eframe::egui::Vec2::splat(10.0),
@@ -671,6 +905,7 @@ fn repository_row(
         icon_color,
         preferences,
         palette,
+        in_favorites,
     );
     let mut action = popup_menu::context(&response, palette, || {
         use popup_menu::Entry as E;
@@ -694,8 +929,8 @@ fn repository_row(
                 "Open",
                 vec![
                     item(reveal, idle, RepositoryAction::Reveal),
-                    E::item("Open in Terminal", false, None)
-                        .help("Opening an external terminal is not implemented yet"),
+                    item("Open in Terminal", idle, RepositoryAction::OpenInTerminal)
+                        .help("Wait for the current operation to finish"),
                 ],
             ),
             item(
@@ -787,6 +1022,7 @@ fn repository_row(
 #[derive(Clone)]
 struct RepositoryDrag {
     path: String,
+    in_favorites: bool,
 }
 
 #[derive(Clone)]
@@ -794,6 +1030,7 @@ struct RepositoryReorder {
     path: String,
     target: String,
     before: bool,
+    in_favorites: bool,
 }
 
 fn repository_reorder_id() -> eframe::egui::Id {
@@ -802,6 +1039,13 @@ fn repository_reorder_id() -> eframe::egui::Id {
 
 fn repository_drag_id() -> eframe::egui::Id {
     eframe::egui::Id::unique("sannygit.repository-drag")
+}
+
+fn is_favorite(preferences: &crate::repository::Preferences, path: &str) -> bool {
+    preferences
+        .favorites
+        .iter()
+        .any(|candidate| candidate == path)
 }
 
 /// `None` is the ungrouped section. Group membership follows bookmark paths.
@@ -818,7 +1062,37 @@ fn same_repository_section(
     left: &str,
     right: &str,
 ) -> bool {
-    repository_section(preferences, left) == repository_section(preferences, right)
+    !is_favorite(preferences, left)
+        && !is_favorite(preferences, right)
+        && repository_section(preferences, left) == repository_section(preferences, right)
+}
+
+/// Move `path` before or after `target` inside the Favorites list.
+fn reorder_favorite_repositories(
+    favorites: &mut Vec<String>,
+    path: &str,
+    target: &str,
+    before: bool,
+) -> bool {
+    if path == target {
+        return false;
+    }
+    let Some(from) = favorites.iter().position(|entry| entry == path) else {
+        return false;
+    };
+    let Some(target_at) = favorites.iter().position(|entry| entry == target) else {
+        return false;
+    };
+    let mut dest = if before { target_at } else { target_at + 1 };
+    if from < dest {
+        dest -= 1;
+    }
+    if from == dest {
+        return false;
+    }
+    let item = favorites.remove(from);
+    favorites.insert(dest, item);
+    true
 }
 
 /// Move `path` before or after `target` inside their shared section.
@@ -907,7 +1181,8 @@ fn repository_drop_line(
 }
 
 /// Click, double-click, and the context menu stay on the row. A drag past the
-/// click threshold reorders within the same group, or within the ungrouped list.
+/// click threshold reorders within Favorites, within the same group, or within
+/// the ungrouped list.
 ///
 /// The pointer stays the arrow. A small copy of the row follows it, offset
 /// down and to the right, the way a Windows drag image does.
@@ -921,6 +1196,7 @@ fn repository_drag(
     icon_color: eframe::egui::Color32,
     preferences: &crate::repository::Preferences,
     palette: crate::theme::Palette,
+    in_favorites: bool,
 ) -> eframe::egui::Response {
     if ui.input(|input| input.key_pressed(eframe::egui::Key::Escape)) {
         ui.data_mut(|data| data.remove::<RepositoryDrag>(repository_drag_id()));
@@ -932,6 +1208,7 @@ fn repository_drag(
                 repository_drag_id(),
                 RepositoryDrag {
                     path: path.to_owned(),
+                    in_favorites,
                 },
             );
         });
@@ -940,7 +1217,9 @@ fn repository_drag(
         }
     }
     if let Some(drag) = ui.data(|data| data.get_temp::<RepositoryDrag>(repository_drag_id())) {
-        if response.contains_pointer() && same_repository_section(preferences, &drag.path, path) {
+        let same_scope = drag.in_favorites == in_favorites
+            && (in_favorites || same_repository_section(preferences, &drag.path, path));
+        if response.contains_pointer() && same_scope {
             if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
                 let before = pointer.y < response.rect.center().y;
                 repository_drop_line(ui, response.rect, before, palette.accent);
@@ -951,6 +1230,80 @@ fn repository_drag(
                             RepositoryReorder {
                                 path: drag.path.clone(),
                                 target: path.to_owned(),
+                                before,
+                                in_favorites,
+                            },
+                        );
+                    });
+                }
+            }
+        }
+    }
+    response
+}
+
+#[derive(Clone)]
+struct GroupDrag {
+    name: String,
+}
+
+#[derive(Clone)]
+struct GroupReorder {
+    name: String,
+    target: String,
+    before: bool,
+}
+
+fn group_reorder_id() -> eframe::egui::Id {
+    eframe::egui::Id::unique("sannygit.group-reorder")
+}
+
+fn group_drag_id() -> eframe::egui::Id {
+    eframe::egui::Id::unique("sannygit.group-drag")
+}
+
+/// Click toggles the group section and selects it. A drag past the click
+/// threshold reorders repository groups.
+fn group_drag(
+    ui: &mut Ui,
+    response: eframe::egui::Response,
+    name: &str,
+    palette: crate::theme::Palette,
+) -> eframe::egui::Response {
+    if ui.input(|input| input.key_pressed(eframe::egui::Key::Escape)) {
+        ui.data_mut(|data| data.remove::<GroupDrag>(group_drag_id()));
+        return response;
+    }
+    let response = response.interact(eframe::egui::Sense::drag());
+    if response.dragged() {
+        ui.data_mut(|data| {
+            data.insert_temp(
+                group_drag_id(),
+                GroupDrag {
+                    name: name.to_owned(),
+                },
+            );
+        });
+        if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
+            paint_repository_drag_image(ui, pointer, Icon::Folder, palette.muted, name, palette);
+        }
+    }
+    if let Some(drag) = ui.data(|data| data.get_temp::<GroupDrag>(group_drag_id())) {
+        let row_rect = eframe::egui::Rect::from_min_max(
+            eframe::egui::pos2(ui.max_rect().left(), response.rect.top()),
+            eframe::egui::pos2(ui.max_rect().right(), response.rect.bottom()),
+        );
+        if let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) {
+            if row_rect.contains(pointer) {
+                let before = pointer.y < row_rect.center().y;
+                repository_drop_line(ui, row_rect, before, palette.accent);
+                if drag.name != name && ui.input(|input| input.pointer.any_released()) {
+                    ui.data_mut(|data| {
+                        data.insert_temp(
+                            group_reorder_id(),
+                            GroupReorder {
+                                name: drag.name.clone(),
+                                target: name.to_owned(),
                                 before,
                             },
                         );
@@ -999,13 +1352,11 @@ fn paint_repository_drag_image(
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui.horizontal(|ui| {
-                        ui.add(icons::image(icon, icon_color, 16.0));
+                        repository_icon(ui, icon, icon_color);
                         ui.add_sized(
                             [text_width, 16.0],
-                            eframe::egui::Label::new(
-                                eframe::egui::RichText::new(label).color(palette.text),
-                            )
-                            .truncate(),
+                            eframe::egui::Label::new(RichText::new(label).color(palette.text))
+                                .truncate(),
                         );
                     });
                 });
@@ -1016,6 +1367,72 @@ fn paint_repository_drag_image(
 mod tests {
     use super::*;
     use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+
+    #[test]
+    fn repository_icons_remain_centered_in_a_shared_gutter() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            let context = Context::default();
+            crate::theme::install_fonts(&context);
+            egui_extras::install_image_loaders(&context);
+            theme.apply(&context);
+            let palette = theme.palette();
+            for color in [palette.text, inactive_repository_icon_color(palette)] {
+                let mut label_left = None;
+                for icon in [
+                    Icon::Repository,
+                    Icon::GitHub,
+                    Icon::GitLab,
+                    Icon::Bitbucket,
+                    Icon::AzureDevOps,
+                ] {
+                    let mut gutter = Rect::NOTHING;
+                    let mut output = context.run_ui(RawInput::default(), |ui| {
+                        ui.horizontal(|ui| {
+                            gutter = repository_icon(ui, icon, color).rect;
+                            ui.label("Repository name");
+                        });
+                    });
+                    output.textures_delta.clear();
+                    let name = output
+                        .shapes
+                        .iter()
+                        .find_map(|shape| match &shape.shape {
+                            eframe::egui::Shape::Text(text)
+                                if text.galley.job.text == "Repository name" =>
+                            {
+                                Some(text.pos.x)
+                            }
+                            _ => None,
+                        })
+                        .expect("repository label");
+                    if let Some(expected) = label_left {
+                        assert_eq!(name, expected, "{icon:?} shifted the label");
+                    } else {
+                        label_left = Some(name);
+                    }
+                    assert_eq!(gutter.size(), Vec2::splat(16.0));
+                    assert!(
+                        output.shapes.iter().any(|shape| match &shape.shape {
+                            eframe::egui::Shape::Rect(rect)
+                                if rect.brush.is_some() && rect.fill == color =>
+                            {
+                                let center = rect.rect.center();
+                                gutter.contains_rect(rect.rect)
+                                    && (center - gutter.center()).length() < 0.8
+                                    && rect.rect.width() >= 13.0
+                                    && rect.rect.width() <= 16.0
+                            }
+                            _ => false,
+                        }),
+                        "{icon:?} should be centered and visible in {theme:?}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn context_menu_targets_the_clicked_repository_without_activating_it() {
@@ -1138,6 +1555,134 @@ mod tests {
                     action.is_none()
                 });
                 assert_eq!(highlighted.as_deref(), Some(repository.path.as_str()));
+                assert!(requested.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn context_menu_open_in_terminal_targets_clicked_repository_in_both_themes() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            for (active, idle) in [(false, true), (true, true), (true, false)] {
+                let ctx = Context::default();
+                crate::theme::install_fonts(&ctx);
+                theme.apply(&ctx);
+                let repository = crate::models::Repository {
+                    name: "Repository".into(),
+                    path: "/clicked/repository".into(),
+                };
+                let enabled = if idle {
+                    vec![MenuAction::NewWindow]
+                } else {
+                    Vec::new()
+                };
+                let mut highlighted = None;
+                let mut requested = None;
+                let mut move_to = None;
+                let mut render = |events| {
+                    let mut action = None;
+                    let mut output = ctx.run_ui(
+                        RawInput {
+                            screen_rect: Some(Rect::from_min_size(
+                                Pos2::ZERO,
+                                Vec2::new(1100.0, 700.0),
+                            )),
+                            events,
+                            ..Default::default()
+                        },
+                        |ui| {
+                            ui.set_width(260.0);
+                            action = repository_row(
+                                ui,
+                                0,
+                                &repository,
+                                None,
+                                Icon::Repository,
+                                if active { 0 } else { usize::MAX },
+                                false,
+                                false,
+                                None,
+                                &mut highlighted,
+                                theme.palette(),
+                                &[],
+                                &crate::repository::Preferences::default(),
+                                &mut requested,
+                                &mut move_to,
+                                24.0,
+                                &enabled,
+                                false,
+                            );
+                        },
+                    );
+                    output.textures_delta.clear();
+                    let labels = output
+                        .shapes
+                        .iter()
+                        .filter_map(|shape| match &shape.shape {
+                            eframe::egui::Shape::Text(text) => {
+                                Some((text.galley.job.text.clone(), text.pos + Vec2::splat(3.0)))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    (action, labels)
+                };
+                for _ in 0..3 {
+                    render(vec![]);
+                }
+                let pointer = Pos2::new(70.0, 12.0);
+                for pressed in [true, false] {
+                    render(vec![
+                        Event::PointerMoved(pointer),
+                        Event::PointerButton {
+                            pos: pointer,
+                            button: PointerButton::Secondary,
+                            pressed,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ]);
+                }
+                let mut labels = render(vec![]).1;
+                for _ in 0..3 {
+                    labels = render(vec![]).1;
+                }
+                let open_pos = labels
+                    .iter()
+                    .find(|(text, _)| text == "Open")
+                    .expect("Open submenu should be visible")
+                    .1;
+                for _ in 0..3 {
+                    labels = render(vec![Event::PointerMoved(open_pos)]).1;
+                }
+                let terminal_pos = labels
+                    .iter()
+                    .find(|(text, _)| text == "Open in Terminal")
+                    .expect("Open in Terminal item should be visible in Open submenu")
+                    .1;
+                render(vec![Event::PointerMoved(terminal_pos)]);
+                render(vec![Event::PointerButton {
+                    pos: terminal_pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                }]);
+                let (action, _) = render(vec![Event::PointerButton {
+                    pos: terminal_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }]);
+                assert!(
+                    if idle {
+                        matches!(action, Some(RepositoryAction::OpenInTerminal))
+                    } else {
+                        action.is_none()
+                    },
+                    "theme={theme:?} active={active} idle={idle}"
+                );
                 assert!(requested.is_none());
             }
         }
@@ -1794,5 +2339,690 @@ mod tests {
         assert_eq!(reorder.target, "/first");
         assert!(reorder.before);
         assert!(requested.is_none());
+    }
+
+    #[test]
+    fn favorites_section_renders_above_groups_with_renamed_bookmarks_and_hides_when_empty() {
+        use crate::theme::{InterfaceStyle, ThemeChoice};
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
+                let ctx = Context::default();
+                crate::theme::install_fonts(&ctx);
+                egui_extras::install_image_loaders(&ctx);
+                theme.apply_style(&ctx, style);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.interface_style = style;
+                app.repositories = vec![
+                    crate::models::Repository {
+                        name: "alpha".into(),
+                        path: "/repos/alpha".into(),
+                    },
+                    crate::models::Repository {
+                        name: "beta".into(),
+                        path: "/repos/beta".into(),
+                    },
+                    crate::models::Repository {
+                        name: "gamma".into(),
+                        path: "/repos/gamma".into(),
+                    },
+                ];
+                app.selected_repository = 0;
+                app.manager
+                    .preferences
+                    .groups
+                    .push(crate::repository::RepositoryGroup {
+                        name: "Work".into(),
+                        paths: vec!["/repos/alpha".into()],
+                    });
+                app.manager
+                    .preferences
+                    .names
+                    .insert("/repos/alpha".into(), "Alpha Core".into());
+
+                let mut time = 0.0_f64;
+                let mut render = |app: &mut SannyGitApp, events: Vec<Event>, dt: f64| {
+                    time += dt;
+                    let mut output = ctx.run_ui(
+                        RawInput {
+                            screen_rect: Some(Rect::from_min_size(
+                                Pos2::ZERO,
+                                Vec2::new(1100.0, 700.0),
+                            )),
+                            time: Some(time),
+                            events,
+                            ..Default::default()
+                        },
+                        |ui| {
+                            ui.set_width(260.0);
+                            show(ui, app);
+                        },
+                    );
+                    output.textures_delta.clear();
+                    output
+                        .shapes
+                        .iter()
+                        .filter_map(|shape| match &shape.shape {
+                            eframe::egui::Shape::Text(text) => {
+                                Some((text.galley.job.text.clone(), text.pos))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                };
+
+                // Empty favorites: no Favorites header is rendered.
+                let mut labels = Vec::new();
+                for _ in 0..3 {
+                    labels = render(&mut app, vec![], 0.1);
+                }
+                assert!(
+                    !labels.iter().any(|(text, _)| text == "Favorites"),
+                    "empty Favorites section should be hidden ({theme:?}, {style:?})"
+                );
+                assert_eq!(
+                    labels
+                        .iter()
+                        .filter(|(text, _)| text == "Alpha Core")
+                        .count(),
+                    1
+                );
+
+                // Mark alpha and beta as favorites: they appear once inside Favorites above Work without duplication.
+                app.toggle_favorite("/repos/beta");
+                app.toggle_favorite("/repos/alpha");
+                for _ in 0..3 {
+                    labels = render(&mut app, vec![], 0.1);
+                }
+                let fav_pos = labels
+                    .iter()
+                    .find(|(text, _)| text == "Favorites")
+                    .expect("Favorites section header should appear")
+                    .1;
+                let work_pos = labels
+                    .iter()
+                    .find(|(text, _)| text == "Work")
+                    .expect("Work group header should remain visible")
+                    .1;
+                let gamma_pos = labels
+                    .iter()
+                    .find(|(text, _)| text == "gamma")
+                    .expect("non-favorite repo should remain visible")
+                    .1;
+                assert!(
+                    fav_pos.y < work_pos.y && work_pos.y < gamma_pos.y,
+                    "Favorites ({fav_pos:?}) < Work ({work_pos:?}) < gamma ({gamma_pos:?})"
+                );
+                let alpha_ys: Vec<f32> = labels
+                    .iter()
+                    .filter(|(text, _)| text == "Alpha Core")
+                    .map(|(_, pos)| pos.y)
+                    .collect();
+                let beta_ys: Vec<f32> = labels
+                    .iter()
+                    .filter(|(text, _)| text == "beta")
+                    .map(|(_, pos)| pos.y)
+                    .collect();
+                assert_eq!(
+                    alpha_ys.len(),
+                    1,
+                    "favorites must not be duplicated: {alpha_ys:?}"
+                );
+                assert_eq!(
+                    beta_ys.len(),
+                    1,
+                    "favorites must not be duplicated: {beta_ys:?}"
+                );
+                // Inside Favorites, beta was starred first so it sits above Alpha Core.
+                assert!(beta_ys[0] < alpha_ys[0] && alpha_ys[0] < work_pos.y);
+
+                // Collapsing Favorites hides the favorite rows while keeping non-favorites visible.
+                let click_pos = fav_pos + Vec2::new(10.0, 6.0);
+                render(&mut app, vec![Event::PointerMoved(click_pos)], 0.05);
+                render(
+                    &mut app,
+                    vec![Event::PointerButton {
+                        pos: click_pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    }],
+                    0.05,
+                );
+                render(
+                    &mut app,
+                    vec![Event::PointerButton {
+                        pos: click_pos,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                    0.05,
+                );
+                for _ in 0..3 {
+                    labels = render(&mut app, vec![], 1.0);
+                }
+                assert_eq!(
+                    labels
+                        .iter()
+                        .filter(|(text, _)| text == "Alpha Core")
+                        .count(),
+                    0
+                );
+                assert_eq!(labels.iter().filter(|(text, _)| text == "beta").count(), 0);
+                assert_eq!(labels.iter().filter(|(text, _)| text == "gamma").count(), 1);
+
+                // Unmarking Alpha Core returns it immediately to its Work group below Work header.
+                app.toggle_favorite("/repos/alpha");
+                for _ in 0..3 {
+                    labels = render(&mut app, vec![], 0.1);
+                }
+                let work_y = labels.iter().find(|(text, _)| text == "Work").unwrap().1.y;
+                let alpha_y = labels
+                    .iter()
+                    .find(|(text, _)| text == "Alpha Core")
+                    .expect("unfavorited repo should reappear in its Work group")
+                    .1
+                    .y;
+                let gamma_y = labels.iter().find(|(text, _)| text == "gamma").unwrap().1.y;
+                assert!(
+                    work_y < alpha_y && alpha_y < gamma_y,
+                    "Alpha Core ({alpha_y}) should sit inside Work ({work_y}) above gamma ({gamma_y})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn favorites_reorder_updates_only_favorites_list_and_ignores_cross_section_drops() {
+        let mut favorites = vec!["/a".to_owned(), "/b".to_owned(), "/c".to_owned()];
+        assert!(reorder_favorite_repositories(
+            &mut favorites,
+            "/c",
+            "/a",
+            true
+        ));
+        assert_eq!(favorites, ["/c", "/a", "/b"]);
+        assert!(reorder_favorite_repositories(
+            &mut favorites,
+            "/c",
+            "/b",
+            false
+        ));
+        assert_eq!(favorites, ["/a", "/b", "/c"]);
+        assert!(!reorder_favorite_repositories(
+            &mut favorites,
+            "/a",
+            "/b",
+            true
+        ));
+        assert!(!reorder_favorite_repositories(
+            &mut favorites,
+            "/missing",
+            "/b",
+            true
+        ));
+        assert_eq!(favorites, ["/a", "/b", "/c"]);
+
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        crate::theme::ThemeChoice::Light.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        app.repositories = vec![
+            crate::models::Repository {
+                name: "first".into(),
+                path: "/first".into(),
+            },
+            crate::models::Repository {
+                name: "second".into(),
+                path: "/second".into(),
+            },
+        ];
+        app.selected_repository = 0;
+        app.toggle_favorite("/first");
+        app.toggle_favorite("/second");
+
+        // Dragging /second onto /first inside Favorites reorders favorites without changing app.repositories.
+        let render = |app: &mut SannyGitApp, events: Vec<Event>| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1100.0, 700.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(260.0);
+                    show(ui, app);
+                },
+            );
+            output.textures_delta.clear();
+            output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Text(text) => {
+                        Some((text.galley.job.text.clone(), text.pos))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let mut labels = Vec::new();
+        for _ in 0..3 {
+            labels = render(&mut app, vec![]);
+        }
+        let fav_first = labels.iter().find(|(text, _)| text == "first").unwrap().1;
+        let fav_second = labels.iter().find(|(text, _)| text == "second").unwrap().1;
+        let start = Pos2::new(80.0, fav_second.y + 6.0);
+        let end = Pos2::new(80.0, fav_first.y + 2.0);
+        render(
+            &mut app,
+            vec![
+                Event::PointerMoved(start),
+                Event::PointerButton {
+                    pos: start,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        render(&mut app, vec![Event::PointerMoved(end)]);
+        render(&mut app, vec![Event::PointerMoved(end)]);
+        render(
+            &mut app,
+            vec![Event::PointerButton {
+                pos: end,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        render(&mut app, vec![]);
+
+        assert_eq!(app.manager.preferences.favorites, ["/second", "/first"]);
+        assert_eq!(
+            app.repositories
+                .iter()
+                .map(|r| r.path.as_str())
+                .collect::<Vec<_>>(),
+            ["/first", "/second"]
+        );
+        assert_eq!(app.selected_repository, 0);
+    }
+
+    #[test]
+    fn group_drag_reorders_groups_without_collapsing_and_escape_cancels() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            let ctx = Context::default();
+            crate::theme::install_fonts(&ctx);
+            theme.apply(&ctx);
+            let palette = theme.palette();
+            let mut app = SannyGitApp::with_theme(theme);
+            app.repositories = vec![
+                crate::models::Repository {
+                    name: "alpha".into(),
+                    path: "/alpha".into(),
+                },
+                crate::models::Repository {
+                    name: "beta".into(),
+                    path: "/beta".into(),
+                },
+            ];
+            app.selected_repository = 0;
+            for name in ["Work", "Personal"] {
+                app.manager.group_name = name.into();
+                app.add_group();
+            }
+            app.assign_group("/alpha", Some("Work".into()));
+            app.assign_group("/beta", Some("Personal".into()));
+
+            let mut time = 0.0_f64;
+            let mut render = |app: &mut SannyGitApp, events: Vec<Event>, dt: f64| {
+                time += dt;
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            Pos2::ZERO,
+                            Vec2::new(1100.0, 700.0),
+                        )),
+                        time: Some(time),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        ui.set_width(260.0);
+                        show(ui, app);
+                    },
+                );
+                output.textures_delta.clear();
+                output
+            };
+
+            let text_pos = |output: &eframe::egui::FullOutput, needle: &str| {
+                output.shapes.iter().find_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Text(text) if text.galley.job.text == needle => {
+                        Some(text.pos)
+                    }
+                    _ => None,
+                })
+            };
+
+            let mut output = render(&mut app, vec![], 0.016);
+            for _ in 0..2 {
+                output = render(&mut app, vec![], 0.016);
+            }
+            let work_pos = text_pos(&output, "Work").expect("Work header rendered");
+            let personal_pos = text_pos(&output, "Personal").expect("Personal header rendered");
+            assert!(work_pos.y < personal_pos.y);
+
+            // Dragging Personal above Work shows the accent drop line and reorders on release.
+            let start = Pos2::new(personal_pos.x + 12.0, personal_pos.y + 6.0);
+            let end = Pos2::new(work_pos.x + 12.0, work_pos.y + 1.0);
+            render(
+                &mut app,
+                vec![
+                    Event::PointerMoved(start),
+                    Event::PointerButton {
+                        pos: start,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                0.016,
+            );
+            render(&mut app, vec![Event::PointerMoved(end)], 0.016);
+            let drag_output = render(&mut app, vec![Event::PointerMoved(end)], 0.016);
+            let has_drop_line = drag_output.shapes.iter().any(|shape| match &shape.shape {
+                eframe::egui::Shape::LineSegment { stroke, .. } => {
+                    stroke.color == palette.accent && stroke.width == 2.0
+                }
+                _ => false,
+            });
+            assert!(
+                has_drop_line,
+                "expected accent drop line while dragging group in {theme:?}"
+            );
+
+            render(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos: end,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            let after_drop = render(&mut app, vec![], 1.0);
+            let group_names: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(group_names, ["Personal", "Work"]);
+            // Both groups stay open after drag-reordering.
+            assert!(text_pos(&after_drop, "alpha").is_some());
+            assert!(text_pos(&after_drop, "beta").is_some());
+            let new_personal = text_pos(&after_drop, "Personal").unwrap();
+            let new_work = text_pos(&after_drop, "Work").unwrap();
+            assert!(new_personal.y < new_work.y);
+
+            // Pressing Escape cancels a drag before release.
+            let cancel_start = Pos2::new(new_work.x + 12.0, new_work.y + 6.0);
+            let cancel_end = Pos2::new(new_personal.x + 12.0, new_personal.y + 1.0);
+            render(
+                &mut app,
+                vec![
+                    Event::PointerMoved(cancel_start),
+                    Event::PointerButton {
+                        pos: cancel_start,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                0.016,
+            );
+            render(&mut app, vec![Event::PointerMoved(cancel_end)], 0.016);
+            render(
+                &mut app,
+                vec![Event::Key {
+                    key: eframe::egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            render(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos: cancel_end,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            render(&mut app, vec![], 0.016);
+            let after_cancel: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(after_cancel, ["Personal", "Work"]);
+
+            // A regular click on the group header still collapses it.
+            let click_pos = Pos2::new(new_personal.x + 12.0, new_personal.y + 6.0);
+            render(
+                &mut app,
+                vec![
+                    Event::PointerMoved(click_pos),
+                    Event::PointerButton {
+                        pos: click_pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                0.016,
+            );
+            render(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos: click_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                }],
+                0.016,
+            );
+            let collapsed = render(&mut app, vec![], 1.0);
+            assert!(text_pos(&collapsed, "beta").is_none());
+            assert!(text_pos(&collapsed, "alpha").is_some());
+        }
+    }
+
+    #[test]
+    fn group_context_menu_moves_renames_and_deletes_groups_in_both_themes() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            let ctx = Context::default();
+            crate::theme::install_fonts(&ctx);
+            theme.apply(&ctx);
+            let mut app = SannyGitApp::with_theme(theme);
+            for name in ["Work", "Personal"] {
+                app.manager.group_name = name.into();
+                app.add_group();
+            }
+
+            let render = |app: &mut SannyGitApp, events: Vec<Event>| {
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            Pos2::ZERO,
+                            Vec2::new(1100.0, 700.0),
+                        )),
+                        focused: true,
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        ui.set_width(260.0);
+                        show(ui, app);
+                    },
+                );
+                output.textures_delta.clear();
+                output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        eframe::egui::Shape::Text(text) => {
+                            Some((text.galley.job.text.clone(), text.pos))
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+
+            let mut labels = Vec::new();
+            for _ in 0..3 {
+                labels = render(&mut app, vec![]);
+            }
+            let personal_pos = labels
+                .iter()
+                .find(|(text, _)| text == "Personal")
+                .expect("Personal header rendered")
+                .1;
+            let header_click = Pos2::new(personal_pos.x + 12.0, personal_pos.y + 6.0);
+            let right_click = |app: &mut SannyGitApp, pos: Pos2| {
+                render(
+                    app,
+                    vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            button: PointerButton::Secondary,
+                            pressed: true,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                );
+                render(
+                    app,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Secondary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+                render(app, vec![])
+            };
+            let click_menu_item = |app: &mut SannyGitApp,
+                                   menu_labels: &[(String, Pos2)],
+                                   name: &str| {
+                let pos = menu_labels
+                    .iter()
+                    .find(|(text, _)| text == name)
+                    .unwrap_or_else(|| panic!("menu item `{name}` not found in {menu_labels:?}"))
+                    .1;
+                let target = Pos2::new(pos.x + 8.0, pos.y + 6.0);
+                render(
+                    app,
+                    vec![
+                        Event::PointerMoved(target),
+                        Event::PointerButton {
+                            pos: target,
+                            button: PointerButton::Primary,
+                            pressed: true,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                );
+                render(
+                    app,
+                    vec![Event::PointerButton {
+                        pos: target,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+                render(app, vec![])
+            };
+
+            // Move Personal up via its context menu.
+            let menu = right_click(&mut app, header_click);
+            let labels = click_menu_item(&mut app, &menu, "Move Up");
+            let order: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(order, ["Personal", "Work"]);
+            let personal_y = labels
+                .iter()
+                .find(|(text, _)| text == "Personal")
+                .unwrap()
+                .1
+                .y;
+            let work_y = labels.iter().find(|(text, _)| text == "Work").unwrap().1.y;
+            assert!(personal_y < work_y);
+
+            // Move Personal back down via its context menu.
+            let personal_pos = labels
+                .iter()
+                .find(|(text, _)| text == "Personal")
+                .unwrap()
+                .1;
+            let menu = right_click(
+                &mut app,
+                Pos2::new(personal_pos.x + 12.0, personal_pos.y + 6.0),
+            );
+            let labels = click_menu_item(&mut app, &menu, "Move Down");
+            let order: Vec<_> = app
+                .manager
+                .preferences
+                .groups
+                .iter()
+                .map(|g| g.name.as_str())
+                .collect();
+            assert_eq!(order, ["Work", "Personal"]);
+
+            // Open Rename dialog from group context menu.
+            let work_pos = labels.iter().find(|(text, _)| text == "Work").unwrap().1;
+            let menu = right_click(&mut app, Pos2::new(work_pos.x + 12.0, work_pos.y + 6.0));
+            click_menu_item(&mut app, &menu, "Rename…");
+            assert_eq!(
+                app.manager.dialog,
+                Some(crate::app::RepositoryDialog::RenameGroup)
+            );
+            assert_eq!(app.manager.group_rename_from.as_deref(), Some("Work"));
+            app.manager.dialog = None;
+
+            // Open Delete dialog from group context menu.
+            let menu = right_click(&mut app, Pos2::new(work_pos.x + 12.0, work_pos.y + 6.0));
+            click_menu_item(&mut app, &menu, "Delete…");
+            assert_eq!(
+                app.manager.dialog,
+                Some(crate::app::RepositoryDialog::DeleteGroup)
+            );
+            assert_eq!(app.manager.group_rename_from.as_deref(), Some("Work"));
+        }
     }
 }

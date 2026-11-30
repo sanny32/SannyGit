@@ -11,6 +11,7 @@ pub struct Dialog {
     pub subject: String,
     pub branch_name: String,
     pub upstream: String,
+    pub force_with_lease: bool,
     pub preview: Option<remotes::PushUpToPreview>,
     pub error: Option<String>,
 }
@@ -46,6 +47,7 @@ impl SannyGitApp {
             subject,
             branch_name: branch.name.clone(),
             upstream: branch.upstream.clone().unwrap_or_default(),
+            force_with_lease: false,
             preview: None,
             error: None,
         });
@@ -80,14 +82,17 @@ impl SannyGitApp {
                         .strip_prefix("refs/heads/")
                         .unwrap_or(&preview.destination)
                 );
+                dialog.force_with_lease = false;
                 dialog.preview = Some(preview);
                 dialog.error = None;
             }
             Ok(_) => {
+                dialog.force_with_lease = false;
                 dialog.preview = None;
                 dialog.error = Some("The selected commit changed. Close and reopen Push.".into());
             }
             Err(error) => {
+                dialog.force_with_lease = false;
                 dialog.preview = None;
                 dialog.error = Some(error);
             }
@@ -108,11 +113,14 @@ impl SannyGitApp {
         {
             return;
         }
-        let Some(preview) = dialog
-            .preview
-            .clone()
-            .filter(|preview| preview.fast_forward)
-        else {
+        let force_with_lease = dialog.force_with_lease;
+        let Some(preview) = dialog.preview.clone().filter(|preview| {
+            if force_with_lease {
+                preview.can_force_push()
+            } else {
+                preview.fast_forward
+            }
+        }) else {
             return;
         };
         let root = PathBuf::from(&dialog.root);
@@ -124,7 +132,7 @@ impl SannyGitApp {
         if self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             success: "Commits pushed",
-            outcome: remotes::push_up_to(git, &root, &preview, &cancel),
+            outcome: remotes::push_up_to(git, &root, &preview, force_with_lease, &cancel),
             snapshot: crate::git::load(git, &root),
         }) {
             self.push_up_to = None;
@@ -228,5 +236,78 @@ mod tests {
             .is_some_and(|preview| preview.already_pushed && !preview.fast_forward));
         app.submit_push_up_to();
         assert!(app.push_up_to.is_some() && !app.busy());
+    }
+
+    #[test]
+    fn push_up_to_requires_force_with_lease_opt_in_for_non_fast_forward() {
+        let repo = TempRepo::new();
+        let origin = repo.0.join("origin.git");
+        repo.git(&[
+            "init",
+            "--bare",
+            "--initial-branch=main",
+            origin.to_str().unwrap(),
+        ]);
+        repo.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
+        repo.git(&["commit", "--allow-empty", "-m", "base"]);
+        repo.git(&["commit", "--allow-empty", "-m", "published"]);
+        let published = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        repo.git(&["push", "-u", "origin", "main"]);
+        repo.git(&["commit", "--amend", "--allow-empty", "-m", "rewritten"]);
+        let rewritten = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
+        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+        app.branches.current = true;
+        app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
+        app.history.commits = vec![crate::models::Commit {
+            message: "rewritten".into(),
+            author: String::new(),
+            email: String::new(),
+            date: String::new(),
+            hash: rewritten.clone(),
+            parents: Vec::new(),
+            lane: 0,
+        }];
+        app.open_push_up_to(rewritten.clone());
+        wait(&mut app);
+        let dialog = app.push_up_to.as_ref().expect("push dialog did not open");
+        assert!(!dialog.force_with_lease);
+        assert!(dialog
+            .preview
+            .as_ref()
+            .is_some_and(|preview| !preview.fast_forward && preview.can_force_push()));
+
+        // Without opt-in, submit refuses to start a push.
+        app.submit_push_up_to();
+        assert!(app.push_up_to.is_some() && !app.busy());
+        assert_eq!(
+            crate::git::text(
+                crate::git::run(&SYSTEM_GIT, &origin, &["rev-parse", "refs/heads/main"]).unwrap()
+            )
+            .unwrap()
+            .trim(),
+            published
+        );
+
+        // After opting in, submit runs --force-with-lease and updates both remote and tracking ref.
+        app.push_up_to.as_mut().unwrap().force_with_lease = true;
+        app.submit_push_up_to();
+        assert!(app.push_up_to.is_none() && app.busy());
+        wait(&mut app);
+        assert!(app.error.is_none(), "{:?}", app.error);
+        assert_eq!(app.status, "Commits pushed");
+        assert_eq!(
+            crate::git::text(
+                crate::git::run(&SYSTEM_GIT, &origin, &["rev-parse", "refs/heads/main"]).unwrap()
+            )
+            .unwrap()
+            .trim(),
+            rewritten
+        );
+        assert_eq!(
+            repo.git(&["rev-parse", "refs/remotes/origin/main"]).trim(),
+            rewritten
+        );
     }
 }

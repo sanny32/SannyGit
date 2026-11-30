@@ -483,7 +483,14 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             }),
             FileAction::Open(path) => app.run_repository_job(RepositoryJob::OpenFile(path)),
             FileAction::Reveal(path) => app.run_repository_job(RepositoryJob::RevealFile(path)),
+            FileAction::ExternalDiff => app.open_external_diff(index),
+            FileAction::ExternalMerge(path) => app.open_external_merge(path),
             FileAction::Ignore => app.open_ignore_dialog(),
+            FileAction::LfsInstall => app.open_lfs_install_dialog(),
+            FileAction::LfsTrack => app.open_lfs_track_dialog(),
+            FileAction::LfsLock => app.lock_selected_lfs_files(),
+            FileAction::LfsUnlock => app.unlock_selected_lfs_files(),
+            FileAction::LfsPrune => app.open_lfs_prune_dialog(),
             FileAction::SelectDirectory | FileAction::SelectRepository => {
                 let change = &app.changes[index];
                 let directory = Path::new(&change.path).parent();
@@ -571,7 +578,14 @@ fn keyboard_selection(
 enum FileAction {
     Open(PathBuf),
     Reveal(PathBuf),
+    ExternalDiff,
+    ExternalMerge(String),
     Ignore,
+    LfsInstall,
+    LfsTrack,
+    LfsLock,
+    LfsUnlock,
+    LfsPrune,
     SelectDirectory,
     SelectRepository,
     Copy(String),
@@ -617,8 +631,19 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
             ],
         ));
     }
+    let diff_configured = app.preferences.external_diff_tool.is_configured();
     entries.extend([
         E::item("Show Changes", true, FileAction::ShowChanges),
+        E::item(
+            "Open in External Diff Tool",
+            repository.is_some() && !app.blocks_reads() && diff_configured,
+            FileAction::ExternalDiff,
+        )
+        .help(if diff_configured {
+            "Compare this file using the configured external diff tool"
+        } else {
+            "Configure an external diff tool in Preferences"
+        }),
         E::item(
             "Log",
             !app.blocks_reads() && repository.is_some(),
@@ -656,14 +681,75 @@ fn file_context_menu(app: &SannyGitApp, index: usize) -> Vec<popup_menu::Entry<F
         )
         .help("Select untracked files with supported names, then refresh if needed"),
         E::Separator,
+        E::submenu(
+            "LFS",
+            vec![
+                E::item(
+                    "Install…",
+                    app.lfs_install_blocker().is_none(),
+                    FileAction::LfsInstall,
+                )
+                .help(app.lfs_install_blocker().unwrap_or(
+                    "Configure Git LFS filters and hooks locally for this repository",
+                )),
+                E::item(
+                    "Track…",
+                    app.lfs_track_blocker().is_none(),
+                    FileAction::LfsTrack,
+                )
+                .help(app.lfs_track_blocker().unwrap_or(
+                    "Track selected files or pattern with Git LFS",
+                )),
+                E::Separator,
+                E::item(
+                    "Lock",
+                    app.lfs_lock_blocker().is_none(),
+                    FileAction::LfsLock,
+                )
+                .help(app.lfs_lock_blocker().unwrap_or(
+                    "Lock selected files on the Git LFS server",
+                )),
+                E::item(
+                    "Unlock",
+                    app.lfs_unlock_blocker().is_none(),
+                    FileAction::LfsUnlock,
+                )
+                .help(app.lfs_unlock_blocker().unwrap_or(
+                    "Unlock selected files on the Git LFS server",
+                )),
+                E::Separator,
+                E::item(
+                    "Prune…",
+                    app.lfs_prune_blocker().is_none(),
+                    FileAction::LfsPrune,
+                )
+                .help(app.lfs_prune_blocker().unwrap_or(
+                    "Delete old and unreferenced Git LFS objects from local storage",
+                )),
+            ],
+        ),
+        E::Separator,
     ]);
     use crate::conflict::Action;
     if change.kind == ChangeKind::Conflicted {
+        let merge_configured = app.preferences.external_merge_tool.is_configured();
         entries.push(E::item(
             Action::Edit.label(),
             app.can_open_conflict(index, Action::Edit),
             FileAction::Conflict(Action::Edit),
         ));
+        entries.push(
+            E::item(
+                "Open in External Merge Tool",
+                repository.is_some() && !app.busy() && merge_configured,
+                FileAction::ExternalMerge(change.path.clone()),
+            )
+            .help(if merge_configured {
+                "Resolve this conflict using the configured external merge tool"
+            } else {
+                "Configure an external merge tool in Preferences"
+            }),
+        );
     }
     if change.kind == ChangeKind::Conflicted || change.staged {
         let actions = if change.kind == ChangeKind::Conflicted {
@@ -813,7 +899,7 @@ fn changes_title(ui: &mut Ui, count: usize) {
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.label(RichText::new(crate::i18n::tr_msg("Files")).family(semibold_family()));
         ui.label(crate::i18n::tr_args(
-            "({count} files)",
+            "(%{count} files)",
             &[("count", &count.to_string())],
         ));
     });
@@ -1199,6 +1285,25 @@ mod tests {
     use super::*;
     use crate::theme::{install_fonts, ThemeChoice};
     use eframe::egui::{Context, Pos2, RawInput};
+
+    #[test]
+    fn files_header_displays_the_actual_count() {
+        crate::i18n::activate_english();
+        for count in [0, 1, 3] {
+            let ctx = Context::default();
+            install_fonts(&ctx);
+            let mut output = ctx.run_ui(RawInput::default(), |ui| changes_title(ui, count));
+            output.textures_delta.clear();
+            let expected = format!("({count} files)");
+            assert!(
+                output.shapes.iter().any(|shape| matches!(
+                    &shape.shape,
+                    eframe::egui::Shape::Text(text) if text.galley.job.text == expected
+                )),
+                "Missing file count {expected}"
+            );
+        }
+    }
 
     #[test]
     fn index_refresh_keeps_visible_row_positions() {
@@ -1971,5 +2076,89 @@ mod tests {
         assert!(app.selection.paths.contains(file));
         assert!(app.selection.paths.contains("crates/sannygit/src/app.rs"));
         assert!(!app.selection.paths.contains(nested));
+    }
+
+    #[test]
+    fn file_context_menu_exposes_external_diff_and_merge_tools() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.repositories = vec![crate::models::Repository {
+            name: "Demo".into(),
+            path: "/tmp/demo".into(),
+        }];
+        app.selected_repository = 0;
+        app.changes = vec![
+            crate::models::ChangeFile {
+                path: "src/lib.rs".into(),
+                original_path: None,
+                kind: ChangeKind::Modified,
+                conflict_status: None,
+                staged: false,
+                unstaged: true,
+                diff: String::new(),
+            },
+            crate::models::ChangeFile {
+                path: "src/conflict.rs".into(),
+                original_path: None,
+                kind: ChangeKind::Conflicted,
+                conflict_status: Some("both modified"),
+                staged: false,
+                unstaged: true,
+                diff: String::new(),
+            },
+        ];
+
+        let find_item = |entries: &[popup_menu::Entry<FileAction>], label: &str| {
+            entries.iter().find_map(|entry| match entry {
+                popup_menu::Entry::Item {
+                    label: item_label,
+                    enabled,
+                    ..
+                } if item_label == label => Some(*enabled),
+                _ => None,
+            })
+        };
+
+        let modified_menu = file_context_menu(&app, 0);
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Diff Tool"),
+            Some(false)
+        );
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Merge Tool"),
+            None
+        );
+
+        let conflict_menu = file_context_menu(&app, 1);
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Diff Tool"),
+            Some(false)
+        );
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Merge Tool"),
+            Some(false)
+        );
+
+        app.preferences.external_diff_tool.command = "/usr/bin/meld".into();
+        app.preferences.external_merge_tool.command = "/usr/bin/kdiff3".into();
+
+        let modified_menu = file_context_menu(&app, 0);
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Diff Tool"),
+            Some(true)
+        );
+        assert_eq!(
+            find_item(&modified_menu, "Open in External Merge Tool"),
+            None
+        );
+
+        let conflict_menu = file_context_menu(&app, 1);
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Diff Tool"),
+            Some(true)
+        );
+        assert_eq!(
+            find_item(&conflict_menu, "Open in External Merge Tool"),
+            Some(true)
+        );
     }
 }

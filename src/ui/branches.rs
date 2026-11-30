@@ -61,6 +61,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         rename_dialog(ui, app);
         tag_dialog(ui, app);
         remote_dialog(ui, app);
+        worktree_checkout_dialog(ui, app);
     }
     let palette = app.palette();
     let header = ui.allocate_ui_with_layout(
@@ -114,6 +115,14 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            // An empty, not-yet-loaded snapshot must not look like a tree
+            // containing only tags. Keep existing rows on later refreshes.
+            if !app.branches.current
+                && app.branches.entries.is_empty()
+                && app.repositories.get(app.selected_repository).is_some()
+            {
+                return;
+            }
             // The open state is stored on the header id. This scope makes that
             // id include the repository path, so each repository keeps its own
             // expanded and collapsed groups across switches and restarts.
@@ -232,6 +241,7 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
                 custom: false,
                 destination: String::new(),
                 choose_destination,
+                force_with_lease: false,
             },
         ),
         BranchRequest::SetTracking(target) => app.open_branch_action(
@@ -248,6 +258,7 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
             BranchAction::Push {
                 custom: false,
                 destination: String::new(),
+                force_with_lease: false,
             },
         ),
         BranchRequest::DeleteRemoteBranch(target) => {
@@ -623,7 +634,6 @@ fn local_folder_groups(
             segment,
             child,
             segment,
-            1,
             palette,
             selected,
             selected_group,
@@ -638,7 +648,6 @@ fn local_tree(
     ui: &mut Ui,
     tree: &LocalTree<'_>,
     path: &str,
-    depth: usize,
     palette: Palette,
     selected: &mut String,
     selected_group: &mut Option<RefKind>,
@@ -652,7 +661,7 @@ fn local_tree(
             branch,
             name,
             RefKind::Local,
-            depth as f32 * tree_step(ui),
+            tree_step(ui),
             palette,
             selected,
             selected_group,
@@ -672,7 +681,6 @@ fn local_tree(
                 segment,
                 child,
                 &path,
-                depth + 1,
                 palette,
                 selected,
                 selected_group,
@@ -689,7 +697,6 @@ fn local_group(
     segment: &str,
     child: &LocalTree<'_>,
     path: &str,
-    depth: usize,
     palette: Palette,
     selected: &mut String,
     selected_group: &mut Option<RefKind>,
@@ -707,7 +714,6 @@ fn local_group(
             ui,
             child,
             path,
-            depth,
             palette,
             selected,
             selected_group,
@@ -752,11 +758,19 @@ fn branch_row(
             *selected = branch.full_name.clone();
         }
         response.widget_info(|| {
+            let label = if let Some(path) = &branch.worktree_path {
+                crate::i18n::tr_args(
+                    "%{name} (worktree: %{path})",
+                    &[("name", display_name), ("path", path)],
+                )
+            } else {
+                display_name.to_owned()
+            };
             eframe::egui::WidgetInfo::selected(
                 eframe::egui::Role::Button,
                 true,
                 selected_group.is_none() && *selected == branch.full_name,
-                display_name,
+                label,
             )
         });
         if response.double_clicked() {
@@ -810,7 +824,23 @@ fn branch_row_contents(
             .color(palette.removed_text)
             .append_to(&mut text, ui.style(), FontSelection::Default, Align::Center);
     }
-    if let Some(remote) = &branch.upstream_remote {
+    if !branch.upstream_gone {
+        if let Some(delta) = branch.upstream_delta {
+            let sign = match delta {
+                (0, 0) => " =",
+                (0, _) => " <",
+                (_, 0) => " >",
+                _ => " ↕",
+            };
+            RichText::new(sign).color(palette.muted).append_to(
+                &mut text,
+                ui.style(),
+                FontSelection::Default,
+                Align::Center,
+            );
+        }
+    }
+    if let Some(remote) = branch.upstream_remote.as_ref().or(branch.upstream.as_ref()) {
         let color = if branch.upstream_gone {
             palette.removed_text
         } else {
@@ -821,20 +851,49 @@ fn branch_row_contents(
             .color(color)
             .append_to(&mut text, ui.style(), FontSelection::Default, Align::Center);
     }
-    // Reserve the current-branch star before the name claims the row width.
-    let star = if branch.current { 22.0 } else { 0.0 };
-    let available = ui.available_width();
+    // Reserve the right-side checked-out marker (star for HEAD, folder for another worktree)
+    // before the name claims the row width.
+    let in_other_worktree = !branch.current && branch.worktree_path.is_some();
+    let marker = if branch.current || in_other_worktree {
+        22.0
+    } else {
+        0.0
+    };
+    let delta = match branch.upstream_delta {
+        None | Some((0, 0)) => String::new(),
+        Some((ahead, 0)) => format!("+{ahead}"),
+        Some((0, behind)) => format!("-{behind}"),
+        Some((ahead, behind)) => format!("+{ahead} -{behind}"),
+    };
+    let badge = ui.painter().layout_no_wrap(
+        delta,
+        egui::TextStyle::Body.resolve(ui.style()),
+        palette.muted,
+    );
+    let available = ui.available_width() - badge.size().x;
     ui.scope(|ui| {
-        ui.set_max_width((available - star).max(0.0));
+        ui.set_max_width((available - marker).max(0.0));
         ui.add(
             egui::Label::new(egui::WidgetText::from(text))
                 .truncate()
                 .show_tooltip_when_elided(false),
         );
     });
-    if branch.current {
+    if branch.current || in_other_worktree || !badge.text().is_empty() {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            icons::paint(ui, Icon::Star, palette.accent, 14.0)
+            if branch.current {
+                icons::paint(ui, Icon::Star, palette.accent, 14.0);
+            } else if in_other_worktree {
+                icons::paint(
+                    ui,
+                    Icon::Folder,
+                    palette.muted.lerp_to_gamma(palette.accent, 0.65),
+                    14.0,
+                );
+            }
+            if !badge.text().is_empty() {
+                ui.label(badge);
+            }
         });
     }
 }
@@ -844,7 +903,9 @@ fn branch_tooltip(branch: &BranchRef, kind: RefKind) -> String {
         .upstream
         .as_ref()
         .map(|upstream| {
-            let state = if !branch.upstream_gone {
+            let state = if let Some((ahead, behind)) = branch.upstream_delta {
+                format!(" (+{ahead} / -{behind})")
+            } else if !branch.upstream_gone {
                 String::new()
             } else if let Some(remote) = &branch.upstream_remote {
                 crate::i18n::tr_args(" (gone on %{remote})", &[("remote", remote)])
@@ -857,12 +918,33 @@ fn branch_tooltip(branch: &BranchRef, kind: RefKind) -> String {
             )
         })
         .unwrap_or_default();
+    let worktree = branch
+        .worktree_path
+        .as_ref()
+        .map(|path| {
+            format!(
+                "\n{}",
+                crate::i18n::tr_args("Worktree: %{path}", &[("path", path)])
+            )
+        })
+        .unwrap_or_default();
+    let action = if kind == RefKind::Local && branch.worktree_path.is_some() {
+        format!("\n{}", crate::i18n::tr_msg("Double-click to open worktree"))
+    } else {
+        crate::i18n::tr_msg(match kind {
+            RefKind::Local => "\nDouble-click to switch",
+            RefKind::Remote => {
+                "\nDouble-click to switch to a local branch or choose checkout options"
+            }
+            RefKind::Tag => "\nDouble-click to check out a detached HEAD",
+        })
+    };
     crate::i18n::tr_args(
         "%{name}\nObject: %{object}%{upstream}%{subject}%{action}",
         &[
             ("name", &branch.full_name),
             ("object", &branch.hash),
-            ("upstream", &upstream),
+            ("upstream", &format!("{upstream}{worktree}")),
             (
                 "subject",
                 &branch
@@ -871,16 +953,7 @@ fn branch_tooltip(branch: &BranchRef, kind: RefKind) -> String {
                     .map(|subject| crate::i18n::tr_args("\n%{subject}", &[("subject", subject)]))
                     .unwrap_or_default(),
             ),
-            (
-                "action",
-                &crate::i18n::tr_msg(match kind {
-                    RefKind::Local => "\nDouble-click to switch",
-                    RefKind::Remote => {
-                        "\nDouble-click to switch to a local branch or choose checkout options"
-                    }
-                    RefKind::Tag => "\nDouble-click to check out a detached HEAD",
-                }),
-            ),
+            ("action", &action),
         ],
     )
 }
@@ -899,13 +972,22 @@ fn branch_menu(
     let needs_head = "An existing HEAD and fresh repository data are required";
     let local = branch.kind == RefKind::Local;
     let other_branch = !branch.current;
+    let in_other_worktree = local && branch.worktree_path.is_some();
     let mut entries = vec![
         E::item(
-            "Check Out…",
+            if in_other_worktree {
+                "Open Worktree…"
+            } else {
+                "Check Out…"
+            },
             requested.rename_allowed && other_branch,
             BranchRequest::Switch(target()),
         )
-        .help("Select a branch that is not checked out and refresh the repository")
+        .help(if in_other_worktree {
+            refresh
+        } else {
+            "Select a branch that is not checked out and refresh the repository"
+        })
         .maybe_shortcut(bind(BranchShortcut::CheckOut)),
         E::Separator,
         E::item(
@@ -1001,14 +1083,18 @@ fn branch_menu(
     entries.push(
         E::item(
             "Delete…",
-            requested.rename_allowed && other_branch,
+            requested.rename_allowed && other_branch && !in_other_worktree,
             if local {
                 BranchRequest::Delete(target())
             } else {
                 BranchRequest::DeleteRemoteBranch(target())
             },
         )
-        .help("Select a branch that is not checked out and refresh the repository"),
+        .help(if in_other_worktree {
+            "This branch is checked out in another worktree and cannot be deleted."
+        } else {
+            "Select a branch that is not checked out and refresh the repository"
+        }),
     );
     if local {
         entries.extend([
@@ -1259,9 +1345,53 @@ fn remote_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     crate::i18n::tr_msg("Checkout local branch:"),
                 );
                     ui.add_enabled_ui(dialog.mode == 0, |ui| {
-                        eframe::egui::ComboBox::from_id_salt("remote.local").width(280.0)
-                            .selected_text(dialog.local.strip_prefix("refs/heads/").unwrap_or(&dialog.local))
-                            .show_ui(ui, |ui| { for branch in app.branches.entries.iter().filter(|r| r.kind == RefKind::Local) { ui.selectable_value(&mut dialog.local, branch.full_name.clone(), &branch.name); } });
+                        let selected_label = app
+                            .branches
+                            .entries
+                            .iter()
+                            .find(|r| r.kind == RefKind::Local && r.full_name == dialog.local)
+                            .map(|branch| {
+                                if branch.worktree_path.is_some() {
+                                    crate::i18n::tr_args(
+                                        "%{name} (worktree)",
+                                        &[("name", &branch.name)],
+                                    )
+                                } else {
+                                    branch.name.clone()
+                                }
+                            })
+                            .unwrap_or_else(|| {
+                                dialog
+                                    .local
+                                    .strip_prefix("refs/heads/")
+                                    .unwrap_or(&dialog.local)
+                                    .to_owned()
+                            });
+                        eframe::egui::ComboBox::from_id_salt("remote.local")
+                            .width(280.0)
+                            .selected_text(selected_label)
+                            .show_ui(ui, |ui| {
+                                for branch in app
+                                    .branches
+                                    .entries
+                                    .iter()
+                                    .filter(|r| r.kind == RefKind::Local)
+                                {
+                                    let label = if branch.worktree_path.is_some() {
+                                        crate::i18n::tr_args(
+                                            "%{name} (worktree)",
+                                            &[("name", &branch.name)],
+                                        )
+                                    } else {
+                                        branch.name.clone()
+                                    };
+                                    ui.selectable_value(
+                                        &mut dialog.local,
+                                        branch.full_name.clone(),
+                                        label,
+                                    );
+                                }
+                            });
                     });
                     ui.end_row();
                     ui.radio_value(
@@ -1289,6 +1419,9 @@ fn remote_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                 if ui.add_enabled(valid && !app.busy(), super::controls::dialog_style::primary("Checkout", palette)).dialog_accept() {
                     let choice = match dialog.mode { 0 => crate::branches::RemoteChoice::Local(dialog.local.clone()), 1 => crate::branches::RemoteChoice::Create(dialog.new_name.clone()), _ => crate::branches::RemoteChoice::Detached };
                     app.checkout_remote(dialog.remote.clone(), choice);
+                    if app.branches.worktree_checkout.is_some() {
+                        keep = false;
+                    }
                 }
                 if ui.add_enabled(!app.busy(), super::controls::dialog_style::button("Cancel")).dialog_cancel() { keep = false; }
             });
@@ -1296,6 +1429,129 @@ fn remote_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     });
     if keep {
         app.branches.remote_checkout = Some(dialog);
+    }
+}
+
+fn worktree_checkout_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
+    let Some(dialog) = app.branches.worktree_checkout.clone() else {
+        return;
+    };
+    let ctx = ui.ctx().clone();
+    let palette = app.palette();
+    let busy = app.busy();
+    let already_listed = app
+        .repositories
+        .iter()
+        .any(|repository| crate::repository::same_path(&repository.path, &dialog.path));
+    let mut open = None;
+    let mut cancel = false;
+    super::controls::dialog_style::modal(&ctx, palette, "branches.worktree.open").show(
+        &ctx,
+        |ui| {
+            ui.set_width(520.0);
+            super::controls::dialog_style::setup(ui);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            super::controls::dialog_style::header_with_icon(
+                ui,
+                palette,
+                "Open Worktree",
+                "This branch is already checked out in another worktree.",
+                Icon::Folder,
+            );
+            super::controls::dialog_style::section(
+                ui,
+                palette.header,
+                eframe::egui::Margin::same(18),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    let value_width = (ui.available_width() - 124.0).max(160.0);
+                    egui::Grid::new("branches.worktree.fields")
+                        .num_columns(2)
+                        .min_col_width(86.0)
+                        .max_col_width(value_width)
+                        .spacing([12.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(crate::i18n::tr_msg("Branch:"))
+                                        .color(palette.muted),
+                                )
+                                .wrap_mode(egui::TextWrapMode::Extend),
+                            );
+                            ui.add(
+                                egui::Label::new(&dialog.branch)
+                                    .truncate()
+                                    .show_tooltip_when_elided(false),
+                            )
+                            .help_text(&dialog.branch);
+                            ui.end_row();
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(crate::i18n::tr_msg("Worktree:"))
+                                        .color(palette.muted),
+                                )
+                                .wrap_mode(egui::TextWrapMode::Extend),
+                            );
+                            ui.add(
+                                egui::Label::new(&dialog.path)
+                                    .truncate()
+                                    .show_tooltip_when_elided(false),
+                            )
+                            .help_text(&dialog.path);
+                            ui.end_row();
+                        });
+                    let note = crate::i18n::tr_msg(if already_listed {
+                        "Opening will switch the active repository to this worktree."
+                    } else {
+                        "Opening will add and open this worktree in the repository list."
+                    });
+                    super::controls::dialog_style::text_line(
+                        ui,
+                        RichText::new(&note).small().color(palette.muted),
+                        20.0,
+                    )
+                    .help_text(&note);
+                },
+            );
+            super::controls::dialog_style::section(
+                ui,
+                palette.header,
+                eframe::egui::Margin::symmetric(18, 12),
+                |ui| {
+                    super::controls::dialog_style::button_row(ui, |ui| {
+                        if ui
+                            .add_enabled(
+                                !busy,
+                                super::controls::dialog_style::primary("Open Worktree", palette),
+                            )
+                            .dialog_accept()
+                        {
+                            open = Some(false);
+                        }
+                        if ui
+                            .add_enabled(
+                                !busy,
+                                super::controls::dialog_style::button("Open in New Window"),
+                            )
+                            .clicked()
+                        {
+                            open = Some(true);
+                        }
+                        if ui
+                            .add_enabled(!busy, super::controls::dialog_style::button("Cancel"))
+                            .dialog_cancel()
+                        {
+                            cancel = true;
+                        }
+                    });
+                },
+            );
+        },
+    );
+    if let Some(new_window) = open {
+        app.open_checked_out_worktree(new_window);
+    } else if cancel {
+        app.branches.worktree_checkout = None;
     }
 }
 
@@ -1713,6 +1969,60 @@ mod tests {
     }
 
     #[test]
+    fn initial_ref_load_never_shows_a_tags_only_tree() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            for size in [Vec2::new(1100.0, 700.0), Vec2::new(1400.0, 900.0)] {
+                let ctx = Context::default();
+                crate::theme::install_fonts(&ctx);
+                egui_extras::install_image_loaders(&ctx);
+                theme.apply(&ctx);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.repositories = crate::mock_data::repositories();
+                app.selected_repository = 1;
+                for stage in 0..4 {
+                    app.branches.loading = stage == 0;
+                    app.branches.current = stage >= 2;
+                    app.branches.entries = if stage == 2 {
+                        crate::mock_data::refs()
+                    } else {
+                        Vec::new()
+                    };
+                    let mut labels = Vec::new();
+                    for _ in 0..3 {
+                        let mut output = ctx.run_ui(
+                            RawInput {
+                                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                                ..Default::default()
+                            },
+                            |ui| {
+                                ui.set_width(260.0);
+                                show(ui, &mut app);
+                            },
+                        );
+                        labels = output
+                            .shapes
+                            .iter()
+                            .filter_map(|shape| match &shape.shape {
+                                egui::Shape::Text(text) => Some(text.galley.job.text.clone()),
+                                _ => None,
+                            })
+                            .collect();
+                        output.textures_delta.clear();
+                    }
+                    let has = |label: &str| labels.iter().any(|text| text.starts_with(label));
+                    assert!(!has(&crate::i18n::tr_msg("Loading…")));
+                    assert_eq!(has(&crate::i18n::tr_msg("Tags")), stage >= 2);
+                    assert_eq!(has(&crate::i18n::tr_msg("Local Branches")), stage == 2);
+                    assert_eq!(has(&crate::i18n::tr_msg("Remote Branches")), stage == 2);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn background_ref_updates_do_not_move_branch_rows() {
         for theme in [
             crate::theme::ThemeChoice::Light,
@@ -1731,7 +2041,9 @@ mod tests {
                     tag_subject: None,
                     upstream: None,
                     upstream_remote: None,
+                    upstream_delta: None,
                     upstream_gone: false,
+                    worktree_path: None,
                     current: false,
                     kind: RefKind::Local,
                 }];
@@ -1796,7 +2108,9 @@ mod tests {
                 tag_subject: None,
                 upstream: None,
                 upstream_remote: None,
+                upstream_delta: None,
                 upstream_gone: false,
+                worktree_path: None,
                 current: false,
                 kind: RefKind::Local,
             }];
@@ -1864,7 +2178,9 @@ mod tests {
             tag_subject: None,
             upstream: None,
             upstream_remote: None,
+            upstream_delta: None,
             upstream_gone: false,
+            worktree_path: None,
             current: true,
             kind: RefKind::Local,
         }];
@@ -1900,7 +2216,9 @@ mod tests {
             tag_subject: None,
             upstream: None,
             upstream_remote: None,
+            upstream_delta: None,
             upstream_gone: false,
+            worktree_path: None,
             current: false,
             kind: RefKind::Remote,
         }];
@@ -1964,7 +2282,9 @@ mod tests {
                     tag_subject: None,
                     upstream: None,
                     upstream_remote: None,
+                    upstream_delta: None,
                     upstream_gone: false,
+                    worktree_path: None,
                     current: false,
                     kind,
                 };
@@ -2093,7 +2413,9 @@ mod tests {
                 tag_subject: None,
                 upstream: None,
                 upstream_remote: None,
+                upstream_delta: None,
                 upstream_gone: false,
+                worktree_path: None,
                 current: false,
                 kind: RefKind::Local,
             }];
@@ -2160,7 +2482,9 @@ mod tests {
                 tag_subject: None,
                 upstream: None,
                 upstream_remote: None,
+                upstream_delta: None,
                 upstream_gone: false,
+                worktree_path: None,
                 current: false,
                 kind: RefKind::Local,
             }];
@@ -2259,7 +2583,9 @@ mod tests {
             tag_subject: None,
             upstream: None,
             upstream_remote: None,
+            upstream_delta: None,
             upstream_gone: false,
+            worktree_path: None,
             current: false,
             kind,
         }
@@ -2455,6 +2781,7 @@ mod tests {
                 branch_ref("origin/main", RefKind::Remote),
                 branch_ref("v1", RefKind::Tag),
             ];
+            refs[0].upstream_delta = Some((0, 46));
             refs[0].upstream = Some("origin/main".into());
             refs[0].upstream_remote = Some("origin".into());
             refs[1].upstream = Some("origin/release/1.x".into());
@@ -2479,7 +2806,8 @@ mod tests {
                 "Local Branches (2)",
                 "Remote Branches (1)",
                 "Tags (1)",
-                "main origin",
+                "-46",
+                "main < origin",
                 "release/1.x origin",
                 "login ? origin",
                 "signup origin",
@@ -2503,10 +2831,28 @@ mod tests {
             );
             let login_x = text_rect(&output, "login ? origin").unwrap().left();
             let flat_x = text_rect(&output, "release/1.x origin").unwrap().left();
-            let main_x = text_rect(&output, "main origin").unwrap().left();
+            let main_x = text_rect(&output, "main < origin").unwrap().left();
             let features_x = text_rect(&output, "Features (2)").unwrap().left();
             let locals_x = text_rect(&output, "Local Branches (2)").unwrap().left();
             assert_eq!(flat_x, main_x, "Slash-prefixed locals stay flat rows");
+            assert!(
+                (flat_x
+                    - 18.0
+                    - locals_x
+                    - panel
+                        .ctx
+                        .style_of(if theme == crate::theme::ThemeChoice::Dark {
+                            egui::Theme::Dark
+                        } else {
+                            egui::Theme::Light
+                        })
+                        .spacing
+                        .indent
+                    + 6.0)
+                    .abs()
+                    < 0.5,
+                "Branch rows should use the shared tree step: header={locals_x}, row={flat_x}"
+            );
             assert_eq!(
                 features_x, locals_x,
                 "Folder groups are siblings of Local Branches"
@@ -2549,7 +2895,7 @@ mod tests {
             let collapsed = panel.settle();
             assert!(!painted(&collapsed, "login ? origin"));
             assert!(painted(&collapsed, "Features (2)"));
-            assert!(painted(&collapsed, "main origin"));
+            assert!(painted(&collapsed, "main < origin"));
 
             panel.click("Features (2)");
             let expanded = panel.settle();
@@ -2561,6 +2907,38 @@ mod tests {
                 "refs/heads/feature/login"
             );
             assert_eq!(panel.app.branches.selected_ref_group, None);
+        }
+    }
+
+    #[test]
+    fn nested_branch_groups_use_one_tree_step_per_level() {
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            let mut panel = BranchPanel::with_refs(
+                theme,
+                vec![
+                    branch_ref("main", RefKind::Local),
+                    branch_ref("feature/login", RefKind::Local),
+                    branch_ref("feature/mobile/payments", RefKind::Local),
+                ],
+            );
+            let output = panel.settle();
+            let x = |label| text_rect(&output, label).unwrap().left();
+            let step = panel
+                .ctx
+                .style_of(if theme == crate::theme::ThemeChoice::Dark {
+                    egui::Theme::Dark
+                } else {
+                    egui::Theme::Light
+                })
+                .spacing
+                .indent
+                - 6.0;
+            assert!((x("Mobiles (1)") - x("Features (2)") - step).abs() < 0.5);
+            assert!((x("payments") - 18.0 - x("Mobiles (1)") - step).abs() < 0.5);
+            assert!((x("payments") - x("login") - step).abs() < 0.5);
         }
     }
     #[test]
@@ -2590,6 +2968,163 @@ mod tests {
             assert_groups(&restored.settle(), false, true, true);
             restored.app.selected_repository = 1;
             assert_groups(&restored.settle(), false, false, false);
+        }
+    }
+
+    #[test]
+    fn worktree_branch_row_marks_worktree_in_tooltip_menu_and_layout() {
+        let make_branch = || {
+            let mut branch = branch_ref("feature/linked-worktree-branch", RefKind::Local);
+            branch.worktree_path = Some("/work/repos/linked-topic".into());
+            branch.upstream = Some("origin/feature/linked-worktree-branch".into());
+            branch.upstream_remote = Some("origin".into());
+            branch.upstream_delta = Some((2, 1));
+            branch
+        };
+        let branch = make_branch();
+
+        let tip = branch_tooltip(&branch, RefKind::Local);
+        assert!(tip.contains("Worktree: /work/repos/linked-topic"), "{tip}");
+        assert!(tip.contains("Double-click to open worktree"), "{tip}");
+
+        let shortcuts = crate::shortcuts::ShortcutBindings::default();
+        let requested = BranchRequests {
+            action: None,
+            rename_allowed: true,
+            tag_add_allowed: true,
+            tag_actions_allowed: true,
+            tag_merge_allowed: true,
+            tag_log_allowed: true,
+            tag_patch_allowed: true,
+            ref_reset_allowed: true,
+            has_remote_refs: true,
+        };
+        let entries = branch_menu(&branch, &requested, &shortcuts);
+        let labels: Vec<&str> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                popup_menu::Entry::Item { label, .. } => Some(label.as_str()),
+                popup_menu::Entry::Separator | popup_menu::Entry::Submenu { .. } => None,
+            })
+            .collect();
+        assert!(labels.contains(&"Open Worktree…"), "{labels:?}");
+        assert!(!labels.contains(&"Check Out…"), "{labels:?}");
+        let (delete_enabled, delete_help) = entries
+            .iter()
+            .find_map(|entry| match entry {
+                popup_menu::Entry::Item {
+                    label,
+                    enabled,
+                    help,
+                    ..
+                } if label == "Delete…" => Some((*enabled, help.as_str())),
+                _ => None,
+            })
+            .expect("Delete menu item should exist");
+        assert!(!delete_enabled);
+        assert_eq!(
+            delete_help,
+            "This branch is checked out in another worktree and cannot be deleted."
+        );
+
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            let mut main = branch_ref("main", RefKind::Local);
+            main.current = true;
+            let mut panel = BranchPanel::with_refs(theme, vec![main, make_branch()]);
+            let output = panel.settle();
+            assert!(painted(&output, "+2 -1"));
+            assert!(
+                output.shapes.iter().any(|shape| matches!(
+                    &shape.shape,
+                    eframe::egui::Shape::Text(text)
+                        if text.galley.job.text.starts_with("linked-worktree-branch")
+                )),
+                "linked worktree branch should be painted in {theme:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn worktree_checkout_dialog_keeps_stable_geometry_across_themes_sizes_and_long_paths() {
+        let modal_rect = |ctx: &Context| {
+            ctx.memory(|memory| {
+                memory
+                    .area_rect(egui::Id::unique("branches.worktree.open"))
+                    .expect("worktree checkout modal should be painted")
+            })
+        };
+        for theme in [
+            crate::theme::ThemeChoice::Light,
+            crate::theme::ThemeChoice::Dark,
+        ] {
+            for size in [Vec2::new(1100.0, 700.0), Vec2::new(1400.0, 900.0)] {
+                let ctx = Context::default();
+                crate::theme::install_fonts(&ctx);
+                egui_extras::install_image_loaders(&ctx);
+                theme.apply(&ctx);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.branches.worktree_checkout = Some(crate::app::WorktreeCheckoutDialog {
+                    branch: "topic".into(),
+                    path: "/work/topic".into(),
+                });
+                let render = |app: &mut SannyGitApp| {
+                    let mut out = None;
+                    for _ in 0..3 {
+                        let mut output = ctx.run_ui(
+                            RawInput {
+                                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                                ..Default::default()
+                            },
+                            |ui| worktree_checkout_dialog(ui, app),
+                        );
+                        output.textures_delta.clear();
+                        out = Some(output);
+                    }
+                    out.unwrap()
+                };
+
+                let short_out = render(&mut app);
+                let short_rect = modal_rect(&ctx);
+                assert!(painted(&short_out, "Open Worktree"));
+                assert!(painted(&short_out, "Open in New Window"));
+                assert!(painted(&short_out, "Cancel"));
+                assert!(painted(
+                    &short_out,
+                    "Opening will add and open this worktree in the repository list."
+                ));
+                assert!(short_rect.left() >= 0.0 && short_rect.right() <= size.x);
+                assert!(short_rect.top() >= 0.0 && short_rect.bottom() <= size.y);
+
+                let long_path = format!(
+                    "/very/long/nested/workspace/{}/worktree",
+                    "segment/".repeat(18)
+                );
+                app.repositories.push(crate::models::Repository {
+                    name: "worktree".into(),
+                    path: long_path.clone(),
+                });
+                app.branches.worktree_checkout = Some(crate::app::WorktreeCheckoutDialog {
+                    branch: format!("feature/{}", "very-long-branch-name-".repeat(8)),
+                    path: long_path,
+                });
+                let long_out = render(&mut app);
+                let long_rect = modal_rect(&ctx);
+                assert!(painted(
+                    &long_out,
+                    "Opening will switch the active repository to this worktree."
+                ));
+                assert!(
+                    (long_rect.width() - short_rect.width()).abs() < 1.0,
+                    "modal width changed in {theme:?} at {size:?}: short={short_rect:?}, long={long_rect:?}"
+                );
+                assert!(
+                    (long_rect.height() - short_rect.height()).abs() < 1.0,
+                    "modal height changed in {theme:?} at {size:?}: short={short_rect:?}, long={long_rect:?}"
+                );
+            }
         }
     }
 }

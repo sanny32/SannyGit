@@ -49,7 +49,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         let staged = app.changes.iter().filter(|c| c.staged).count();
         ui.label(
             RichText::new(crate::i18n::tr_args(
-                "{count} staged",
+                "%{count} staged",
                 &[("count", &staged.to_string())],
             ))
             .small()
@@ -209,18 +209,21 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let blocker = app.commit_blocker();
                     let label = crate::i18n::tr_msg(if app.commit.amend { "Amend" } else { "Commit" });
-                    if ui
-                        .add_enabled(
+                    let response = if app.interface_style == crate::theme::InterfaceStyle::Modern {
+                        ui.add_enabled(
                             blocker.is_none(),
-                            if app.interface_style == crate::theme::InterfaceStyle::Modern {
-                                super::controls::dialog_style::primary(
-                                    if app.commit.amend { "✓  Amend" } else { "✓  Commit" },
-                                    palette,
-                                )
-                            } else {
-                                Button::new(label).min_size(Vec2::new(72.0, 24.0))
-                            },
+                            super::controls::dialog_style::primary(
+                                if app.commit.amend { "✓  Amend" } else { "✓  Commit" },
+                                palette,
+                            ),
                         )
+                    } else {
+                        ui.add_enabled(
+                            blocker.is_none(),
+                            Button::new(label).min_size(Vec2::new(72.0, 24.0)),
+                        )
+                    };
+                    if response
                         .help_text(crate::i18n::tr_msg(match (app.commit.amend, app.commit.contents) {
                             (false, crate::git::CommitContents::All) => "Commit all changes, including new files",
                             (false, crate::git::CommitContents::Staged) => "Commit staged changes only; preserve unstaged changes",

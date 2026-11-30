@@ -374,6 +374,8 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Di
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
             let mut ready = prepared.is_some();
+            let mut force_status: Option<(crate::remotes::ForcePushLease, String, String, bool)> =
+                None;
             match action {
                 BranchAction::Delete { also_remote } => {
                     let label = crate::i18n::tr_args(
@@ -388,12 +390,50 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Di
                         label.clone()
                     });
                 }
-                BranchAction::Push { custom, destination } => {
-                    push_target(ui, busy, custom, destination, prepared.as_ref().map_or("", |preview| preview.branch.as_str()));
+                BranchAction::Push {
+                    custom,
+                    destination,
+                    force_with_lease,
+                } => {
+                    let prev_custom = *custom;
+                    let prev_destination = destination.clone();
+                    let matching = prepared.as_ref().map_or("", |preview| preview.branch.as_str());
+                    push_target(ui, busy, custom, destination, matching);
+                    if *custom != prev_custom || *destination != prev_destination {
+                        *force_with_lease = false;
+                    }
+                    let custom_ref = (*custom).then_some(destination.as_str());
+                    let lease = prepared
+                        .as_ref()
+                        .and_then(|preview| preview.force_push_lease(&preview.owner, custom_ref));
+                    if lease.is_none() {
+                        *force_with_lease = false;
+                    }
+                    let target_display = custom_ref
+                        .map(|dest| dest.strip_prefix("refs/heads/").unwrap_or(dest))
+                        .unwrap_or(matching);
+                    force_push_checkbox(ui, busy, force_with_lease, lease.as_ref(), owner, target_display);
+                    if let Some(lease) = lease {
+                        force_status = Some((
+                            lease,
+                            owner.to_owned(),
+                            target_display.to_owned(),
+                            *force_with_lease,
+                        ));
+                    }
                     ready = prepared.as_ref().is_some_and(|preview| preview.has_owner)
                         && (!*custom || !destination.trim().is_empty());
                 }
-                BranchAction::PushLocal { remote, custom, destination, choose_destination } => {
+                BranchAction::PushLocal {
+                    remote,
+                    custom,
+                    destination,
+                    choose_destination,
+                    force_with_lease,
+                } => {
+                    let prev_remote = remote.clone();
+                    let prev_custom = *custom;
+                    let prev_destination = destination.clone();
                     let options = prepared.as_ref().map_or(&[][..], |preview| preview.destinations.as_slice());
                     ui.horizontal(|ui| {
                         ui.label(crate::i18n::tr_msg("Remote"));
@@ -420,6 +460,28 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Di
                             palette.text,
                         );
                     }
+                    if *remote != prev_remote || *custom != prev_custom || *destination != prev_destination {
+                        *force_with_lease = false;
+                    }
+                    let custom_ref = (*custom).then_some(destination.as_str());
+                    let lease = prepared
+                        .as_ref()
+                        .and_then(|preview| preview.force_push_lease(remote, custom_ref));
+                    if lease.is_none() {
+                        *force_with_lease = false;
+                    }
+                    let target_display = custom_ref
+                        .map(|dest| dest.strip_prefix("refs/heads/").unwrap_or(dest))
+                        .unwrap_or(target);
+                    force_push_checkbox(ui, busy, force_with_lease, lease.as_ref(), remote, target_display);
+                    if let Some(lease) = lease {
+                        force_status = Some((
+                            lease,
+                            remote.clone(),
+                            target_display.to_owned(),
+                            *force_with_lease,
+                        ));
+                    }
                     ready = options.contains(remote) && (!*custom || !destination.trim().is_empty());
                 }
                 BranchAction::SetTracking { upstream } => {
@@ -442,18 +504,58 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Di
                 }
                 BranchAction::StopTracking => {}
             }
-            let status = if busy {
-                crate::i18n::tr_msg("Checking branch…")
+            let (status, status_tip, status_color) = if busy {
+                let text = crate::i18n::tr_msg("Checking branch…");
+                (text.clone(), text, palette.muted)
             } else if matches!(action, BranchAction::Push { .. } | BranchAction::PushLocal { .. }) && prepared.as_ref().is_some_and(|preview| !preview.has_owner) {
-                crate::i18n::tr_msg("The source remote is no longer configured")
+                let text = crate::i18n::tr_msg("The source remote is no longer configured");
+                (text.clone(), text, palette.muted)
+            } else if let Some((lease, target_remote, target_name, force_checked)) = &force_status {
+                let short_oid = &lease.expected_remote_oid[..lease.expected_remote_oid.len().min(7)];
+                let local_oid = prepared.as_ref().map_or("", |preview| preview.oid.as_str());
+                let text = if *force_checked {
+                    crate::i18n::tr_args(
+                        "Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.",
+                        &[
+                            ("remote", target_remote.as_str()),
+                            ("target", target_name.as_str()),
+                            ("oid", short_oid),
+                        ],
+                    )
+                } else {
+                    crate::i18n::tr_args(
+                        "Non-fast-forward: %{remote}/%{target} is at %{oid}.",
+                        &[
+                            ("remote", target_remote.as_str()),
+                            ("target", target_name.as_str()),
+                            ("oid", short_oid),
+                        ],
+                    )
+                };
+                let tip = crate::i18n::tr_args(
+                    "Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.",
+                    &[
+                        ("remote", target_remote.as_str()),
+                        ("target", target_name.as_str()),
+                        ("remote_oid", lease.expected_remote_oid.as_str()),
+                        ("local_oid", local_oid),
+                    ],
+                );
+                (text, tip, palette.warning)
             } else {
-                String::new()
+                (String::new(), String::new(), palette.muted)
             };
-            dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 18.0);
+            dialog_style::text_line(ui, RichText::new(status).color(status_color), 18.0)
+                .help_text(status_tip);
+            let primary_label = if force_status.as_ref().is_some_and(|(_, _, _, checked)| *checked) {
+                "Force Push"
+            } else {
+                button
+            };
             dialog_style::button_row(ui, |ui| {
                 submit = ui.add_enabled(
                     !busy && app.state_current && ready,
-                    dialog_style::primary(button, palette),
+                    dialog_style::primary(primary_label, palette),
                 ).clicked();
                 close = ui.add_enabled(!busy, dialog_style::button("Cancel")).dialog_close();
                 if !busy && prepared.is_none() && dialog.error.is_some() {
@@ -472,6 +574,44 @@ fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp, mut dialog: Di
     if submit && !close {
         app.run_ref_action();
     }
+}
+
+fn force_push_checkbox(
+    ui: &mut egui::Ui,
+    busy: bool,
+    force_with_lease: &mut bool,
+    lease: Option<&crate::remotes::ForcePushLease>,
+    remote: &str,
+    target: &str,
+) {
+    let label = if let Some(lease) = lease {
+        let short_oid = &lease.expected_remote_oid[..lease.expected_remote_oid.len().min(7)];
+        crate::i18n::tr_args(
+            "Force push with lease (overwrite %{oid})",
+            &[("oid", short_oid)],
+        )
+    } else {
+        crate::i18n::tr_msg("Force push with lease")
+    };
+    let help = if let Some(lease) = lease {
+        crate::i18n::tr_args(
+            "Overwrite %{remote}/%{target} only if it is still at %{oid} (--force-with-lease).",
+            &[
+                ("remote", remote),
+                ("target", target),
+                ("oid", lease.expected_remote_oid.as_str()),
+            ],
+        )
+    } else {
+        crate::i18n::tr_msg(
+            "Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.",
+        )
+    };
+    ui.add_enabled(
+        !busy && lease.is_some(),
+        egui::Checkbox::new(force_with_lease, &label),
+    )
+    .help_text(&help);
 }
 
 fn push_target(
@@ -1147,6 +1287,7 @@ mod tests {
                         BranchAction::Push {
                             custom: false,
                             destination: String::new(),
+                            force_with_lease: false,
                         },
                     ),
                 ] {

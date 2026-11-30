@@ -81,12 +81,14 @@ pub enum BranchAction {
     Push {
         custom: bool,
         destination: String,
+        force_with_lease: bool,
     },
     PushLocal {
         remote: String,
         custom: bool,
         destination: String,
         choose_destination: bool,
+        force_with_lease: bool,
     },
     SetTracking {
         upstream: String,
@@ -215,6 +217,7 @@ pub struct BranchState {
     pub tag_dialog_open: bool,
     pub(super) last_reset_strategy: crate::branches::ResetStrategy,
     pub remote_checkout: Option<super::RemoteCheckoutDialog>,
+    pub worktree_checkout: Option<super::WorktreeCheckoutDialog>,
     pub ref_dialog: Option<Dialog>,
     pub create_from_commit: Option<String>,
     pub new_branch_name: String,
@@ -247,6 +250,7 @@ impl Default for BranchState {
             tag_dialog_open: false,
             last_reset_strategy: Default::default(),
             remote_checkout: None,
+            worktree_checkout: None,
             ref_dialog: None,
             create_from_commit: None,
             new_branch_name: String::new(),
@@ -320,6 +324,9 @@ impl SannyGitApp {
             }) {
                 None => Some("Select a local branch"),
                 Some(entry) if entry.current => Some("The current branch cannot be deleted"),
+                Some(entry) if entry.worktree_path.is_some() => {
+                    Some("This branch is checked out in another worktree and cannot be deleted.")
+                }
                 Some(_) => None,
             }
         })
@@ -743,36 +750,70 @@ impl SannyGitApp {
                     BranchAction::Push {
                         custom,
                         destination,
+                        force_with_lease,
                     },
-                ) => (
-                    remotes::push_branch(
-                        git,
-                        &root,
-                        &prepared,
-                        custom.then_some(destination.as_str()),
-                        &cancel,
-                    ),
-                    "Remote branch pushed",
-                ),
+                ) => {
+                    let custom_ref = custom.then_some(destination.as_str());
+                    let outcome = if force_with_lease {
+                        match prepared.force_push_lease(&prepared.owner, custom_ref) {
+                            Some(lease) => remotes::push_branch(
+                                git,
+                                &root,
+                                &prepared,
+                                custom_ref,
+                                Some(&lease),
+                                &cancel,
+                            ),
+                            None => Err(
+                                "Force push is only available for a reviewed non-fast-forward update."
+                                    .into(),
+                            ),
+                        }
+                    } else {
+                        remotes::push_branch(git, &root, &prepared, custom_ref, None, &cancel)
+                    };
+                    (outcome, "Remote branch pushed")
+                }
                 RefAction::Branch(
                     prepared,
                     BranchAction::PushLocal {
                         remote,
                         custom,
                         destination,
+                        force_with_lease,
                         ..
                     },
-                ) => (
-                    remotes::push_branch_to(
-                        git,
-                        &root,
-                        &prepared,
-                        &remote,
-                        custom.then_some(destination.as_str()),
-                        &cancel,
-                    ),
-                    "Local branch pushed",
-                ),
+                ) => {
+                    let custom_ref = custom.then_some(destination.as_str());
+                    let outcome = if force_with_lease {
+                        match prepared.force_push_lease(&remote, custom_ref) {
+                            Some(lease) => remotes::push_branch_to(
+                                git,
+                                &root,
+                                &prepared,
+                                &remote,
+                                custom_ref,
+                                Some(&lease),
+                                &cancel,
+                            ),
+                            None => Err(
+                                "Force push is only available for a reviewed non-fast-forward update."
+                                    .into(),
+                            ),
+                        }
+                    } else {
+                        remotes::push_branch_to(
+                            git,
+                            &root,
+                            &prepared,
+                            &remote,
+                            custom_ref,
+                            None,
+                            &cancel,
+                        )
+                    };
+                    (outcome, "Local branch pushed")
+                }
                 RefAction::Branch(prepared, BranchAction::SetTracking { upstream }) => (
                     remotes::update_branch_tracking(git, &root, &prepared, Some(&upstream)),
                     "Branch tracking updated",
@@ -950,10 +991,20 @@ impl SannyGitApp {
             ) if *source == requested => match result {
                 Ok(details) => {
                     match action {
-                        BranchAction::PushLocal { remote, .. }
-                            if !details.destinations.contains(remote) =>
-                        {
-                            *remote = details.owner.clone();
+                        BranchAction::Push {
+                            force_with_lease, ..
+                        } => {
+                            *force_with_lease = false;
+                        }
+                        BranchAction::PushLocal {
+                            remote,
+                            force_with_lease,
+                            ..
+                        } => {
+                            if !details.destinations.contains(remote) {
+                                *remote = details.owner.clone();
+                            }
+                            *force_with_lease = false;
                         }
                         BranchAction::SetTracking { upstream }
                             if !details.tracking_refs.contains(upstream) =>
@@ -1237,6 +1288,7 @@ mod tests {
                 BranchAction::Push {
                     custom: false,
                     destination: String::new(),
+                    force_with_lease: false,
                 },
                 "Pushing branch…",
                 "Remote branch pushed",

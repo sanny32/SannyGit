@@ -22,8 +22,8 @@ instruction to implement every phase.
 
 | Area | What works |
 | --- | --- |
-| Repository | Add or create, clone, search, close, groups, move between groups, reveal in the file manager, copy path, open in a new window |
-| Worktrees | Add, remove, prune |
+| Repository | Add or create, clone, search, close, favorites section, bookmark rename, groups (add, rename, delete, reorder), move between groups, reveal in the file manager, open in terminal, copy path, open in a new window |
+| Worktrees | Add, remove, prune; local branches checked out in another worktree are marked, and checkout offers to open that worktree (in-place or in a new window) |
 | Working tree | Status, unified diff, stage and unstage whole files, ignore, commit and amend, staged-only commit, OpenAI-compatible commit messages |
 | Discard | One regular file or symbolic link, after review, up to 2 MiB |
 | Stash | Save, including untracked files, apply, pop, drop, with a preview |
@@ -35,7 +35,7 @@ instruction to implement every phase.
 | Rebase | Replay the current clean branch onto one selected commit. Conflicts are finished outside SannyGit |
 | Commit menu / push up to | Log, merge, rebase, reset, push up to on tracked branch, copy message and id on journal and history commits |
 | Reset | Reset and Reset Advanced for a remote branch or a tag, including soft, mixed, and hard |
-| Remote | Fetch, fast-forward-only pull, push of the reviewed branch tip without `--force`, push of a selected tag, sync as push then fast-forward pull, set upstream, add, edit, and remove repository-local remotes |
+| Remote | Fetch, fast-forward-only pull, push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates), push of a selected tag, sync as push then fast-forward pull, set upstream, add, edit, and remove repository-local remotes |
 | Settings | Light and dark themes, Git executable, date format, confirmation skips, repository and user Git config |
 
 ## Gap by SmartGit menu
@@ -47,11 +47,11 @@ Status means the SannyGit command, not a partial visual similarity.
 | SmartGit command | SannyGit |
 | --- | --- |
 | Add or Create, Clone, Search, Close, Settings, Edit Git Config | Present |
-| Add / Remove / Prune Worktree | Present. Branches that belong to another worktree are not marked, and checkout does not open that worktree |
-| Mark as Favorite, Rename | Present. Persisted in repository preferences |
-| Open in Terminal, Open in VS Code | Terminal row is disabled. There is no editor command |
+| Add / Remove / Prune Worktree | Present. Local branches checked out in another worktree are marked, and checkout offers to open that worktree |
+| Mark as Favorite, Rename | Present. Persisted in repository preferences, with a collapsible Favorites section at the top of Repositories |
+| Open in Terminal, Open in VS Code | Open in Terminal is present (launches the system terminal at the repository folder). There is no editor command |
 | Select Obsolete Repositories | Absent |
-| Group rename, delete, and reorder | Rename and delete exist. Reorder groups is absent |
+| Group rename, delete, and reorder | Present. Groups can be renamed, deleted, moved up/down via menus, and reordered by dragging group headers |
 
 ### Local and Changes
 
@@ -82,14 +82,14 @@ Status means the SannyGit command, not a partial visual similarity.
 | Cherry-Pick, Revert | Present from a journal or history commit menu without a confirmation dialog |
 | Reset, Reset Advanced | Present from a remote branch or a tag. A local branch context menu has Rename and Delete only |
 | Set Tracked Branch, Stop Tracking | Upstream can be set from the push dialog |
-| Git-Flow: feature, release, hotfix, support | Absent |
+| Git-Flow: feature, release, hotfix, support | Present. Branch → Git-Flow provides SmartGit-style Light and Full naming configuration (including remote and version-tag prefixes), Start/Finish for `feature`, `release`, and `hotfix`, `Integrate Develop`, `Start Support Branch`, optional lightweight version tags, and Conflict Solver integration |
 | Local branch context menu: Merge, Rebase, Log, Push, Reset, Copy Message, Copy ID | Present |
 
 ### Remote
 
 | SmartGit command | SannyGit |
 | --- | --- |
-| Fetch, Push, Push To, Manage Remotes | Present. Push uses `--no-force` |
+| Fetch, Push, Push To, Manage Remotes | Present. Push uses `--no-force` by default, with explicit reviewed `--force-with-lease` for non-fast-forward updates |
 | Pull with merge | Fast-forward only. Diverged branches must be merged separately |
 | Pull with rebase | Radio button is disabled |
 | Fetch All, Fetch More, Push Up To | Push Up To is present from a commit menu on the tracked branch. Fetch All and Fetch More are absent |
@@ -119,7 +119,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Conflict Solver during a merge | Present for text conflicts, including ours, theirs, and recreate |
 | Conflict Solver layouts, inner-line apply, whitespace modes, save and find | Absent |
 | Continue the same solver through rebase, cherry-pick, and revert | Partial for cherry-pick and revert, same as merge. Rebase conflicts still have no in-app solver |
-| External compare and merge tools | Absent |
+| External compare and merge tools | Present. Configured in Preferences → External Tools (command + placeholder arguments) and launched from Changes context menu, diff header, and Conflict Solver |
 | Configurable toolbar and accelerators | Fixed toolbar. The Log toolbar button focuses Journal on HEAD; branch and tag Log still open the history window |
 | AI commit message | Present for an OpenAI-compatible server |
 | AI reword, explain commit, explain diff, stash description, Git Notes | Absent |
@@ -129,9 +129,9 @@ Status means the SannyGit command, not a partial visual similarity.
 
 | SmartGit menu | SannyGit |
 | --- | --- |
-| Submodule: add, init, deinit, sync, reset, unregister, open | Clone can recurse into submodules. Status lists them. There is no submodule menu |
+| Submodule: add, init, deinit, sync, reset, unregister, open | Partial. Clone can recurse into submodules and Status lists them; `Repository → Submodules…` adds, initializes, updates (optionally `--recursive`), resets gitlinks to HEAD, and opens initialized submodules. Deinit, sync, and unregister are still absent |
 | Subtree: add, merge, push, reset, split | Absent |
-| LFS: install, track, lock, unlock, prune | Absent |
+| LFS: install, track, lock, unlock, prune | `Local → LFS` (and `LFS` submenu in Changes) provides `Install…` (`--local`, optional `--force` / `--skip-smudge`), `Track…` (extension/file/custom pattern, optional `--lockable`, plus untrack), `Lock`, `Unlock`, and `Prune…` (dry-run preview, optional `--recent` / `--verify-remote`), with availability-gated menu enablement |
 | Bisect: start, good, bad, try, reset | Absent |
 | Review: pull requests, merge requests, comments, CI | The Review menu contains one disabled item. No hosting API |
 | Git Notes | History reads with `--no-notes` |
@@ -147,8 +147,8 @@ differs and where to fix it.
 | Area | SmartGit | SannyGit today | Required work | Where |
 | --- | --- | --- | --- | --- |
 | Toolbar Log | Opens the Log window on HEAD | **Done:** `open_current_branch_log` on the current local branch (detached HEAD falls back to `open_head_log`) | — | Phase 1 |
-| Repository favorites | Dedicated favorites list in the repositories UI | Favorite flag is stored; list is not separated from other bookmarks | Add a favorites section and keep rename persistence | Phase 5 |
-| Repository groups | Rename, delete, reorder groups | Rename and delete work; reorder is missing | Implement drag or explicit reorder for groups | Phase 5 |
+| Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
+| Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk and line only | Inner-line apply and explicit selection staging if SmartGit parity is required | Phase 2 extension or phase 6 |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, ignored, side-by-side, ignore-whitespace | Add remaining view options or document deliberate omissions | Phase 2 extension |
 | Discard | Directories, submodules, conflicts outside an active merge | Single file or symlink, 2 MiB cap | Extend discard with review, or keep refusing until submodule support | Phase 6 for submodules |
@@ -161,7 +161,7 @@ differs and where to fix it.
 | Journal presentation | Incoming, outgoing, rewritten coloring; second comparison branch | Ahead/behind in status; plain graph | Color journal rows; optional comparison ref | Later UX, not in current phases |
 | Remote push | Push Up To from ref and commit menus | Push Up To from commit menu on tracked branch only | Broader Push Up To entry points if SmartGit exposes more | Phase 4 |
 | Pull | Merge or rebase pull | **Done:** FF merge or rebase on Pull dialog; clean-tree check unchanged | — | Phase 4 |
-| Force push | Explicit reviewed non-FF push | `--no-force` everywhere | `--force-with-lease` when user confirms | Phase 4 |
+| Force push | Explicit reviewed non-FF push | **Done:** `--no-force` by default; explicit reviewed `--force-with-lease` against the reviewed remote OID in Push, Branch Push / Push To, and Push Up To | — | Phase 4 |
 | Format Patch / Pull rebase in menu | Available where SmartGit enables them | Format Patch on tags works; Pull rebase enabled in options | — | Phase 5 |
 | Roadmap limits text | — | Still says cherry-pick and revert must finish outside SannyGit | Update limits once Continue/Skip and rebase solver ship | This file, **Limits** below |
 
@@ -271,6 +271,6 @@ These ship in this SmartGit build and do not belong on the Working Tree roadmap:
 - Rebase conflicts must be continued or aborted outside SannyGit until phase 3 adds Continue, Skip, and Abort.
 - Cherry-pick and revert can be aborted, continued, or skipped from the Changes banner, and completed with Commit after conflicts.
 - Rebase can be aborted, continued, or skipped from the Changes banner; the text conflict solver applies while `Sequencing::Rebase` is active.
-- Push does not rewrite remote history.
+- Ordinary push uses `--no-force`; rewriting remote history requires an explicit reviewed `--force-with-lease` push.
 - Tags created by SannyGit are lightweight.
 - The interface language is English.

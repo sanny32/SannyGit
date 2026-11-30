@@ -128,6 +128,7 @@ pub(super) fn operation(mut args: &[&str]) -> &'static str {
         Some("for-each-ref") => "for-each-ref",
         Some("format-patch") => "format-patch",
         Some("init") => "init",
+        Some("lfs") => "lfs",
         Some("log") => "log",
         Some("ls-files") => "ls-files",
         Some("ls-remote") => "ls-remote",

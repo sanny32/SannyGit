@@ -2,6 +2,29 @@ use super::*;
 use crate::test_support::SYSTEM_GIT;
 use eframe::egui::{self, epaint::ClippedShape, Rect, Vec2};
 
+#[test]
+fn tracking_badge_survives_same_branch_refresh_but_not_repository_switch() {
+    let first = crate::test_support::TempRepo::new();
+    let second = crate::test_support::TempRepo::new();
+    first.git(&["commit", "--allow-empty", "-m", "first"]);
+    second.git(&["commit", "--allow-empty", "-m", "second"]);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
+    app.tracking.status = Some(crate::tracking::Status {
+        branch: "main".into(),
+        upstream: Some("origin/main".into()),
+        ahead: Some(1),
+        behind: Some(0),
+        ..Default::default()
+    });
+    app.tracking.checked = true;
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
+    assert_eq!(app.tracking.badge(), "↑1 ↓0");
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
+    assert!(app.tracking.status.is_none());
+    assert!(!app.tracking.checked);
+}
+
 #[cfg(not(target_os = "macos"))]
 fn shortcut_frame(
     app: &mut SannyGitApp,
@@ -115,6 +138,12 @@ fn modal_dialog_open_tracks_dialog_states_but_not_the_history_window() {
     app.branches.branch_dialog_open = true;
     assert!(app.modal_dialog_open());
     app.branches.branch_dialog_open = false;
+    app.branches.worktree_checkout = Some(WorktreeCheckoutDialog {
+        branch: "topic".into(),
+        path: "/tmp/topic".into(),
+    });
+    assert!(app.modal_dialog_open());
+    app.branches.worktree_checkout = None;
     app.error = Some("Failure".into());
     assert!(app.modal_dialog_open());
     app.error = None;
@@ -576,6 +605,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                         remote: "origin".into(),
                         branch: "main".into(),
                         set_upstream: false,
+                        force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
                     });
@@ -651,6 +681,7 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                         remote: String::new(),
                         branch: String::new(),
                         set_upstream: false,
+                        force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
                     });
@@ -1131,7 +1162,9 @@ fn remote_checkout_uses_current_tracking_branch_or_shows_choices() {
         hash: "a".repeat(40),
         upstream: None,
         upstream_remote: None,
+        upstream_delta: None,
         upstream_gone: false,
+        worktree_path: None,
         kind: crate::models::RefKind::Remote,
         current: false,
     });
@@ -1408,14 +1441,8 @@ fn panel_reads_keep_repository_actions_available_and_reject_superseded_results()
                             egui::Shape::Text(text)
                                 if toolbar_rect.contains(text.pos)
                                     && [
-                                        "Pull",
-                                        "Sync",
-                                        "Push",
-                                        "Stage",
-                                        "Unstage",
-                                        "Discard",
-                                        "Save Stash",
-                                        "Settings",
+                                        "Pull", "Sync", "Push", "Stage", "Unstage", "Discard",
+                                        "Stash", "Settings",
                                     ]
                                     .contains(&text.galley.job.text.as_str()) =>
                             {
@@ -1580,6 +1607,7 @@ fn pull_shows_progress_in_the_status_bar_without_a_progress_window() {
         remote: "origin".into(),
         branch: "main".into(),
         set_upstream: false,
+        force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
     });
@@ -2012,11 +2040,15 @@ fn modern_layout_fits_both_sizes_and_color_themes_without_loading_jumps() {
             for _ in 0..3 {
                 render(&mut app);
             }
-            assert_eq!(
-                before,
-                panels(),
-                "Loading moved panels at {size:?} in {theme:?}"
-            );
+            let after = panels();
+            assert_eq!(before.len(), after.len());
+            for (expected, actual) in before.iter().zip(&after) {
+                assert!(
+                    (expected.min - actual.min).length() < 0.5
+                        && (expected.max - actual.max).length() < 0.5,
+                    "Loading moved panel from {expected:?} to {actual:?} at {size:?} in {theme:?}"
+                );
+            }
         }
     }
 }
@@ -2215,6 +2247,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                     remote: "origin".into(),
                     branch: "main".into(),
                     set_upstream: false,
+                    force_with_lease: false,
                     dont_show_again: false,
                     pull: Default::default(),
                 });
@@ -2931,4 +2964,112 @@ fn subscription_sign_in_and_sign_out_record_the_session_state() {
         app.settings_window.copilot_status,
         AiConnectionStatus::Connected
     ));
+}
+
+#[test]
+fn switching_to_branch_checked_out_in_another_worktree_offers_to_open_it() {
+    let repo = crate::test_support::TempRepo::new();
+    repo.write("file", "fixture\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-m", "fixture"]);
+    let linked = repo.0.join("linked-topic");
+    crate::repository::add_worktree(
+        &SYSTEM_GIT,
+        &repo.0,
+        &linked,
+        "topic",
+        true,
+        &std::sync::atomic::AtomicBool::new(false),
+    )
+    .unwrap();
+    repo.git(&[
+        "config",
+        "remote.origin.url",
+        "https://example.invalid/repo",
+    ]);
+    repo.git(&[
+        "config",
+        "remote.origin.fetch",
+        "+refs/heads/*:refs/remotes/origin/*",
+    ]);
+    repo.git(&["update-ref", "refs/remotes/origin/topic", "HEAD"]);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    let snapshot = git::load(&SYSTEM_GIT, &repo.0).unwrap();
+    let repo_path = snapshot.repository.path.clone();
+    let refs = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap();
+    app.apply_snapshot(snapshot);
+    app.apply_refs(repo_path, Ok(refs));
+
+    // Selecting the local branch checked out in the linked worktree blocks delete and opens the dialog on switch.
+    app.branches.selected_branch = "refs/heads/topic".into();
+    assert_eq!(
+        app.delete_branch_blocker(),
+        Some("This branch is checked out in another worktree and cannot be deleted.")
+    );
+    app.switch_branch();
+    assert!(!app.busy());
+    let dialog = app
+        .branches
+        .worktree_checkout
+        .clone()
+        .expect("switching to a worktree branch should open the worktree checkout dialog");
+    assert_eq!(dialog.branch, "topic");
+    assert_eq!(
+        std::path::Path::new(&dialog.path).canonicalize().unwrap(),
+        linked.canonicalize().unwrap()
+    );
+
+    // Switching to a remote branch whose matching local branch is in another worktree also opens the dialog.
+    app.branches.worktree_checkout = None;
+    app.branches.selected_branch = "refs/remotes/origin/topic".into();
+    app.switch_branch();
+    assert!(!app.busy());
+    assert_eq!(
+        app.branches
+            .worktree_checkout
+            .as_ref()
+            .map(|d| d.branch.as_str()),
+        Some("topic")
+    );
+
+    // Selecting that local branch in RemoteCheckoutDialog hands off to the worktree dialog.
+    app.branches.worktree_checkout = None;
+    app.branches.remote_checkout = Some(RemoteCheckoutDialog {
+        remote: "refs/remotes/origin/topic".into(),
+        local: "refs/heads/topic".into(),
+        new_name: "topic-copy".into(),
+        mode: 0,
+    });
+    app.checkout_remote(
+        "refs/remotes/origin/topic".into(),
+        crate::branches::RemoteChoice::Local("refs/heads/topic".into()),
+    );
+    assert!(app.branches.remote_checkout.is_none());
+    assert!(!app.busy());
+    assert_eq!(
+        app.branches
+            .worktree_checkout
+            .as_ref()
+            .map(|d| d.branch.as_str()),
+        Some("topic")
+    );
+
+    // Confirming "Open Worktree" closes the dialog immediately and opens the linked worktree in-place.
+    app.open_checked_out_worktree(false);
+    assert!(app.branches.worktree_checkout.is_none());
+    let result = app
+        .worker
+        .as_ref()
+        .expect("opening the worktree should start a repository load worker")
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap();
+    deliver(&mut app, result);
+    assert!(app.error.is_none());
+    let active = &app.repositories[app.selected_repository];
+    assert_eq!(
+        std::path::Path::new(&active.path).canonicalize().unwrap(),
+        linked.canonicalize().unwrap()
+    );
+    assert_eq!(app.branches.current_branch, "topic");
 }

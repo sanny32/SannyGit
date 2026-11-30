@@ -23,7 +23,10 @@ mod working_tree;
 pub use llm_models::ModelCatalog;
 pub(crate) use llm_models::STORAGE_KEY as LLM_MODELS_STORAGE_KEY;
 pub(crate) type PersistedCommitDraft = commit::CommitDraft;
-pub use repositories::{Dialog as RepositoryDialog, Job as RepositoryJob, RepositoryManager};
+pub use repositories::{
+    Dialog as RepositoryDialog, GitFlowDialogKind, Job as RepositoryJob, LfsDialogKind,
+    LfsTrackMode, RepositoryManager,
+};
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -175,6 +178,7 @@ pub enum SettingsPage {
     Logging,
     Git,
     Remote,
+    ExternalTools,
     Llm,
     CommitMessages,
     CommitContext,
@@ -325,6 +329,12 @@ pub struct RemoteCheckoutDialog {
     pub new_name: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorktreeCheckoutDialog {
+    pub branch: String,
+    pub path: String,
+}
+
 pub struct RenameBranchDialog {
     pub source: String,
     pub name: String,
@@ -389,6 +399,8 @@ pub struct SannyGitApp {
     generation_worker: Option<Receiver<WorkerResult>>,
     /// Open and reveal requests started while a commit message is generating.
     external_reader: Option<Receiver<WorkerResult>>,
+    /// Active external merge tool processes that trigger a repository refresh on exit.
+    external_merge_watchers: Vec<(String, Receiver<()>)>,
     index_repaint: Option<eframe::egui::Context>,
     diff_worker: Option<Receiver<WorkerResult>>,
     diff_refresh_pending: bool,
@@ -447,6 +459,7 @@ impl SannyGitApp {
         let mut app = Self::with_theme(theme);
         app.index_repaint = Some(creation_context.egui_ctx.clone());
         app.preferences = preferences;
+        crate::i18n::activate(app.preferences.language);
         if let Err(error) = logging::configure(app.preferences.log_level) {
             app.error = Some(error);
         }
@@ -468,7 +481,10 @@ impl SannyGitApp {
         app.refresh_llm_models(&creation_context.egui_ctx);
         #[cfg(target_os = "macos")]
         {
-            app.native_menu = crate::native_menu::NativeMenu::new(&creation_context.egui_ctx);
+            app.native_menu = crate::native_menu::NativeMenu::new(
+                &creation_context.egui_ctx,
+                app.preferences.language,
+            );
         }
         if !saved.repository_paths.is_empty() {
             app.repositories = saved
@@ -494,7 +510,6 @@ impl SannyGitApp {
         } else if let Some(path) = saved.active_repository {
             app.restore_active_repository(path);
         }
-        crate::i18n::activate(app.preferences.language);
         app
     }
 
@@ -575,6 +590,7 @@ impl SannyGitApp {
             worker: None,
             generation_worker: None,
             external_reader: None,
+            external_merge_watchers: Vec::new(),
             index_repaint: None,
             diff_worker: None,
             diff_refresh_pending: false,
@@ -661,6 +677,7 @@ impl SannyGitApp {
             || self.abort_merge_dialog.is_some()
             || self.revert_merge_dialog.is_some()
             || self.branches.remote_checkout.is_some()
+            || self.branches.worktree_checkout.is_some()
             || self.branches.branch_dialog_open
             || self.branches.rename_branch_dialog.is_some()
             || self.branches.tag_dialog_open
@@ -772,6 +789,24 @@ impl SannyGitApp {
                 Err(error) => self.error = Some(error),
             }
         }
+        let mut refresh_after_merge = false;
+        let current_repo = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|repository| repository.path.clone());
+        self.external_merge_watchers
+            .retain(|(repo_path, receiver)| match receiver.try_recv() {
+                Ok(()) | Err(mpsc::TryRecvError::Disconnected) => {
+                    if current_repo.as_deref() == Some(repo_path.as_str()) {
+                        refresh_after_merge = true;
+                    }
+                    false
+                }
+                Err(mpsc::TryRecvError::Empty) => true,
+            });
+        if refresh_after_merge && !self.busy() {
+            self.refresh();
+        }
     }
 
     fn poll_history_reads(&mut self) {
@@ -815,9 +850,55 @@ impl SannyGitApp {
             | MenuAction::EditUserConfig => !self.busy(),
             MenuAction::CloseRepository
             | MenuAction::AddWorktree
+            | MenuAction::Submodules
+            | MenuAction::GitFlow
+            | MenuAction::GitFlowConfigure
             | MenuAction::RepositorySettings
             | MenuAction::EditRepositoryConfig => {
                 !self.busy() && self.repositories.get(self.selected_repository).is_some()
+            }
+            MenuAction::LfsInstall => self.lfs_install_blocker().is_none(),
+            MenuAction::LfsTrack => self.lfs_track_blocker().is_none(),
+            MenuAction::LfsLock => self.lfs_lock_blocker().is_none(),
+            MenuAction::LfsUnlock => self.lfs_unlock_blocker().is_none(),
+            MenuAction::LfsPrune => self.lfs_prune_blocker().is_none(),
+            MenuAction::GitFlowStartFeature => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(|state| state.initialized)
+            }
+            MenuAction::GitFlowIntegrateDevelop => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(crate::gitflow::GitFlowState::on_feature_branch)
+            }
+            MenuAction::GitFlowFinishFeature => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.initialized && state.has_active(crate::gitflow::FlowKind::Feature)
+                    })
+            }
+            MenuAction::GitFlowStartHotfix
+            | MenuAction::GitFlowStartRelease
+            | MenuAction::GitFlowStartSupport => {
+                !self.busy()
+                    && self
+                        .current_gitflow_state()
+                        .is_some_and(crate::gitflow::GitFlowState::is_full)
+            }
+            MenuAction::GitFlowFinishHotfix => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.is_full() && state.has_active(crate::gitflow::FlowKind::Hotfix)
+                    })
+            }
+            MenuAction::GitFlowFinishRelease => {
+                !self.busy()
+                    && self.current_gitflow_state().is_some_and(|state| {
+                        state.is_full() && state.has_active(crate::gitflow::FlowKind::Release)
+                    })
             }
             MenuAction::RemoveWorktree | MenuAction::PruneWorktrees => {
                 !self.busy()
@@ -912,6 +993,49 @@ impl SannyGitApp {
                 self.manager.dialog = Some(RepositoryDialog::Prune);
                 self.manager.prune_preview = None;
                 self.run_repository_job(RepositoryJob::PreviewPrune);
+            }
+            MenuAction::Submodules => {
+                self.manager.dialog = Some(RepositoryDialog::Submodules);
+                self.manager.submodules_loaded = false;
+                self.manager.submodules.clear();
+                self.manager.selected_submodule = None;
+                self.manager.confirm_reset_submodule = false;
+                self.run_repository_job(RepositoryJob::ListSubmodules);
+            }
+            MenuAction::LfsInstall => self.open_lfs_install_dialog(),
+            MenuAction::LfsTrack => self.open_lfs_track_dialog(),
+            MenuAction::LfsLock => self.lock_selected_lfs_files(),
+            MenuAction::LfsUnlock => self.unlock_selected_lfs_files(),
+            MenuAction::LfsPrune => self.open_lfs_prune_dialog(),
+            MenuAction::GitFlow => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::Overview)
+            }
+            MenuAction::GitFlowStartFeature => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Feature),
+            ),
+            MenuAction::GitFlowIntegrateDevelop => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::IntegrateDevelop)
+            }
+            MenuAction::GitFlowFinishFeature => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Feature),
+            ),
+            MenuAction::GitFlowStartHotfix => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Hotfix),
+            ),
+            MenuAction::GitFlowFinishHotfix => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Hotfix),
+            ),
+            MenuAction::GitFlowStartRelease => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Release),
+            ),
+            MenuAction::GitFlowFinishRelease => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Finish(crate::gitflow::FlowKind::Release),
+            ),
+            MenuAction::GitFlowStartSupport => self.open_git_flow_dialog(
+                repositories::GitFlowDialogKind::Start(crate::gitflow::FlowKind::Support),
+            ),
+            MenuAction::GitFlowConfigure => {
+                self.open_git_flow_dialog(repositories::GitFlowDialogKind::Configure)
             }
             MenuAction::RepositorySettings => {
                 self.manager.dialog = Some(RepositoryDialog::Settings);
@@ -1187,13 +1311,21 @@ impl SannyGitApp {
 
     fn apply_snapshot(&mut self, snapshot: git::Snapshot) {
         self.invalidate_worktree_availability();
+        self.invalidate_gitflow_availability();
+        self.invalidate_lfs_availability();
         self.invalidate_view_reads();
         self.branches.worker = None;
         let same_branch = self.branches.current_branch == snapshot.branch;
-        if !same_branch {
-            self.tracking.branch_changed();
+        let same_repository =
+            self.repositories
+                .get(self.selected_repository)
+                .is_some_and(|repository| {
+                    crate::repository::same_path(&repository.path, &snapshot.repository.path)
+                });
+        if same_repository && same_branch {
+            self.tracking.refresh();
         } else {
-            self.tracking.invalidate();
+            self.tracking.branch_changed();
         }
         self.state_current = true;
         let selected = self
@@ -1280,6 +1412,7 @@ impl SannyGitApp {
             self.branches.new_tag_name.clear();
             self.branches.new_tag_message.clear();
             self.branches.remote_checkout = None;
+            self.branches.worktree_checkout = None;
             self.network_dialog = None;
             self.stash_dialog = None;
             self.discard_dialog = None;
@@ -1746,6 +1879,18 @@ impl SannyGitApp {
                 return;
             }
         }
+        if let Some(local) = self.branches.entries.iter().find(|r| {
+            r.full_name == self.branches.selected_branch && r.kind == crate::models::RefKind::Local
+        }) {
+            if let Some(path) = &local.worktree_path {
+                self.branches.worktree_checkout = Some(WorktreeCheckoutDialog {
+                    branch: local.name.clone(),
+                    path: path.clone(),
+                });
+                self.error = None;
+                return;
+            }
+        }
         let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         let target = self.branches.selected_branch.clone();
         self.state_current = false;
@@ -1764,6 +1909,20 @@ impl SannyGitApp {
         });
     }
 
+    pub fn open_checked_out_worktree(&mut self, new_window: bool) {
+        if self.busy() {
+            return;
+        }
+        let Some(dialog) = self.branches.worktree_checkout.take() else {
+            return;
+        };
+        if new_window {
+            self.run_repository_job(repositories::Job::NewRepositoryWindow(dialog.path));
+        } else {
+            self.open_repository(dialog.path);
+        }
+    }
+
     pub fn checkout_remote(
         &mut self,
         remote: String,
@@ -1772,6 +1931,24 @@ impl SannyGitApp {
         if let Some(reason) = self.branch_base_blocker() {
             self.error = Some(reason.into());
             return false;
+        }
+        if let crate::branches::RemoteChoice::Local(local) = &choice {
+            if let Some(branch) = self
+                .branches
+                .entries
+                .iter()
+                .find(|r| r.kind == crate::models::RefKind::Local && r.full_name == *local)
+            {
+                if let Some(path) = &branch.worktree_path {
+                    self.branches.remote_checkout = None;
+                    self.branches.worktree_checkout = Some(WorktreeCheckoutDialog {
+                        branch: branch.name.clone(),
+                        path: path.clone(),
+                    });
+                    self.error = None;
+                    return true;
+                }
+            }
         }
         let root = PathBuf::from(&self.repositories[self.selected_repository].path);
         self.state_current = false;
@@ -2927,6 +3104,8 @@ impl eframe::App for SannyGitApp {
         self.update_repository_hosting(ui.ctx());
         self.update_repository_branches(ui.ctx());
         self.update_worktree_availability(ui.ctx());
+        self.update_gitflow_availability(ui.ctx());
+        self.update_lfs_availability(ui.ctx());
         let root = self
             .repositories
             .get(self.selected_repository)
@@ -2951,10 +3130,12 @@ impl eframe::App for SannyGitApp {
             && self.push_up_to.is_none()
             && self.conflict_dialog.is_none()
             && self.abort_merge_dialog.is_none()
-            && self.branches.remote_checkout.is_none();
+            && self.branches.remote_checkout.is_none()
+            && self.branches.worktree_checkout.is_none();
         self.tracking.update(
             root,
             allow_tracking,
+            !self.busy() && self.state_current,
             &self.preferences.git_executable,
             ui.ctx(),
         );
@@ -3003,8 +3184,14 @@ impl eframe::App for SannyGitApp {
         }
         self.check_working_tree(ui.ctx());
         #[cfg(target_os = "macos")]
-        if let Some(menu) = &self.native_menu {
-            menu.update_enabled(|action| self.menu_action_enabled(action));
+        {
+            let language = self.preferences.language;
+            if let Some(menu) = &mut self.native_menu {
+                menu.update_language(language);
+            }
+            if let Some(menu) = &self.native_menu {
+                menu.update_enabled(|action| self.menu_action_enabled(action));
+            }
         }
         if self.busy()
             || self.external_reader.is_some()

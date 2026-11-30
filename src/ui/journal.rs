@@ -1,4 +1,4 @@
-﻿use super::controls::icons::{self, Icon};
+use super::controls::icons::{self, Icon};
 use super::controls::popup_menu::{self, Entry};
 use super::controls::tooltips::TooltipResponse;
 use crate::{
@@ -2018,7 +2018,9 @@ mod tests {
                 hash: other.clone(),
                 upstream: None,
                 upstream_remote: None,
+                upstream_delta: None,
                 upstream_gone: false,
+                worktree_path: None,
                 tag_subject: None,
                 current: false,
                 kind: RefKind::Local,
@@ -2029,7 +2031,9 @@ mod tests {
                 hash: other.clone(),
                 upstream: None,
                 upstream_remote: None,
+                upstream_delta: None,
                 upstream_gone: false,
+                worktree_path: None,
                 tag_subject: None,
                 current: false,
                 kind: RefKind::Local,

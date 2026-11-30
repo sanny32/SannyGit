@@ -8,6 +8,11 @@
 ' (gone)': ' (gone)'
 ' ?': ' ?'
 '%{count} changes': '%{count} changes'
+'%{count} files selected': '%{count} files selected'
+'%{count} staged': '%{count} staged'
+'%{name} (worktree)': '%{name} (worktree)'
+'%{name} (worktree: %{path})': '%{name} (worktree: %{path})'
+'(%{count} files)': '(%{count} files)'
 '* if repository commit references non-pushed submodule commit': '* if repository commit references non-pushed submodule commit'
 ? '*.lock
 
@@ -24,7 +29,6 @@
 ? 500 commits per page; 10,000 loaded commits maximum. Search applies to loaded history only. More retains existing rows; Reload updates the snapshot.
 : 500 commits per page; 10,000 loaded commits maximum. Search applies to loaded history only. More retains existing rows; Reload updates the snapshot.
 A desktop Git client built with Rust and egui.: A desktop Git client built with Rust and egui.
-A simple Git client: A simple Git client
 AI: AI
 AI Provider: AI Provider
 AI connection failed: AI connection failed
@@ -36,6 +40,7 @@ Add: Add
 Add Group: Add Group
 Add Group…: Add Group…
 Add Remote: Add Remote
+Add Submodule: Add Submodule
 Add Tag: Add Tag
 Add Tag & Push: Add Tag & Push
 Add Tag…: Add Tag…
@@ -44,9 +49,12 @@ Add a Remote?: Add a Remote?
 Add an existing local or create a new repository: Add an existing local or create a new repository
 Add existing or create new repository: Add existing or create new repository
 Add selected untracked files or a filename pattern to .gitignore.: Add selected untracked files or a filename pattern to .gitignore.
+Add submodule: Add submodule
 Add tag to current branch (HEAD): Add tag to current branch (HEAD)
 'Add worktree: destination (new directory)': 'Add worktree: destination (new directory)'
+Add, initialize, update, or reset submodule gitlinks in this repository.: Add, initialize, update, or reset submodule gitlinks in this repository.
 Added: Added
+Adding submodule…: Adding submodule…
 Adding tag…: Adding tag…
 ? Additional graph lanes are outside the column. Drag the graph column separator to widen it, or open Commit details to inspect all parents.
 : Additional graph lanes are outside the column. Drag the graph column separator to widen it, or open Commit details to inspect all parents.
@@ -66,6 +74,7 @@ Apply: Apply
 Apply and then remove this entry. Conflicts or apply errors retain the entry.: Apply and then remove this entry. Conflicts or apply errors retain the entry.
 Apply keeps the stash. Pop removes it after a successful apply.: Apply keeps the stash. Pop removes it after a successful apply.
 Applying conflict resolution…: Applying conflict resolution…
+'Arguments:': 'Arguments:'
 Attention required: Attention required
 Automatic (system): Automatic (system)
 Automatic fetch: Automatic fetch
@@ -111,11 +120,14 @@ Choose GPG program: Choose GPG program
 Choose Git executable: Choose Git executable
 Choose New Remote to add an entry: Choose New Remote to add an entry
 Choose a new local name. The remote branch keeps its name.: Choose a new local name. The remote branch keeps its name.
+Choose external diff tool: Choose external diff tool
+Choose external merge tool: Choose external merge tool
 Choose how to merge the selected commit into the current branch.: Choose how to merge the selected commit into the current branch.
 Choose how to merge the selected tag into the current branch.: Choose how to merge the selected tag into the current branch.
 Choose the language used throughout the application: Choose the language used throughout the application
 Choose the parent to keep when reverting a merge commit.: Choose the parent to keep when reverting a merge commit.
 Classic: Classic
+Clean: Clean
 Clear: Clear
 Clear Comparison: Clear Comparison
 Clear Others: Clear Others
@@ -131,6 +143,7 @@ Close diff: Close diff
 Close this repository and discard its commit message drafts?: Close this repository and discard its commit message drafts?
 'Color theme:': 'Color theme:'
 Command: Command
+'Command:': 'Command:'
 Commit: Commit
 Commit all changes, including new files: Commit all changes, including new files
 Commit dates: Commit dates
@@ -144,15 +157,20 @@ Commit…: Commit…
 Common Base: Common Base
 Compare Left and Right with their common base. Click again to return to the merge.: Compare Left and Right with their common base. Click again to return to the merge.
 Compare the selected commit with the remembered comparison commit: Compare the selected commit with the remembered comparison commit
+Compare this file using the configured external diff tool: Compare this file using the configured external diff tool
 Compare with Comparison Commit: Compare with Comparison Commit
 Compare with HEAD: Compare with HEAD
 Comparison: Comparison
 Comparison commit set: Comparison commit set
 Configure SannyGit as credential helper: Configure SannyGit as credential helper
+Configure an external diff tool in Preferences: Configure an external diff tool in Preferences
+Configure an external merge tool in Preferences: Configure an external merge tool in Preferences
+Configure an external merge tool in Preferences.: Configure an external merge tool in Preferences.
 Configured remotes: Configured remotes
 Confirm deleting this unmerged local branch: Confirm deleting this unmerged local branch
 Confirm pushing only this tag to the displayed address: Confirm pushing only this tag to the displayed address
 Confirmations: Confirmations
+Conflict: Conflict
 Conflicted: Conflicted
 Connect a service to generate commit messages.: Connect a service to generate commit messages.
 Context: Context
@@ -217,6 +235,7 @@ Do you want to push changes up to this commit?: Do you want to push changes up t
 Don't create local branch (detached HEAD): Don't create local branch (detached HEAD)
 Don't show again: Don't show again
 Double-click the file to open Conflict Solver: Double-click the file to open Conflict Solver
+Double-click to open worktree: Double-click to open worktree
 Double-clicking a local file: Double-clicking a local file
 Download remote branches and tags without changing your working tree.: Download remote branches and tags without changing your working tree.
 Drag the graph column separator to show more lanes.: Drag the graph column separator to show more lanes.
@@ -233,12 +252,19 @@ Example: Example
 'Example:': 'Example:'
 'Excluded paths:': 'Excluded paths:'
 Exporting patch…: Exporting patch…
+External: External
+External Diff: External Diff
+External Merge: External Merge
+External Tools: External Tools
+External diff tool: External diff tool
+External merge tool: External merge tool
 Fast-Forward: Fast-Forward
 Fast-Forward Merge: Fast-Forward Merge
 Fast-forward can move the current branch to the selected commit.: Fast-forward can move the current branch to the selected commit.
 Fast-forward is unavailable for the selected commit.: Fast-forward is unavailable for the selected commit.
 ? Fast-forward when possible. Otherwise create a merge commit. Uncommitted changes stay when incoming commits do not touch those files.
 : Fast-forward when possible. Otherwise create a merge commit. Uncommitted changes stay when incoming commits do not touch those files.
+Favorites: Favorites
 Fetch: Fetch
 'Fetch From:': 'Fetch From:'
 Fetch Only: Fetch Only
@@ -255,6 +281,11 @@ Finish: Finish
 ? First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
 : First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
 Focus a text field; Cut and Copy require selected text: Focus a text field; Cut and Copy require selected text
+Force Push: Force Push
+Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.: Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.
+Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.: Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.
+Force push with lease: Force push with lease
+Force push with lease (overwrite %{oid}): Force push with lease (overwrite %{oid})
 Format Patch: Format Patch
 'Found repositories (selected ones will be remembered):': 'Found repositories (selected ones will be remembered):'
 'Full Name:': 'Full Name:'
@@ -279,6 +310,7 @@ Graph connections are hidden while filtering: Graph connections are hidden while
 Group added: Group added
 Group deleted: Group deleted
 Group name: Group name
+Group order updated: Group order updated
 Group renamed: Group renamed
 HEAD is already at the selected commit.: HEAD is already at the selected commit.
 Here you can edit the Git settings for the repository. The default settings can be found in the Preferences.: Here you can edit the Git settings for the repository. The default settings can be found in the Preferences.
@@ -296,11 +328,16 @@ Ignore selected files: Ignore selected files
 Ignore whitespace: Ignore whitespace
 Ignore…: Ignore…
 Include Submodules: Include Submodules
+'Include nested submodules (--recursive)': 'Include nested submodules (--recursive)'
 Include the current branch name: Include the current branch name
 Include tracked remote branches: Include tracked remote branches
 Include untracked files: Include untracked files
 Information: Information
+Init: Init
+Initialize and update all submodules in this repository: Initialize and update all submodules in this repository
 Initialize new submodules: Initialize new submodules
+Initialize the selected submodule in Git config: Initialize the selected submodule in Git config
+Initializing submodule…: Initializing submodule…
 Interface: Interface
 'Interface style:': 'Interface style:'
 Journal: Journal
@@ -327,6 +364,7 @@ Loading remotes…: Loading remotes…
 Loading repository settings…: Loading repository settings…
 Loading repository…: Loading repository…
 Loading stashes…: Loading stashes…
+Loading submodules…: Loading submodules…
 Loading…: Loading…
 Local Branches: Local Branches
 Local Branches (1): Local Branches (1)
@@ -354,10 +392,12 @@ Merging…: Merging…
 Modern: Modern
 Modified: Modified
 More: More
+Move Down: Move Down
 Move HEAD to the selected commit. Choose what to update in the index and working tree.: Move HEAD to the selected commit. Choose what to update in the index and working tree.
 Move HEAD to the tagged commit when it is a descendant of HEAD: Move HEAD to the tagged commit when it is a descendant of HEAD
 Move HEAD, the index and the working tree to the selected commit.: Move HEAD, the index and the working tree to the selected commit.
 Move To: Move To
+Move Up: Move Up
 Move the current branch to the selected branch’s commit without creating a merge commit.: Move the current branch to the selected branch’s commit without creating a merge commit.
 Move the current branch to the selected commit when it is a descendant of HEAD.: Move the current branch to the selected commit when it is a descendant of HEAD.
 Move the current branch to the selected commit without creating a merge commit.: Move the current branch to the selected commit without creating a merge commit.
@@ -380,35 +420,56 @@ No previously used repositories. Open or clone a repository first.: No previousl
 No provider presets: No provider presets
 No repository: No repository
 No saved stashes: No saved stashes
+No submodules registered in this repository.: No submodules registered in this repository.
+Non-fast-forward pushes always require review.: Non-fast-forward pushes always require review.
+'Non-fast-forward: %{remote}/%{target} is at %{oid}.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}.'
+'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.'
 Not available: Not available
 Not implemented yet: Not implemented yet
 Not yet verified: Not yet verified
 'Off': 'Off'
 On the commit message, show input and output tokens for the last generation and the total for this session.: On the commit message, show input and output tokens for the last generation and the total for this session.
 One pattern per line. Matching files are left out.: One pattern per line. Matching files are left out.
+Only available when pushing this commit requires rewriting the reviewed remote branch.: Only available when pushing this commit requires rewriting the reviewed remote branch.
+Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.: Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.
 Only obsolete administrative metadata is removed; working directories are not deleted.: Only obsolete administrative metadata is removed; working directories are not deleted.
 Open: Open
 Open File: Open File
+Open Worktree: Open Worktree
+Open Worktree…: Open Worktree…
 Open a repository and wait for the current operation: Open a repository and wait for the current operation
 Open a repository and wait until its history is loaded: Open a repository and wait until its history is loaded
 Open and refresh a repository with commits; wait for the current operation: Open and refresh a repository with commits; wait for the current operation
 Open and refresh a repository; wait for the current operation: Open and refresh a repository; wait for the current operation
 Open directory chooser: Open directory chooser
+Open in External Diff Tool: Open in External Diff Tool
+Open in External Merge Tool: Open in External Merge Tool
+Open in New Window: Open in New Window
 Open in Terminal: Open in Terminal
 Open repository: Open repository
 Open the history of the current branch: Open the history of the current branch
 Open the history of this file: Open the history of this file
+Open the selected submodule as a repository: Open the selected submodule as a repository
+Open this conflict in the configured external merge tool.: Open this conflict in the configured external merge tool.
 OpenAI API: OpenAI API
 OpenAI-compatible API or local server: OpenAI-compatible API or local server
-Opening an external terminal is not implemented yet: Opening an external terminal is not implemented yet
+Opening external diff tool…: Opening external diff tool…
+Opening external merge tool…: Opening external merge tool…
+Opening terminal…: Opening terminal…
+Opening will add and open this worktree in the repository list.: Opening will add and open this worktree in the repository list.
+Opening will switch the active repository to this worktree.: Opening will switch the active repository to this worktree.
 Operation failed: Operation failed
 Operation failed; inspect the current state before retrying: Operation failed; inspect the current state before retrying
 Operation in progress…: Operation in progress…
+Optional: Optional
 Optional for local servers: Optional for local servers
 Optional stash message: Optional stash message
 Options: Options
 Ours: Ours
 Ours deleted this file. Confirm to remove it and stage the deletion.: Ours deleted this file. Confirm to remove it and stage the deletion.
+Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.: Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.
+Overwrite %{remote}/%{target} only if it is still at %{oid} (--force-with-lease).: Overwrite %{remote}/%{target} only if it is still at %{oid} (--force-with-lease).
+Overwrite %{upstream} only if it is still at %{oid} (--force-with-lease).: Overwrite %{upstream} only if it is still at %{oid} (--force-with-lease).
 'Parent Directory:': 'Parent Directory:'
 'Parent: none (root or shallow boundary)': 'Parent: none (root or shallow boundary)'
 Patch export failed: Patch export failed
@@ -416,6 +477,9 @@ Patch exported to %{path}: Patch exported to %{path}
 'Patch size:': 'Patch size:'
 Path: Path
 'Path to Git executable:': 'Path to Git executable:'
+'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}': 'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}'
+'Placeholders: ${leftFile}, ${rightFile}': 'Placeholders: ${leftFile}, ${rightFile}'
+'Path:': 'Path:'
 Plain child: Plain child
 Pop: Pop
 Preview changes: Preview changes
@@ -517,18 +581,25 @@ Repository unmarked as a favorite: Repository unmarked as a favorite
 Reset: Reset
 Reset Advanced: Reset Advanced
 Reset Advanced…: Reset Advanced…
+Reset Gitlink: Reset Gitlink
+Reset Gitlink…: Reset Gitlink…
+'Reset gitlink for %{path} to HEAD?': 'Reset gitlink for %{path} to HEAD?'
 Reset requires an existing HEAD, fresh repository data and no operation in progress: Reset requires an existing HEAD, fresh repository data and no operation in progress
 'Reset to defaults: discard repository overrides and use the settings from Preferences': 'Reset to defaults: discard repository overrides and use the settings from Preferences'
+Reset the selected submodule gitlink and checkout to HEAD: Reset the selected submodule gitlink and checkout to HEAD
 Reset will discard any staged and unstaged changes unless you save them.: Reset will discard any staged and unstaged changes unless you save them.
 Resetting HEAD…: Resetting HEAD…
+Resetting submodule gitlink…: Resetting submodule gitlink…
 Reset…: Reset…
 Resolve: Resolve
 Resolve all conflicts before saving and staging the file.: Resolve all conflicts before saving and staging the file.
 Resolve conflicts and refresh the working tree: Resolve conflicts and refresh the working tree
+Resolve this conflict using the configured external merge tool: Resolve this conflict using the configured external merge tool
 Restore all confirmation dialogs: Restore all confirmation dialogs
 Restore staged state: Restore staged state
 Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.: Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.
 Restored: Restored
+Restores the recorded gitlink in the index and checks out that commit in the submodule. Uncommitted files inside the submodule are not overwritten.: Restores the recorded gitlink in the index and checks out that commit in the submodule. Uncommitted files inside the submodule are not overwritten.
 Retry: Retry
 Return to Merge: Return to Merge
 Revert: Revert
@@ -547,6 +618,7 @@ Save URLs: Save URLs
 Save and stage the resolved file.: Save and stage the resolved file.
 Save local changes for later: Save local changes for later
 Save new stash…: Save new stash…
+Save or discard Conflict Solver edits before opening an external merge tool.: Save or discard Conflict Solver edits before opening an external merge tool.
 Save staged and unstaged changes for later.: Save staged and unstaged changes for later.
 Save the API key and model in the OS credential manager: Save the API key and model in the OS credential manager
 Save the result or undo manual edits to return to block selection.: Save the result or undo manual edits to return to block selection.
@@ -571,9 +643,12 @@ Select a repository-local remote with standard fetch destinations and confirm re
 Select a single file and wait for the working tree to be current: Select a single file and wait for the working tree to be current
 Select a staged file after refreshing: Select a staged file after refreshing
 Select a stash to confirm deletion: Select a stash to confirm deletion
+Select a submodule first: Select a submodule first
 Select a suitable file after refreshing; conflicts must be resolved outside SannyGit: Select a suitable file after refreshing; conflicts must be resolved outside SannyGit
 Select all visible changes in this repository: Select all visible changes in this repository
 Select an editable repository-local remote: Select an editable repository-local remote
+Select an initialized submodule: Select an initialized submodule
+Select an uninitialized submodule: Select an uninitialized submodule
 Select and preview a stash; applying requires a clean working tree.: Select and preview a stash; applying requires a clean working tree.
 Select another branch while a current HEAD is available: Select another branch while a current HEAD is available
 Select files from one folder to use a pattern: Select files from one folder to use a pattern
@@ -639,6 +714,12 @@ Stop Tracking…: Stop Tracking…
 Store API key and model securely: Store API key and model securely
 Store this message on the selected stash: Store this message on the selected stash
 'Submodule handling*:': 'Submodule handling*:'
+Submodule added: Submodule added
+Submodule gitlink reset: Submodule gitlink reset
+Submodule initialized: Submodule initialized
+Submodules: Submodules
+Submodules updated: Submodules updated
+Switch back to this file's repository to open an external merge tool.: Switch back to this file's repository to open an external merge tool.
 Switch back to this file's repository to save and stage it.: Switch back to this file's repository to save and stage it.
 Switch to a local branch, create a tracking branch, or check out without creating a branch.: Switch to a local branch, create a tracking branch, or check out without creating a branch.
 Switch to the new branch: Switch to the new branch
@@ -662,6 +743,8 @@ The selected branch must have a tracked branch: The selected branch must have a 
 The selected lines are removed from the working tree. Other changes in the file stay.: The selected lines are removed from the working tree. Other changes in the file stay.
 The source remote is no longer configured: The source remote is no longer configured
 Theirs: Theirs
+This branch is already checked out in another worktree.: This branch is already checked out in another worktree.
+This branch is checked out in another worktree and cannot be deleted.: This branch is checked out in another worktree and cannot be deleted.
 This commit cannot be pushed without rewriting the remote branch.: This commit cannot be pushed without rewriting the remote branch.
 This commit is not on the current branch.: This commit is not on the current branch.
 This file has no editable text. Use Take Ours or Take Theirs from the file menu.: This file has no editable text. Use Take Ours or Take Theirs from the file menu.
@@ -675,18 +758,24 @@ Today: Today
 Tracked or matching branch: Tracked or matching branch
 Tree child: Tree child
 Type changed: Type changed
+'URL:': 'URL:'
 Ungrouped: Ungrouped
 Unified: Unified
 Unified diff from the first commit to the second: Unified diff from the first commit to the second
+Uninitialized: Uninitialized
 Unresolved conflicts: Unresolved conflicts
 Unstage: Unstage
 Unstage the selected files; preserve working-tree contents: Unstage the selected files; preserve working-tree contents
 Unstage this file (preserve working-tree contents): Unstage this file (preserve working-tree contents)
 Untracked or ignored files in the way may be overwritten or removed.: Untracked or ignored files in the way may be overwritten or removed.
+Update: Update
+Update All: Update All
 Update existing and fetch new tags: Update existing and fetch new tags
 Update registered submodules: Update registered submodules
+Update the selected submodule to its recorded commit: Update the selected submodule to its recorded commit
 Updating .gitignore…: Updating .gitignore…
 Updating remote configuration…: Updating remote configuration…
+Updating submodules…: Updating submodules…
 Use ? for one character or * for any number of characters in this folder.: Use ? for one character or * for any number of characters in this folder.
 Use Discard to restore the pre-merge version of this file: Use Discard to restore the pre-merge version of this file
 Use Staged only when opening or staging files: Use Staged only when opening or staging files
@@ -702,6 +791,8 @@ Warnings and errors: Warnings and errors
 What do you want to do?: What do you want to do?
 What is sent when you generate a commit message.: What is sent when you generate a commit message.
 Working Tree: Working Tree
+'Worktree:': 'Worktree:'
+'Worktree: %{path}': 'Worktree: %{path}'
 Worktrees updated: Worktrees updated
 Yesterday: Yesterday
 Your changes in Conflict Solver will be lost.: Your changes in Conflict Solver will be lost.
@@ -714,6 +805,16 @@ branch:
   create: Create…
   delete: Delete…
   fast_forward: Fast-Forward Merge
+  git_flow: Git-Flow…
+  git_flow_configure: Configure…
+  git_flow_finish_feature: Finish Feature…
+  git_flow_finish_hotfix: Finish Hotfix…
+  git_flow_finish_release: Finish Release…
+  git_flow_integrate_develop: Integrate Develop…
+  git_flow_start_feature: Start Feature…
+  git_flow_start_hotfix: Start Hotfix…
+  git_flow_start_release: Start Release…
+  git_flow_start_support: Start Support Branch…
   log: Log
   merge: Merge Branch…
   merge_picker: Merge…
@@ -739,12 +840,24 @@ help:
 local:
   commit: Commit
   discard: Discard…
+  lfs_install: 'LFS: Install…'
+  lfs_lock: 'LFS: Lock'
+  lfs_prune: 'LFS: Prune…'
+  lfs_track: 'LFS: Track…'
+  lfs_unlock: 'LFS: Unlock'
   stage: Stage
   stashes: Stashes…
   unstage: Unstage
 menu:
   blame: Blame…
   edit_git_config: Edit Git Config
+  git_flow: Git-Flow
+  lfs: LFS
+  lfs_install: Install…
+  lfs_lock: Lock
+  lfs_prune: Prune…
+  lfs_track: Track…
+  lfs_unlock: Unlock
   repository_config: Repository…
   review: Review…
   user_config: User…
@@ -769,6 +882,11 @@ remote:
   push: Push…
   push_tag: Push Selected Tag…
 remote repository: remote repository
+'remote %{name} repository': 'remote %{name} repository'
+'Push local commits to the %{repository}, then pull possible remote changes (fast-forward only).': 'Push local commits to the %{repository}, then pull possible remote changes (fast-forward only).'
+'Fetch branches and tags from the %{repository}.': 'Fetch branches and tags from the %{repository}.'
+'Pull remote commits from the %{repository} into the current branch.': 'Pull remote commits from the %{repository} into the current branch.'
+'Push local commits to the %{repository}.': 'Push local commits to the %{repository}.'
 repository:
   add_group: Add Group…
   add_or_create: Add or Create…
@@ -784,6 +902,7 @@ repository:
   remove_worktree: Remove Worktree…
   search: Search for Repositories…
   settings: Settings…
+  submodules: Submodules…
 select a commit: select a commit
 selected remote: selected remote
 shortcut_category:
@@ -800,6 +919,18 @@ tools:
   dark_theme: Dark Theme
   light_theme: Light Theme
   preferences: Preferences…
+toolbar:
+  pull: Pull
+  sync: Sync
+  push: Push
+  stage: Stage
+  unstage: Unstage
+  discard: Discard
+  stash: Stash
+  log: Log
+  merge: Merge
+  rebase: Rebase
+  settings: Settings
 view:
   refresh: Refresh
 window:
@@ -810,3 +941,216 @@ window:
 ★: ★
 ✓  Amend: ✓  Amend
 ✓  Commit: ✓  Commit
+Add the pattern to .gitattributes using git lfs track: Add the pattern to .gitattributes using git lfs track
+Configure Git LFS filters and hooks locally for this repository (git lfs install --local): Configure Git LFS filters and hooks locally for this repository (git lfs install --local)
+Downloaded: Downloaded
+Enter a file path or pattern to track with Git LFS.: Enter a file path or pattern to track with Git LFS.
+Filters configured: Filters configured
+Filters not configured: Filters not configured
+Git LFS: Git LFS
+Git LFS installed: Git LFS installed
+Git LFS installed in repository: Git LFS installed in repository
+Git LFS is not installed or not available in PATH.: Git LFS is not installed or not available in PATH.
+Git LFS pattern tracked: Git LFS pattern tracked
+Git LFS pattern untracked: Git LFS pattern untracked
+Inspect Git LFS status and manage tracked file patterns for this repository.: Inspect Git LFS status and manage tracked file patterns for this repository.
+Install Git LFS on this system to configure repository filters: Install Git LFS on this system to configure repository filters
+Install Git LFS on this system to edit tracked patterns: Install Git LFS on this system to edit tracked patterns
+Install Git LFS on this system to track patterns: Install Git LFS on this system to track patterns
+Install Git LFS to inspect LFS status and tracked objects.: Install Git LFS to inspect LFS status and tracked objects.
+Install Local: Install Local
+Installing Git LFS in repository…: Installing Git LFS in repository…
+Invalid Git LFS tracking pattern.: Invalid Git LFS tracking pattern.
+'LFS Status (%{count})': 'LFS Status (%{count})'
+Loading Git LFS status…: Loading Git LFS status…
+No Git LFS objects tracked in HEAD.: No Git LFS objects tracked in HEAD.
+No Git LFS tracking patterns configured.: No Git LFS tracking patterns configured.
+No pending Git LFS changes.: No pending Git LFS changes.
+Open Git LFS and prefill a tracking pattern for this file: Open Git LFS and prefill a tracking pattern for this file
+'Pattern:': 'Pattern:'
+Pointer: Pointer
+Refresh: Refresh
+Reload Git LFS status and patterns: Reload Git LFS status and patterns
+Remove the selected Git LFS pattern from .gitattributes: Remove the selected Git LFS pattern from .gitattributes
+Select a tracked pattern first: Select a tracked pattern first
+Track Pattern: Track Pattern
+Track pattern: Track pattern
+Track with Git LFS…: Track with Git LFS…
+'Tracked Files (%{count})': 'Tracked Files (%{count})'
+Tracked patterns: Tracked patterns
+Tracking Git LFS pattern…: Tracking Git LFS pattern…
+Untrack Selected: Untrack Selected
+Untracking Git LFS pattern…: Untracking Git LFS pattern…
+lockable: lockable
+'Base branch: %{branch}': 'Base branch: %{branch}'
+Commit or stash local changes before finishing a Git-Flow branch.: Commit or stash local changes before finishing a Git-Flow branch.
+Configure: Configure
+Configuring Git-Flow…: Configuring Git-Flow…
+Create an initial commit before initializing Git-Flow in this repository.: Create an initial commit before initializing Git-Flow in this repository.
+Create version tag: Create version tag
+Delete branch after finishing: Delete branch after finishing
+'Development:': 'Development:'
+Enter a branch name.: Enter a branch name.
+Enter names for both production and development branches.: Enter names for both production and development branches.
+Feature: Feature
+'Feature prefix:': 'Feature prefix:'
+Feature, release, and hotfix prefixes must be distinct.: Feature, release, and hotfix prefixes must be distinct.
+'Finish (%{count})': 'Finish (%{count})'
+Finish Branch: Finish Branch
+Finishing Git-Flow branch…: Finishing Git-Flow branch…
+Git-Flow: Git-Flow
+Git-Flow branch started: Git-Flow branch started
+Git-Flow configured: Git-Flow configured
+Git-Flow is not initialized in this repository.: Git-Flow is not initialized in this repository.
+Hotfix: Hotfix
+'Hotfix prefix:': 'Hotfix prefix:'
+Initialize Git-Flow: Initialize Git-Flow
+Initialize Git-Flow in the Configure tab first.: Initialize Git-Flow in the Configure tab first.
+Initialize Git-Flow in this repository first.: Initialize Git-Flow in this repository first.
+Invalid Git-Flow branch name.: Invalid Git-Flow branch name.
+Invalid development branch name.: Invalid development branch name.
+Invalid production branch name.: Invalid production branch name.
+Invalid version tag name.: Invalid version tag name.
+Invalid version tag prefix.: Invalid version tag prefix.
+Loading Git-Flow configuration…: Loading Git-Flow configuration…
+Manage feature, release, and hotfix branches using Git-Flow conventions.: Manage feature, release, and hotfix branches using Git-Flow conventions.
+'New branch: %{branch}': 'New branch: %{branch}'
+'New branch: %{prefix}<name>': 'New branch: %{prefix}<name>'
+No active Git-Flow branches.: No active Git-Flow branches.
+Open the Configure tab to initialize Git-Flow before starting branches.: Open the Configure tab to initialize Git-Flow before starting branches.
+Production and development branch names must be different.: Production and development branch names must be different.
+'Production:': 'Production:'
+'Production: %{master} · Development: %{develop}': 'Production: %{master} · Development: %{develop}'
+Release: Release
+'Release prefix:': 'Release prefix:'
+Reload Git-Flow configuration and active branches: Reload Git-Flow configuration and active branches
+Save Configuration: Save Configuration
+Saved to repository-local Git config. Missing production or development branches are created locally.: Saved to repository-local Git config. Missing production or development branches are created locally.
+Select an active Git-Flow branch to finish.: Select an active Git-Flow branch to finish.
+Start: Start
+Start Feature: Start Feature
+Start Hotfix: Start Hotfix
+Start Release: Start Release
+Starting Git-Flow branch…: Starting Git-Flow branch…
+'Tag prefix:': 'Tag prefix:'
+'Type:': 'Type:'
+Version tags apply to release and hotfix branches: Version tags apply to release and hotfix branches
+current: current
+'(None)': '(None)'
+'Base branch:': 'Base branch:'
+Check out a feature branch before integrating develop.: Check out a feature branch before integrating develop.
+Commit or stash local changes before integrating develop.: Commit or stash local changes before integrating develop.
+Configure Git-Flow in this repository first.: Configure Git-Flow in this repository first.
+Configure how your feature, release and hotfix branches should be named.: Configure how your feature, release and hotfix branches should be named.
+Configure the branch naming scheme: Configure the branch naming scheme
+Configure…: Configure…
+Create an initial commit before configuring Git-Flow in this repository.: Create an initial commit before configuring Git-Flow in this repository.
+Create and switch to a new feature branch.: Create and switch to a new feature branch.
+Create and switch to a new hotfix branch from the master branch.: Create and switch to a new hotfix branch from the master branch.
+Create and switch to a new release branch from the develop branch.: Create and switch to a new release branch from the develop branch.
+Create and switch to a new support branch from a base revision.: Create and switch to a new support branch from a base revision.
+'Develop Branch:': 'Develop Branch:'
+Enter a main development branch name.: Enter a main development branch name.
+Enter a valid base branch, tag, or commit.: Enter a valid base branch, tag, or commit.
+Enter names for both Master and Develop branches.: Enter names for both Master and Develop branches.
+'Feature Branches:': 'Feature Branches:'
+Feature, release, hotfix, and support prefixes must be distinct.: Feature, release, hotfix, and support prefixes must be distinct.
+Finish Feature: Finish Feature
+Finish Hotfix: Finish Hotfix
+Finish Release: Finish Release
+Finish the selected Git-Flow branch.: Finish the selected Git-Flow branch.
+Full (feature, release, hotfix, support branches): Full (feature, release, hotfix, support branches)
+'Full · Develop: %{develop} · Master: %{master}': 'Full · Develop: %{develop} · Master: %{master}'
+'Git-Flow Type:': 'Git-Flow Type:'
+'Hot-Fix Branches:': 'Hot-Fix Branches:'
+If merge conflicts occur, resolve them in Conflict Solver and commit.: If merge conflicts occur, resolve them in Conflict Solver and commit.
+Integrate: Integrate
+Integrate Develop: Integrate Develop
+Integrating develop into feature branch…: Integrating develop into feature branch…
+Invalid develop branch name.: Invalid develop branch name.
+Invalid main development branch name.: Invalid main development branch name.
+Invalid master branch name.: Invalid master branch name.
+Invalid remote name.: Invalid remote name.
+Light (just feature branches): Light (just feature branches)
+'Light · Main Development Branch: %{develop}': 'Light · Main Development Branch: %{develop}'
+'Main Development Branch:': 'Main Development Branch:'
+'Master Branch:': 'Master Branch:'
+Master and Develop branch names must be different.: Master and Develop branch names must be different.
+"Merge '%{source}' into '%{target}'.": "Merge '%{source}' into '%{target}'."
+"Merge into '%{develop}'.": "Merge into '%{develop}'."
+"Merge into '%{master}' and '%{develop}'.": "Merge into '%{master}' and '%{develop}'."
+Merge the development branch into the current feature branch.: Merge the development branch into the current feature branch.
+Merge the feature branch back into the development branch.: Merge the feature branch back into the development branch.
+Merge the hotfix branch into master and develop, with an optional version tag.: Merge the hotfix branch into master and develop, with an optional version tag.
+Merge the release branch into master and develop, with an optional version tag.: Merge the release branch into master and develop, with an optional version tag.
+OK: OK
+'Prefix for Feature Branches:': 'Prefix for Feature Branches:'
+Prefixes: Prefixes
+'Release Branches:': 'Release Branches:'
+Reset to Defaults: Reset to Defaults
+Start Support Branch: Start Support Branch
+'Start from:': 'Start from:'
+Start, integrate, finish, or configure Git-Flow branches.: Start, integrate, finish, or configure Git-Flow branches.
+Support: Support
+'Support Branches:': 'Support Branches:'
+Support branch started: Support branch started
+Support branches cannot be finished through Git-Flow.: Support branches cannot be finished through Git-Flow.
+Switch Git-Flow to Full mode in Configure… to finish release or hotfix branches.: Switch Git-Flow to Full mode in Configure… to finish release or hotfix branches.
+Switch Git-Flow to Full mode in Configure… to start a support branch.: Switch Git-Flow to Full mode in Configure… to start a support branch.
+Switch Git-Flow to Full mode in Configure… to use release, hotfix, or support branches.: Switch Git-Flow to Full mode in Configure… to use release, hotfix, or support branches.
+'Tag name:': 'Tag name:'
+'Version Tags:': 'Version Tags:'
+Add matching files to .gitattributes so Git LFS manages them.: Add matching files to .gitattributes so Git LFS manages them.
+"All '%{pattern}' files": "All '%{pattern}' files"
+Also prune recent objects (--recent): Also prune recent objects (--recent)
+Calculating prunable Git LFS objects…: Calculating prunable Git LFS objects…
+Configure Git LFS filters and hooks locally for this repository: Configure Git LFS filters and hooks locally for this repository
+Configure Git LFS filters and hooks locally for this repository.: Configure Git LFS filters and hooks locally for this repository.
+Contact the remote LFS server to verify every object before removing its local copy: Contact the remote LFS server to verify every object before removing its local copy
+'Custom pattern:': 'Custom pattern:'
+Delete old and unreferenced Git LFS objects from local storage: Delete old and unreferenced Git LFS objects from local storage
+Delete old and unreferenced Git LFS objects from local storage.: Delete old and unreferenced Git LFS objects from local storage.
+Force overwrite existing hooks (--force): Force overwrite existing hooks (--force)
+Git LFS file locked: Git LFS file locked
+Git LFS file unlocked: Git LFS file unlocked
+Git LFS objects pruned: Git LFS objects pruned
+Install: Install
+Install Git LFS: Install Git LFS
+Install Git LFS in this repository first (Local → LFS → Install…): Install Git LFS in this repository first (Local → LFS → Install…)
+Install…: Install…
+Invalid file path for Git LFS operation.: Invalid file path for Git LFS operation.
+LFS: LFS
+Leave LFS files as pointers on checkout until explicitly pulled: Leave LFS files as pointers on checkout until explicitly pulled
+Lock: Lock
+Lock selected files on the Git LFS server: Lock selected files on the Git LFS server
+Lockable (mark matching files read-only until locked): Lockable (mark matching files read-only until locked)
+'Locked %{count} files in Git LFS': 'Locked %{count} files in Git LFS'
+Locking files in Git LFS…: Locking files in Git LFS…
+No old Git LFS objects to prune.: No old Git LFS objects to prune.
+"Only '%{path}'": "Only '%{path}'"
+Open a repository first: Open a repository first
+Pass --lockable so Git LFS marks matching files read-only until you lock them: Pass --lockable so Git LFS marks matching files read-only until you lock them
+Prune: Prune
+Prune Git LFS: Prune Git LFS
+Prune recent local LFS objects instead of keeping the recent retention window: Prune recent local LFS objects instead of keeping the recent retention window
+Prune…: Prune…
+Pruning local Git LFS objects…: Pruning local Git LFS objects…
+Refresh the working tree before locking files: Refresh the working tree before locking files
+Refresh the working tree before unlocking files: Refresh the working tree before unlocking files
+Replace existing Git hooks with Git LFS hooks if they already exist: Replace existing Git hooks with Git LFS hooks if they already exist
+Run git lfs prune to remove old local LFS objects: Run git lfs prune to remove old local LFS objects
+Select a file pattern to add to .gitattributes using git lfs track.: Select a file pattern to add to .gitattributes using git lfs track.
+Select one or more files in Changes to lock: Select one or more files in Changes to lock
+Select one or more tracked files in Changes to unlock: Select one or more tracked files in Changes to unlock
+'Selected files (%{count})': 'Selected files (%{count})'
+Selected files are already locked: Selected files are already locked
+Skip smudge filter (--skip-smudge): Skip smudge filter (--skip-smudge)
+Track: Track
+Track selected files or pattern with Git LFS: Track selected files or pattern with Git LFS
+Track with Git LFS: Track with Git LFS
+Track…: Track…
+Unlock: Unlock
+Unlock selected files on the Git LFS server: Unlock selected files on the Git LFS server
+'Unlocked %{count} files in Git LFS': 'Unlocked %{count} files in Git LFS'
+Unlocking files in Git LFS…: Unlocking files in Git LFS…
+Verify objects exist on remote before deleting (--verify-remote): Verify objects exist on remote before deleting (--verify-remote)

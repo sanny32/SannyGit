@@ -1,7 +1,11 @@
 use super::{SannyGitApp, WorkerResult};
 use crate::{
+    external_tools::{self, DiffTarget},
     git,
+    gitflow::{self, FinishOptions, FinishOutcome, FlowKind, GitFlowConfig, GitFlowState},
+    lfs::{self, InstallOptions, LfsAvailability, LfsOverview, PruneOptions, TrackOptions},
     repository::{self, Preferences, SearchResult, Settings, Worktree},
+    submodules::{self, Submodule},
 };
 use std::{
     collections::HashMap,
@@ -33,6 +37,40 @@ struct WorktreeAvailability {
     result: Result<(bool, bool), String>,
 }
 
+struct GitFlowAvailability {
+    path: String,
+    result: Result<GitFlowState, String>,
+}
+
+struct LfsAvailabilityUpdate {
+    path: String,
+    result: Result<LfsAvailability, String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LfsDialogKind {
+    Install,
+    Track,
+    Prune,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LfsTrackMode {
+    Extension,
+    SelectedPaths,
+    #[default]
+    Custom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GitFlowDialogKind {
+    Overview,
+    Configure,
+    Start(FlowKind),
+    IntegrateDevelop,
+    Finish(FlowKind),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
     Group,
@@ -44,6 +82,9 @@ pub enum Dialog {
     Worktrees,
     AddWorktree,
     Prune,
+    Submodules,
+    Lfs(LfsDialogKind),
+    GitFlow(GitFlowDialogKind),
     Settings,
     CloseRepository,
     RemoveRepository,
@@ -53,6 +94,12 @@ pub struct RepositoryManager {
     availability_receiver: Option<Receiver<WorktreeAvailability>>,
     availability_checked: Option<Instant>,
     pub worktree_availability: Option<(String, bool, bool)>,
+    lfs_availability_receiver: Option<Receiver<LfsAvailabilityUpdate>>,
+    lfs_availability_checked: Option<Instant>,
+    pub lfs_availability: Option<(String, LfsAvailability)>,
+    gitflow_availability_receiver: Option<Receiver<GitFlowAvailability>>,
+    gitflow_availability_checked: Option<Instant>,
+    pub gitflow_availability: Option<(String, GitFlowState)>,
     pub hosting: HashMap<String, crate::clone_source::Provider>,
     hosting_checked: HashMap<String, Instant>,
     hosting_receiver: Option<Receiver<HostingUpdate>>,
@@ -88,6 +135,37 @@ pub struct RepositoryManager {
     pub worktree_new_branch: bool,
     pub confirm_remove: bool,
     pub prune_preview: Option<String>,
+    pub submodules: Vec<Submodule>,
+    pub submodules_loaded: bool,
+    pub selected_submodule: Option<String>,
+    pub submodule_url: String,
+    pub submodule_path: String,
+    pub submodule_branch: String,
+    pub submodule_recursive: bool,
+    pub confirm_reset_submodule: bool,
+    pub lfs_overview: Option<LfsOverview>,
+    pub lfs_loaded: bool,
+    pub selected_lfs_pattern: Option<String>,
+    pub lfs_pattern_input: String,
+    pub lfs_install_force: bool,
+    pub lfs_install_skip_smudge: bool,
+    pub lfs_track_paths: Vec<String>,
+    pub lfs_track_extension: Option<String>,
+    pub lfs_track_mode: LfsTrackMode,
+    pub lfs_track_lockable: bool,
+    pub lfs_prune_recent: bool,
+    pub lfs_prune_verify_remote: bool,
+    pub lfs_prune_preview: Option<String>,
+    pub lfs_prune_loaded: bool,
+    pub gitflow_state: Option<GitFlowState>,
+    pub gitflow_loaded: bool,
+    pub gitflow_config_draft: GitFlowConfig,
+    pub gitflow_start_name: String,
+    pub gitflow_support_base: String,
+    pub gitflow_selected_branch: Option<String>,
+    pub gitflow_finish_delete: bool,
+    pub gitflow_finish_create_tag: bool,
+    pub gitflow_finish_tag_name: String,
     pub settings: Option<Settings>,
     pub cancel: Option<Arc<AtomicBool>>,
 }
@@ -97,6 +175,12 @@ impl Default for RepositoryManager {
             availability_receiver: None,
             availability_checked: None,
             worktree_availability: None,
+            lfs_availability_receiver: None,
+            lfs_availability_checked: None,
+            lfs_availability: None,
+            gitflow_availability_receiver: None,
+            gitflow_availability_checked: None,
+            gitflow_availability: None,
             hosting: HashMap::new(),
             hosting_checked: HashMap::new(),
             hosting_receiver: None,
@@ -131,6 +215,37 @@ impl Default for RepositoryManager {
             worktree_new_branch: false,
             confirm_remove: false,
             prune_preview: None,
+            submodules: Vec::new(),
+            submodules_loaded: false,
+            selected_submodule: None,
+            submodule_url: String::new(),
+            submodule_path: String::new(),
+            submodule_branch: String::new(),
+            submodule_recursive: true,
+            confirm_reset_submodule: false,
+            lfs_overview: None,
+            lfs_loaded: false,
+            selected_lfs_pattern: None,
+            lfs_pattern_input: String::new(),
+            lfs_install_force: false,
+            lfs_install_skip_smudge: false,
+            lfs_track_paths: Vec::new(),
+            lfs_track_extension: None,
+            lfs_track_mode: LfsTrackMode::Custom,
+            lfs_track_lockable: false,
+            lfs_prune_recent: false,
+            lfs_prune_verify_remote: false,
+            lfs_prune_preview: None,
+            lfs_prune_loaded: false,
+            gitflow_state: None,
+            gitflow_loaded: false,
+            gitflow_config_draft: GitFlowConfig::default(),
+            gitflow_start_name: String::new(),
+            gitflow_support_base: String::new(),
+            gitflow_selected_branch: None,
+            gitflow_finish_delete: true,
+            gitflow_finish_create_tag: true,
+            gitflow_finish_tag_name: String::new(),
             settings: None,
             cancel: None,
         }
@@ -150,8 +265,11 @@ pub enum Job {
     NewWindow,
     NewRepositoryWindow(String),
     Reveal(String),
+    OpenInTerminal(String),
     OpenFile(PathBuf),
     RevealFile(PathBuf),
+    ExternalDiff(DiffTarget),
+    ExternalMerge(String),
     AddOrCreate(String),
     InspectClone(String),
     Clone {
@@ -173,6 +291,51 @@ pub enum Job {
     RemoveWorktree(String),
     PreviewPrune,
     Prune,
+    ListSubmodules,
+    AddSubmodule {
+        url: String,
+        path: String,
+        branch: Option<String>,
+    },
+    InitSubmodule(Option<String>),
+    UpdateSubmodule {
+        path: Option<String>,
+        init: bool,
+        recursive: bool,
+    },
+    ResetSubmoduleGitlink(String),
+    InspectLfs,
+    InstallLfs(InstallOptions),
+    TrackLfs {
+        patterns: Vec<String>,
+        options: TrackOptions,
+    },
+    UntrackLfsPattern(String),
+    LockLfs(Vec<String>),
+    UnlockLfs {
+        paths: Vec<String>,
+        force: bool,
+    },
+    PreviewLfsPrune {
+        recent: bool,
+    },
+    PruneLfs(PruneOptions),
+    InspectGitFlow,
+    ConfigureGitFlow(GitFlowConfig),
+    StartGitFlow {
+        kind: FlowKind,
+        name: String,
+    },
+    StartGitFlowSupport {
+        name: String,
+        base_ref: String,
+    },
+    IntegrateGitFlowDevelop,
+    FinishGitFlow {
+        kind: FlowKind,
+        branch: String,
+        options: FinishOptions,
+    },
     LoadSettings,
     SaveSettings(Settings),
     EditConfig {
@@ -193,11 +356,41 @@ pub enum ResultMessage {
         snapshot: Option<Result<git::Snapshot, String>>,
     },
     Prune(Result<String, String>),
+    Submodules {
+        result: Result<Vec<Submodule>, String>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        status: Option<&'static str>,
+        clear_form: bool,
+    },
+    Lfs {
+        result: Result<LfsOverview, String>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        status: Option<&'static str>,
+        clear_input: bool,
+    },
+    LfsLock {
+        result: Result<usize, String>,
+        availability: Option<LfsAvailability>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        locked: bool,
+    },
+    LfsPrunePreview(Result<String, String>),
+    LfsPruned(Result<String, String>),
+    GitFlow {
+        result: Result<Box<GitFlowState>, String>,
+        snapshot: Option<Result<git::Snapshot, String>>,
+        status: Option<String>,
+        clear_inputs: bool,
+    },
     Settings {
         result: Result<Settings, String>,
         saved: bool,
     },
     Editor(Result<(), String>),
+    ExternalMerge {
+        repository: String,
+        result: Result<Receiver<()>, String>,
+    },
 }
 
 impl SannyGitApp {
@@ -248,7 +441,7 @@ impl SannyGitApp {
             return;
         };
         let path = repository.path.clone();
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         let context = context.clone();
         let (sender, receiver) = mpsc::channel();
         self.manager.availability_checked = Some(Instant::now());
@@ -263,6 +456,247 @@ impl SannyGitApp {
             Ok(_) => self.manager.availability_receiver = Some(receiver),
             Err(error) => self.error = Some(format!("Cannot inspect worktrees: {error}")),
         }
+    }
+
+    pub(super) fn invalidate_gitflow_availability(&mut self) {
+        self.manager.gitflow_availability_receiver = None;
+        self.manager.gitflow_availability_checked = None;
+    }
+
+    pub fn current_gitflow_state(&self) -> Option<&GitFlowState> {
+        let active_path = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|repository| repository.path.as_str())?;
+        self.manager
+            .gitflow_availability
+            .as_ref()
+            .filter(|(path, _)| path == active_path)
+            .map(|(_, state)| state)
+    }
+
+    pub(super) fn update_gitflow_availability(&mut self, context: &eframe::egui::Context) {
+        if let Some(receiver) = &self.manager.gitflow_availability_receiver {
+            match receiver.try_recv() {
+                Ok(update) => {
+                    self.manager.gitflow_availability_receiver = None;
+                    if self
+                        .repositories
+                        .get(self.selected_repository)
+                        .is_some_and(|r| r.path == update.path)
+                    {
+                        match update.result {
+                            Ok(state) => {
+                                self.manager.gitflow_availability = Some((update.path, state));
+                            }
+                            Err(_) => {
+                                self.manager.gitflow_availability = None;
+                            }
+                        }
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.manager.gitflow_availability_receiver = None;
+                    self.manager.gitflow_availability = None;
+                }
+            }
+        }
+        if self.busy()
+            || self
+                .manager
+                .gitflow_availability_checked
+                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let Some(repository) = self.repositories.get(self.selected_repository) else {
+            return;
+        };
+        let path = repository.path.clone();
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let context = context.clone();
+        let (sender, receiver) = mpsc::channel();
+        self.manager.gitflow_availability_checked = Some(Instant::now());
+        if std::thread::Builder::new()
+            .name("sannygit-gitflow-availability".into())
+            .spawn(move || {
+                let result = gitflow::inspect(&git_context, std::path::Path::new(&path));
+                let _ = sender.send(GitFlowAvailability { path, result });
+                context.request_repaint();
+            })
+            .is_ok()
+        {
+            self.manager.gitflow_availability_receiver = Some(receiver);
+        }
+    }
+
+    pub(super) fn invalidate_lfs_availability(&mut self) {
+        self.manager.lfs_availability_receiver = None;
+        self.manager.lfs_availability_checked = None;
+    }
+
+    pub fn current_lfs_availability(&self) -> Option<&LfsAvailability> {
+        let active_path = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|repository| repository.path.as_str())?;
+        self.manager
+            .lfs_availability
+            .as_ref()
+            .filter(|(path, _)| path == active_path)
+            .map(|(_, availability)| availability)
+    }
+
+    pub(super) fn update_lfs_availability(&mut self, context: &eframe::egui::Context) {
+        if let Some(receiver) = &self.manager.lfs_availability_receiver {
+            match receiver.try_recv() {
+                Ok(update) => {
+                    self.manager.lfs_availability_receiver = None;
+                    if self
+                        .repositories
+                        .get(self.selected_repository)
+                        .is_some_and(|r| r.path == update.path)
+                    {
+                        match update.result {
+                            Ok(availability) => {
+                                self.manager.lfs_availability = Some((update.path, availability));
+                            }
+                            Err(_) => {
+                                self.manager.lfs_availability = None;
+                            }
+                        }
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.manager.lfs_availability_receiver = None;
+                    self.manager.lfs_availability = None;
+                }
+            }
+        }
+        if self.busy()
+            || self
+                .manager
+                .lfs_availability_checked
+                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let Some(repository) = self.repositories.get(self.selected_repository) else {
+            return;
+        };
+        let path = repository.path.clone();
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
+        let context = context.clone();
+        let (sender, receiver) = mpsc::channel();
+        self.manager.lfs_availability_checked = Some(Instant::now());
+        if std::thread::Builder::new()
+            .name("sannygit-lfs-availability".into())
+            .spawn(move || {
+                let result = lfs::availability(&git_context, std::path::Path::new(&path));
+                let _ = sender.send(LfsAvailabilityUpdate { path, result });
+                context.request_repaint();
+            })
+            .is_ok()
+        {
+            self.manager.lfs_availability_receiver = Some(receiver);
+        }
+    }
+
+    pub fn lfs_repo_configured(&self) -> bool {
+        self.current_lfs_availability()
+            .is_some_and(|availability| availability.repo_configured)
+    }
+
+    pub fn lfs_install_blocker(&self) -> Option<&'static str> {
+        if self.busy() {
+            Some("Wait for the current operation to finish")
+        } else if self.repositories.get(self.selected_repository).is_none() {
+            Some("Open a repository first")
+        } else {
+            None
+        }
+    }
+
+    pub fn lfs_track_blocker(&self) -> Option<&'static str> {
+        if let Some(reason) = self.lfs_install_blocker() {
+            return Some(reason);
+        }
+        if !self.lfs_repo_configured() {
+            return Some("Install Git LFS in this repository first (Local → LFS → Install…)");
+        }
+        None
+    }
+
+    pub fn lfs_prune_blocker(&self) -> Option<&'static str> {
+        self.lfs_track_blocker()
+    }
+
+    pub(super) fn lfs_lock_paths(&self) -> Vec<String> {
+        use crate::models::ChangeKind;
+        self.selected_change_indices()
+            .into_iter()
+            .filter_map(|index| self.changes.get(index))
+            .filter(|change| {
+                !matches!(
+                    change.kind,
+                    ChangeKind::Deleted | ChangeKind::Conflicted | ChangeKind::Ignored
+                )
+            })
+            .map(|change| change.path.clone())
+            .collect()
+    }
+
+    pub(super) fn lfs_unlock_paths(&self) -> Vec<String> {
+        use crate::models::ChangeKind;
+        let locked = self
+            .current_lfs_availability()
+            .map(|availability| &availability.locked_paths);
+        self.selected_change_indices()
+            .into_iter()
+            .filter_map(|index| self.changes.get(index))
+            .filter(|change| {
+                locked.is_some_and(|paths| paths.contains(&change.path))
+                    || !matches!(change.kind, ChangeKind::Untracked | ChangeKind::Ignored)
+            })
+            .map(|change| change.path.clone())
+            .collect()
+    }
+
+    pub fn lfs_lock_blocker(&self) -> Option<&'static str> {
+        if let Some(reason) = self.lfs_track_blocker() {
+            return Some(reason);
+        }
+        if !self.state_current {
+            return Some("Refresh the working tree before locking files");
+        }
+        let paths = self.lfs_lock_paths();
+        if paths.is_empty() {
+            return Some("Select one or more files in Changes to lock");
+        }
+        if let Some(availability) = self.current_lfs_availability() {
+            if paths
+                .iter()
+                .all(|path| availability.locked_paths.contains(path))
+            {
+                return Some("Selected files are already locked");
+            }
+        }
+        None
+    }
+
+    pub fn lfs_unlock_blocker(&self) -> Option<&'static str> {
+        if let Some(reason) = self.lfs_track_blocker() {
+            return Some(reason);
+        }
+        if !self.state_current {
+            return Some("Refresh the working tree before unlocking files");
+        }
+        if self.lfs_unlock_paths().is_empty() {
+            return Some("Select one or more tracked files in Changes to unlock");
+        }
+        None
     }
 
     pub(super) fn invalidate_repository_hosting(&mut self) {
@@ -308,7 +742,7 @@ impl SannyGitApp {
         self.manager
             .hosting_checked
             .insert(path.clone(), Instant::now());
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         if std::thread::Builder::new()
             .name("sannygit-hosting".into())
             .spawn(move || {
@@ -369,7 +803,7 @@ impl SannyGitApp {
         }
         let context = context.clone();
         let (sender, receiver) = mpsc::channel();
-        let git_context = crate::git::GitContext::new(self.preferences.git_executable.clone());
+        let git_context = git::GitContext::new(self.preferences.git_executable.clone());
         if std::thread::Builder::new()
             .name("sannygit-repository-branches".into())
             .spawn(move || {
@@ -377,7 +811,7 @@ impl SannyGitApp {
                 let updates = stale
                     .into_iter()
                     .map(|(path, generation)| BranchRead {
-                        branch: crate::git::head_branch(git, std::path::Path::new(&path)),
+                        branch: git::head_branch(git, std::path::Path::new(&path)),
                         path,
                         generation,
                     })
@@ -507,7 +941,7 @@ impl SannyGitApp {
                 self.manager.hosting.remove(path);
             }
         }
-        match provider.and_then(crate::repository::RepositoryIcon::from_provider) {
+        match provider.and_then(repository::RepositoryIcon::from_provider) {
             Some(icon) => {
                 self.manager.preferences.icons.insert(path.to_owned(), icon);
             }
@@ -515,6 +949,22 @@ impl SannyGitApp {
                 self.manager.preferences.icons.remove(path);
             }
         }
+    }
+
+    pub fn open_external_diff(&mut self, index: usize) {
+        let Some(change) = self.changes.get(index) else {
+            return;
+        };
+        let target = DiffTarget {
+            path: change.path.clone(),
+            original_path: change.original_path.clone(),
+            kind: change.kind,
+        };
+        self.run_repository_job(Job::ExternalDiff(target));
+    }
+
+    pub fn open_external_merge(&mut self, path: String) {
+        self.run_repository_job(Job::ExternalMerge(path));
     }
 
     pub fn run_repository_job(&mut self, job: Job) {
@@ -531,12 +981,33 @@ impl SannyGitApp {
             .map(|r| PathBuf::from(&r.path));
         let needs_root = matches!(
             job,
-            Job::ListWorktrees
+            Job::ExternalDiff(_)
+                | Job::ExternalMerge(_)
+                | Job::ListWorktrees
                 | Job::PrepareAddWorktree
                 | Job::AddWorktree { .. }
                 | Job::RemoveWorktree(_)
                 | Job::PreviewPrune
                 | Job::Prune
+                | Job::ListSubmodules
+                | Job::AddSubmodule { .. }
+                | Job::InitSubmodule(_)
+                | Job::UpdateSubmodule { .. }
+                | Job::ResetSubmoduleGitlink(_)
+                | Job::InspectLfs
+                | Job::InstallLfs(_)
+                | Job::TrackLfs { .. }
+                | Job::UntrackLfsPattern(_)
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PreviewLfsPrune { .. }
+                | Job::PruneLfs(_)
+                | Job::InspectGitFlow
+                | Job::ConfigureGitFlow(_)
+                | Job::StartGitFlow { .. }
+                | Job::StartGitFlowSupport { .. }
+                | Job::IntegrateGitFlowDevelop
+                | Job::FinishGitFlow { .. }
                 | Job::LoadSettings
                 | Job::SaveSettings(_)
                 | Job::EditConfig { global: false }
@@ -544,12 +1015,23 @@ impl SannyGitApp {
         if needs_root && root.is_none() {
             return;
         }
+        let diff_tool = self.preferences.external_diff_tool.clone();
+        let merge_tool = self.preferences.external_merge_tool.clone();
+        let repaint = self.index_repaint.clone();
+        let repository_path = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|r| r.path.clone())
+            .unwrap_or_default();
         self.error = None;
         self.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
+            Job::OpenInTerminal(_) => "Opening terminal…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
+            Job::ExternalDiff(_) => "Opening external diff tool…",
+            Job::ExternalMerge(_) => "Opening external merge tool…",
             Job::AddOrCreate(_) => "Opening repository…",
             Job::InspectClone(_) => "Inspecting repository…",
             Job::Clone { .. } => "Cloning repository…",
@@ -559,6 +1041,26 @@ impl SannyGitApp {
             Job::RemoveWorktree(_) => "Removing worktree…",
             Job::PreviewPrune => "Inspecting obsolete worktrees…",
             Job::Prune => "Pruning obsolete worktree metadata…",
+            Job::ListSubmodules => "Loading submodules…",
+            Job::AddSubmodule { .. } => "Adding submodule…",
+            Job::InitSubmodule(_) => "Initializing submodule…",
+            Job::UpdateSubmodule { .. } => "Updating submodules…",
+            Job::ResetSubmoduleGitlink(_) => "Resetting submodule gitlink…",
+            Job::InspectLfs => "Loading Git LFS status…",
+            Job::InstallLfs(_) => "Installing Git LFS in repository…",
+            Job::TrackLfs { .. } => "Tracking Git LFS pattern…",
+            Job::UntrackLfsPattern(_) => "Untracking Git LFS pattern…",
+            Job::LockLfs(_) => "Locking files in Git LFS…",
+            Job::UnlockLfs { .. } => "Unlocking files in Git LFS…",
+            Job::PreviewLfsPrune { .. } => "Calculating prunable Git LFS objects…",
+            Job::PruneLfs(_) => "Pruning local Git LFS objects…",
+            Job::InspectGitFlow => "Loading Git-Flow configuration…",
+            Job::ConfigureGitFlow(_) => "Configuring Git-Flow…",
+            Job::StartGitFlow { .. } | Job::StartGitFlowSupport { .. } => {
+                "Starting Git-Flow branch…"
+            }
+            Job::IntegrateGitFlowDevelop => "Integrating develop into feature branch…",
+            Job::FinishGitFlow { .. } => "Finishing Git-Flow branch…",
             Job::LoadSettings => "Loading repository settings…",
             Job::SaveSettings(_) => "Saving repository settings…",
             Job::EditConfig { .. } => "Opening Git config…",
@@ -567,7 +1069,16 @@ impl SannyGitApp {
         let cancel = Arc::new(AtomicBool::new(false));
         self.manager.cancel = matches!(
             job,
-            Job::InspectClone(_) | Job::Clone { .. } | Job::Search { .. } | Job::AddWorktree { .. }
+            Job::InspectClone(_)
+                | Job::Clone { .. }
+                | Job::Search { .. }
+                | Job::AddWorktree { .. }
+                | Job::AddSubmodule { .. }
+                | Job::UpdateSubmodule { .. }
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PreviewLfsPrune { .. }
+                | Job::PruneLfs(_)
         )
         .then(|| cancel.clone());
         let close_on_start = matches!(
@@ -577,6 +1088,21 @@ impl SannyGitApp {
                 | Job::AddWorktree { .. }
                 | Job::RemoveWorktree(_)
                 | Job::Prune
+                | Job::AddSubmodule { .. }
+                | Job::InitSubmodule(_)
+                | Job::UpdateSubmodule { .. }
+                | Job::ResetSubmoduleGitlink(_)
+                | Job::InstallLfs(_)
+                | Job::TrackLfs { .. }
+                | Job::UntrackLfsPattern(_)
+                | Job::LockLfs(_)
+                | Job::UnlockLfs { .. }
+                | Job::PruneLfs(_)
+                | Job::ConfigureGitFlow(_)
+                | Job::StartGitFlow { .. }
+                | Job::StartGitFlowSupport { .. }
+                | Job::IntegrateGitFlowDevelop
+                | Job::FinishGitFlow { .. }
                 | Job::SaveSettings(_)
         );
         if !self.start_worker(move |git| {
@@ -587,6 +1113,9 @@ impl SannyGitApp {
                 }
                 Job::Reveal(path) => {
                     ResultMessage::Editor(repository::reveal(&PathBuf::from(path)))
+                }
+                Job::OpenInTerminal(path) => {
+                    ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
                 }
                 Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
                 Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
@@ -617,6 +1146,24 @@ impl SannyGitApp {
                 other => {
                     let root = root.unwrap_or_default();
                     match other {
+                        Job::ExternalDiff(target) => ResultMessage::Editor(
+                            external_tools::launch_diff(git, &root, &target, &diff_tool),
+                        ),
+                        Job::ExternalMerge(path) => {
+                            let on_exit = repaint.map(|ctx| {
+                                Box::new(move || ctx.request_repaint()) as Box<dyn FnOnce() + Send>
+                            });
+                            ResultMessage::ExternalMerge {
+                                repository: repository_path,
+                                result: external_tools::launch_merge(
+                                    git,
+                                    &root,
+                                    &path,
+                                    &merge_tool,
+                                    on_exit,
+                                ),
+                            }
+                        }
                         Job::PrepareAddWorktree => ResultMessage::WorktreeBranches(
                             repository::available_worktree_branches(git, &root),
                         ),
@@ -656,6 +1203,220 @@ impl SannyGitApp {
                         Job::Prune => ResultMessage::Worktrees {
                             result: repository::prune(git, &root),
                             snapshot: Some(git::load(git, &root)),
+                        },
+                        Job::ListSubmodules => ResultMessage::Submodules {
+                            result: submodules::list(git, &root),
+                            snapshot: None,
+                            status: None,
+                            clear_form: false,
+                        },
+                        Job::AddSubmodule { url, path, branch } => {
+                            let result = submodules::add(
+                                git,
+                                &root,
+                                &url,
+                                &path,
+                                branch.as_deref(),
+                                &cancel,
+                            )
+                            .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodule added"),
+                                clear_form: true,
+                            }
+                        }
+                        Job::InitSubmodule(path) => {
+                            let result = submodules::init(git, &root, path.as_deref())
+                                .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodule initialized"),
+                                clear_form: false,
+                            }
+                        }
+                        Job::UpdateSubmodule {
+                            path,
+                            init,
+                            recursive,
+                        } => {
+                            let result = submodules::update(
+                                git,
+                                &root,
+                                path.as_deref(),
+                                init,
+                                recursive,
+                                &cancel,
+                            )
+                            .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodules updated"),
+                                clear_form: false,
+                            }
+                        }
+                        Job::ResetSubmoduleGitlink(path) => {
+                            let result = submodules::reset_gitlink(git, &root, &path)
+                                .and_then(|()| submodules::list(git, &root));
+                            ResultMessage::Submodules {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Submodule gitlink reset"),
+                                clear_form: false,
+                            }
+                        }
+                        Job::InspectLfs => ResultMessage::Lfs {
+                            result: lfs::inspect(git, &root),
+                            snapshot: None,
+                            status: None,
+                            clear_input: false,
+                        },
+                        Job::InstallLfs(options) => {
+                            let result = lfs::install_local_with_options(git, &root, options)
+                                .and_then(|()| lfs::inspect(git, &root));
+                            ResultMessage::Lfs {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Git LFS installed in repository"),
+                                clear_input: false,
+                            }
+                        }
+                        Job::TrackLfs { patterns, options } => {
+                            let result = lfs::track_patterns(git, &root, &patterns, options)
+                                .and_then(|()| lfs::inspect(git, &root));
+                            ResultMessage::Lfs {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Git LFS pattern tracked"),
+                                clear_input: true,
+                            }
+                        }
+                        Job::UntrackLfsPattern(pattern) => {
+                            let result = lfs::untrack(git, &root, &pattern)
+                                .and_then(|()| lfs::inspect(git, &root));
+                            ResultMessage::Lfs {
+                                result,
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some("Git LFS pattern untracked"),
+                                clear_input: false,
+                            }
+                        }
+                        Job::LockLfs(paths) => {
+                            let result = lfs::lock_files(git, &root, &paths, &cancel);
+                            let availability = lfs::availability(git, &root).ok();
+                            ResultMessage::LfsLock {
+                                result,
+                                locked: true,
+                                availability,
+                                snapshot: Some(git::load(git, &root)),
+                            }
+                        }
+                        Job::UnlockLfs { paths, force } => {
+                            let result = lfs::unlock_files(git, &root, &paths, force, &cancel);
+                            let availability = lfs::availability(git, &root).ok();
+                            ResultMessage::LfsLock {
+                                result,
+                                locked: false,
+                                availability,
+                                snapshot: Some(git::load(git, &root)),
+                            }
+                        }
+                        Job::PreviewLfsPrune { recent } => ResultMessage::LfsPrunePreview(
+                            lfs::preview_prune(git, &root, recent, &cancel),
+                        ),
+                        Job::PruneLfs(options) => {
+                            ResultMessage::LfsPruned(lfs::prune(git, &root, options, &cancel))
+                        }
+                        Job::InspectGitFlow => ResultMessage::GitFlow {
+                            result: gitflow::inspect(git, &root).map(Box::new),
+                            snapshot: None,
+                            status: None,
+                            clear_inputs: false,
+                        },
+                        Job::ConfigureGitFlow(config) => ResultMessage::GitFlow {
+                            result: gitflow::configure(git, &root, &config).map(Box::new),
+                            snapshot: Some(git::load(git, &root)),
+                            status: Some("Git-Flow configured".into()),
+                            clear_inputs: false,
+                        },
+                        Job::StartGitFlow { kind, name } => ResultMessage::GitFlow {
+                            result: gitflow::start(git, &root, kind, &name).map(Box::new),
+                            snapshot: Some(git::load(git, &root)),
+                            status: Some("Git-Flow branch started".into()),
+                            clear_inputs: true,
+                        },
+                        Job::StartGitFlowSupport { name, base_ref } => ResultMessage::GitFlow {
+                            result: gitflow::start_support(
+                                git,
+                                &root,
+                                &name,
+                                (!base_ref.trim().is_empty()).then_some(base_ref.as_str()),
+                            )
+                            .map(Box::new),
+                            snapshot: Some(git::load(git, &root)),
+                            status: Some("Support branch started".into()),
+                            clear_inputs: true,
+                        },
+                        Job::IntegrateGitFlowDevelop => {
+                            match gitflow::integrate_develop(git, &root) {
+                                Ok(FinishOutcome::Completed { state, message }) => {
+                                    ResultMessage::GitFlow {
+                                        result: Ok(Box::new(state)),
+                                        snapshot: Some(git::load(git, &root)),
+                                        status: Some(message),
+                                        clear_inputs: false,
+                                    }
+                                }
+                                Ok(FinishOutcome::Conflicts {
+                                    state,
+                                    target_branch: _,
+                                    message,
+                                }) => ResultMessage::GitFlow {
+                                    result: Ok(Box::new(state)),
+                                    snapshot: Some(git::load(git, &root)),
+                                    status: Some(message),
+                                    clear_inputs: false,
+                                },
+                                Err(error) => ResultMessage::GitFlow {
+                                    result: Err(error),
+                                    snapshot: Some(git::load(git, &root)),
+                                    status: None,
+                                    clear_inputs: false,
+                                },
+                            }
+                        }
+                        Job::FinishGitFlow {
+                            kind,
+                            branch,
+                            options,
+                        } => match gitflow::finish(git, &root, kind, &branch, &options) {
+                            Ok(FinishOutcome::Completed { state, message }) => {
+                                ResultMessage::GitFlow {
+                                    result: Ok(Box::new(state)),
+                                    snapshot: Some(git::load(git, &root)),
+                                    status: Some(message),
+                                    clear_inputs: true,
+                                }
+                            }
+                            Ok(FinishOutcome::Conflicts {
+                                state,
+                                target_branch: _,
+                                message,
+                            }) => ResultMessage::GitFlow {
+                                result: Ok(Box::new(state)),
+                                snapshot: Some(git::load(git, &root)),
+                                status: Some(message),
+                                clear_inputs: false,
+                            },
+                            Err(error) => ResultMessage::GitFlow {
+                                result: Err(error),
+                                snapshot: Some(git::load(git, &root)),
+                                status: None,
+                                clear_inputs: false,
+                            },
                         },
                         Job::LoadSettings => ResultMessage::Settings {
                             result: repository::settings(git, &root),
@@ -700,22 +1461,34 @@ impl SannyGitApp {
                 Job::NewWindow
                     | Job::NewRepositoryWindow(_)
                     | Job::Reveal(_)
+                    | Job::OpenInTerminal(_)
                     | Job::OpenFile(_)
                     | Job::RevealFile(_)
+                    | Job::ExternalDiff(_)
             )
     }
 
     fn start_view_job(&mut self, job: Job) {
+        let root = self
+            .repositories
+            .get(self.selected_repository)
+            .map(|r| PathBuf::from(&r.path));
+        if matches!(job, Job::ExternalDiff(_)) && root.is_none() {
+            return;
+        }
+        let diff_tool = self.preferences.external_diff_tool.clone();
         self.error = None;
         self.status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
+            Job::OpenInTerminal(_) => "Opening terminal…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
+            Job::ExternalDiff(_) => "Opening external diff tool…",
             _ => return,
         }
         .into();
-        match self.spawn_reader(None, move |_git| {
+        match self.spawn_reader(None, move |git| {
             let result = match job {
                 Job::NewWindow => ResultMessage::Window(repository::new_window()),
                 Job::NewRepositoryWindow(path) => {
@@ -724,8 +1497,17 @@ impl SannyGitApp {
                 Job::Reveal(path) => {
                     ResultMessage::Editor(repository::reveal(&PathBuf::from(path)))
                 }
+                Job::OpenInTerminal(path) => {
+                    ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
+                }
                 Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
                 Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
+                Job::ExternalDiff(target) => ResultMessage::Editor(external_tools::launch_diff(
+                    git,
+                    &root.unwrap_or_default(),
+                    &target,
+                    &diff_tool,
+                )),
                 _ => unreachable!("only read-only external jobs use this path"),
             };
             WorkerResult::RepositoryTask(Box::new(result))
@@ -778,6 +1560,9 @@ impl SannyGitApp {
                 }
             }),
             ResultMessage::Window(result) | ResultMessage::Editor(result) => result,
+            ResultMessage::ExternalMerge { repository, result } => result.map(|receiver| {
+                self.external_merge_watchers.push((repository, receiver));
+            }),
             ResultMessage::Open(result) => result.map(|snapshot| {
                 crate::logging::record(
                     crate::logging::Level::Info,
@@ -809,18 +1594,7 @@ impl SannyGitApp {
                 let changed = snapshot.is_some();
                 if let Some(snapshot) = snapshot {
                     self.manager.worktree_availability = None;
-                    match snapshot {
-                        Ok(snapshot) => {
-                            self.apply_snapshot(snapshot);
-                            if result.is_ok() {
-                                self.history.reveal_head_on_reload();
-                            }
-                        }
-                        Err(error) => {
-                            self.state_current = false;
-                            self.error = Some(format!("Refresh required: {error}"));
-                        }
-                    }
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
                 }
                 result.map(|trees| {
                     self.manager.worktrees = trees;
@@ -834,6 +1608,206 @@ impl SannyGitApp {
             }
             ResultMessage::Prune(result) => {
                 result.map(|preview| self.manager.prune_preview = Some(preview))
+            }
+            ResultMessage::Submodules {
+                result,
+                snapshot,
+                status,
+                clear_form,
+            } => {
+                let changed = snapshot.is_some();
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                result.map(|entries| {
+                    self.manager.submodules_loaded = true;
+                    let keep_selection = self
+                        .manager
+                        .selected_submodule
+                        .as_deref()
+                        .is_some_and(|selected| entries.iter().any(|entry| entry.path == selected));
+                    if !keep_selection {
+                        self.manager.selected_submodule =
+                            entries.first().map(|entry| entry.path.clone());
+                    }
+                    self.manager.submodules = entries;
+                    self.manager.confirm_reset_submodule = false;
+                    if clear_form {
+                        self.manager.submodule_url.clear();
+                        self.manager.submodule_path.clear();
+                        self.manager.submodule_branch.clear();
+                    }
+                    if changed {
+                        self.manager.dialog = None;
+                        if let Some(message) = status {
+                            self.status = message.into();
+                        }
+                    }
+                })
+            }
+            ResultMessage::Lfs {
+                result,
+                snapshot,
+                status,
+                clear_input,
+            } => {
+                let changed = snapshot.is_some();
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                self.manager.lfs_loaded = true;
+                result.map(|overview| {
+                    if let Some(repository) = self.repositories.get(self.selected_repository) {
+                        self.manager.lfs_availability = Some((
+                            repository.path.clone(),
+                            LfsAvailability {
+                                cli_installed: overview.installed,
+                                repo_configured: overview.repo_configured,
+                                locked_paths: overview
+                                    .locks
+                                    .iter()
+                                    .map(|lock| lock.path.clone())
+                                    .collect(),
+                            },
+                        ));
+                        self.manager.lfs_availability_checked = Some(Instant::now());
+                    }
+                    let keep_selection =
+                        self.manager
+                            .selected_lfs_pattern
+                            .as_deref()
+                            .is_some_and(|selected| {
+                                overview
+                                    .tracked_patterns
+                                    .iter()
+                                    .any(|rule| rule.pattern == selected)
+                            });
+                    if !keep_selection {
+                        self.manager.selected_lfs_pattern = overview
+                            .tracked_patterns
+                            .first()
+                            .map(|rule| rule.pattern.clone());
+                    }
+                    self.manager.lfs_overview = Some(overview);
+                    if clear_input {
+                        self.manager.lfs_pattern_input.clear();
+                    }
+                    if changed {
+                        self.manager.dialog = None;
+                        if let Some(message) = status {
+                            self.status = message.into();
+                        }
+                    }
+                })
+            }
+            ResultMessage::LfsLock {
+                result,
+                locked,
+                availability,
+                snapshot,
+            } => {
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                if let (Some(repository), Some(availability)) = (
+                    self.repositories.get(self.selected_repository),
+                    availability,
+                ) {
+                    self.manager.lfs_availability = Some((repository.path.clone(), availability));
+                    self.manager.lfs_availability_checked = Some(Instant::now());
+                }
+                result.map(|count| {
+                    self.status = match (locked, count) {
+                        (true, 1) => crate::i18n::tr_msg("Git LFS file locked"),
+                        (true, count) => crate::i18n::tr_args(
+                            "Locked %{count} files in Git LFS",
+                            &[("count", &count.to_string())],
+                        ),
+                        (false, 1) => crate::i18n::tr_msg("Git LFS file unlocked"),
+                        (false, count) => crate::i18n::tr_args(
+                            "Unlocked %{count} files in Git LFS",
+                            &[("count", &count.to_string())],
+                        ),
+                    };
+                })
+            }
+            ResultMessage::LfsPrunePreview(result) => {
+                self.manager.lfs_prune_loaded = true;
+                result.map(|preview| {
+                    self.manager.lfs_prune_preview = Some(preview);
+                })
+            }
+            ResultMessage::LfsPruned(result) => result.map(|output| {
+                self.manager.dialog = None;
+                self.manager.lfs_prune_preview = Some(output);
+                self.status = "Git LFS objects pruned".into();
+            }),
+            ResultMessage::GitFlow {
+                result,
+                snapshot,
+                status,
+                clear_inputs,
+            } => {
+                let changed = snapshot.is_some();
+                if let Some(snapshot) = snapshot {
+                    self.apply_repository_snapshot(snapshot, result.is_ok());
+                }
+                result.map(|state| {
+                    let state = *state;
+                    if let Some(repository) = self.repositories.get(self.selected_repository) {
+                        self.manager.gitflow_availability =
+                            Some((repository.path.clone(), state.clone()));
+                        self.manager.gitflow_availability_checked = Some(Instant::now());
+                    }
+                    self.manager.gitflow_loaded = true;
+                    self.manager.gitflow_config_draft = state.config.clone();
+                    if self.manager.gitflow_support_base.trim().is_empty() {
+                        self.manager.gitflow_support_base = state.config.master.clone();
+                    }
+                    let filter_kind = match self.manager.dialog {
+                        Some(Dialog::GitFlow(GitFlowDialogKind::Finish(kind))) => Some(kind),
+                        _ => None,
+                    };
+                    let keep_selection = self
+                        .manager
+                        .gitflow_selected_branch
+                        .as_deref()
+                        .is_some_and(|selected| {
+                            state.active_branches.iter().any(|branch| {
+                                branch.full_branch == selected
+                                    && filter_kind.is_none_or(|kind| branch.kind == kind)
+                            })
+                        });
+                    if !keep_selection {
+                        self.manager.gitflow_selected_branch = state
+                            .active_branches
+                            .iter()
+                            .filter(|branch| filter_kind.is_none_or(|kind| branch.kind == kind))
+                            .find(|branch| branch.current)
+                            .or_else(|| {
+                                state.active_branches.iter().find(|branch| {
+                                    filter_kind.is_none_or(|kind| branch.kind == kind)
+                                })
+                            })
+                            .map(|branch| branch.full_branch.clone());
+                    }
+                    if self.manager.dialog == Some(Dialog::GitFlow(GitFlowDialogKind::Overview))
+                        && !state.initialized
+                    {
+                        self.manager.dialog = Some(Dialog::GitFlow(GitFlowDialogKind::Configure));
+                    }
+                    self.manager.gitflow_state = Some(state);
+                    if clear_inputs {
+                        self.manager.gitflow_start_name.clear();
+                        self.manager.gitflow_finish_tag_name.clear();
+                    }
+                    if changed {
+                        self.manager.dialog = None;
+                        if let Some(message) = status {
+                            self.status = message;
+                        }
+                    }
+                })
             }
             ResultMessage::Settings { result, saved } => result.map(|settings| {
                 self.manager.settings = Some(settings);
@@ -850,6 +1824,163 @@ impl SannyGitApp {
         }
         if keep_generation_status && self.commit.generating_message {
             self.status = "Generating commit message…".into();
+        }
+    }
+
+    pub fn open_lfs_install_dialog(&mut self) {
+        if self.lfs_install_blocker().is_some() {
+            return;
+        }
+        self.manager.dialog = Some(Dialog::Lfs(LfsDialogKind::Install));
+        self.manager.lfs_loaded = false;
+        self.manager.lfs_overview = None;
+        self.manager.lfs_install_force = false;
+        self.manager.lfs_install_skip_smudge = false;
+        self.run_repository_job(Job::InspectLfs);
+    }
+
+    pub fn open_lfs_track_dialog(&mut self) {
+        if self.lfs_track_blocker().is_some() {
+            return;
+        }
+        let paths: Vec<String> = self
+            .selected_change_indices()
+            .into_iter()
+            .filter_map(|index| self.changes.get(index))
+            .map(|change| change.path.clone())
+            .collect();
+        let shared_ext = lfs::shared_extension_pattern(&paths);
+        let mode = if shared_ext.is_some() {
+            LfsTrackMode::Extension
+        } else if !paths.is_empty() {
+            LfsTrackMode::SelectedPaths
+        } else {
+            LfsTrackMode::Custom
+        };
+        let initial_pattern = shared_ext
+            .clone()
+            .or_else(|| {
+                paths
+                    .first()
+                    .map(|path| lfs::suggest_pattern_for_path(path))
+            })
+            .unwrap_or_default();
+        self.manager.dialog = Some(Dialog::Lfs(LfsDialogKind::Track));
+        self.manager.lfs_loaded = false;
+        self.manager.lfs_overview = None;
+        self.manager.selected_lfs_pattern = None;
+        self.manager.lfs_track_paths = paths;
+        self.manager.lfs_track_extension = shared_ext;
+        self.manager.lfs_track_mode = mode;
+        self.manager.lfs_pattern_input = initial_pattern;
+        self.manager.lfs_track_lockable = false;
+        self.run_repository_job(Job::InspectLfs);
+    }
+
+    pub fn open_lfs_prune_dialog(&mut self) {
+        if self.lfs_prune_blocker().is_some() {
+            return;
+        }
+        self.manager.dialog = Some(Dialog::Lfs(LfsDialogKind::Prune));
+        self.manager.lfs_prune_recent = false;
+        self.manager.lfs_prune_verify_remote = false;
+        self.manager.lfs_prune_preview = None;
+        self.manager.lfs_prune_loaded = false;
+        self.run_repository_job(Job::PreviewLfsPrune { recent: false });
+    }
+
+    pub fn lock_selected_lfs_files(&mut self) {
+        if self.lfs_lock_blocker().is_some() {
+            return;
+        }
+        let locked = self
+            .current_lfs_availability()
+            .map(|availability| &availability.locked_paths);
+        let paths: Vec<String> = self
+            .lfs_lock_paths()
+            .into_iter()
+            .filter(|path| locked.is_none_or(|set| !set.contains(path)))
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        self.run_repository_job(Job::LockLfs(paths));
+    }
+
+    pub fn unlock_selected_lfs_files(&mut self) {
+        if self.lfs_unlock_blocker().is_some() {
+            return;
+        }
+        let paths = self.lfs_unlock_paths();
+        if paths.is_empty() {
+            return;
+        }
+        self.run_repository_job(Job::UnlockLfs {
+            paths,
+            force: false,
+        });
+    }
+
+    pub fn open_git_flow_dialog(&mut self, kind: GitFlowDialogKind) {
+        if self.busy() || self.repositories.get(self.selected_repository).is_none() {
+            return;
+        }
+        let cached = self.current_gitflow_state().cloned();
+        let target_kind = match (kind, cached.as_ref()) {
+            (GitFlowDialogKind::Overview, Some(state)) if !state.initialized => {
+                GitFlowDialogKind::Configure
+            }
+            _ => kind,
+        };
+        self.manager.dialog = Some(Dialog::GitFlow(target_kind));
+        self.manager.gitflow_start_name.clear();
+        self.manager.gitflow_finish_tag_name.clear();
+        if let Some(state) = cached {
+            self.manager.gitflow_loaded = true;
+            self.manager.gitflow_config_draft = state.config.clone();
+            self.manager.gitflow_support_base = state.config.master.clone();
+            let filter_kind = match target_kind {
+                GitFlowDialogKind::Finish(flow_kind) => Some(flow_kind),
+                _ => None,
+            };
+            self.manager.gitflow_selected_branch = state
+                .active_branches
+                .iter()
+                .filter(|branch| filter_kind.is_none_or(|k| branch.kind == k))
+                .find(|branch| branch.current)
+                .or_else(|| {
+                    state
+                        .active_branches
+                        .iter()
+                        .find(|branch| filter_kind.is_none_or(|k| branch.kind == k))
+                })
+                .map(|branch| branch.full_branch.clone());
+            self.manager.gitflow_state = Some(state);
+        } else {
+            self.manager.gitflow_loaded = false;
+            self.manager.gitflow_state = None;
+            self.manager.gitflow_selected_branch = None;
+            self.manager.gitflow_support_base.clear();
+        }
+        self.run_repository_job(Job::InspectGitFlow);
+    }
+
+    fn apply_repository_snapshot(
+        &mut self,
+        snapshot: Result<git::Snapshot, String>,
+        reveal_head: bool,
+    ) {
+        match snapshot {
+            Ok(snapshot) => {
+                self.apply_snapshot(snapshot);
+                if reveal_head {
+                    self.history.reveal_head_on_reload();
+                }
+            }
+            Err(error) => {
+                self.state_current = false;
+                self.error = Some(format!("Refresh required: {error}"));
+            }
         }
     }
 
@@ -985,6 +2116,52 @@ impl SannyGitApp {
         self.manager.dialog = None;
         self.error = None;
         self.status = "Group deleted".into();
+    }
+
+    pub fn move_group(&mut self, name: &str, delta: isize) -> bool {
+        if self.busy() || delta == 0 {
+            return false;
+        }
+        let groups = &mut self.manager.preferences.groups;
+        let Some(from) = groups.iter().position(|group| group.name == name) else {
+            return false;
+        };
+        let Some(dest) = from.checked_add_signed(delta) else {
+            return false;
+        };
+        if dest >= groups.len() || dest == from {
+            return false;
+        }
+        let group = groups.remove(from);
+        groups.insert(dest, group);
+        self.error = None;
+        self.status = "Group order updated".into();
+        true
+    }
+
+    pub fn reorder_group(&mut self, name: &str, target: &str, before: bool) -> bool {
+        if self.busy() || name == target {
+            return false;
+        }
+        let groups = &mut self.manager.preferences.groups;
+        let Some(from) = groups.iter().position(|group| group.name == name) else {
+            return false;
+        };
+        let Some(target_at) = groups.iter().position(|group| group.name == target) else {
+            return false;
+        };
+        let mut dest = if before { target_at } else { target_at + 1 };
+        if from < dest {
+            dest -= 1;
+        }
+        if from == dest {
+            return false;
+        }
+        let group = groups.remove(from);
+        groups.insert(dest, group);
+        self.error = None;
+        self.status = "Group order updated".into();
+        true
     }
 
     pub fn toggle_favorite(&mut self, path: &str) {
@@ -1208,6 +2385,7 @@ impl SannyGitApp {
         self.branches.new_tag_name.clear();
         self.branches.new_tag_message.clear();
         self.branches.remote_checkout = None;
+        self.branches.worktree_checkout = None;
         self.network_dialog = None;
         self.stash_dialog = None;
         self.discard_dialog = None;
@@ -1223,7 +2401,7 @@ impl SannyGitApp {
         self.commit.message.clear();
         self.commit.merge_default_message = None;
         self.merging = false;
-        self.sequencing = crate::git::Sequencing::None;
+        self.sequencing = git::Sequencing::None;
         self.history.journal_filter.clear();
         self.manager.dialog = None;
         self.manager.worktrees.clear();
@@ -1291,7 +2469,7 @@ mod tests {
         );
         assert_eq!(
             app.manager.preferences.icons.get(&path).copied(),
-            Some(crate::repository::RepositoryIcon::GitHub)
+            Some(repository::RepositoryIcon::GitHub)
         );
         for (provider, expected) in [
             (
@@ -1316,7 +2494,7 @@ mod tests {
             assert_eq!(app.manager.hosting.get(&path).copied(), expected);
             assert_eq!(
                 app.manager.preferences.icons.get(&path).copied(),
-                expected.and_then(crate::repository::RepositoryIcon::from_provider)
+                expected.and_then(repository::RepositoryIcon::from_provider)
             );
         }
         assert_eq!(app.selected_repository, usize::MAX);
@@ -1417,11 +2595,11 @@ mod tests {
         app.manager
             .preferences
             .icons
-            .insert("/repo".into(), crate::repository::RepositoryIcon::GitHub);
+            .insert("/repo".into(), repository::RepositoryIcon::GitHub);
         app.manager
             .preferences
             .icons
-            .insert("/missing".into(), crate::repository::RepositoryIcon::GitLab);
+            .insert("/missing".into(), repository::RepositoryIcon::GitLab);
         app.restore_repository_icons();
         assert_eq!(
             app.manager.hosting.get("/repo").copied(),
@@ -1435,7 +2613,7 @@ mod tests {
             crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
         assert_eq!(
             prefs.icons.get("/repo").copied(),
-            Some(crate::repository::RepositoryIcon::GitHub)
+            Some(repository::RepositoryIcon::GitHub)
         );
         let legacy: Preferences = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
         assert!(legacy.icons.is_empty());
@@ -1446,7 +2624,7 @@ mod tests {
         assert!(!app.manager.hosting.contains_key("/repo"));
         assert_eq!(
             app.manager.preferences.icons.get("/missing").copied(),
-            Some(crate::repository::RepositoryIcon::GitLab)
+            Some(repository::RepositoryIcon::GitLab)
         );
     }
 
@@ -1531,9 +2709,9 @@ mod tests {
     fn finish_restore(app: &mut SannyGitApp) {
         // Parallel integration tests can delay Git process startup on Windows CI.
         // Return as soon as the worker finishes, but allow for a loaded runner.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while app.busy() && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while app.busy() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
             app.poll_worker();
         }
         assert!(!app.busy(), "Repository restore did not finish");
@@ -1581,7 +2759,7 @@ mod tests {
 
     #[test]
     fn repository_llm_settings_persist_without_secrets_and_inherit_global_defaults() {
-        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.llm_config.instructions = "Global instructions".into();
         let custom = crate::llm::Config {
             endpoint: "http://localhost:1234/v1".into(),
@@ -1612,7 +2790,7 @@ mod tests {
             crate::persistence::get_value(&storage, "sannygit.repository_llm_instructions")
                 .unwrap();
         assert_eq!(saved_instructions["/second"], "Independent prompt");
-        let mut restored = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        let mut restored = SannyGitApp::with_theme(ThemeChoice::Light);
         restored.repository_llm_instructions = saved_instructions;
         assert_eq!(
             restored.effective_generation_config("/second").instructions,
@@ -1709,7 +2887,7 @@ mod tests {
         app.manager
             .preferences
             .groups
-            .push(crate::repository::RepositoryGroup {
+            .push(repository::RepositoryGroup {
                 name: "Saved group".into(),
                 paths: vec![stored_path.clone()],
             });
@@ -1855,34 +3033,87 @@ mod tests {
     }
 
     #[test]
+    fn groups_reorder_preserves_members_selection_and_persists() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        for name in ["Work", "Personal", "Archive"] {
+            app.manager.group_name = name.into();
+            app.add_group();
+        }
+        app.assign_group("/work", Some("Work".into()));
+        app.assign_group("/personal", Some("Personal".into()));
+        app.assign_group("/archive", Some("Archive".into()));
+        app.manager.preferences.selected_group = Some("Personal".into());
+
+        fn names(app: &SannyGitApp) -> Vec<&str> {
+            app.manager
+                .preferences
+                .groups
+                .iter()
+                .map(|group| group.name.as_str())
+                .collect()
+        }
+
+        assert!(!app.move_group("Work", -1));
+        assert!(!app.move_group("Archive", 1));
+        assert!(!app.move_group("Missing", 1));
+        assert!(app.move_group("Work", 1));
+        assert_eq!(names(&app), ["Personal", "Work", "Archive"]);
+        assert_eq!(app.status, "Group order updated");
+
+        assert!(app.move_group("Archive", -1));
+        assert_eq!(names(&app), ["Personal", "Archive", "Work"]);
+
+        assert!(!app.reorder_group("Personal", "Personal", true));
+        assert!(!app.reorder_group("Personal", "Archive", true));
+        assert!(app.reorder_group("Work", "Personal", true));
+        assert_eq!(names(&app), ["Work", "Personal", "Archive"]);
+        assert!(app.reorder_group("Work", "Archive", false));
+        assert_eq!(names(&app), ["Personal", "Archive", "Work"]);
+
+        assert_eq!(app.manager.preferences.groups[0].paths, ["/personal"]);
+        assert_eq!(app.manager.preferences.groups[1].paths, ["/archive"]);
+        assert_eq!(app.manager.preferences.groups[2].paths, ["/work"]);
+        assert_eq!(
+            app.manager.preferences.selected_group.as_deref(),
+            Some("Personal")
+        );
+
+        let mut storage = Storage::default();
+        eframe::App::save(&mut app, &mut storage);
+        let prefs: Preferences =
+            crate::persistence::get_value(&storage, "sannygit.repository_preferences").unwrap();
+        let saved_names: Vec<_> = prefs
+            .groups
+            .iter()
+            .map(|group| group.name.as_str())
+            .collect();
+        assert_eq!(saved_names, ["Personal", "Archive", "Work"]);
+        assert_eq!(prefs.groups[2].paths, ["/work"]);
+    }
+
+    #[test]
     fn drafts_survive_repository_switch_restart_amend_and_failed_open() {
         let first = crate::test_support::TempRepo::new();
         first.write("file", "base\n");
-        crate::git::commit(
-            &SYSTEM_GIT,
-            &first.0,
-            "Base",
-            crate::git::CommitContents::All,
-        )
-        .unwrap();
+        git::commit(&SYSTEM_GIT, &first.0, "Base", git::CommitContents::All).unwrap();
         let second = crate::test_support::TempRepo::new();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         app.commit.message = "Normal draft\n\nBody".into();
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         assert!(app.commit.message.is_empty());
         app.commit.message = "Other repository".into();
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         assert_eq!(app.commit.message, "Normal draft\n\nBody");
-        let (head, _) = crate::git::amend_message(&SYSTEM_GIT, &first.0).unwrap();
+        let (head, _) = git::amend_message(&SYSTEM_GIT, &first.0).unwrap();
         app.commit.amend = true;
         app.commit.amend_head = Some(head.clone());
         app.commit.amend_draft = Some(std::mem::replace(
             &mut app.commit.message,
             "Edited amend".into(),
         ));
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         assert!(app.commit.amend);
         assert_eq!(app.commit.message, "Edited amend");
         let mut storage = Storage::default();
@@ -1904,13 +3135,13 @@ mod tests {
         assert_eq!(restored.commit.message, "Edited amend");
         restored.set_amend(false);
         assert_eq!(restored.commit.message, "Normal draft\n\nBody");
-        restored.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+        restored.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         assert_eq!(restored.commit.message, "Other repository");
         restored.close_repository(true);
-        restored.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+        restored.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
         assert!(restored.commit.message.is_empty());
         assert!(!restored.commit.amend);
-        restored.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        restored.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
         assert_eq!(restored.commit.message, "Normal draft\n\nBody");
     }
 
@@ -1918,29 +3149,17 @@ mod tests {
     fn restored_amend_rejects_changed_head_and_keeps_drafts_until_success() {
         let repo = crate::test_support::TempRepo::new();
         repo.write("file", "base\n");
-        crate::git::commit(
-            &SYSTEM_GIT,
-            &repo.0,
-            "Base",
-            crate::git::CommitContents::All,
-        )
-        .unwrap();
+        git::commit(&SYSTEM_GIT, &repo.0, "Base", git::CommitContents::All).unwrap();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.commit.message = "Amend draft".into();
         app.commit.amend = true;
-        app.commit.amend_head = Some(crate::git::amend_message(&SYSTEM_GIT, &repo.0).unwrap().0);
+        app.commit.amend_head = Some(git::amend_message(&SYSTEM_GIT, &repo.0).unwrap().0);
         app.commit.amend_draft = Some("Normal draft".into());
         let mut storage = Storage::default();
         eframe::App::save(&mut app, &mut storage);
         repo.write("file", "external commit\n");
-        crate::git::commit(
-            &SYSTEM_GIT,
-            &repo.0,
-            "External",
-            crate::git::CommitContents::All,
-        )
-        .unwrap();
+        git::commit(&SYSTEM_GIT, &repo.0, "External", git::CommitContents::All).unwrap();
         repo.write("file", "keep unstaged\n");
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Dark);
         restored.repositories = app.repositories;
@@ -2118,5 +3337,157 @@ mod tests {
         assert!(app.commit.message.is_empty());
         assert_eq!(app.repositories.len(), 4);
         assert_eq!(app.manager.preferences.groups[0].paths, vec![path]);
+    }
+
+    #[test]
+    fn open_in_terminal_runs_during_generation_and_reports_missing_folder_errors() {
+        let repo = crate::test_support::TempRepo::new();
+        let missing = repo.0.join("removed-worktree");
+        let missing_text = missing.to_string_lossy().into_owned();
+
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.commit.generating_message = true;
+        assert!(app.view_job_during_generation(&Job::OpenInTerminal(missing_text.clone())));
+        app.run_repository_job(Job::OpenInTerminal(missing_text));
+        assert_eq!(app.status, "Opening terminal…");
+        assert!(app.worker.is_none());
+        let receiver = app
+            .external_reader
+            .take()
+            .expect("OpenInTerminal during generation should use the external reader");
+        let WorkerResult::RepositoryTask(message) =
+            receiver.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected repository task result");
+        };
+        app.apply_repository_result(*message);
+        let error = app
+            .error
+            .as_deref()
+            .expect("missing repository folder should surface a modal error");
+        assert!(error.contains("Cannot open terminal"), "{error}");
+        assert!(app.modal_dialog_open());
+        assert_eq!(app.status, "Generating commit message…");
+    }
+
+    #[test]
+    fn external_diff_runs_during_generation_and_reports_unconfigured_error() {
+        let repo = crate::test_support::TempRepo::new();
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.repositories = vec![crate::models::Repository {
+            name: "Temp".into(),
+            path: repo.0.to_string_lossy().into_owned(),
+        }];
+        app.selected_repository = 0;
+        app.commit.generating_message = true;
+
+        let target = DiffTarget {
+            path: "file.txt".into(),
+            original_path: None,
+            kind: crate::models::ChangeKind::Modified,
+        };
+        assert!(app.view_job_during_generation(&Job::ExternalDiff(target.clone())));
+        app.run_repository_job(Job::ExternalDiff(target));
+        assert_eq!(app.status, "Opening external diff tool…");
+        assert!(app.worker.is_none());
+
+        let receiver = app
+            .external_reader
+            .take()
+            .expect("ExternalDiff during generation should use the external reader");
+        let WorkerResult::RepositoryTask(message) =
+            receiver.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected repository task result");
+        };
+        app.apply_repository_result(*message);
+        let error = app
+            .error
+            .as_deref()
+            .expect("unconfigured external diff tool should surface a modal error");
+        assert!(
+            error.contains("External diff tool is not configured"),
+            "{error}"
+        );
+        assert!(app.modal_dialog_open());
+        assert_eq!(app.status, "Generating commit message…");
+    }
+
+    #[test]
+    fn lfs_menu_actions_follow_smartgit_enablement_rules() {
+        use crate::{
+            menu::MenuAction,
+            models::{ChangeFile, ChangeKind, Repository},
+        };
+        use std::collections::HashSet;
+
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.repositories = vec![Repository {
+            name: "Demo".into(),
+            path: "/tmp/demo-lfs".into(),
+        }];
+        app.selected_repository = 0;
+        app.state_current = true;
+        app.changes = vec![ChangeFile {
+            path: "assets/hero.psd".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.selection.active = 0;
+        app.selection.paths.insert("assets/hero.psd".into());
+
+        // Plain repository without LFS configured: only Install… is enabled.
+        app.manager.lfs_availability = Some((
+            "/tmp/demo-lfs".into(),
+            LfsAvailability {
+                cli_installed: true,
+                repo_configured: false,
+                locked_paths: HashSet::new(),
+            },
+        ));
+        assert!(app.menu_action_enabled(MenuAction::LfsInstall));
+        assert!(!app.menu_action_enabled(MenuAction::LfsTrack));
+        assert!(!app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(!app.menu_action_enabled(MenuAction::LfsUnlock));
+        assert!(!app.menu_action_enabled(MenuAction::LfsPrune));
+
+        // After LFS is configured with an unlocked modified file selected: all 5 are enabled.
+        app.manager.lfs_availability = Some((
+            "/tmp/demo-lfs".into(),
+            LfsAvailability {
+                cli_installed: true,
+                repo_configured: true,
+                locked_paths: HashSet::new(),
+            },
+        ));
+        assert!(app.menu_action_enabled(MenuAction::LfsInstall));
+        assert!(app.menu_action_enabled(MenuAction::LfsTrack));
+        assert!(app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(app.menu_action_enabled(MenuAction::LfsUnlock));
+        assert!(app.menu_action_enabled(MenuAction::LfsPrune));
+
+        // When all selected files are already locked: Lock disables while Unlock stays enabled.
+        app.manager.lfs_availability = Some((
+            "/tmp/demo-lfs".into(),
+            LfsAvailability {
+                cli_installed: true,
+                repo_configured: true,
+                locked_paths: HashSet::from(["assets/hero.psd".into()]),
+            },
+        ));
+        assert!(!app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(app.menu_action_enabled(MenuAction::LfsUnlock));
+
+        // With no selected files: Track… and Prune… remain enabled, Lock and Unlock disable.
+        app.changes.clear();
+        app.selection.paths.clear();
+        assert!(app.menu_action_enabled(MenuAction::LfsTrack));
+        assert!(app.menu_action_enabled(MenuAction::LfsPrune));
+        assert!(!app.menu_action_enabled(MenuAction::LfsLock));
+        assert!(!app.menu_action_enabled(MenuAction::LfsUnlock));
     }
 }

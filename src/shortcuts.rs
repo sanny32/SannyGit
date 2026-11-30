@@ -148,6 +148,13 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             default: None,
         },
         ShortcutCommand {
+            id: "repository.submodules",
+            category_key: "shortcut_category.repository",
+            menu_action: Some(Submodules),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
             id: "repository.edit_config",
             category_key: "shortcut_category.repository",
             menu_action: Some(EditRepositoryConfig),
@@ -295,6 +302,41 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             default: Some(KeyboardShortcut::new(Modifiers::CTRL, K)),
         },
         ShortcutCommand {
+            id: "local.lfs_install",
+            category_key: "shortcut_category.local",
+            menu_action: Some(LfsInstall),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "local.lfs_track",
+            category_key: "shortcut_category.local",
+            menu_action: Some(LfsTrack),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "local.lfs_lock",
+            category_key: "shortcut_category.local",
+            menu_action: Some(LfsLock),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "local.lfs_unlock",
+            category_key: "shortcut_category.local",
+            menu_action: Some(LfsUnlock),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "local.lfs_prune",
+            category_key: "shortcut_category.local",
+            menu_action: Some(LfsPrune),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
             id: "local.discard",
             category_key: "shortcut_category.local",
             menu_action: Some(Discard),
@@ -340,6 +382,76 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             id: "branch.rebase_picker",
             category_key: "shortcut_category.branch",
             menu_action: Some(Rebase),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlow),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_start_feature",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowStartFeature),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_integrate_develop",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowIntegrateDevelop),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_finish_feature",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowFinishFeature),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_start_hotfix",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowStartHotfix),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_finish_hotfix",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowFinishHotfix),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_start_release",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowStartRelease),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_finish_release",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowFinishRelease),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_start_support",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowStartSupport),
+            branch: None,
+            default: None,
+        },
+        ShortcutCommand {
+            id: "branch.git_flow_configure",
+            category_key: "shortcut_category.branch",
+            menu_action: Some(GitFlowConfigure),
             branch: None,
             default: None,
         },
@@ -665,7 +777,21 @@ fn catalog_keys() -> impl Iterator<Item = Key> {
 }
 
 pub fn format_shortcut_text(ctx: &eframe::egui::Context, shortcut: KeyboardShortcut) -> String {
-    ctx.format_shortcut(&shortcut).to_string()
+    space_modifier_symbols(&ctx.format_shortcut(&shortcut))
+}
+
+fn space_modifier_symbols(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(character) = chars.next() {
+        result.push(character);
+        if matches!(character, '⌥' | '⌃' | '⇧' | '⌘')
+            && chars.peek().is_some_and(|next| !next.is_whitespace())
+        {
+            result.push(' ');
+        }
+    }
+    result
 }
 
 pub fn shortcut_from_input(key: Key, modifiers: Modifiers) -> Option<KeyboardShortcut> {
@@ -812,6 +938,7 @@ mod tests {
             AddWorktree,
             RemoveWorktree,
             PruneWorktrees,
+            Submodules,
             RepositorySettings,
             EditRepositoryConfig,
             EditUserConfig,
@@ -823,9 +950,24 @@ mod tests {
             Stage,
             Unstage,
             Commit,
+            LfsInstall,
+            LfsTrack,
+            LfsLock,
+            LfsUnlock,
+            LfsPrune,
             Stashes,
             Merge,
             Rebase,
+            GitFlow,
+            GitFlowStartFeature,
+            GitFlowIntegrateDevelop,
+            GitFlowFinishFeature,
+            GitFlowStartHotfix,
+            GitFlowFinishHotfix,
+            GitFlowStartRelease,
+            GitFlowFinishRelease,
+            GitFlowStartSupport,
+            GitFlowConfigure,
             Discard,
             DeleteBranch,
             PushTag,
@@ -866,6 +1008,21 @@ mod tests {
             if let Some(action) = command.menu_action {
                 assert!(dispatched.contains(&action), "{}", command.id);
             }
+        }
+    }
+
+    #[test]
+    fn shortcut_labels_space_modifier_glyphs_without_changing_named_shortcuts() {
+        for (input, expected) in [
+            ("⇧⌘PageDown", "⇧ ⌘ PageDown"),
+            ("⌥Enter", "⌥ Enter"),
+            ("⌃F4", "⌃ F4"),
+            ("⌥⌃⇧⌘A", "⌥ ⌃ ⇧ ⌘ A"),
+            ("F11", "F11"),
+            ("Ctrl+Shift+O", "Ctrl+Shift+O"),
+            ("⌘ A", "⌘ A"),
+        ] {
+            assert_eq!(space_modifier_symbols(input), expected);
         }
     }
 

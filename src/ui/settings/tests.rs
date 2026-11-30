@@ -677,6 +677,7 @@ fn clicking_tree_labels_and_row_backgrounds_selects_the_page() {
                 (SettingsPage::Appearance, "Appearance"),
                 (SettingsPage::Git, "Git"),
                 (SettingsPage::Remote, "Remote"),
+                (SettingsPage::ExternalTools, "External Tools"),
                 (SettingsPage::DateTime, "Date & Time"),
                 (SettingsPage::Logging, "Logging"),
                 (SettingsPage::KeyboardShortcuts, "Keyboard Shortcuts"),
@@ -732,13 +733,18 @@ fn settings_navigation_indents_children_and_aligns_chevronless_rows() {
         egui_extras::install_image_loaders(&context);
         theme.apply(&context);
         let mut app = SannyGitApp::with_theme(theme);
-        let mut output = context.run_ui(
-            RawInput {
-                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(740.0, 420.0))),
-                ..Default::default()
-            },
-            |ui| window_contents(ui, &mut app),
-        );
+        let render = |app: &mut SannyGitApp| {
+            context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(740.0, 420.0))),
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, app),
+            )
+        };
+        let mut output = render(&mut app);
+        output.textures_delta.clear();
+        output = render(&mut app);
         output.textures_delta.clear();
         let left = |label: &str| {
             output
@@ -755,12 +761,41 @@ fn settings_navigation_indents_children_and_aligns_chevronless_rows() {
         let section = left("User Interface");
         let leaf = left("Keyboard Shortcuts");
         let child = left("Appearance");
+        for label in ["User Interface", "Keyboard Shortcuts", "Git", "AI"] {
+            let text = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == label => {
+                        assert!(
+                            !text.galley.elided,
+                            "{theme:?}: category label {label} is clipped"
+                        );
+                        Some(text.galley.rect.translate(text.pos.to_vec2()))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {label}"));
+            assert!(
+                output.shapes.iter().any(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect) if rect.brush.is_some() => {
+                        let icon = rect.rect;
+                        (icon.width() - NAV_ICON_SIZE).abs() < 0.5
+                            && (icon.height() - NAV_ICON_SIZE).abs() < 0.5
+                            && (text.left() - icon.right() - NAV_ICON_GAP).abs() < 0.5
+                            && (icon.center().y - text.center().y).abs() < 3.0
+                    }
+                    _ => false,
+                }),
+                "{theme:?}: missing aligned category icon for {label}"
+            );
+        }
         assert!(
             (leaf - section).abs() <= 0.5,
             "{theme:?}: chevronless row starts at {leaf}, expandable title at {section}"
         );
         assert!(
-            child - section >= 12.0,
+            child - section >= 7.0 && child - section <= 9.0,
             "{theme:?}: child starts at {child}, section title at {section}"
         );
     }
@@ -1100,6 +1135,117 @@ fn restore_all_confirmations_clears_skips_on_ok_and_reopens_unchecked() {
 }
 
 #[test]
+fn settings_pages_share_shell_geometry_and_background() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for size in [Vec2::new(680.0, 380.0), PREFERENCES_SIZE] {
+            let context = egui::Context::default();
+            crate::theme::install_fonts(&context);
+            egui_extras::install_image_loaders(&context);
+            theme.apply(&context);
+            let mut app = SannyGitApp::with_theme(theme);
+            app.repositories = vec![crate::models::Repository {
+                name: "Project".into(),
+                path: "/project".into(),
+            }];
+            app.selected_repository = 0;
+            app.settings_window.llm_repository = Some("/project".into());
+            let mut reference = None;
+            let mut language_left = None;
+            let mut footer_position = None;
+            for (repository, page, title) in [
+                (false, SettingsPage::General, "User Interface"),
+                (false, SettingsPage::Appearance, "Appearance"),
+                (false, SettingsPage::DateTime, "Date & Time"),
+                (false, SettingsPage::Logging, "Logging"),
+                (false, SettingsPage::Git, "Git executable"),
+                (false, SettingsPage::Remote, "Remote"),
+                (false, SettingsPage::ExternalTools, "External Tools"),
+                (false, SettingsPage::Llm, "AI"),
+                (false, SettingsPage::CommitMessages, "Commit messages"),
+                (false, SettingsPage::CommitContext, "Context"),
+                (false, SettingsPage::KeyboardShortcuts, "Keyboard Shortcuts"),
+                (true, SettingsPage::Llm, "AI"),
+                (true, SettingsPage::CommitMessages, "Commit messages"),
+                (true, SettingsPage::CommitContext, "Context"),
+            ] {
+                app.settings_window.page = page;
+                let mut output = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        if repository {
+                            repository_window_contents(ui, &mut app)
+                        } else {
+                            window_contents(ui, &mut app)
+                        }
+                    },
+                );
+                output.textures_delta.clear();
+                let heading = output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == title && text.pos.x > 206.0 => Some(text.pos),
+                    _ => None,
+                }).unwrap_or_else(|| panic!("missing page title {title} ({theme:?}, {size:?}, repository={repository})"));
+                if let Some(expected) = reference {
+                    assert_eq!(
+                        heading, expected,
+                        "misaligned title {title} ({theme:?}, repository={repository})"
+                    );
+                } else {
+                    reference = Some(heading);
+                }
+                assert!(
+                    output.shapes.iter().any(|shape| matches!(
+                        &shape.shape, egui::Shape::Rect(rect)
+                            if rect.fill == app.palette().header && rect.rect.left() >= 205.0
+                                && rect.rect.width() > 300.0 && rect.rect.height() > 200.0
+                    )),
+                    "missing shared page background for {title}"
+                );
+                for label in ["OK", "Cancel"] {
+                    assert!(
+                        visible_text(&output.shapes, label),
+                        "missing footer button {label} on {title}"
+                    );
+                }
+                if matches!(page, SettingsPage::General | SettingsPage::CommitMessages) {
+                    let left = output
+                        .shapes
+                        .iter()
+                        .find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(text)
+                                if text.galley.job.text == "Language:" && text.pos.x > 206.0 =>
+                            {
+                                Some(text.pos.x)
+                            }
+                            _ => None,
+                        })
+                        .expect("missing language label");
+                    if let Some(expected) = language_left {
+                        assert_eq!(
+                            left, expected,
+                            "language fields should share the same left edge"
+                        );
+                    } else {
+                        language_left = Some(left);
+                    }
+                }
+                let ok = text_rect(&output.shapes, "OK").expect("missing OK button");
+                if let Some(expected) = footer_position {
+                    assert_eq!(
+                        ok, expected,
+                        "footer moved on {title} (repository={repository})"
+                    );
+                } else {
+                    footer_position = Some(ok);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let context = egui::Context::default();
@@ -1114,6 +1260,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::Logging, "Log level:"),
             (SettingsPage::Git, "Path to Git executable:"),
             (SettingsPage::Remote, "Automatic fetch"),
+            (SettingsPage::ExternalTools, "External diff tool"),
             (SettingsPage::Llm, "Endpoint:"),
             (SettingsPage::CommitMessages, "Generation instructions:"),
             (SettingsPage::CommitContext, "Patch size:"),
@@ -1151,6 +1298,22 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             }
             if page == SettingsPage::DateTime {
                 for label in ["Date format:", "Time format:"] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1));
+                }
+            }
+            if page == SettingsPage::ExternalTools {
+                for label in [
+                    "External diff tool",
+                    "External merge tool",
+                    "Command:",
+                    "Arguments:",
+                ] {
+                    assert!(
+                        visible_text(&output.shapes, label),
+                        "Missing {label} on External Tools page"
+                    );
+                }
+                for label in ["Command:", "Arguments:"] {
                     assert_eq!(text_rows(&output.shapes, label), Some(1));
                 }
             }
@@ -1378,7 +1541,7 @@ fn text_rect(shapes: &[ClippedShape], expected: &str) -> Option<Rect> {
 }
 
 #[test]
-fn shortcut_page_uses_the_same_gray_as_other_pages() {
+fn shortcut_table_uses_text_edit_background() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let context = egui::Context::default();
         crate::theme::install_fonts(&context);
@@ -1386,12 +1549,16 @@ fn shortcut_page_uses_the_same_gray_as_other_pages() {
         let mut app = SannyGitApp::with_theme(theme);
         let palette = app.palette();
         app.settings_window.page = SettingsPage::KeyboardShortcuts;
+        let mut edit_background = egui::Color32::TRANSPARENT;
         let mut output = context.run_ui(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
                 ..Default::default()
             },
-            |ui| window_contents(ui, &mut app),
+            |ui| {
+                edit_background = ui.visuals().text_edit_bg_color();
+                window_contents(ui, &mut app);
+            },
         );
         output.textures_delta.clear();
         let wide = |shape: &egui::epaint::ClippedShape, fill: egui::Color32, min_height: f32| {
@@ -1415,8 +1582,8 @@ fn shortcut_page_uses_the_same_gray_as_other_pages() {
             output
                 .shapes
                 .iter()
-                .any(|shape| wide(shape, palette.panel, 80.0)),
-            "Shortcut table is not the theme panel color ({theme:?})"
+                .any(|shape| wide(shape, edit_background, 80.0)),
+            "Shortcut table does not match text fields ({theme:?})"
         );
     }
 }
@@ -1468,6 +1635,34 @@ fn shortcut_editor_sits_above_the_footer() {
                 "Shortcut editor is too low ({theme:?}, {size:?}): label {label:?}, footer {footer_top}"
             );
         }
+    }
+}
+
+#[test]
+fn shortcut_table_renders_spaced_modifier_glyphs() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let context = egui::Context::default();
+        context.set_os(egui::os::OperatingSystem::Mac);
+        crate::theme::install_fonts(&context);
+        theme.apply(&context);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.settings_window.page = SettingsPage::KeyboardShortcuts;
+        app.settings_window.shortcut_filter = "Settings".into();
+        let mut output = context.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
+                ..Default::default()
+            },
+            |ui| window_contents(ui, &mut app),
+        );
+        output.textures_delta.clear();
+        assert!(
+            output.shapes.iter().any(|shape| matches!(
+                &shape.shape,
+                egui::Shape::Text(text) if text.galley.job.text == "⌥ Enter"
+            )),
+            "The shortcut table should display spaced modifier symbols ({theme:?})"
+        );
     }
 }
 

@@ -221,12 +221,23 @@ fn branch_confirmation(
     let sync = dialog.operation == Operation::Sync;
     let loaded = dialog.state.is_some();
     let state = dialog.state.clone().unwrap_or_default();
+    let mut force_lease = (!sync)
+        .then(|| state.force_push_lease(&dialog.remote, &dialog.branch))
+        .flatten();
+    if force_lease.is_none() {
+        dialog.force_with_lease = false;
+    }
     super::controls::dialog_style::section(ui, palette.header, egui::Margin::same(20), |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(20.0, 8.0);
         ui.horizontal_top(|ui| {
+            let icon_color = if !sync && dialog.force_with_lease && force_lease.is_some() {
+                palette.warning
+            } else {
+                palette.accent
+            };
             ui.add(super::controls::icons::image(
                 if sync { super::controls::icons::Icon::Fetch } else { super::controls::icons::Icon::Push },
-                palette.accent,
+                icon_color,
                 56.0,
             ));
             ui.vertical(|ui| {
@@ -259,14 +270,60 @@ fn branch_confirmation(
                 }
                 // Reuse one compact line for all operation states. Neither a spinner
                 // nor a long error may add rows or move the options and buttons.
-                let (message, color, spinning) = if app.error.is_some() {
-                    (crate::i18n::tr_msg("Review the options and retry."), palette.text, false)
+                let (message, tooltip, color, spinning) = if app.error.is_some() {
+                    let text = crate::i18n::tr_msg("Review the options and retry.");
+                    (text.clone(), text, palette.text, false)
                 } else if !loaded {
-                    (crate::i18n::tr_msg("Loading remotes…"), palette.text, true)
+                    let text = crate::i18n::tr_msg("Loading remotes…");
+                    (text.clone(), text, palette.text, true)
                 } else if busy {
-                    (crate::i18n::tr_msg(&app.status), palette.text, true)
+                    let text = crate::i18n::tr_msg(&app.status);
+                    (text.clone(), text, palette.text, true)
                 } else if dialog.remote.is_empty() {
-                    (crate::i18n::tr_msg("No configured remotes."), palette.text, false)
+                    let text = crate::i18n::tr_msg("No configured remotes.");
+                    (text.clone(), text, palette.text, false)
+                } else if let Some(lease) = &force_lease {
+                    let short_oid = &lease.expected_remote_oid[..lease.expected_remote_oid.len().min(7)];
+                    let local_oid = state.branch_oid.as_deref().unwrap_or("");
+                    if dialog.force_with_lease {
+                        let text = crate::i18n::tr_args(
+                            "Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.",
+                            &[
+                                ("remote", &dialog.remote),
+                                ("target", &dialog.branch),
+                                ("oid", short_oid),
+                            ],
+                        );
+                        let tip = crate::i18n::tr_args(
+                            "Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.",
+                            &[
+                                ("remote", &dialog.remote),
+                                ("target", &dialog.branch),
+                                ("remote_oid", &lease.expected_remote_oid),
+                                ("local_oid", local_oid),
+                            ],
+                        );
+                        (text, tip, palette.warning, false)
+                    } else {
+                        let text = crate::i18n::tr_args(
+                            "Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.",
+                            &[
+                                ("remote", &dialog.remote),
+                                ("target", &dialog.branch),
+                                ("oid", short_oid),
+                            ],
+                        );
+                        let tip = crate::i18n::tr_args(
+                            "Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.",
+                            &[
+                                ("remote", &dialog.remote),
+                                ("target", &dialog.branch),
+                                ("remote_oid", &lease.expected_remote_oid),
+                                ("local_oid", local_oid),
+                            ],
+                        );
+                        (text, tip, palette.warning, false)
+                    }
                 } else {
                     let mut message = if sync {
                         crate::i18n::tr_args(
@@ -289,7 +346,7 @@ fn branch_confirmation(
                             &[("branch", &dialog.branch)],
                         ));
                     }
-                    (message, palette.text, false)
+                    (message.clone(), message, palette.text, false)
                 };
                 ui.horizontal(|ui| {
                     ui.set_height(crate::theme::CONTROL_HEIGHT);
@@ -297,12 +354,14 @@ fn branch_confirmation(
                         ui.add(egui::Spinner::new().size(18.0));
                     }
                     ui.add(egui::Label::new(RichText::new(&message).color(color)).truncate().show_tooltip_when_elided(false))
-                        .help_text(&message);
+                        .help_text(&tooltip);
                 });
                 ui.add_enabled_ui(!busy && loaded, |ui| {
                     section_header(crate::i18n::tr_msg("Options"))
                         .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 8.0;
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        let previous_remote = dialog.remote.clone();
+                        let previous_branch = dialog.branch.clone();
                         egui::Grid::new("push.options")
                             .num_columns(2)
                             .min_col_width(100.0)
@@ -337,11 +396,49 @@ fn branch_confirmation(
                                 );
                                 ui.end_row();
                             });
+                        if dialog.remote != previous_remote || dialog.branch != previous_branch {
+                            dialog.force_with_lease = false;
+                            force_lease = (!sync)
+                                .then(|| state.force_push_lease(&dialog.remote, &dialog.branch))
+                                .flatten();
+                        }
                         if !sync {
                             ui.checkbox(
                                 &mut dialog.set_upstream,
                                 crate::i18n::tr_msg("Set as upstream (track this remote branch)"),
                             );
+                            let force_label = if let Some(lease) = &force_lease {
+                                let short_oid = &lease.expected_remote_oid
+                                    [..lease.expected_remote_oid.len().min(7)];
+                                crate::i18n::tr_args(
+                                    "Force push with lease (overwrite %{oid})",
+                                    &[("oid", short_oid)],
+                                )
+                            } else {
+                                crate::i18n::tr_msg("Force push with lease")
+                            };
+                            let force_help = if let Some(lease) = &force_lease {
+                                crate::i18n::tr_args(
+                                    "Overwrite %{remote}/%{target} only if it is still at %{oid} (--force-with-lease).",
+                                    &[
+                                        ("remote", &dialog.remote),
+                                        ("target", &dialog.branch),
+                                        ("oid", &lease.expected_remote_oid),
+                                    ],
+                                )
+                            } else {
+                                crate::i18n::tr_msg(
+                                    "Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.",
+                                )
+                            };
+                            ui.scope(|ui| {
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                                ui.add_enabled(
+                                    force_lease.is_some(),
+                                    egui::Checkbox::new(&mut dialog.force_with_lease, &force_label),
+                                )
+                                .help_text(&force_help);
+                            });
                         }
                     });
                 });
@@ -351,6 +448,13 @@ fn branch_confirmation(
                     dialog.dont_show_again = false;
                 }
                 ui.horizontal(|ui| {
+                    let skip_help = if force_lease.is_some() {
+                        crate::i18n::tr_msg("Non-fast-forward pushes always require review.")
+                    } else {
+                        crate::i18n::tr_msg(
+                            "Available when using the branch's configured upstream.",
+                        )
+                    };
                     ui.add_enabled(
                         !busy && can_skip,
                         egui::Checkbox::new(
@@ -358,17 +462,22 @@ fn branch_confirmation(
                             crate::i18n::tr_msg("Don't show again"),
                         ),
                     )
-                    .disabled_help_text(crate::i18n::tr_msg(
-                        "Available when using the branch's configured upstream.",
-                    ));
+                    .disabled_help_text(&skip_help);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let valid = state.branch.is_some()
                             && state.remotes.contains(&dialog.remote)
                             && crate::branches::name_hint(&dialog.branch).is_none();
+                        let action_label = if sync {
+                            "Synchronize"
+                        } else if dialog.force_with_lease && force_lease.is_some() {
+                            "Force Push"
+                        } else {
+                            "Push"
+                        };
                         if ui
                             .add_enabled(
                                 !busy && valid && app.state_current,
-                                super::controls::dialog_style::primary(if sync { "Synchronize" } else { "Push" }, palette),
+                                super::controls::dialog_style::primary(action_label, palette),
                             )
                             .dialog_accept()
                         {
@@ -417,6 +526,7 @@ mod tests {
                     remote: "origin".into(),
                     branch: "main".into(),
                     set_upstream: false,
+                    force_with_lease: false,
                     dont_show_again: false,
                     pull: Default::default(),
                 });
@@ -530,6 +640,7 @@ mod tests {
                         remote: "origin".into(),
                         branch: "main".into(),
                         set_upstream: false,
+                        force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
                     });
@@ -579,6 +690,7 @@ mod tests {
                         remote: String::new(),
                         branch: String::new(),
                         set_upstream: false,
+                        force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
                     };
@@ -669,6 +781,7 @@ mod tests {
                 remote: String::new(),
                 branch: String::new(),
                 set_upstream: false,
+                force_with_lease: false,
                 dont_show_again: false,
                 pull: Default::default(),
             });
@@ -759,6 +872,7 @@ mod tests {
                     remote: "origin".into(),
                     branch: "main".into(),
                     set_upstream: false,
+                    force_with_lease: false,
                     dont_show_again: false,
                     pull: Default::default(),
                 });
@@ -816,7 +930,7 @@ mod tests {
                         .unwrap()
                         .1
                         + egui::vec2(4.0, 4.0);
-                    let max_height = if frame == 7 { 240.0 } else { 150.0 };
+                    let max_height = if frame == 7 { 275.0 } else { 150.0 };
                     assert!(
                         push.y > title.y && push.y - title.y < max_height,
                         "frame {frame}: title {title:?}, push {push:?}"
@@ -846,6 +960,121 @@ mod tests {
                 assert!(!app.skip_push_confirmation);
                 assert!(!app.busy());
             }
+        }
+    }
+
+    #[test]
+    fn non_fast_forward_push_shows_warning_and_force_push_option_in_both_themes() {
+        let remote_oid = "abcdef1234567890abcdef1234567890abcdef12";
+        let local_oid = "1234567890abcdef1234567890abcdef12345678";
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            let mut remote_tips = std::collections::BTreeMap::new();
+            remote_tips.insert(
+                "refs/remotes/origin/main".into(),
+                crate::remotes::RemoteTip {
+                    oid: remote_oid.into(),
+                    merged_into_source: false,
+                },
+            );
+            let mut app = SannyGitApp::with_theme(theme);
+            app.network_dialog = Some(RemoteDialog {
+                operation: Operation::Push,
+                state: Some(State {
+                    remotes: vec!["origin".into()],
+                    branch: Some("main".into()),
+                    branch_oid: Some(local_oid.into()),
+                    upstream_remote: Some("origin".into()),
+                    upstream_ref: Some("main".into()),
+                    upstream_tracking_ref: Some("refs/remotes/origin/main".into()),
+                    remote_tips,
+                    standard_fetch_remotes: std::collections::BTreeSet::from(["origin".into()]),
+                    ..Default::default()
+                }),
+                remote: "origin".into(),
+                branch: "main".into(),
+                set_upstream: false,
+                force_with_lease: false,
+                dont_show_again: true,
+                pull: Default::default(),
+            });
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+            let mut options_pos = egui::Pos2::ZERO;
+            let mut collapsed_rect = None;
+            let mut expanded_rect = None;
+            for frame in 0..10 {
+                if frame == 8 {
+                    app.network_dialog.as_mut().unwrap().force_with_lease = true;
+                }
+                let events = match frame {
+                    3 | 4 => vec![
+                        egui::Event::PointerMoved(options_pos),
+                        egui::Event::PointerButton {
+                            pos: options_pos,
+                            button: egui::PointerButton::Primary,
+                            pressed: frame == 3,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    _ => vec![],
+                };
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        time: Some(frame as f64 * 0.3),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| show(ui.ctx(), &mut app),
+                );
+                output.textures_delta.clear();
+                let labels = output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| {
+                        if let egui::Shape::Text(text) = &shape.shape {
+                            Some((text.galley.job.text.as_str(), text.pos))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                if frame == 2 {
+                    assert!(!app.network_dialog.as_ref().unwrap().dont_show_again);
+                    assert!(labels.iter().any(|(text, _)| {
+                        *text == "Non-fast-forward: origin/main is at abcdef1. Expand Options to force push."
+                    }));
+                    assert!(labels.iter().any(|(text, _)| *text == "Push"));
+                    options_pos = labels
+                        .iter()
+                        .find(|(text, _)| *text == "Options")
+                        .unwrap()
+                        .1
+                        + egui::vec2(4.0, 4.0);
+                    collapsed_rect =
+                        ctx.memory(|m| m.area_rect(egui::Id::unique("remote.operation")));
+                } else if frame == 7 {
+                    assert!(labels
+                        .iter()
+                        .any(|(text, _)| *text == "Force push with lease (overwrite abcdef1)"));
+                    assert!(labels.iter().any(|(text, _)| *text == "Push"));
+                    expanded_rect =
+                        ctx.memory(|m| m.area_rect(egui::Id::unique("remote.operation")));
+                } else if frame == 9 {
+                    assert!(labels.iter().any(|(text, _)| {
+                        *text == "Force push (--force-with-lease) will overwrite origin/main at abcdef1."
+                    }));
+                    assert!(labels.iter().any(|(text, _)| *text == "Force Push"));
+                    let rect = ctx
+                        .memory(|m| m.area_rect(egui::Id::unique("remote.operation")))
+                        .unwrap();
+                    assert_eq!(Some(rect), expanded_rect);
+                }
+            }
+            assert!(collapsed_rect.is_some() && expanded_rect.is_some());
         }
     }
 }

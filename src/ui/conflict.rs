@@ -125,6 +125,7 @@ fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
 fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     let busy = app.busy();
     let palette = app.palette();
+    let external_merge_configured = app.preferences.external_merge_tool.is_configured();
     let repository = app.repositories.get(app.selected_repository);
     let Some(dialog) = &mut app.conflict_dialog else {
         return;
@@ -132,6 +133,7 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     let repository_active =
         repository.is_some_and(|repository| dialog.root == std::path::Path::new(&repository.path));
     let mut save = false;
+    let mut external_merge = false;
     let mut discard = false;
     let blocked =
         dialog.confirm_close || app.error.is_some() || !app.error_dialogs.pending.is_empty();
@@ -150,7 +152,16 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
                     .inner_margin(Margin::symmetric(8, 4)),
             )
             .show(ui, |ui| {
-                save |= toolbar(ui, dialog, palette, busy, repository_active);
+                let action = toolbar(
+                    ui,
+                    dialog,
+                    palette,
+                    busy,
+                    repository_active,
+                    external_merge_configured,
+                );
+                save |= action.save;
+                external_merge |= action.external_merge;
             });
         status_bar(ui, dialog, palette, busy);
         CentralPanel::default()
@@ -187,6 +198,10 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
 
     if discard {
         close(ui.ctx(), app);
+    } else if external_merge {
+        let path = dialog.path.clone();
+        close(ui.ctx(), app);
+        app.open_external_merge(path);
     } else if save {
         app.apply_conflict();
     }
@@ -240,21 +255,29 @@ struct ToolbarStyle {
     font_size: f32,
 }
 
+#[derive(Default)]
+struct ToolbarAction {
+    save: bool,
+    external_merge: bool,
+}
+
 fn toolbar(
     ui: &mut Ui,
     dialog: &mut Dialog,
     palette: Palette,
     busy: bool,
     repository_active: bool,
-) -> bool {
-    const BUTTONS: f32 = 14.0;
+    external_merge_configured: bool,
+) -> ToolbarAction {
+    const BUTTONS: f32 = 15.0;
     const GAP: f32 = 2.0;
     const DIVIDER: f32 = 6.0;
     // Three dividers, the spacing within both groups and the gap before the right group.
-    let space = 3.0 * DIVIDER + 16.0 * GAP + 4.0;
+    let space = 3.0 * DIVIDER + 17.0 * GAP + 4.0;
     let available = ((ui.available_width() - space) / BUTTONS).floor().max(38.0);
     let font = egui::FontId::proportional(crate::theme::ui_font_size());
-    let (full_width, compact_width) = ui.fonts_mut(|fonts| {
+    const CAPTION_PADDING: f32 = 4.0;
+    let (full_text, compact_text) = ui.fonts_mut(|fonts| {
         let mut caption_width = |labels: &[&str]| {
             labels
                 .iter()
@@ -266,10 +289,10 @@ fn toolbar(
                 })
                 .fold(0.0_f32, f32::max)
                 .ceil()
-                + 2.0
         };
         let full = caption_width(&[
             "Base Changes",
+            "External Merge",
             "Take Left, Right",
             "Take Right, Left",
             "Prev. Conflict",
@@ -278,23 +301,25 @@ fn toolbar(
         ]);
         (
             full,
-            caption_width(&["L + Merge", "Merge + R", "L + Base", "Base + R"]),
+            caption_width(&["External", "L + Merge", "Merge + R", "L + Base", "Base + R"]),
         )
     });
-    let compact = available < full_width * 0.92;
+    let full_width = full_text + CAPTION_PADDING;
+    let compact = available < full_text * 0.78;
     let width = available.min(full_width);
-    let caption_width = if compact { compact_width } else { full_width };
+    let caption_text = if compact { compact_text } else { full_text };
     let style = ToolbarStyle {
         palette,
         width,
         compact,
-        font_size: font.size * (width / caption_width).min(1.0),
+        font_size: font.size
+            * ((width - CAPTION_PADDING).max(1.0) / caption_text.max(1.0)).min(1.0),
     };
     let right_width = 2.0 * style.width + GAP;
     let left_width = (ui.available_width() - right_width - 2.0 * GAP).max(0.0);
     ui.spacing_mut().item_spacing.x = GAP;
     ui.horizontal_centered(|ui| {
-        let save = ScrollArea::horizontal()
+        let action = ScrollArea::horizontal()
             .id_salt("conflict.toolbar.scroll")
             .max_width(left_width)
             .auto_shrink([false, true])
@@ -316,13 +341,44 @@ fn toolbar(
                         "Switch back to this file's repository to save and stage it."
                     }))
                     .clicked();
+                    let external_merge_enabled =
+                        !busy && repository_active && !dialog.dirty() && external_merge_configured;
+                    let external_merge_disabled_help = if !external_merge_configured {
+                        "Configure an external merge tool in Preferences."
+                    } else if dialog.dirty() {
+                        "Save or discard Conflict Solver edits before opening an external merge tool."
+                    } else if !repository_active {
+                        "Switch back to this file's repository to open an external merge tool."
+                    } else {
+                        "Wait for the current operation to finish."
+                    };
+                    let external_merge = tool(
+                        ui,
+                        style,
+                        ToolIcon::ExternalMerge,
+                        if style.compact {
+                            "External"
+                        } else {
+                            "External Merge"
+                        },
+                        external_merge_enabled,
+                        false,
+                    )
+                    .on_hover_text(crate::i18n::tr_msg(
+                        "Open this conflict in the configured external merge tool.",
+                    ))
+                    .on_disabled_hover_text(crate::i18n::tr_msg(external_merge_disabled_help))
+                    .clicked();
                     ui.add(egui::Separator::default().spacing(DIVIDER));
                     change_navigation(ui, dialog, style, busy);
                     ui.add(egui::Separator::default().spacing(DIVIDER));
                     resolution_controls(ui, dialog, style, busy);
                     ui.add(egui::Separator::default().spacing(DIVIDER));
                     layout_controls(ui, dialog, style, busy);
-                    save
+                    ToolbarAction {
+                        save,
+                        external_merge,
+                    }
                 })
                 .inner
             })
@@ -331,7 +387,7 @@ fn toolbar(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             conflict_navigation(ui, dialog, style, busy);
         });
-        save
+        action
     })
     .inner
 }
@@ -340,6 +396,7 @@ fn toolbar(
 enum ToolIcon {
     Base,
     Save,
+    ExternalMerge,
     Navigate { previous: bool, conflict: bool },
     Take { first: usize, both: bool },
     Panes(Layout),
@@ -355,7 +412,7 @@ fn tool(
 ) -> egui::Response {
     super::toolbar::toolbar_button(
         ui,
-        (label, style.font_size),
+        (label, style.font_size, None),
         enabled,
         style.palette,
         style.width,
@@ -441,6 +498,26 @@ fn paint_tool_icon(
                     point(0.72, 0.91),
                 ],
                 stroke,
+            ));
+        }
+        ToolIcon::ExternalMerge => {
+            let outline = if enabled { palette.text } else { color };
+            let arrow = if enabled { palette.accent } else { color };
+            let stroke = egui::Stroke::new(1.65, outline);
+            painter.add(egui::Shape::line(
+                vec![
+                    point(0.50, 0.16),
+                    point(0.14, 0.16),
+                    point(0.14, 0.86),
+                    point(0.84, 0.86),
+                    point(0.84, 0.50),
+                ],
+                stroke,
+            ));
+            painter.line_segment([point(0.46, 0.54), point(0.86, 0.14)], (1.8, arrow));
+            painter.add(egui::Shape::line(
+                vec![point(0.60, 0.14), point(0.86, 0.14), point(0.86, 0.40)],
+                (1.8, arrow),
             ));
         }
         ToolIcon::Navigate { previous, conflict } => {

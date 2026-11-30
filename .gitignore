@@ -1,4 +1,5 @@
 /target
+/skills
 Cargo.lock
 .DS_Store
 /.review/

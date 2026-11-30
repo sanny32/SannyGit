@@ -8,6 +8,11 @@
 ' (gone)': ' (удалена)'
 ' ?': ' ?'
 '%{count} changes': '%{count} изменений'
+'%{count} files selected': 'Выбрано файлов: %{count}'
+'%{count} staged': 'В индексе: %{count}'
+'%{name} (worktree)': '%{name} (рабочая копия)'
+'%{name} (worktree: %{path})': '%{name} (рабочая копия: %{path})'
+'(%{count} files)': '(файлов: %{count})'
 '* if repository commit references non-pushed submodule commit': '* если коммит репозитория ссылается на неотправленный коммит подмодуля'
 ? '*.lock
 
@@ -24,7 +29,6 @@
 ? 500 commits per page; 10,000 loaded commits maximum. Search applies to loaded history only. More retains existing rows; Reload updates the snapshot.
 : '500 коммитов на страницу; не более 10 000 загруженных коммитов. Поиск охватывает только загруженную историю. Кнопка «Ещё» сохраняет существующие строки; перезагрузка обновляет снимок.'
 A desktop Git client built with Rust and egui.: 'Настольный клиент Git на Rust и egui.'
-A simple Git client: 'Простой клиент Git'
 AI: AI
 AI Provider: 'Провайдер ИИ'
 AI connection failed: 'Не удалось подключиться к ИИ'
@@ -36,6 +40,7 @@ Add: Добавить
 Add Group: 'Добавить группу'
 Add Group…: 'Добавить группу…'
 Add Remote: 'Добавить удалённый репозиторий'
+Add Submodule: Добавить субмодуль
 Add Tag: 'Добавить тег'
 Add Tag & Push: 'Добавить тег и отправить'
 Add Tag…: 'Добавить тег…'
@@ -44,9 +49,12 @@ Add a Remote?: 'Добавить удалённый репозиторий?'
 Add an existing local or create a new repository: 'Добавить существующий или создать новый локальный репозиторий'
 Add existing or create new repository: 'Добавить существующий или создать новый репозиторий'
 Add selected untracked files or a filename pattern to .gitignore.: 'Добавить выбранные неотслеживаемые файлы или шаблон имени в .gitignore.'
+Add submodule: Добавить субмодуль
 Add tag to current branch (HEAD): 'Добавить тег к текущей ветке (HEAD)'
 'Add worktree: destination (new directory)': 'Добавление рабочей копии: путь назначения (новая папка)'
+Add, initialize, update, or reset submodule gitlinks in this repository.: 'Добавляйте, инициализируйте, обновляйте или сбрасывайте gitlink-ссылки субмодулей в этом репозитории.'
 Added: 'Добавлен'
+Adding submodule…: Добавление субмодуля…
 Adding tag…: 'Добавление тега…'
 ? Additional graph lanes are outside the column. Drag the graph column separator to widen it, or open Commit details to inspect all parents.
 : 'Дополнительные линии графа находятся за пределами столбца. Перетащите его границу для расширения или откройте сведения о коммите, чтобы увидеть всех родителей.'
@@ -66,8 +74,9 @@ Apply: Применить
 Apply and then remove this entry. Conflicts or apply errors retain the entry.: 'Применить и удалить запись. При конфликтах или ошибках применения запись сохраняется.'
 Apply keeps the stash. Pop removes it after a successful apply.: 'Применение сохраняет отложенные изменения. Извлечение удаляет запись после успешного применения.'
 Applying conflict resolution…: 'Применение разрешения конфликта…'
+'Arguments:': 'Аргументы:'
 Attention required: 'Требуется внимание'
-Automatic (system): 'Автоматически (системная)'
+Automatic (system): 'Авто (системная)'
 Automatic fetch: 'Автоматическое получение'
 Automatic fetch runs only while a repository is open and the application is idle.: 'Автоматическое получение выполняется только при открытом репозитории и отсутствии активных операций.'
 Available when using the branch's configured upstream.: 'Доступно при использовании настроенной отслеживаемой ветки.'
@@ -111,11 +120,14 @@ Choose GPG program: 'Выбрать программу GPG'
 Choose Git executable: 'Выбрать исполняемый файл Git'
 Choose New Remote to add an entry: 'Выберите «Новый удалённый репозиторий», чтобы добавить запись'
 Choose a new local name. The remote branch keeps its name.: 'Задайте новое локальное имя. Имя удалённой ветки останется прежним.'
+Choose external diff tool: 'Выбрать внешний инструмент сравнения'
+Choose external merge tool: 'Выбрать внешний инструмент слияния'
 Choose how to merge the selected commit into the current branch.: 'Выберите способ слияния выбранного коммита с текущей веткой.'
 Choose how to merge the selected tag into the current branch.: 'Выберите способ слияния выбранного тега с текущей веткой.'
 Choose the language used throughout the application: 'Выберите язык интерфейса приложения'
 Choose the parent to keep when reverting a merge commit.: 'Выберите родителя, которого следует сохранить при отмене коммита слияния.'
 Classic: 'Классический'
+Clean: Чистый
 Clear: 'Очистить'
 Clear Comparison: 'Очистить сравнение'
 Clear Others: 'Очистить остальные'
@@ -131,6 +143,7 @@ Close diff: 'Закрыть сравнение'
 Close this repository and discard its commit message drafts?: 'Закрыть этот репозиторий и удалить его черновики сообщений коммитов?'
 'Color theme:': 'Цветовая тема:'
 Command: 'Команда'
+'Command:': 'Команда:'
 Commit: Коммит
 Commit all changes, including new files: 'Создать коммит со всеми изменениями, включая новые файлы'
 Commit dates: 'Даты коммитов'
@@ -144,15 +157,20 @@ Commit…: 'Коммит…'
 Common Base: Общий предок
 Compare Left and Right with their common base. Click again to return to the merge.: 'Сравнить левую и правую версии с общим предком. Нажмите ещё раз, чтобы вернуться к слиянию.'
 Compare the selected commit with the remembered comparison commit: 'Сравнить выбранный коммит с запомненным коммитом для сравнения'
+Compare this file using the configured external diff tool: 'Сравнить этот файл в настроенном внешнем инструменте сравнения'
 Compare with Comparison Commit: 'Сравнить с коммитом для сравнения'
 Compare with HEAD: 'Сравнить с HEAD'
 Comparison: 'Сравнение'
 Comparison commit set: 'Коммит для сравнения выбран'
 Configure SannyGit as credential helper: 'Настроить SannyGit как помощник учётных данных'
+Configure an external diff tool in Preferences: 'Настройте внешний инструмент сравнения в «Настройках»'
+Configure an external merge tool in Preferences: 'Настройте внешний инструмент слияния в «Настройках»'
+Configure an external merge tool in Preferences.: 'Настройте внешний инструмент слияния в «Настройках».'
 Configured remotes: 'Настроенные удалённые репозитории'
 Confirm deleting this unmerged local branch: 'Подтвердите удаление локальной ветки, которая ещё не слита'
 Confirm pushing only this tag to the displayed address: 'Подтвердите отправку только этого тега по указанному адресу'
 Confirmations: 'Подтверждения'
+Conflict: Конфликт
 Conflicted: Конфликт
 Connect a service to generate commit messages.: 'Подключите сервис для генерации сообщений коммитов.'
 Context: 'Контекст'
@@ -217,6 +235,7 @@ Do you want to push changes up to this commit?: 'Отправить измене
 Don't create local branch (detached HEAD): 'Не создавать локальную ветку (отделённый HEAD)'
 Don't show again: 'Больше не показывать'
 Double-click the file to open Conflict Solver: 'Дважды щёлкните файл, чтобы открыть редактор конфликтов'
+Double-click to open worktree: 'Двойной щелчок, чтобы открыть рабочую копию'
 Double-clicking a local file: 'Двойной щелчок по локальному файлу'
 Download remote branches and tags without changing your working tree.: 'Загрузить удалённые ветки и теги без изменения рабочей копии.'
 Drag the graph column separator to show more lanes.: 'Перетащите границу столбца графа, чтобы показать больше линий.'
@@ -233,12 +252,19 @@ Example: 'Пример'
 'Example:': 'Пример:'
 'Excluded paths:': 'Исключённые пути:'
 Exporting patch…: 'Экспорт патча…'
+External: 'Внешний'
+External Diff: 'Внешний diff'
+External Merge: 'Внешнее слияние'
+External Tools: 'Внешние инструменты'
+External diff tool: 'Внешний инструмент сравнения'
+External merge tool: 'Внешний инструмент слияния'
 Fast-Forward: 'Перемотка'
 Fast-Forward Merge: 'Слияние перемоткой'
 Fast-forward can move the current branch to the selected commit.: 'Перемотка может передвинуть текущую ветку на выбранный коммит.'
 Fast-forward is unavailable for the selected commit.: 'Перемотка недоступна для выбранного коммита.'
 ? Fast-forward when possible. Otherwise create a merge commit. Uncommitted changes stay when incoming commits do not touch those files.
 : 'Использовать перемотку, когда возможно. Иначе создать коммит слияния. Незакоммиченные изменения сохраняются, если входящие коммиты не затрагивают эти файлы.'
+Favorites: Избранное
 Fetch: Получить
 'Fetch From:': 'Получить из:'
 Fetch Only: 'Только получить'
@@ -255,6 +281,11 @@ Finish: 'Готово'
 ? First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
 : 'Сначала локальные изменения будут отправлены, затем получены удалённые. Если отправка не удастся из-за удалённых изменений, они будут получены автоматически.'
 Focus a text field; Cut and Copy require selected text: 'Выберите текстовое поле; для вырезания и копирования нужно выделить текст'
+Force Push: 'Отправить принудительно'
+Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.: 'Принудительная отправка (--force-with-lease) перезапишет %{remote}/%{target} (%{oid}).'
+Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.: 'Принудительная отправка (--force-with-lease) перезапишет %{upstream} (%{oid}).'
+Force push with lease: 'Принудительная отправка с проверкой (lease)'
+Force push with lease (overwrite %{oid}): 'Принудительная отправка (перезаписать %{oid})'
 Format Patch: 'Создать патч'
 'Found repositories (selected ones will be remembered):': 'Найденные репозитории (выбранные будут сохранены):'
 'Full Name:': 'Полное имя:'
@@ -279,6 +310,7 @@ Graph connections are hidden while filtering: 'Связи графа скрыт�
 Group added: 'Группа добавлена'
 Group deleted: 'Группа удалена'
 Group name: 'Имя группы'
+Group order updated: 'Порядок групп обновлён'
 Group renamed: 'Группа переименована'
 HEAD is already at the selected commit.: 'HEAD уже находится на выбранном коммите.'
 Here you can edit the Git settings for the repository. The default settings can be found in the Preferences.: 'Здесь можно изменить настройки Git для репозитория. Настройки по умолчанию находятся в общих настройках.'
@@ -296,11 +328,16 @@ Ignore selected files: 'Игнорировать выбранные файлы'
 Ignore whitespace: 'Игнорировать пробельные символы'
 Ignore…: 'Игнорировать…'
 Include Submodules: 'Включить подмодули'
+'Include nested submodules (--recursive)': 'Включая вложенные субмодули (--recursive)'
 Include the current branch name: 'Включить имя текущей ветки'
 Include tracked remote branches: 'Включить отслеживаемые удалённые ветки'
 Include untracked files: 'Включить неотслеживаемые файлы'
 Information: 'Информация'
+Init: Инициализировать
+Initialize and update all submodules in this repository: Инициализировать и обновить все субмодули в этом репозитории
 Initialize new submodules: 'Инициализировать новые подмодули'
+Initialize the selected submodule in Git config: Инициализировать выбранный субмодуль в конфигурации Git
+Initializing submodule…: Инициализация субмодуля…
 Interface: 'Интерфейс'
 'Interface style:': 'Стиль интерфейса:'
 Journal: 'Журнал'
@@ -327,6 +364,7 @@ Loading remotes…: 'Загрузка удалённых репозиторие�
 Loading repository settings…: 'Загрузка настроек репозитория…'
 Loading repository…: 'Загрузка репозитория…'
 Loading stashes…: 'Загрузка отложенных изменений…'
+Loading submodules…: Загрузка субмодулей…
 Loading…: 'Загрузка…'
 Local Branches: 'Локальные ветки'
 Local Branches (1): 'Локальные ветки (1)'
@@ -354,10 +392,12 @@ Merging…: 'Слияние…'
 Modern: 'Современный'
 Modified: 'Изменён'
 More: 'Ещё'
+Move Down: 'Переместить вниз'
 Move HEAD to the selected commit. Choose what to update in the index and working tree.: 'Переместить HEAD на выбранный коммит. Выберите, что обновить в индексе и рабочей копии.'
 Move HEAD to the tagged commit when it is a descendant of HEAD: 'Переместить HEAD на коммит тега, если он является потомком HEAD'
 Move HEAD, the index and the working tree to the selected commit.: 'Переместить HEAD, индекс и рабочую копию на выбранный коммит.'
 Move To: 'Переместить в'
+Move Up: 'Переместить вверх'
 Move the current branch to the selected branch’s commit without creating a merge commit.: 'Переместить текущую ветку на коммит выбранной ветки без создания коммита слияния.'
 Move the current branch to the selected commit when it is a descendant of HEAD.: 'Переместить текущую ветку на выбранный коммит, если он является потомком HEAD.'
 Move the current branch to the selected commit without creating a merge commit.: 'Переместить текущую ветку на выбранный коммит без создания коммита слияния.'
@@ -380,35 +420,56 @@ No previously used repositories. Open or clone a repository first.: 'Нет ра
 No provider presets: 'Нет предустановок провайдера'
 No repository: 'Нет репозитория'
 No saved stashes: 'Нет отложенных изменений'
+No submodules registered in this repository.: В этом репозитории нет зарегистрированных субмодулей.
+Non-fast-forward pushes always require review.: 'Отправка не fast-forward всегда требует подтверждения.'
+'Non-fast-forward: %{remote}/%{target} is at %{oid}.': 'Не fast-forward: %{remote}/%{target} на %{oid}.'
+'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.': 'Не fast-forward: %{remote}/%{target} на %{oid}. Откройте «Параметры» для принудительной отправки.'
 Not available: 'Недоступно'
 Not implemented yet: 'Пока не реализовано'
 Not yet verified: 'Ещё не проверено'
 'Off': 'Выключено'
 On the commit message, show input and output tokens for the last generation and the total for this session.: 'Показывать у сообщения коммита число входных и выходных токенов последней генерации и итог за сеанс.'
 One pattern per line. Matching files are left out.: 'Один шаблон на строку. Совпадающие файлы исключаются.'
+Only available when pushing this commit requires rewriting the reviewed remote branch.: 'Доступно, только если отправка этого коммита требует перезаписи проверенной удалённой ветки.'
+Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.: 'Доступно, только если проверенная удалённая ветка не является предком локальной. Сначала выполните Fetch, если удалённая ветка изменилась.'
 Only obsolete administrative metadata is removed; working directories are not deleted.: 'Удаляются только устаревшие служебные метаданные; рабочие папки сохраняются.'
 Open: 'Открыть'
 Open File: 'Открыть файл'
+Open Worktree: 'Открыть рабочую копию'
+Open Worktree…: 'Открыть рабочую копию…'
 Open a repository and wait for the current operation: 'Откройте репозиторий и дождитесь завершения текущей операции'
 Open a repository and wait until its history is loaded: 'Откройте репозиторий и дождитесь загрузки его истории'
 Open and refresh a repository with commits; wait for the current operation: 'Откройте и обновите репозиторий с коммитами; дождитесь завершения текущей операции'
 Open and refresh a repository; wait for the current operation: 'Откройте и обновите репозиторий; дождитесь завершения текущей операции'
 Open directory chooser: 'Выбрать папку'
+Open in External Diff Tool: 'Открыть во внешнем инструменте сравнения'
+Open in External Merge Tool: 'Открыть во внешнем инструменте слияния'
+Open in New Window: 'Открыть в новом окне'
 Open in Terminal: 'Открыть в терминале'
 Open repository: 'Открыть репозиторий'
 Open the history of the current branch: 'Открыть историю текущей ветки'
 Open the history of this file: 'Открыть историю этого файла'
+Open the selected submodule as a repository: Открыть выбранный субмодуль как репозиторий
+Open this conflict in the configured external merge tool.: 'Открыть этот конфликт в настроенном внешнем инструменте слияния.'
 OpenAI API: API OpenAI
 OpenAI-compatible API or local server: 'API, совместимый с OpenAI, или локальный сервер'
-Opening an external terminal is not implemented yet: 'Открытие внешнего терминала пока не реализовано'
+Opening external diff tool…: 'Открытие внешнего инструмента сравнения…'
+Opening external merge tool…: 'Открытие внешнего инструмента слияния…'
+Opening terminal…: 'Открытие терминала…'
+Opening will add and open this worktree in the repository list.: 'Рабочая копия будет добавлена в список репозиториев и открыта.'
+Opening will switch the active repository to this worktree.: 'Активный репозиторий переключится на эту рабочую копию.'
 Operation failed: 'Ошибка операции'
 Operation failed; inspect the current state before retrying: 'Операция завершилась с ошибкой; проверьте текущее состояние перед повторной попыткой'
 Operation in progress…: 'Выполняется операция…'
+Optional: Необязательно
 Optional for local servers: 'Необязательно для локальных серверов'
 Optional stash message: 'Необязательное сообщение отложенных изменений'
 Options: Параметры
 Ours: Наша версия
 Ours deleted this file. Confirm to remove it and stage the deletion.: 'В нашей версии этот файл удалён. Подтвердите удаление и его индексирование.'
+Overwrite %{remote}/%{target} (expected %{remote_oid}) with %{local_oid} using --force-with-lease.: 'Перезаписать %{remote}/%{target} (ожидается %{remote_oid}) коммитом %{local_oid} через --force-with-lease.'
+Overwrite %{remote}/%{target} only if it is still at %{oid} (--force-with-lease).: 'Перезаписать %{remote}/%{target}, только если она всё ещё указывает на %{oid} (--force-with-lease).'
+Overwrite %{upstream} only if it is still at %{oid} (--force-with-lease).: 'Перезаписать %{upstream}, только если она всё ещё указывает на %{oid} (--force-with-lease).'
 'Parent Directory:': 'Родительская папка:'
 'Parent: none (root or shallow boundary)': 'Родитель: нет (корень или граница неполной истории)'
 Patch export failed: 'Не удалось экспортировать патч'
@@ -416,6 +477,9 @@ Patch exported to %{path}: 'Патч экспортирован в %{path}'
 'Patch size:': 'Размер патча:'
 Path: 'Путь'
 'Path to Git executable:': 'Путь к исполняемому файлу Git:'
+'Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}': 'Подстановки: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}'
+'Placeholders: ${leftFile}, ${rightFile}': 'Подстановки: ${leftFile}, ${rightFile}'
+'Path:': 'Путь:'
 Plain child: 'Обычный дочерний элемент'
 Pop: 'Применить и удалить'
 Preview changes: 'Предпросмотр изменений'
@@ -470,7 +534,7 @@ Reload list: 'Перезагрузить список'
 Reload to retry; displayed rows are from the previous load.: 'Перезагрузите данные для повторной попытки; показаны строки предыдущей загрузки.'
 Remember as default for repository: 'Использовать по умолчанию для репозитория'
 Remember this commit for a two-commit comparison: 'Запомнить этот коммит для сравнения двух коммитов'
-Remote: Удалённый репозиторий
+Remote:  Репозиторий
 Remote Branches: 'Удалённые ветки'
 'Remote branch:': 'Удалённая ветка:'
 'Remote:': 'Удалённый репозиторий:'
@@ -517,18 +581,25 @@ Repository unmarked as a favorite: 'Репозиторий удалён из и�
 Reset: 'Сбросить'
 Reset Advanced: 'Расширенный сброс'
 Reset Advanced…: 'Расширенный сброс…'
+Reset Gitlink: Сбросить gitlink
+Reset Gitlink…: Сбросить gitlink…
+'Reset gitlink for %{path} to HEAD?': 'Сбросить gitlink для %{path} на HEAD?'
 Reset requires an existing HEAD, fresh repository data and no operation in progress: 'Для сброса нужны существующий HEAD, актуальные данные репозитория и отсутствие выполняющихся операций'
 'Reset to defaults: discard repository overrides and use the settings from Preferences': 'Вернуться к настройкам по умолчанию: удалить переопределения репозитория и использовать общие настройки'
+Reset the selected submodule gitlink and checkout to HEAD: Сбросить gitlink выбранного субмодуля и переключить его на HEAD
 Reset will discard any staged and unstaged changes unless you save them.: 'Сброс удалит индексированные и неиндексированные изменения, если вы их не сохраните.'
 Resetting HEAD…: 'Сброс HEAD…'
+Resetting submodule gitlink…: Сброс gitlink субмодуля…
 Reset…: 'Сбросить…'
 Resolve: Разрешить
 Resolve all conflicts before saving and staging the file.: 'Разрешите все конфликты перед сохранением и индексированием файла.'
 Resolve conflicts and refresh the working tree: 'Разрешите конфликты и обновите рабочую копию'
+Resolve this conflict using the configured external merge tool: 'Разрешить этот конфликт в настроенном внешнем инструменте слияния'
 Restore all confirmation dialogs: 'Восстановить все диалоги подтверждения'
 Restore staged state: 'Восстановить состояние индекса'
 Restore the original staging state with git stash apply --index. Uncheck to apply tracked contents as unstaged changes.: 'Восстановить исходное состояние индекса командой git stash apply --index. Снимите флажок, чтобы применить отслеживаемое содержимое как неиндексированные изменения.'
 Restored: 'Восстановлено'
+Restores the recorded gitlink in the index and checks out that commit in the submodule. Uncommitted files inside the submodule are not overwritten.: Восстанавливает записанный gitlink в индексе и переключает субмодуль на этот коммит. Незакоммиченные файлы внутри субмодуля не перезаписываются.
 Retry: 'Повторить'
 Return to Merge: 'Вернуться к слиянию'
 Revert: 'Отменить коммит'
@@ -547,6 +618,7 @@ Save URLs: 'Сохранить URL'
 Save and stage the resolved file.: 'Сохранить и индексировать файл с разрешёнными конфликтами.'
 Save local changes for later: 'Отложить локальные изменения'
 Save new stash…: 'Отложить новые изменения…'
+Save or discard Conflict Solver edits before opening an external merge tool.: 'Сохраните или отмените правки в редакторе конфликтов перед открытием внешнего инструмента слияния.'
 Save staged and unstaged changes for later.: 'Сохранить индексированные и неиндексированные изменения на будущее.'
 Save the API key and model in the OS credential manager: 'Сохранить ключ API и модель в системном хранилище учётных данных'
 Save the result or undo manual edits to return to block selection.: 'Сохраните результат или отмените ручные правки для возврата к выбору блоков.'
@@ -571,9 +643,12 @@ Select a repository-local remote with standard fetch destinations and confirm re
 Select a single file and wait for the working tree to be current: 'Выберите один файл и дождитесь обновления рабочей копии'
 Select a staged file after refreshing: 'Выберите индексированный файл после обновления'
 Select a stash to confirm deletion: 'Выберите отложенные изменения для подтверждения удаления'
+Select a submodule first: Сначала выберите субмодуль
 Select a suitable file after refreshing; conflicts must be resolved outside SannyGit: 'Выберите подходящий файл после обновления; конфликты нужно разрешить вне SannyGit'
 Select all visible changes in this repository: 'Выбрать все видимые изменения в этом репозитории'
 Select an editable repository-local remote: 'Выберите удалённый репозиторий, настройки которого можно изменить в этом репозитории'
+Select an initialized submodule: Выберите инициализированный субмодуль
+Select an uninitialized submodule: Выберите неинициализированный субмодуль
 Select and preview a stash; applying requires a clean working tree.: 'Выберите и просмотрите отложенные изменения; применение требует чистой рабочей копии.'
 Select another branch while a current HEAD is available: 'Выберите другую ветку при наличии текущего HEAD'
 Select files from one folder to use a pattern: 'Выберите файлы из одной папки для использования шаблона'
@@ -639,6 +714,12 @@ Stop Tracking…: 'Прекратить отслеживание…'
 Store API key and model securely: 'Безопасно хранить ключ API и модель'
 Store this message on the selected stash: 'Сохранить это сообщение для выбранных отложенных изменений'
 'Submodule handling*:': 'Обработка подмодулей*:'
+Submodule added: Субмодуль добавлен
+Submodule gitlink reset: Gitlink субмодуля сброшен
+Submodule initialized: Субмодуль инициализирован
+Submodules: Субмодули
+Submodules updated: Субмодули обновлены
+Switch back to this file's repository to open an external merge tool.: 'Вернитесь к репозиторию этого файла, чтобы открыть внешний инструмент слияния.'
 Switch back to this file's repository to save and stage it.: 'Вернитесь к репозиторию этого файла, чтобы сохранить и индексировать его.'
 Switch to a local branch, create a tracking branch, or check out without creating a branch.: 'Переключитесь на локальную ветку, создайте отслеживающую ветку или переключитесь без создания ветки.'
 Switch to the new branch: 'Переключиться на новую ветку'
@@ -662,6 +743,8 @@ The selected branch must have a tracked branch: 'Выбранная ветка �
 The selected lines are removed from the working tree. Other changes in the file stay.: 'Выбранные строки удаляются из рабочей копии. Остальные изменения файла сохраняются.'
 The source remote is no longer configured: 'Исходный удалённый репозиторий больше не настроен'
 Theirs: Их версия
+This branch is already checked out in another worktree.: 'Эта ветка уже открыта в другой рабочей копии.'
+This branch is checked out in another worktree and cannot be deleted.: 'Эта ветка открыта в другой рабочей копии и не может быть удалена.'
 This commit cannot be pushed without rewriting the remote branch.: 'Этот коммит нельзя отправить без перезаписи удалённой ветки.'
 This commit is not on the current branch.: 'Этот коммит отсутствует в текущей ветке.'
 This file has no editable text. Use Take Ours or Take Theirs from the file menu.: 'В этом файле нет редактируемого текста. Используйте «Взять нашу версию» или «Взять их версию» в меню файла.'
@@ -675,25 +758,31 @@ Today: 'Сегодня'
 Tracked or matching branch: 'Отслеживаемая или совпадающая ветка'
 Tree child: 'Дочерний элемент дерева'
 Type changed: 'Тип изменён'
+'URL:': 'URL:'
 Ungrouped: 'Без группы'
 Unified: Общий
 Unified diff from the first commit to the second: 'Общие различия от первого коммита ко второму'
+Uninitialized: Не инициализирован
 Unresolved conflicts: 'Неразрешённые конфликты'
 Unstage: Убрать из индекса
 Unstage the selected files; preserve working-tree contents: 'Убрать выбранные файлы из индекса; сохранить содержимое рабочей копии'
 Unstage this file (preserve working-tree contents): 'Убрать этот файл из индекса (сохранить содержимое рабочей копии)'
 Untracked or ignored files in the way may be overwritten or removed.: 'Мешающие неотслеживаемые или игнорируемые файлы могут быть перезаписаны или удалены.'
+Update: Обновить
+Update All: Обновить все
 Update existing and fetch new tags: 'Обновить существующие и получить новые теги'
 Update registered submodules: 'Обновить зарегистрированные подмодули'
+Update the selected submodule to its recorded commit: Обновить выбранный субмодуль до записанного коммита
 Updating .gitignore…: 'Обновление .gitignore…'
 Updating remote configuration…: 'Обновление настроек удалённого репозитория…'
+Updating submodules…: Обновление субмодулей…
 Use ? for one character or * for any number of characters in this folder.: 'Используйте ? для одного символа или * для любого числа символов в этой папке.'
 Use Discard to restore the pre-merge version of this file: 'Используйте отмену изменений для восстановления версии файла до слияния'
 Use Staged only when opening or staging files: 'Использовать только индексированные изменения при открытии или индексировании файлов'
 ? Use only staged changes for commits and message generation when opening a repository with staged files or after staging a file. Switch back to All changes when the index is empty.
 : 'Использовать только индексированные изменения для коммитов и генерации сообщений при открытии репозитория с индексированными файлами или после индексирования файла. Вернуться ко всем изменениям, когда индекс пуст.'
 Used only when generating a commit message.: 'Используется только при генерации сообщения коммита.'
-User Interface: 'Интерфейс пользователя'
+User Interface: 'Интерфейс'
 Wait for the current operation or refresh the repository: 'Дождитесь завершения текущей операции или обновите репозиторий'
 Wait for the current operation or refresh the working tree: 'Дождитесь завершения текущей операции или обновите рабочую копию'
 Wait for the current operation to finish: 'Дождитесь завершения текущей операции'
@@ -702,6 +791,8 @@ Warnings and errors: 'Предупреждения и ошибки'
 What do you want to do?: 'Что вы хотите сделать?'
 What is sent when you generate a commit message.: 'Какие данные отправляются при генерации сообщения коммита.'
 Working Tree: Рабочая копия
+'Worktree:': 'Рабочая копия:'
+'Worktree: %{path}': 'Рабочая копия: %{path}'
 Worktrees updated: 'Рабочие копии обновлены'
 Yesterday: 'Вчера'
 Your changes in Conflict Solver will be lost.: 'Изменения в редакторе конфликтов будут потеряны.'
@@ -714,6 +805,16 @@ branch:
   create: Создать…
   delete: Удалить…
   fast_forward: Слияние перемоткой
+  git_flow: Git-Flow…
+  git_flow_configure: Настроить…
+  git_flow_finish_feature: Завершить фичу…
+  git_flow_finish_hotfix: Завершить хотфикс…
+  git_flow_finish_release: Завершить релиз…
+  git_flow_integrate_develop: Интегрировать develop…
+  git_flow_start_feature: Начать фичу…
+  git_flow_start_hotfix: Начать хотфикс…
+  git_flow_start_release: Начать релиз…
+  git_flow_start_support: Начать ветку поддержки…
   log: Журнал
   merge: Слить ветку…
   merge_picker: Слияние…
@@ -739,12 +840,24 @@ help:
 local:
   commit: Коммит
   discard: Отменить изменения…
+  lfs_install: 'LFS: Установить…'
+  lfs_lock: 'LFS: Заблокировать'
+  lfs_prune: 'LFS: Очистить…'
+  lfs_track: 'LFS: Отслеживать…'
+  lfs_unlock: 'LFS: Разблокировать'
   stage: Индексировать
   stashes: Отложенные изменения…
   unstage: Убрать из индекса
 menu:
   blame: Авторство строк…
   edit_git_config: Изменить конфигурацию Git
+  git_flow: Git-Flow
+  lfs: LFS
+  lfs_install: Установить…
+  lfs_lock: Заблокировать
+  lfs_prune: Очистить…
+  lfs_track: Отслеживать…
+  lfs_unlock: Разблокировать
   repository_config: Репозитория…
   review: Обзор
   user_config: Пользователя…
@@ -769,6 +882,11 @@ remote:
   push: Отправить…
   push_tag: Отправить выбранный тег…
 remote repository: 'удалённый репозиторий'
+'remote %{name} repository': 'удалённый репозиторий %{name}'
+'Push local commits to the %{repository}, then pull possible remote changes (fast-forward only).': 'Отправить локальные коммиты и получить удалённые изменения (%{repository}, только fast-forward).'
+'Fetch branches and tags from the %{repository}.': 'Получить ветки и теги (%{repository}).'
+'Pull remote commits from the %{repository} into the current branch.': 'Получить коммиты в текущую ветку (%{repository}).'
+'Push local commits to the %{repository}.': 'Отправить локальные коммиты (%{repository}).'
 repository:
   add_group: Добавить группу…
   add_or_create: Добавить или создать…
@@ -784,6 +902,7 @@ repository:
   remove_worktree: Удалить рабочую копию…
   search: Поиск репозиториев…
   settings: Настройки…
+  submodules: Субмодули…
 select a commit: 'выберите коммит'
 selected remote: 'выбранный удалённый репозиторий'
 shortcut_category:
@@ -800,6 +919,18 @@ tools:
   dark_theme: Тёмная тема
   light_theme: Светлая тема
   preferences: Настройки…
+toolbar:
+  pull: Получить
+  sync: Обновить
+  push: Отправить
+  stage: В индекс
+  unstage: Убрать
+  discard: Сброс
+  stash: Стэш
+  log: История
+  merge: Слияние
+  rebase: Ребейз
+  settings: Настройки
 view:
   refresh: Обновить
 window:
@@ -810,3 +941,216 @@ window:
 ★: ★
 ✓  Amend: '✓  Изменить коммит'
 ✓  Commit: '✓  Коммит'
+Add the pattern to .gitattributes using git lfs track: Добавить шаблон в .gitattributes с помощью git lfs track
+Configure Git LFS filters and hooks locally for this repository (git lfs install --local): Настроить фильтры и хуки Git LFS локально для этого репозитория (git lfs install --local)
+Downloaded: Загружен
+Enter a file path or pattern to track with Git LFS.: Введите путь к файлу или шаблон для отслеживания в Git LFS.
+Filters configured: Фильтры настроены
+Filters not configured: Фильтры не настроены
+Git LFS: Git LFS
+Git LFS installed: Git LFS установлен
+Git LFS installed in repository: Git LFS установлен в репозитории
+Git LFS is not installed or not available in PATH.: Git LFS не установлен или недоступен в PATH.
+Git LFS pattern tracked: Шаблон Git LFS добавлен
+Git LFS pattern untracked: Шаблон Git LFS удалён
+Inspect Git LFS status and manage tracked file patterns for this repository.: Просмотр состояния Git LFS и управление шаблонами отслеживаемых файлов репозитория.
+Install Git LFS on this system to configure repository filters: Установите Git LFS в системе, чтобы настроить фильтры репозитория
+Install Git LFS on this system to edit tracked patterns: Установите Git LFS в системе, чтобы изменять шаблоны отслеживания
+Install Git LFS on this system to track patterns: Установите Git LFS в системе, чтобы добавлять шаблоны отслеживания
+Install Git LFS to inspect LFS status and tracked objects.: Установите Git LFS для просмотра состояния LFS и отслеживаемых объектов.
+Install Local: Установить локально
+Installing Git LFS in repository…: Установка Git LFS в репозитории…
+Invalid Git LFS tracking pattern.: Недопустимый шаблон отслеживания Git LFS.
+'LFS Status (%{count})': 'Состояние LFS (%{count})'
+Loading Git LFS status…: Загрузка состояния Git LFS…
+No Git LFS objects tracked in HEAD.: В HEAD нет объектов, отслеживаемых Git LFS.
+No Git LFS tracking patterns configured.: Шаблоны отслеживания Git LFS не настроены.
+No pending Git LFS changes.: Нет незафиксированных изменений Git LFS.
+Open Git LFS and prefill a tracking pattern for this file: Открыть Git LFS и подставить шаблон отслеживания для этого файла
+'Pattern:': 'Шаблон:'
+Pointer: Указатель
+Refresh: Обновить
+Reload Git LFS status and patterns: Обновить состояние и шаблоны Git LFS
+Remove the selected Git LFS pattern from .gitattributes: Удалить выбранный шаблон Git LFS из .gitattributes
+Select a tracked pattern first: Сначала выберите отслеживаемый шаблон
+Track Pattern: Отслеживать шаблон
+Track pattern: Добавить шаблон
+Track with Git LFS…: Отслеживать через Git LFS…
+'Tracked Files (%{count})': 'Отслеживаемые файлы (%{count})'
+Tracked patterns: Отслеживаемые шаблоны
+Tracking Git LFS pattern…: Добавление шаблона Git LFS…
+Untrack Selected: Убрать выбранный
+Untracking Git LFS pattern…: Удаление шаблона Git LFS…
+lockable: блокируемый
+'Base branch: %{branch}': 'Базовая ветка: %{branch}'
+Commit or stash local changes before finishing a Git-Flow branch.: Зафиксируйте или отложите локальные изменения перед завершением ветки Git-Flow.
+Configure: Настройка
+Configuring Git-Flow…: Настройка Git-Flow…
+Create an initial commit before initializing Git-Flow in this repository.: Создайте первый коммит перед инициализацией Git-Flow в этом репозитории.
+Create version tag: Создать тег версии
+Delete branch after finishing: Удалить ветку после завершения
+'Development:': 'Разработка:'
+Enter a branch name.: Введите имя ветки.
+Enter names for both production and development branches.: Укажите имена веток для продакшена и разработки.
+Feature: Фича
+'Feature prefix:': 'Префикс фичи:'
+Feature, release, and hotfix prefixes must be distinct.: Префиксы веток feature, release и hotfix должны отличаться.
+'Finish (%{count})': 'Завершить (%{count})'
+Finish Branch: Завершить ветку
+Finishing Git-Flow branch…: Завершение ветки Git-Flow…
+Git-Flow: Git-Flow
+Git-Flow branch started: Ветка Git-Flow создана
+Git-Flow configured: Git-Flow настроен
+Git-Flow is not initialized in this repository.: Git-Flow не инициализирован в этом репозитории.
+Hotfix: Хотфикс
+'Hotfix prefix:': 'Префикс хотфикса:'
+Initialize Git-Flow: Инициализировать Git-Flow
+Initialize Git-Flow in the Configure tab first.: Сначала инициализируйте Git-Flow на вкладке «Настройка».
+Initialize Git-Flow in this repository first.: Сначала инициализируйте Git-Flow в этом репозитории.
+Invalid Git-Flow branch name.: Недопустимое имя ветки Git-Flow.
+Invalid development branch name.: Недопустимое имя ветки разработки.
+Invalid production branch name.: Недопустимое имя основной ветки.
+Invalid version tag name.: Недопустимое имя тега версии.
+Invalid version tag prefix.: Недопустимый префикс тега версии.
+Loading Git-Flow configuration…: Загрузка конфигурации Git-Flow…
+Manage feature, release, and hotfix branches using Git-Flow conventions.: Управление ветками feature, release и hotfix по правилам Git-Flow.
+'New branch: %{branch}': 'Новая ветка: %{branch}'
+'New branch: %{prefix}<name>': 'Новая ветка: %{prefix}<имя>'
+No active Git-Flow branches.: Нет активных веток Git-Flow.
+Open the Configure tab to initialize Git-Flow before starting branches.: Откройте вкладку «Настройка», чтобы инициализировать Git-Flow перед созданием веток.
+Production and development branch names must be different.: Имена веток продакшена и разработки должны отличаться.
+'Production:': 'Основная ветка:'
+'Production: %{master} · Development: %{develop}': 'Основная: %{master} · Разработка: %{develop}'
+Release: Релиз
+'Release prefix:': 'Префикс релиза:'
+Reload Git-Flow configuration and active branches: Обновить конфигурацию Git-Flow и список активных веток
+Save Configuration: Сохранить настройки
+Saved to repository-local Git config. Missing production or development branches are created locally.: Сохраняется в локальную конфигурацию Git репозитория. Отсутствующие ветки создаются локально.
+Select an active Git-Flow branch to finish.: Выберите активную ветку Git-Flow для завершения.
+Start: Начать
+Start Feature: Начать фичу
+Start Hotfix: Начать хотфикс
+Start Release: Начать релиз
+Starting Git-Flow branch…: Создание ветки Git-Flow…
+'Tag prefix:': 'Префикс тега:'
+'Type:': 'Тип:'
+Version tags apply to release and hotfix branches: Теги версий применяются к веткам release и hotfix
+current: текущая
+'(None)': '(Нет)'
+'Base branch:': 'Базовая ветка:'
+Check out a feature branch before integrating develop.: Переключитесь на ветку фичи перед интеграцией develop.
+Commit or stash local changes before integrating develop.: Зафиксируйте или отложите локальные изменения перед интеграцией develop.
+Configure Git-Flow in this repository first.: Сначала настройте Git-Flow в этом репозитории.
+Configure how your feature, release and hotfix branches should be named.: Настройте схему именования веток feature, release и hotfix.
+Configure the branch naming scheme: Настройка схемы именования веток
+Configure…: Настроить…
+Create an initial commit before configuring Git-Flow in this repository.: Создайте первый коммит перед настройкой Git-Flow в этом репозитории.
+Create and switch to a new feature branch.: Создать новую ветку фичи и переключиться на неё.
+Create and switch to a new hotfix branch from the master branch.: Создать новую ветку хотфикса от ветки master и переключиться на неё.
+Create and switch to a new release branch from the develop branch.: Создать новую ветку релиза от ветки develop и переключиться на неё.
+Create and switch to a new support branch from a base revision.: Создать новую ветку поддержки от выбранной ревизии и переключиться на неё.
+'Develop Branch:': 'Ветка develop:'
+Enter a main development branch name.: Введите имя основной ветки разработки.
+Enter a valid base branch, tag, or commit.: Укажите допустимую базовую ветку, тег или коммит.
+Enter names for both Master and Develop branches.: Укажите имена веток Master и Develop.
+'Feature Branches:': 'Ветки feature:'
+Feature, release, hotfix, and support prefixes must be distinct.: Префиксы веток feature, release, hotfix и support должны отличаться.
+Finish Feature: Завершить фичу
+Finish Hotfix: Завершить хотфикс
+Finish Release: Завершить релиз
+Finish the selected Git-Flow branch.: Завершить выбранную ветку Git-Flow.
+Full (feature, release, hotfix, support branches): Полный (ветки feature, release, hotfix, support)
+'Full · Develop: %{develop} · Master: %{master}': 'Полный · Develop: %{develop} · Master: %{master}'
+'Git-Flow Type:': 'Тип Git-Flow:'
+'Hot-Fix Branches:': 'Ветки hotfix:'
+If merge conflicts occur, resolve them in Conflict Solver and commit.: При возникновении конфликтов разрешите их в редакторе конфликтов и выполните коммит.
+Integrate: Интегрировать
+Integrate Develop: Интегрировать develop
+Integrating develop into feature branch…: Интеграция develop в ветку фичи…
+Invalid develop branch name.: Недопустимое имя ветки develop.
+Invalid main development branch name.: Недопустимое имя основной ветки разработки.
+Invalid master branch name.: Недопустимое имя ветки master.
+Invalid remote name.: Недопустимое имя удалённого репозитория.
+Light (just feature branches): Облегчённый (только ветки feature)
+'Light · Main Development Branch: %{develop}': 'Облегчённый · Основная ветка: %{develop}'
+'Main Development Branch:': 'Основная ветка:'
+'Master Branch:': 'Ветка master:'
+Master and Develop branch names must be different.: Имена веток Master и Develop должны отличаться.
+"Merge '%{source}' into '%{target}'.": "Слить «%{source}» в «%{target}»."
+"Merge into '%{develop}'.": "Слить в «%{develop}»."
+"Merge into '%{master}' and '%{develop}'.": "Слить в «%{master}» и «%{develop}»."
+Merge the development branch into the current feature branch.: Слить ветку разработки в текущую ветку фичи.
+Merge the feature branch back into the development branch.: Слить ветку фичи обратно в ветку разработки.
+Merge the hotfix branch into master and develop, with an optional version tag.: Слить ветку хотфикса в master и develop с опциональным тегом версии.
+Merge the release branch into master and develop, with an optional version tag.: Слить ветку релиза в master и develop с опциональным тегом версии.
+OK: ОК
+'Prefix for Feature Branches:': 'Префикс веток фич:'
+Prefixes: Префиксы
+'Release Branches:': 'Ветки release:'
+Reset to Defaults: Сбросить
+Start Support Branch: Начать ветку поддержки
+'Start from:': 'Базовая ревизия:'
+Start, integrate, finish, or configure Git-Flow branches.: Создание, интеграция, завершение и настройка веток Git-Flow.
+Support: Поддержка
+'Support Branches:': 'Ветки support:'
+Support branch started: Ветка поддержки создана
+Support branches cannot be finished through Git-Flow.: Ветки support нельзя завершить через Git-Flow.
+Switch Git-Flow to Full mode in Configure… to finish release or hotfix branches.: Переключите Git-Flow в полный режим в «Настроить…», чтобы завершать ветки release и hotfix.
+Switch Git-Flow to Full mode in Configure… to start a support branch.: Переключите Git-Flow в полный режим в «Настроить…», чтобы создать ветку поддержки.
+Switch Git-Flow to Full mode in Configure… to use release, hotfix, or support branches.: Переключите Git-Flow в полный режим в «Настроить…», чтобы использовать ветки release, hotfix и support.
+'Tag name:': 'Имя тега:'
+'Version Tags:': 'Теги версий:'
+Add matching files to .gitattributes so Git LFS manages them.: Добавить подходящие файлы в .gitattributes для управления через Git LFS.
+"All '%{pattern}' files": "Все файлы '%{pattern}'"
+Also prune recent objects (--recent): Также очищать недавние объекты (--recent)
+Calculating prunable Git LFS objects…: Поиск устаревших объектов Git LFS…
+Configure Git LFS filters and hooks locally for this repository: Локально настроить фильтры и хуки Git LFS для этого репозитория
+Configure Git LFS filters and hooks locally for this repository.: Локально настроить фильтры и хуки Git LFS для этого репозитория.
+Contact the remote LFS server to verify every object before removing its local copy: Проверить каждый объект на удалённом сервере LFS перед удалением локальной копии
+'Custom pattern:': 'Произвольный шаблон:'
+Delete old and unreferenced Git LFS objects from local storage: Удалить старые и неиспользуемые объекты Git LFS из локального хранилища
+Delete old and unreferenced Git LFS objects from local storage.: Удалить старые и неиспользуемые объекты Git LFS из локального хранилища.
+Force overwrite existing hooks (--force): Перезаписать существующие хуки (--force)
+Git LFS file locked: Файл заблокирован в Git LFS
+Git LFS file unlocked: Файл разблокирован в Git LFS
+Git LFS objects pruned: Объекты Git LFS очищены
+Install: Установить
+Install Git LFS: Установить Git LFS
+Install Git LFS in this repository first (Local → LFS → Install…): Сначала установите Git LFS в этом репозитории (Локальные операции → LFS → Установить…)
+Install…: Установить…
+Invalid file path for Git LFS operation.: Недопустимый путь файла для операции Git LFS.
+LFS: LFS
+Leave LFS files as pointers on checkout until explicitly pulled: Оставлять файлы LFS указателями при переключении до явной загрузки
+Lock: Заблокировать
+Lock selected files on the Git LFS server: Заблокировать выбранные файлы на сервере Git LFS
+Lockable (mark matching files read-only until locked): Блокируемый (помечать подходящие файлы только для чтения до блокировки)
+'Locked %{count} files in Git LFS': 'Заблокировано файлов в Git LFS: %{count}'
+Locking files in Git LFS…: Блокировка файлов в Git LFS…
+No old Git LFS objects to prune.: Нет устаревших объектов Git LFS для очистки.
+"Only '%{path}'": "Только '%{path}'"
+Open a repository first: Сначала откройте репозиторий
+Pass --lockable so Git LFS marks matching files read-only until you lock them: Передать --lockable, чтобы Git LFS помечал подходящие файлы только для чтения до блокировки
+Prune: Очистить
+Prune Git LFS: Очистить Git LFS
+Prune recent local LFS objects instead of keeping the recent retention window: Очищать также недавние локальные объекты LFS без сохранения окна удержания
+Prune…: Очистить…
+Pruning local Git LFS objects…: Очистка локальных объектов Git LFS…
+Refresh the working tree before locking files: Обновите рабочую копию перед блокировкой файлов
+Refresh the working tree before unlocking files: Обновите рабочую копию перед разблокировкой файлов
+Replace existing Git hooks with Git LFS hooks if they already exist: Заменить существующие хуки Git хуками Git LFS, если они уже существуют
+Run git lfs prune to remove old local LFS objects: Выполнить git lfs prune для удаления старых локальных объектов LFS
+Select a file pattern to add to .gitattributes using git lfs track.: Выберите шаблон файлов для добавления в .gitattributes с помощью git lfs track.
+Select one or more files in Changes to lock: Выберите один или несколько файлов в списке изменений для блокировки
+Select one or more tracked files in Changes to unlock: Выберите один или несколько отслеживаемых файлов в списке изменений для разблокировки
+'Selected files (%{count})': 'Выбранные файлы (%{count})'
+Selected files are already locked: Выбранные файлы уже заблокированы
+Skip smudge filter (--skip-smudge): Пропустить smudge-фильтр (--skip-smudge)
+Track: Отслеживать
+Track selected files or pattern with Git LFS: Отслеживать выбранные файлы или шаблон в Git LFS
+Track with Git LFS: Отслеживать в Git LFS
+Track…: Отслеживать…
+Unlock: Разблокировать
+Unlock selected files on the Git LFS server: Разблокировать выбранные файлы на сервере Git LFS
+'Unlocked %{count} files in Git LFS': 'Разблокировано файлов в Git LFS: %{count}'
+Unlocking files in Git LFS…: Разблокировка файлов в Git LFS…
+Verify objects exist on remote before deleting (--verify-remote): Проверять наличие объектов на сервере перед удалением (--verify-remote)

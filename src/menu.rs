@@ -12,6 +12,7 @@ pub enum MenuAction {
     AddWorktree,
     RemoveWorktree,
     PruneWorktrees,
+    Submodules,
     RepositorySettings,
     EditRepositoryConfig,
     EditUserConfig,
@@ -23,9 +24,24 @@ pub enum MenuAction {
     Stage,
     Unstage,
     Commit,
+    LfsInstall,
+    LfsTrack,
+    LfsLock,
+    LfsUnlock,
+    LfsPrune,
     Stashes,
     Merge,
     Rebase,
+    GitFlow,
+    GitFlowStartFeature,
+    GitFlowIntegrateDevelop,
+    GitFlowFinishFeature,
+    GitFlowStartHotfix,
+    GitFlowFinishHotfix,
+    GitFlowStartRelease,
+    GitFlowFinishRelease,
+    GitFlowStartSupport,
+    GitFlowConfigure,
     Discard,
     DeleteBranch,
     PushTag,
@@ -63,7 +79,7 @@ pub enum EditAction {
 }
 
 impl EditAction {
-    #[cfg(test)]
+    #[cfg(all(test, not(target_os = "macos")))]
     pub fn from_label_key(key: &str) -> Option<Self> {
         Some(match key {
             "edit.undo" => Self::Undo,
@@ -122,6 +138,7 @@ pub struct MenuItem {
     pub separator: bool,
 }
 
+#[cfg(not(target_os = "macos"))]
 impl MenuItem {
     pub fn label(&self) -> String {
         crate::i18n::tr_key(self.label_key)
@@ -133,6 +150,7 @@ pub struct Menu {
     pub items: &'static [MenuItem],
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Menu {
     pub fn title(&self) -> String {
         crate::i18n::tr_key(self.title_key)
@@ -229,6 +247,8 @@ pub const MENUS: &[Menu] = &[
             action("repository.remove_worktree", MenuAction::RemoveWorktree),
             action("repository.prune_worktrees", MenuAction::PruneWorktrees),
             separator(),
+            action("repository.submodules", MenuAction::Submodules),
+            separator(),
             action("repository.settings", MenuAction::RepositorySettings),
             submenu(
                 "menu.edit_git_config",
@@ -274,6 +294,20 @@ pub const MENUS: &[Menu] = &[
             action("local.stage", MenuAction::Stage),
             action("local.unstage", MenuAction::Unstage),
             action("local.commit", MenuAction::Commit),
+            separator(),
+            submenu(
+                "menu.lfs",
+                &[
+                    action("menu.lfs_install", MenuAction::LfsInstall),
+                    action("menu.lfs_track", MenuAction::LfsTrack),
+                    separator(),
+                    action("menu.lfs_lock", MenuAction::LfsLock),
+                    action("menu.lfs_unlock", MenuAction::LfsUnlock),
+                    separator(),
+                    action("menu.lfs_prune", MenuAction::LfsPrune),
+                ],
+            ),
+            separator(),
             action("local.discard", MenuAction::Discard),
             action("local.stashes", MenuAction::Stashes),
         ],
@@ -281,6 +315,51 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.branch",
         items: &[
+            submenu(
+                "menu.git_flow",
+                &[
+                    action("branch.git_flow", MenuAction::GitFlow),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_feature",
+                        MenuAction::GitFlowStartFeature,
+                    ),
+                    action(
+                        "branch.git_flow_integrate_develop",
+                        MenuAction::GitFlowIntegrateDevelop,
+                    ),
+                    action(
+                        "branch.git_flow_finish_feature",
+                        MenuAction::GitFlowFinishFeature,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_hotfix",
+                        MenuAction::GitFlowStartHotfix,
+                    ),
+                    action(
+                        "branch.git_flow_finish_hotfix",
+                        MenuAction::GitFlowFinishHotfix,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_release",
+                        MenuAction::GitFlowStartRelease,
+                    ),
+                    action(
+                        "branch.git_flow_finish_release",
+                        MenuAction::GitFlowFinishRelease,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_support",
+                        MenuAction::GitFlowStartSupport,
+                    ),
+                    separator(),
+                    action("branch.git_flow_configure", MenuAction::GitFlowConfigure),
+                ],
+            ),
+            separator(),
             action("branch.create", MenuAction::CreateBranch),
             action("branch.switch", MenuAction::SwitchBranch),
             action("branch.rename", MenuAction::RenameBranch),

@@ -19,10 +19,20 @@ pub fn tr_key(key: &str) -> String {
     translate(&rust_i18n::locale(), key)
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub fn tr_key_for(language: Language, key: &str) -> String {
+    translate(language.locale(), key)
+}
+
 fn translate(locale: &str, key: &str) -> String {
     _rust_i18n_try_translate(locale, key)
         .map(|text| text.into_owned())
         .unwrap_or_else(|| key.to_owned())
+}
+
+#[cfg(test)]
+pub(crate) fn translate_for_test(locale: &str, key: &str) -> String {
+    translate(locale, key)
 }
 
 /// Translate using the English source text as the lookup key.
@@ -75,6 +85,25 @@ mod tests {
     }
 
     #[test]
+    fn file_counts_are_interpolated_in_each_language() {
+        for (locale, expected) in [
+            ("en", ["(3 files)", "3 files selected", "3 staged"]),
+            ("ru", ["(файлов: 3)", "Выбрано файлов: 3", "В индексе: 3"]),
+        ] {
+            for (key, value) in [
+                "(%{count} files)",
+                "%{count} files selected",
+                "%{count} staged",
+            ]
+            .into_iter()
+            .zip(expected)
+            {
+                assert_eq!(localized(locale, key).replace("%{count}", "3"), value);
+            }
+        }
+    }
+
+    #[test]
     fn locale_files_contain_english_and_russian_text() {
         assert_eq!(localized("en", "Branches"), "Branches");
         assert_eq!(localized("ru", "Branches"), "Ветки");
@@ -119,6 +148,44 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn every_menu_key_has_translations() {
+        fn check_items(language: Language, items: &[crate::menu::MenuItem]) {
+            for item in items {
+                if item.separator {
+                    continue;
+                }
+                let translated = tr_key_for(language, item.label_key);
+                assert_ne!(
+                    translated,
+                    item.label_key,
+                    "missing {} translation for menu item {}",
+                    language.locale(),
+                    item.label_key
+                );
+                check_items(language, item.children);
+            }
+        }
+
+        for language in Language::ALL {
+            for menu in crate::menu::MENUS {
+                let translated = tr_key_for(language, menu.title_key);
+                assert_ne!(
+                    translated,
+                    menu.title_key,
+                    "missing {} translation for menu title {}",
+                    language.locale(),
+                    menu.title_key
+                );
+                check_items(language, menu.items);
+            }
+        }
+        assert_ne!(
+            tr_key_for(Language::English, "Not implemented yet"),
+            tr_key_for(Language::Russian, "Not implemented yet")
+        );
     }
 
     #[test]
