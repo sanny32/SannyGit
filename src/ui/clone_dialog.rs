@@ -25,6 +25,9 @@ pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) {
 }
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
+    if app.manager.clone_step > 2 {
+        app.manager.clone_step = 0;
+    }
     let palette = app.palette();
     let busy = app.busy();
     let mut job = None;
@@ -68,16 +71,15 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ui.set_width(610.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let step = app.manager.clone_step;
-                super::controls::dialog_style::header(
-                    ui,
-                    palette,
-                    ["Repository", "Selection", "Local Directory"][step],
-                    [
-                        "Specify the repository to clone.",
-                        "Customize how and what to clone.",
+                let (title, description) = match step {
+                    1 => ("Selection", "Customize how and what to clone."),
+                    2 => (
+                        "Local Directory",
                         "Specify the local directory for the new repository.",
-                    ][step],
-                );
+                    ),
+                    _ => ("Repository", "Specify the repository to clone."),
+                };
+                super::controls::dialog_style::header(ui, palette, title, description);
                 super::controls::dialog_style::section(
                     ui,
                     palette.header,
@@ -345,6 +347,18 @@ fn directory_page(ui: &mut Ui, app: &mut SannyGitApp) {
 mod tests {
     use super::*;
     use crate::theme::{install_fonts, ThemeChoice};
+
+    #[test]
+    fn invalid_clone_step_returns_to_repository_page() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.manager.clone_step = usize::MAX;
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| show(ui.ctx(), &mut app));
+        assert_eq!(app.manager.clone_step, 0);
+        assert!(!app.busy());
+    }
 
     #[test]
     fn providers_align_left_and_errors_preserve_footer_in_both_themes() {

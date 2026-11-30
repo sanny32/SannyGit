@@ -128,7 +128,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     let target = dialog
                         .selected
                         .as_deref()
-                        .map(|hash| &hash[..8])
+                        .map(|hash| hash.get(..8).unwrap_or(hash))
                         .unwrap_or(&select);
                     crate::i18n::tr_args(
                         "%{count} commits loaded%{limit} · Target: %{target}",
@@ -730,7 +730,7 @@ fn branches(ctx: &egui::Context, dialog: &mut Dialog, palette: Palette) {
                                 &mut dialog.include_head,
                                 crate::i18n::tr_args(
                                     "HEAD (%{hash})",
-                                    &[("hash", &snapshot.head[..8])],
+                                    &[("hash", snapshot.head.get(..8).unwrap_or(&snapshot.head))],
                                 ),
                             );
                             section_header(crate::i18n::tr_msg("Local Branches"))

@@ -9,7 +9,9 @@ use crate::{
     ui::controls::icons::{self, Icon},
 };
 use eframe::egui::{self, Frame, Margin, RichText, ScrollArea, TextEdit, Ui};
-use geometry::{centered_conflict_offset, draft_scroll_offset, pane_scroll_height, PaneViewport};
+use geometry::{
+    centered_conflict_offset, draft_scroll_offset, pane_scroll_height, result_row, PaneViewport,
+};
 
 pub(super) fn documents(ui: &mut Ui, dialog: &mut Dialog, palette: Palette) {
     start_editing_on_input(ui, dialog);
@@ -69,8 +71,8 @@ pub(super) fn documents(ui: &mut Ui, dialog: &mut Dialog, palette: Palette) {
     let draft_jump_offset = |height, range: &std::ops::Range<usize>| {
         let boundaries = &comparison.result_row_boundaries;
         let position = centered_conflict_offset(
-            boundaries[range.start]..boundaries[range.end],
-            boundaries[row_count] + 1,
+            result_row(comparison, range.start)..result_row(comparison, range.end),
+            result_row(comparison, row_count).saturating_add(1),
             row_height,
             height,
         ) / row_height;
@@ -380,8 +382,10 @@ fn draw_connectors(
         if let Some(index) = run.conflict {
             if shown_conflict == Some(index)
                 || (dialog.draft.is_none()
-                    && dialog.conflict_undo[index]
-                        .as_ref()
+                    && dialog
+                        .conflict_undo
+                        .get(index)
+                        .and_then(Option::as_ref)
                         .is_some_and(|undo| undo.side == side || dialog.layout != Layout::ThreeWay))
             {
                 continue;
@@ -475,6 +479,9 @@ fn draw_connectors(
             return action;
         }
         for (index, undo) in dialog.conflict_undo.iter().enumerate() {
+            let Some(rows) = comparison.conflict_rows.get(index) else {
+                continue;
+            };
             if undo
                 .as_ref()
                 .is_some_and(|undo| undo.side == side || dialog.layout != Layout::ThreeWay)
@@ -482,7 +489,7 @@ fn draw_connectors(
                     ui,
                     palette,
                     clip,
-                    undo_bands(&comparison.conflict_rows[index]),
+                    undo_bands(rows),
                     ("undo_conflict", side, index),
                     "Undo the choice for this conflict",
                     None,
@@ -926,10 +933,8 @@ fn paint_draft_changes(
     let mut lines = comparison.rows[first_aligned.min(comparison.rows.len())..]
         .iter()
         .filter(|row| row.lines[2].is_some());
-    let selected_lines = selection.map(|range| {
-        let boundaries = &comparison.result_row_boundaries;
-        boundaries[range.start]..boundaries[range.end]
-    });
+    let selected_lines = selection
+        .map(|range| result_row(comparison, range.start)..result_row(comparison, range.end));
     for (index, row) in rows.iter().enumerate().skip(first) {
         let rect = row.rect().translate(editor.galley_pos.to_vec2());
         if rect.top() >= bounds.bottom() {
@@ -1005,6 +1010,25 @@ mod tests {
     use super::*;
     use crate::test_support::SYSTEM_GIT;
     use crate::{app::SannyGitApp, conflict::Action};
+
+    #[test]
+    fn stale_draft_row_uses_the_final_result_boundary() {
+        let mut comparison = Comparison::new("one\ntwo\n", &[], &[], [None; 2], &[]);
+        let expected = comparison.result_row_boundaries.last().copied().unwrap();
+        assert_eq!(result_row(&comparison, usize::MAX), expected);
+        let pane = PaneViewport {
+            rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0)),
+            offset: 0.0,
+            draft: true,
+        };
+        assert_eq!(
+            pane.row_y(usize::MAX, &comparison, 20.0),
+            expected as f32 * 20.0
+        );
+        comparison.result_row_boundaries.clear();
+        assert_eq!(result_row(&comparison, 0), 0);
+        assert_eq!(draft_scroll_offset(&comparison, 100.0, 20.0), 0.0);
+    }
 
     #[test]
     fn conflict_scroll_centers_the_block_and_clamps_to_document_bounds() {

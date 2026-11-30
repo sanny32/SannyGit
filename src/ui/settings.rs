@@ -1601,7 +1601,10 @@ fn ai_page(
             if provider == SubscriptionProvider::ChatGpt {
                 ensure_repository_model_draft(app, path);
                 let window = &mut app.settings_window;
-                let draft = window.llm_repositories.get_mut(path).expect("draft");
+                let Some(draft) = window.llm_repositories.get_mut(path) else {
+                    app.error = Some("Could not prepare repository model settings.".into());
+                    return;
+                };
                 ui.add_space(section_gap);
                 chatgpt_model_row(ui, &mut draft.config, &window.chatgpt_models, palette);
             }
@@ -1619,11 +1622,10 @@ fn ai_page(
         ),
         Some(path) => {
             ensure_repository_model_draft(app, path);
-            let draft = app
-                .settings_window
-                .llm_repositories
-                .get_mut(path)
-                .expect("draft");
+            let Some(draft) = app.settings_window.llm_repositories.get_mut(path) else {
+                app.error = Some("Could not prepare repository model settings.".into());
+                return;
+            };
             llm_api_form(ui, draft, palette, Some(path), &mut app.llm_models, false);
         }
     }

@@ -27,7 +27,7 @@ pub(super) struct PaneViewport {
 impl PaneViewport {
     pub(super) fn row_y(self, row: usize, comparison: &Comparison, row_height: f32) -> f32 {
         let row = if self.draft {
-            comparison.result_row_boundaries[row]
+            result_row(comparison, row)
         } else {
             row
         };
@@ -35,11 +35,20 @@ impl PaneViewport {
     }
 }
 
+pub(super) fn result_row(comparison: &Comparison, row: usize) -> usize {
+    let boundaries = &comparison.result_row_boundaries;
+    boundaries
+        .get(row)
+        .or_else(|| boundaries.last())
+        .copied()
+        .unwrap_or(0)
+}
+
 pub(super) fn draft_scroll_offset(comparison: &Comparison, offset: f32, row_height: f32) -> f32 {
     let row = offset / row_height;
     let index = (row as usize).min(comparison.rows.len());
     let boundaries = &comparison.result_row_boundaries;
-    let start = boundaries[index];
+    let start = result_row(comparison, index);
     let end = boundaries.get(index + 1).copied().unwrap_or(start);
     (start as f32 + row.fract() * (end - start) as f32) * row_height
 }

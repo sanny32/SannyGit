@@ -184,7 +184,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let side_by_side = app.preferences.diff_side_by_side;
     let selection = app.diff_line_selection.clone();
     let clicks = {
-        let preview = app.selected_diff().unwrap();
+        let Some(preview) = app.selected_diff() else {
+            return;
+        };
         if side_by_side {
             render_side_by_side_with(ui, preview, palette, &path, Some(&selection))
         } else {

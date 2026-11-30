@@ -54,7 +54,8 @@ pub(super) fn change_navigation(ui: &mut Ui, dialog: &mut Dialog, style: Toolbar
         if let Some(conflict) = dialog
             .comparison
             .as_ref()
-            .and_then(|comparison| comparison.rows[row].conflict)
+            .and_then(|comparison| comparison.rows.get(row))
+            .and_then(|row| row.conflict)
         {
             dialog.selected = Some(conflict);
         }
