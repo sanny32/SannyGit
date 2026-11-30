@@ -1,0 +1,200 @@
+//! remotes state implementation.
+use super::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Operation {
+    Fetch,
+    Sync,
+    Pull,
+    Push,
+}
+
+impl Operation {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fetch => "Fetch",
+            Self::Sync => "Sync",
+            Self::Pull => "Pull",
+            Self::Push => "Push",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteTip {
+    pub oid: String,
+    pub merged_into_source: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForcePushLease {
+    pub expected_remote_oid: String,
+    pub tracking_ref: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReviewedForcePush {
+    pub lease: ForcePushLease,
+    pub expected_local_oid: String,
+}
+
+#[derive(Clone, Default)]
+pub struct State {
+    pub remotes: Vec<String>,
+    pub remote_urls: std::collections::BTreeMap<String, String>,
+    pub branch: Option<String>,
+    pub branch_oid: Option<String>,
+    pub upstream_remote: Option<String>,
+    pub upstream_ref: Option<String>,
+    pub upstream_tracking_ref: Option<String>,
+    pub remote_tips: std::collections::BTreeMap<String, RemoteTip>,
+    pub standard_fetch_remotes: std::collections::BTreeSet<String>,
+}
+
+impl State {
+    pub fn upstream_or_origin(&self) -> Option<&str> {
+        self.upstream_remote
+            .as_ref()
+            .filter(|remote| self.remotes.contains(remote))
+            .map(String::as_str)
+            .or_else(|| {
+                self.remotes
+                    .iter()
+                    .find(|remote| *remote == "origin")
+                    .map(String::as_str)
+            })
+    }
+
+    pub fn force_push_lease(&self, remote: &str, target: &str) -> Option<ForcePushLease> {
+        self.branch_oid.as_ref()?;
+        let tracking_ref = if self.upstream_remote.as_deref() == Some(remote)
+            && self.upstream_ref.as_deref() == Some(target)
+        {
+            self.upstream_tracking_ref.clone()
+        } else if self.standard_fetch_remotes.contains(remote) {
+            Some(format!("refs/remotes/{remote}/{target}"))
+        } else {
+            None
+        }?;
+        let tip = self.remote_tips.get(&tracking_ref)?;
+        (!tip.merged_into_source).then(|| ForcePushLease {
+            expected_remote_oid: tip.oid.clone(),
+            tracking_ref,
+        })
+    }
+}
+
+pub(super) fn collect_remote_tips(
+    git: &GitContext,
+    root: &Path,
+    refs: &[crate::models::BranchRef],
+    source_oid: Option<&str>,
+) -> Result<std::collections::BTreeMap<String, RemoteTip>, String> {
+    let merged = if let Some(oid) = source_oid.filter(|oid| branches::is_commit_id(oid)) {
+        git::text(git::run(
+            git,
+            root,
+            &[
+                "for-each-ref",
+                "--merged",
+                oid,
+                "--format=%(refname)",
+                "refs/remotes",
+            ],
+        )?)?
+        .lines()
+        .map(str::to_owned)
+        .collect::<std::collections::BTreeSet<_>>()
+    } else {
+        std::collections::BTreeSet::new()
+    };
+    Ok(refs
+        .iter()
+        .filter(|entry| entry.kind == RefKind::Remote && branches::is_commit_id(&entry.hash))
+        .map(|entry| {
+            (
+                entry.full_name.clone(),
+                RemoteTip {
+                    oid: entry.hash.to_ascii_lowercase(),
+                    merged_into_source: merged.contains(&entry.full_name),
+                },
+            )
+        })
+        .collect())
+}
+
+pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
+    // `remote` lists only names, never URLs or credentials.
+    let names = git::text(git::run(git, root, &["remote"])?)?;
+    let remotes = names.lines().map(str::to_owned).collect::<Vec<_>>();
+    if remotes
+        .iter()
+        .any(|name| name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control))
+    {
+        return Err("Unsupported remote name".into());
+    }
+    let refs = branches::load(git, root)?;
+    let current_local = refs
+        .refs
+        .iter()
+        .find(|r| r.kind == RefKind::Local && r.current);
+    let branch = current_local.map(|r| r.name.clone());
+    let branch_oid = current_local
+        .filter(|r| branches::is_commit_id(&r.hash))
+        .map(|r| r.hash.to_ascii_lowercase());
+    let config = crate::remote_config::load(git, root)?;
+    let standard_fetch_remotes = remotes
+        .iter()
+        .filter(|remote| config.has_standard_branch_fetch(remote))
+        .cloned()
+        .collect();
+    let remote_tips = collect_remote_tips(git, root, &refs.refs, branch_oid.as_deref())?;
+    let mut state = State {
+        remotes,
+        remote_urls: config
+            .entries
+            .into_iter()
+            .map(|entry| (entry.name, entry.fetch_display))
+            .collect(),
+        branch,
+        branch_oid,
+        remote_tips,
+        standard_fetch_remotes,
+        ..Default::default()
+    };
+    if let Some(branch) = &state.branch {
+        let output = git::text(git::run(
+            git,
+            root,
+            &[
+                "for-each-ref",
+                "--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00",
+                &format!("refs/heads/{branch}"),
+            ],
+        )?)?;
+        for line in output.lines() {
+            let parts = line.split('\0').collect::<Vec<_>>();
+            if parts.len() != 5 {
+                return Err("Invalid upstream metadata".into());
+            }
+            if parts[0] == format!("refs/heads/{branch}")
+                && !parts[1].is_empty()
+                && !parts[2].is_empty()
+            {
+                state.upstream_remote = Some(parts[1].into());
+                state.upstream_ref = parts[2].strip_prefix("refs/heads/").map(str::to_owned);
+                state.upstream_tracking_ref = (!parts[3].is_empty()).then(|| parts[3].into());
+            }
+        }
+    }
+    Ok(state)
+}
+
+pub(super) fn head(git: &GitContext, root: &Path) -> Result<String, String> {
+    let oid = git::text(git::run(
+        git,
+        root,
+        &["rev-parse", "--verify", "HEAD^{commit}"],
+    )?)?;
+    Ok(oid.trim().into())
+}

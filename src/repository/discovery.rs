@@ -1,0 +1,360 @@
+//! repository discovery implementation.
+use super::*;
+
+pub struct SearchResult {
+    pub repositories: Vec<Repository>,
+    pub limited: bool,
+    pub skipped: usize,
+}
+
+/// Reads local Git configuration only; never connects to the hosting service.
+pub fn hosting_provider(
+    git: &GitContext,
+    root: &Path,
+) -> Result<Option<crate::clone_source::Provider>, String> {
+    let names = git::text(git::run(git, root, &["remote"])?)?;
+    let mut names: Vec<_> = names.lines().collect();
+    names.sort_unstable();
+    if names.contains(&"origin") {
+        names = vec!["origin"];
+    }
+    for name in names {
+        if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
+            return Err("Unsupported remote name".into());
+        }
+        // get-url also applies Git's insteadOf aliases without exposing URLs to the UI.
+        let url = git::text(git::run(git, root, &["remote", "get-url", "--", name])?)?;
+        if let Some(provider) = crate::clone_source::Provider::from_remote_url(url.trim()) {
+            return Ok(Some(provider));
+        }
+    }
+    Ok(None)
+}
+
+pub(super) fn new_destination(path: &Path) -> Result<PathBuf, String> {
+    let absolute = if path.is_absolute() {
+        path.to_owned()
+    } else {
+        std::env::current_dir()
+            .map_err(|e| e.to_string())?
+            .join(path)
+    };
+    if fs::symlink_metadata(&absolute).is_ok() {
+        return Err("Choose a destination that does not exist yet.".into());
+    }
+    let parent = absolute
+        .parent()
+        .ok_or("Destination has no parent directory")?;
+    if !parent.is_dir() {
+        return Err("The destination's parent directory must already exist.".into());
+    }
+    Ok(absolute)
+}
+
+pub fn init(git: &GitContext, path: &Path) -> Result<git::Snapshot, String> {
+    let path = if path.exists() {
+        let path = path.canonicalize().map_err(|e| e.to_string())?;
+        if !path.is_dir()
+            || fs::symlink_metadata(path.join(".git")).is_ok()
+            || git::run(git, &path, &["rev-parse", "--show-toplevel"]).is_ok()
+        {
+            return Err("Choose a directory outside existing Git working trees.".into());
+        }
+        path
+    } else {
+        new_destination(path)?
+    };
+    git::run(
+        git,
+        path.parent().ok_or("Missing parent")?,
+        &[
+            "init",
+            "--initial-branch=main",
+            "--",
+            path.to_str().ok_or("Non-UTF-8 destination")?,
+        ],
+    )?;
+    git::load(git, &path)
+}
+
+pub fn expand_path(value: &str) -> PathBuf {
+    if value == "~" || value.starts_with("~/") {
+        if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+            return PathBuf::from(home).join(value.strip_prefix("~/").unwrap_or(""));
+        }
+    }
+    PathBuf::from(value)
+}
+
+pub fn add_or_create(git: &GitContext, value: &str) -> Result<git::Snapshot, String> {
+    if value.trim().is_empty() {
+        return Err("Choose a repository directory.".into());
+    }
+    let path = expand_path(value);
+    if path.exists() {
+        let loaded = git::load(git, &path);
+        if loaded.is_ok() {
+            return loaded;
+        }
+        if !path.is_dir() || fs::symlink_metadata(path.join(".git")).is_ok() {
+            return loaded;
+        }
+        if fs::read_dir(&path)
+            .map_err(|e| e.to_string())?
+            .next()
+            .is_some()
+        {
+            return Err("To create a repository, choose an empty directory.".into());
+        }
+    }
+    super::init(git, &path)
+}
+
+#[derive(Clone, Debug)]
+pub struct CloneOptions {
+    pub include_submodules: bool,
+    pub fetch_all: bool,
+    pub branch: String,
+}
+
+impl Default for CloneOptions {
+    fn default() -> Self {
+        Self {
+            include_submodules: true,
+            fetch_all: true,
+            branch: String::new(),
+        }
+    }
+}
+
+pub fn clone_branches(
+    git: &GitContext,
+    source: &str,
+    cancel: &AtomicBool,
+) -> Result<Vec<String>, String> {
+    let source = clone_source(source)?;
+    let root = std::env::current_dir().map_err(|e| e.to_string())?;
+    let output = git::run_controlled(
+        git,
+        &root,
+        &[
+            "ls-remote",
+            "--symref",
+            "--",
+            &source,
+            "HEAD",
+            "refs/heads/*",
+        ],
+        Duration::from_secs(120),
+        Some(cancel),
+    )?;
+    parse_clone_branches(std::str::from_utf8(&output).map_err(|_| "Non-UTF-8 remote branches")?)
+}
+
+pub(super) fn parse_clone_branches(output: &str) -> Result<Vec<String>, String> {
+    let mut branches = Vec::new();
+    let mut default = None;
+    for line in output.lines() {
+        if let Some(name) = line
+            .strip_prefix("ref: refs/heads/")
+            .and_then(|s| s.strip_suffix("\tHEAD"))
+        {
+            default = Some(name.to_owned());
+        } else if let Some((oid, name)) = line.split_once("\trefs/heads/") {
+            if !matches!(oid.len(), 40 | 64)
+                || !oid.bytes().all(|b| b.is_ascii_hexdigit())
+                || name.is_empty()
+            {
+                return Err("Invalid remote branch response".into());
+            }
+            branches.push(name.to_owned());
+            if branches.len() > 5000 {
+                return Err("Too many remote branches".into());
+            }
+        }
+    }
+    branches.sort();
+    branches.dedup();
+    if let Some(default) = default {
+        if let Some(index) = branches.iter().position(|b| b == &default) {
+            branches.swap(0, index);
+        }
+    }
+    Ok(branches)
+}
+
+pub(super) fn clone_source(source: &str) -> Result<String, String> {
+    if source.is_empty() || source.starts_with('-') || source.chars().any(char::is_control) {
+        return Err("Enter a valid repository URL or local path.".into());
+    }
+    if source.split_once("::").is_some_and(|(prefix, _)| {
+        prefix
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    }) {
+        return Err("Unsupported clone transport".into());
+    }
+    if let Some((scheme, rest)) = source.split_once("://") {
+        if !["https", "http", "ssh", "git", "file"].contains(&scheme) {
+            return Err("Unsupported clone URL scheme".into());
+        }
+        let authority = rest.split('/').next().unwrap_or("");
+        if let Some((userinfo, _)) = authority.rsplit_once('@') {
+            if matches!(scheme, "http" | "https") || userinfo.contains(':') {
+                return Err(
+                    "Use Git credential helpers or SSH instead of credentials in the URL.".into(),
+                );
+            }
+        }
+    }
+    let source = if expand_path(source).exists() {
+        let path = expand_path(source)
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        // A canonical Windows path uses the verbatim prefix, which Git's
+        // transport parser does not accept. File URLs also escape spaces.
+        reqwest::Url::from_file_path(path)
+            .map_err(|_| "Cannot represent the local repository as a file URL")?
+            .into()
+    } else {
+        source.into()
+    };
+    Ok(source)
+}
+
+#[cfg(test)]
+pub fn clone_repository(
+    git: &GitContext,
+    source: &str,
+    path: &Path,
+    cancel: &AtomicBool,
+) -> Result<git::Snapshot, String> {
+    clone_with_options(git, source, path, &CloneOptions::default(), cancel)
+}
+
+pub fn clone_with_options(
+    git: &GitContext,
+    source: &str,
+    path: &Path,
+    options: &CloneOptions,
+    cancel: &AtomicBool,
+) -> Result<git::Snapshot, String> {
+    let source = clone_source(source)?;
+    let path = new_destination(path)?;
+    let mut args = vec![
+        "clone",
+        if options.include_submodules {
+            "--recurse-submodules"
+        } else {
+            "--no-recurse-submodules"
+        },
+    ];
+    if !options.fetch_all {
+        args.extend(["--single-branch", "--no-tags"]);
+    }
+    if !options.branch.is_empty() {
+        args.extend(["--branch", &options.branch]);
+    }
+    args.extend(["--", &source, path.to_str().ok_or("Non-UTF-8 destination")?]);
+    git::run_controlled(
+        git,
+        path.parent().ok_or("Missing parent")?,
+        &args,
+        Duration::from_secs(600),
+        Some(cancel),
+    )?;
+    git::load(git, &path)
+}
+
+pub fn search(
+    git: &GitContext,
+    root: &Path,
+    depth: usize,
+    cancel: &AtomicBool,
+) -> Result<SearchResult, String> {
+    let root = root
+        .canonicalize()
+        .map_err(|e| format!("Cannot search directory: {e}"))?;
+    if !root.is_dir() {
+        return Err("Choose a directory to search.".into());
+    }
+    let mut pending = vec![(root, 0)];
+    let mut seen = HashSet::new();
+    let mut result = SearchResult {
+        repositories: Vec::new(),
+        limited: false,
+        skipped: 0,
+    };
+    let start = Instant::now();
+    let mut visited = 0;
+    let mut examined = 0;
+    while let Some((path, level)) = pending.pop() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Search cancelled".into());
+        }
+        if visited >= 20_000
+            || examined >= 100_000
+            || result.repositories.len() >= 200
+            || start.elapsed() > Duration::from_secs(30)
+        {
+            result.limited = true;
+            break;
+        }
+        visited += 1;
+        if path.join(".git").exists() {
+            match git::run(git, &path, &["rev-parse", "--show-toplevel"]).and_then(git::text) {
+                Ok(root) => {
+                    let root = root.trim_end_matches('\n').to_owned();
+                    if seen.insert(root.clone()) {
+                        result.repositories.push(Repository {
+                            name: Path::new(&root)
+                                .file_name()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| root.clone()),
+                            path: root,
+                        });
+                    }
+                }
+                Err(_) => result.skipped += 1,
+            }
+        }
+        if level >= depth.min(16) {
+            result.limited = true;
+            continue;
+        }
+        match fs::read_dir(&path) {
+            Ok(entries) => {
+                for entry in entries {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err("Search cancelled".into());
+                    }
+                    if examined >= 100_000
+                        || visited + pending.len() >= 20_000
+                        || start.elapsed() > Duration::from_secs(30)
+                    {
+                        result.limited = true;
+                        break;
+                    }
+                    examined += 1;
+                    match entry {
+                        Ok(entry)
+                            if entry.file_type().is_ok_and(|t| t.is_dir())
+                                && !skip_dir(&entry.file_name().to_string_lossy()) =>
+                        {
+                            pending.push((entry.path(), level + 1))
+                        }
+                        Err(_) => result.skipped += 1,
+                        _ => {}
+                    }
+                }
+            }
+            Err(_) => result.skipped += 1,
+        }
+    }
+    result.repositories.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(result)
+}
+
+fn skip_dir(name: &str) -> bool {
+    matches!(name, ".git" | "target" | "node_modules")
+}

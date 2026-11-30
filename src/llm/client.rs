@@ -1,0 +1,268 @@
+//! llm client implementation.
+use super::*;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub input: u32,
+    pub output: u32,
+    pub total: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GenerationResult {
+    pub message: String,
+    pub usage: Option<TokenUsage>,
+}
+
+pub fn format_token_count(tokens: u32) -> String {
+    if tokens < 1_000 {
+        return tokens.to_string();
+    }
+    if tokens < 1_000_000 {
+        let thousands = tokens as f64 / 1_000.0;
+        if tokens.is_multiple_of(1_000) {
+            format!("{}k", tokens / 1_000)
+        } else if thousands >= 100.0 {
+            format!("{:.0}k", thousands)
+        } else {
+            format!("{:.1}k", thousands)
+        }
+    } else {
+        format!("{:.1}M", tokens as f64 / 1_000_000.0)
+    }
+}
+
+pub(crate) fn token_usage_from_json(usage: &Value) -> Option<TokenUsage> {
+    let total = usage
+        .get("total_tokens")
+        .and_then(Value::as_u64)
+        .map(|count| count as u32);
+    let input = usage
+        .get("input_tokens")
+        .or_else(|| usage.get("prompt_tokens"))
+        .and_then(Value::as_u64)
+        .map(|count| count as u32);
+    let output = usage
+        .get("output_tokens")
+        .or_else(|| usage.get("completion_tokens"))
+        .and_then(Value::as_u64)
+        .map(|count| count as u32);
+    let total = total.or_else(|| {
+        let input = input?;
+        let output = output.unwrap_or(0);
+        Some(input.saturating_add(output))
+    })?;
+    if total == 0 {
+        return None;
+    }
+    Some(TokenUsage {
+        input: input.unwrap_or(0),
+        output: output.unwrap_or(0),
+        total,
+    })
+}
+
+pub fn generate(
+    config: &Config,
+    patch: &str,
+    branch: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<GenerationResult, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Commit message generation cancelled".into());
+    }
+    config.validate()?;
+    if patch.trim().is_empty() {
+        return Err("The staged diff is empty".into());
+    }
+    let patch = prepare_patch_for_llm(config, patch.to_owned())?;
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("Cannot initialize the LLM runtime: {error}"))?;
+    if config.chatgpt_subscription && config.subscription_provider == SubscriptionProvider::Copilot
+    {
+        return runtime.block_on(copilot::generate(config, &patch, branch, cancel));
+    }
+    let token = if config.chatgpt_subscription {
+        Some(chatgpt::access_token(&runtime)?)
+    } else {
+        None
+    };
+    runtime.block_on(async {
+        let request = async {
+            if let Some(token) = token {
+                chatgpt::generate(config, &patch, branch, &token).await
+            } else {
+                generate_response(config, &patch, branch).await
+            }
+        };
+        let mut request = std::pin::pin!(request);
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Commit message generation cancelled".into());
+            }
+            // Dropping the future on cancellation closes the HTTP request,
+            // including while waiting for headers or reading the response body.
+            if let Ok(result) = tokio::time::timeout(Duration::from_millis(50), &mut request).await
+            {
+                return result;
+            }
+        }
+    })
+}
+
+async fn generate_response(
+    config: &Config,
+    patch: &str,
+    branch: Option<&str>,
+) -> Result<GenerationResult, String> {
+    let request = request_body(config, patch, branch);
+    let client = api_client(config, if config.is_local() { 300 } else { 60 })?;
+    let request = client.post(request_endpoint(config)?).json(&request);
+    let request = if config.api_key.trim().is_empty() {
+        request
+    } else {
+        request.bearer_auth(config.api_key.trim())
+    };
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("LLM request failed: {}", error.without_url()))?;
+    parse_chat_completion(&read_api_response(response).await?)
+}
+
+/// Fetch the provider's OpenAI-compatible model catalogue without generating text.
+pub fn list_models(config: &Config) -> Result<Vec<String>, String> {
+    let endpoint = models_endpoint(&config.endpoint)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("Cannot initialize the LLM runtime: {error}"))?;
+    runtime.block_on(async {
+        let client = api_client(config, 20)?;
+        let request = client.get(endpoint);
+        let request = if config.api_key.trim().is_empty() {
+            request
+        } else {
+            request.bearer_auth(config.api_key.trim())
+        };
+        let response = request
+            .send()
+            .await
+            .map_err(|error| format!("Cannot load models: {}", error.without_url()))?;
+        parse_models(&read_api_response(response).await?)
+    })
+}
+
+pub fn models_endpoint(endpoint: &str) -> Result<String, String> {
+    let mut url = validated_endpoint(endpoint)?;
+    let path = url.path().trim_end_matches('/');
+    let base = path.strip_suffix("/chat/completions").unwrap_or(path);
+    let path = format!("{base}/models");
+    url.set_path(&path);
+    url.set_fragment(None);
+    Ok(url.into())
+}
+
+pub(super) fn parse_models(value: &Value) -> Result<Vec<String>, String> {
+    let data = value
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or("LLM API response does not contain a model list")?;
+    let mut models = Vec::with_capacity(data.len());
+    for model in data {
+        let id = model
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .ok_or("LLM API model list contains an invalid model ID")?;
+        models.push(id.to_owned());
+    }
+    models.sort();
+    models.dedup();
+    Ok(models)
+}
+
+pub(super) fn api_client(config: &Config, timeout_seconds: u64) -> Result<Client, String> {
+    validated_endpoint(&config.endpoint)?;
+    let local = config.is_local();
+    let client = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(timeout_seconds));
+    // Local diffs must not pass through an environment-configured proxy or
+    // follow a server redirect to a different host.
+    if local { client.no_proxy() } else { client }
+        .build()
+        .map_err(|error| format!("Cannot initialize the LLM client: {error}"))
+}
+
+pub(crate) async fn read_api_response(mut response: reqwest::Response) -> Result<Value, String> {
+    let status = response.status();
+    if !status.is_success() {
+        return Err(api_error(status.as_u16()));
+    }
+    let bytes = read_response_body(&mut response).await?;
+    serde_json::from_slice(&bytes)
+        .map_err(|error| format!("LLM API returned invalid JSON: {error}"))
+}
+
+pub(super) async fn read_response_body(
+    response: &mut reqwest::Response,
+) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("Cannot read the LLM response: {}", error.without_url()))?
+    {
+        if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
+            return Err("LLM response exceeds the 1 MiB limit".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+pub(super) fn chat_completions_endpoint(endpoint: &str) -> String {
+    let endpoint = endpoint.trim().trim_end_matches('/');
+    if endpoint.ends_with("/chat/completions") {
+        endpoint.to_owned()
+    } else {
+        format!("{endpoint}/chat/completions")
+    }
+}
+
+pub(super) fn api_error(status: u16) -> String {
+    format!(
+        "LLM API returned HTTP {status}. Check the endpoint, model, API key and provider limits. Provider error details are hidden because they may contain credentials or submitted changes."
+    )
+}
+
+pub fn request_endpoint(config: &Config) -> Result<String, String> {
+    let mut url = validated_endpoint(&config.endpoint)?;
+    let path = url.path().trim_end_matches('/').to_owned();
+    if !path.ends_with("/chat/completions") {
+        url.set_path(&format!("{path}/chat/completions"));
+    } else {
+        url.set_path(&path);
+    }
+    Ok(url.into())
+}
+
+pub(super) fn parse_chat_completion(value: &Value) -> Result<GenerationResult, String> {
+    let message = value
+        .pointer("/choices/0/message/content")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|message| !message.is_empty())
+        .ok_or("LLM API response does not contain a commit message")?;
+    let usage = value.get("usage").and_then(token_usage_from_json);
+    Ok(GenerationResult {
+        message: validate_generated_message(message)?,
+        usage,
+    })
+}

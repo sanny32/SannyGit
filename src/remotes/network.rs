@@ -1,0 +1,473 @@
+//! remotes network implementation.
+use super::*;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PullStrategy {
+    #[default]
+    FastForward,
+    Rebase,
+}
+
+fn require_pull_ready(
+    git: &GitContext,
+    root: &Path,
+    operation: Operation,
+    strategy: PullStrategy,
+) -> Result<(), String> {
+    // Merge pull follows `git merge --ff`. Uncommitted changes stay when the
+    // incoming commits do not touch them; Git aborts when they would be
+    // overwritten. Rebase and Sync still need a clean worktree.
+    let fast_forward_pull = operation == Operation::Pull && strategy == PullStrategy::FastForward;
+    if !fast_forward_pull && !git::load(git, root)?.changes.is_empty() {
+        return Err("Commit or move aside local changes before pulling.".into());
+    }
+    git::require_no_operation(git, root)
+}
+
+#[cfg(test)]
+pub fn run(
+    git: &GitContext,
+    root: &Path,
+    operation: Operation,
+    remote: &str,
+    target: &str,
+    expected_branch: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    run_with_tags(
+        git,
+        root,
+        operation,
+        remote,
+        target,
+        expected_branch,
+        cancel,
+        None,
+        None,
+    )
+}
+
+/// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
+#[cfg(test)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "pass the worker Git context explicitly"
+)]
+pub fn run_with_tags(
+    git: &GitContext,
+    root: &Path,
+    operation: Operation,
+    remote: &str,
+    target: &str,
+    expected_branch: Option<&str>,
+    cancel: &AtomicBool,
+    update_tags: Option<bool>,
+    pull_strategy: Option<PullStrategy>,
+) -> Result<(), String> {
+    run_with_options(
+        git,
+        root,
+        operation,
+        remote,
+        target,
+        expected_branch,
+        cancel,
+        update_tags,
+        pull_strategy,
+        None,
+    )
+}
+
+/// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
+/// `force_push` enables `--force-with-lease` only for a reviewed non-fast-forward Push.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "pass the worker Git context explicitly"
+)]
+pub fn run_with_options(
+    git: &GitContext,
+    root: &Path,
+    operation: Operation,
+    remote: &str,
+    target: &str,
+    expected_branch: Option<&str>,
+    cancel: &AtomicBool,
+    update_tags: Option<bool>,
+    pull_strategy: Option<PullStrategy>,
+    force_push: Option<&ReviewedForcePush>,
+) -> Result<(), String> {
+    if force_push.is_some() && operation != Operation::Push {
+        return Err("Force push is only supported for Push operations.".into());
+    }
+    let state = load(git, root)?;
+    if !state.remotes.iter().any(|name| name == remote) {
+        return Err("Choose a configured remote, then refresh before retrying.".into());
+    }
+    let timeout = Duration::from_secs(600);
+    if operation == Operation::Fetch {
+        if update_tags == Some(true) {
+            fetch_tags(git, root, remote, cancel)?;
+        }
+        let mut args = vec!["fetch", "--no-recurse-submodules"];
+        if update_tags.is_some() {
+            args.push("--no-tags");
+        }
+        args.extend(["--", remote]);
+        git::run_controlled(git, root, &args, timeout, Some(cancel))?;
+        return Ok(());
+    }
+    let branch = state
+        .branch
+        .as_deref()
+        .ok_or("Check out a local branch with commits first.")?;
+    if Some(branch) != expected_branch {
+        return Err("The current branch changed. Reopen the operation dialog.".into());
+    }
+    if let Some(reason) = branches::name_hint(target) {
+        return Err(reason.into());
+    }
+    let destination = format!("refs/heads/{target}");
+    git::run(git, root, &["check-ref-format", &destination])?;
+    let original = head(git, root)?;
+    let strategy = if operation == Operation::Pull {
+        pull_strategy.unwrap_or_default()
+    } else {
+        PullStrategy::FastForward
+    };
+    if operation == Operation::Sync {
+        require_pull_ready(git, root, operation, strategy)?;
+        // Only a non-fast-forward rejection permits continuing after a failed push.
+        let rejected = git::run_sync_push(
+            git,
+            root,
+            &push_arguments(remote, &destination, &original, None)
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            cancel,
+        )?;
+        if rejected {
+            // Pulling from a different endpoint cannot resolve a rejected push.
+            // Compare URLs internally; never expose credentials in diagnostics.
+            let fetch_urls = git::run(git, root, &["remote", "get-url", "--all", remote])?;
+            let push_urls = git::run(git, root, &["remote", "get-url", "--push", "--all", remote])?;
+            if fetch_urls != push_urls {
+                return Err("Sync push was rejected and the fetch and push URLs differ. Pull and push separately.".into());
+            }
+        }
+    }
+    match operation {
+        Operation::Fetch => unreachable!(),
+        Operation::Push => {
+            let force_lease = if let Some(reviewed) = force_push {
+                if !branches::is_commit_id(&reviewed.expected_local_oid)
+                    || !branches::is_commit_id(&reviewed.lease.expected_remote_oid)
+                {
+                    return Err("Invalid commit id for force push lease.".into());
+                }
+                if !reviewed.expected_local_oid.eq_ignore_ascii_case(&original) {
+                    return Err(
+                        "The local branch changed. Reopen Push and review the force push again."
+                            .into(),
+                    );
+                }
+                let current_lease = state.force_push_lease(remote, target);
+                if current_lease.as_ref() != Some(&reviewed.lease) {
+                    return Err(
+                        "The reviewed remote branch changed. Refresh and review the force push again."
+                            .into(),
+                    );
+                }
+                Some(&reviewed.lease)
+            } else {
+                None
+            };
+            push_tip(
+                git,
+                root,
+                remote,
+                &destination,
+                &original,
+                force_lease,
+                cancel,
+            )?;
+        }
+        Operation::Pull | Operation::Sync => {
+            require_pull_ready(git, root, operation, strategy)?;
+            if update_tags == Some(true) {
+                // Update tag refs separately so FETCH_HEAD still identifies only
+                // the reviewed branch in the following fetch.
+                fetch_tags(git, root, remote, cancel)?;
+            }
+            git::run_controlled(
+                git,
+                root,
+                &[
+                    "fetch",
+                    "--no-recurse-submodules",
+                    "--no-tags",
+                    "--",
+                    remote,
+                    &destination,
+                ],
+                timeout,
+                Some(cancel),
+            )?;
+            let fetched = git::text(git::run(
+                git,
+                root,
+                &["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+            )?)?;
+            let current = load(git, root)?;
+            if current.branch.as_deref() != Some(branch) || head(git, root)? != original {
+                return Err(
+                    "The local branch changed while fetching. Refresh before retrying.".into(),
+                );
+            }
+            require_pull_ready(git, root, operation, strategy)?;
+            let remote_is_ahead = git::run(
+                git,
+                root,
+                &["merge-base", "--is-ancestor", &original, fetched.trim()],
+            )
+            .is_ok();
+            let local_is_ahead = operation == Operation::Sync
+                && git::run(
+                    git,
+                    root,
+                    &["merge-base", "--is-ancestor", fetched.trim(), &original],
+                )
+                .is_ok();
+            let diverged = !remote_is_ahead && !local_is_ahead;
+            if operation == Operation::Pull && strategy == PullStrategy::FastForward {
+                // Fast-forward when the remote is ahead. Create a merge commit when
+                // the branches diverged, matching a normal `git pull` merge.
+                merge_fetched(git, root, remote, target, fetched.trim(), cancel)?;
+            } else if diverged && strategy == PullStrategy::FastForward {
+                return Err(format!(
+                    "{} requires a fast-forward. The branches diverged; merge or rebase them separately.",
+                    operation.label()
+                ));
+            } else if remote_is_ahead || (diverged && strategy == PullStrategy::Rebase) {
+                let fetched = fetched.trim();
+                match strategy {
+                    PullStrategy::FastForward => {
+                        git::run_controlled(
+                            git,
+                            root,
+                            &[
+                                "-c",
+                                "submodule.recurse=false",
+                                "merge",
+                                "--ff-only",
+                                "--no-edit",
+                                "--no-autostash",
+                                "--no-overwrite-ignore",
+                                "--",
+                                fetched,
+                            ],
+                            timeout,
+                            Some(cancel),
+                        )
+                        .map_err(|error| format!(
+                            "Could not fast-forward: {error} Check ignored-file conflicts, Git hooks, repository locks and permissions; refresh before retrying."
+                        ))?;
+                    }
+                    PullStrategy::Rebase => {
+                        git::run_controlled(
+                            git,
+                            root,
+                            &[
+                                "-c",
+                                "submodule.recurse=false",
+                                "rebase",
+                                "--no-autostash",
+                                "--no-autosquash",
+                                "--no-rebase-merges",
+                                "--no-update-refs",
+                                "--no-fork-point",
+                                fetched,
+                            ],
+                            timeout,
+                            Some(cancel),
+                        )
+                        .map_err(|error| format!(
+                            "{error}\nIf conflicts occurred, resolve them in the working tree, then use Continue or Abort."
+                        ))?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn merge_fetched(
+    git: &GitContext,
+    root: &Path,
+    remote: &str,
+    target: &str,
+    fetched: &str,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    let message = format!("Merge remote-tracking branch '{remote}/{target}'");
+    let error = match git::run_controlled(
+        git,
+        root,
+        &[
+            "-c",
+            "submodule.recurse=false",
+            "merge",
+            "--ff",
+            "--no-edit",
+            "--no-autostash",
+            "--no-overwrite-ignore",
+            "-m",
+            &message,
+            "--",
+            fetched,
+        ],
+        Duration::from_secs(600),
+        Some(cancel),
+    ) {
+        Ok(_) => return Ok(()),
+        Err(error) => error,
+    };
+    let snapshot = git::load(git, root)?;
+    if snapshot.sequencing == git::Sequencing::Merge
+        && snapshot
+            .changes
+            .iter()
+            .any(|change| change.kind == crate::models::ChangeKind::Conflicted)
+    {
+        return Ok(());
+    }
+    if snapshot.sequencing == git::Sequencing::Merge {
+        git::run(git, root, &["merge", "--abort"]).map_err(|abort| {
+            format!("Could not merge fetched changes: {error} Cleanup also failed: {abort}")
+        })?;
+    }
+    Err(format!(
+        "Could not merge fetched changes: {error} Check local changes, ignored-file conflicts, Git hooks, repository locks and permissions; refresh before retrying."
+    ))
+}
+
+fn fetch_tags(
+    git: &GitContext,
+    root: &Path,
+    remote: &str,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    git::run_controlled(
+        git,
+        root,
+        &[
+            "fetch",
+            "--no-recurse-submodules",
+            "--no-tags",
+            "--",
+            remote,
+            "+refs/tags/*:refs/tags/*",
+        ],
+        Duration::from_secs(600),
+        Some(cancel),
+    )
+    .map(|_| ())
+}
+
+pub(super) fn push_tip(
+    git: &GitContext,
+    root: &Path,
+    remote: &str,
+    destination: &str,
+    original: &str,
+    force_lease: Option<&ForcePushLease>,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    git::run_controlled(
+        git,
+        root,
+        &push_arguments(remote, destination, original, force_lease)
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        Duration::from_secs(600),
+        Some(cancel),
+    )?;
+    Ok(())
+}
+
+fn push_arguments(
+    remote: &str,
+    destination: &str,
+    original: &str,
+    force_lease: Option<&ForcePushLease>,
+) -> Vec<String> {
+    // Push only the reviewed branch tip, never configured mirror/force/tag refspecs.
+    let mut args = vec![
+        "push".to_owned(),
+        "--porcelain".to_owned(),
+        "--no-mirror".to_owned(),
+        "--no-follow-tags".to_owned(),
+        "--recurse-submodules=no".to_owned(),
+    ];
+    if let Some(lease) = force_lease {
+        args.push(format!(
+            "--force-with-lease={destination}:{}",
+            lease.expected_remote_oid
+        ));
+    } else {
+        args.push("--no-force".to_owned());
+    }
+    args.push("--".to_owned());
+    args.push(remote.to_owned());
+    args.push(format!("{original}:{destination}"));
+    args
+}
+
+pub(super) fn update_tracking_ref(
+    git: &GitContext,
+    root: &Path,
+    tracking_ref: &str,
+    commit: &str,
+) -> Result<(), String> {
+    if let Some(tracking) = tracking_ref
+        .strip_prefix("refs/remotes/")
+        .filter(|name| !name.is_empty() && !name.starts_with('/') && !name.contains("@{"))
+    {
+        let tracking = format!("refs/remotes/{tracking}");
+        git::run(git, root, &["update-ref", "--", &tracking, commit]).map_err(|error| {
+            format!(
+                "The remote branch was updated, but its local remote-tracking ref could not be moved.\n{error}"
+            )
+        })?;
+    }
+    Ok(())
+}
+
+pub fn set_upstream(
+    git: &GitContext,
+    root: &Path,
+    local: &str,
+    remote: &str,
+    target: &str,
+) -> Result<(), String> {
+    let state = load(git, root)?;
+    if state.branch.as_deref() != Some(local) || !state.remotes.iter().any(|r| r == remote) {
+        return Err("The branch or remote changed. Refresh before setting upstream.".into());
+    }
+    if let Some(reason) = branches::name_hint(target) {
+        return Err(reason.into());
+    }
+    git::run(
+        git,
+        root,
+        &[
+            "branch",
+            &format!("--set-upstream-to=refs/remotes/{remote}/{target}"),
+            "--",
+            local,
+        ],
+    )
+    .map(|_| ())
+}
