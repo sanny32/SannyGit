@@ -26,9 +26,7 @@ pub struct SavePreview {
     untracked: Vec<(String, Vec<u8>)>,
 }
 
-fn valid_oid(oid: &str) -> bool {
-    matches!(oid.len(), 40 | 64) && oid.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
+use crate::git::is_object_id as valid_oid;
 
 pub fn list(git: &GitContext, root: &Path) -> Result<Vec<Entry>, String> {
     parse_list(&git::run(
@@ -68,13 +66,8 @@ fn parse_list(bytes: &[u8]) -> Result<Vec<Entry>, String> {
 }
 
 fn diff(git: &GitContext, root: &Path, args: &[&str]) -> Result<String, String> {
-    let mut command = vec![
-        "diff",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--binary",
-        "--full-index",
-    ];
+    let mut command = git::diff_args();
+    command.extend_from_slice(&["--binary", "--full-index"]);
     command.extend_from_slice(args);
     git::text(git::run(git, root, &command)?)
 }
@@ -136,15 +129,9 @@ pub fn preview_save_paths(
     {
         return Err("There are no selected changes to stash.".into());
     }
-    let head = git::text(
-        git::run(git, root, &["rev-parse", "--verify", "HEAD^{commit}"])
-            .map_err(|_| "Create the first commit before using stash.".to_owned())?,
-    )?;
-    let status = git::run(
-        git,
-        root,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-    )?;
+    let head = git::head_oid(git, root)
+        .map_err(|_| "Create the first commit before using stash.".to_owned())?;
+    let status = git::run(git, root, &git::status_args())?;
     let path_args: Vec<&str> = paths.iter().map(String::as_str).collect();
     let mut cached = vec!["--cached", head.trim(), "--"];
     cached.extend(path_args.iter().copied());

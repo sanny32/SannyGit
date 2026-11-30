@@ -85,7 +85,7 @@ pub fn preview_branch(
             &[
                 "for-each-ref",
                 "--count=1",
-                "--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)",
+                git::UPSTREAM_REF_FORMAT,
                 "--",
                 full_name,
             ],
@@ -297,12 +297,7 @@ pub fn preview_push_up_to(
     let upstream = one_line(git::run(
         git,
         root,
-        &[
-            "for-each-ref",
-            "--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)",
-            "--",
-            &branch,
-        ],
+        &["for-each-ref", git::UPSTREAM_REF_FORMAT, "--", &branch],
     )?)?;
     if upstream.is_empty() {
         return Err("The current branch no longer exists. Refresh and try again.".into());

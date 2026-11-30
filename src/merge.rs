@@ -12,12 +12,7 @@ pub enum Mode {
 }
 
 pub fn head(git: &GitContext, root: &Path) -> Result<String, String> {
-    git::text(git::run(
-        git,
-        root,
-        &["rev-parse", "--verify", "HEAD^{commit}"],
-    )?)
-    .map(|value| value.trim().to_owned())
+    git::head_oid(git, root)
 }
 
 pub fn abort(git: &GitContext, root: &Path) -> Result<(), String> {
@@ -45,37 +40,23 @@ pub fn execute(
     preferred_ref: &str,
     mode: Mode,
 ) -> Result<bool, String> {
-    if !matches!(target.len(), 40 | 64) || !target.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !git::is_object_id(target) {
         return Err("Select a valid commit before merging.".into());
     }
-    git::require_no_operation(git, root)?;
-    if head(git, root)? != expected_head {
-        return Err("HEAD changed. Close and reopen Merge before retrying.".into());
-    }
-    let snapshot = git::load(git, root)?;
-    if snapshot.branch != expected_branch {
-        return Err("The current branch changed. Close and reopen Merge before retrying.".into());
-    }
-    if !snapshot.changes.is_empty() {
-        let untracked = snapshot
-            .changes
-            .iter()
-            .filter(|change| change.kind == crate::models::ChangeKind::Untracked)
-            .map(|change| change.path.as_str())
-            .collect::<Vec<_>>()
-            .join("\0");
-        git::require_no_path_collisions(git, root, target, &untracked, "Untracked files")?;
-        if !matches!(mode, Mode::FastForward)
-            || snapshot
-                .changes
-                .iter()
-                .any(|change| change.kind != crate::models::ChangeKind::Untracked)
-        {
-            return Err("Commit or stash local changes before merging.".into());
-        }
-    }
-    // --no-overwrite-ignore alone does not protect every merge strategy.
-    git::require_no_ignored_collisions(git, root, target)?;
+    git::preflight_target(
+        git,
+        root,
+        expected_head,
+        expected_branch,
+        target,
+        git::PreflightOptions {
+            allow_untracked: mode == Mode::FastForward,
+            check_untracked_collisions: true,
+            head_changed: "HEAD changed. Close and reopen Merge before retrying.",
+            branch_changed: "The current branch changed. Close and reopen Merge before retrying.",
+            local_changes: "Commit or stash local changes before merging.",
+        },
+    )?;
     if mode == Mode::FastForward {
         return git::run(
             git,
@@ -107,12 +88,7 @@ pub fn execute(
             Ok(_) => Ok(false),
             Err(error) => {
                 let snapshot = git::load(git, root)?;
-                if snapshot.sequencing == git::Sequencing::Merge
-                    && snapshot
-                        .changes
-                        .iter()
-                        .any(|change| change.kind == crate::models::ChangeKind::Conflicted)
-                {
+                if git::stopped_on_conflicts(&snapshot, git::Sequencing::Merge) {
                     Ok(true)
                 } else {
                     Err(error)
@@ -157,12 +133,7 @@ pub fn execute(
         Ok(_) => Ok(false),
         Err(error) => {
             let snapshot = git::load(git, root)?;
-            if snapshot.sequencing == git::Sequencing::Merge
-                && snapshot
-                    .changes
-                    .iter()
-                    .any(|change| change.kind == crate::models::ChangeKind::Conflicted)
-            {
+            if git::stopped_on_conflicts(&snapshot, git::Sequencing::Merge) {
                 Ok(true)
             } else {
                 Err(error)

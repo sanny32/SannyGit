@@ -99,14 +99,8 @@ pub fn file_diff(
         return limit_diff(patch);
     }
     // Keep index and working-tree patches separate, including files changed in both.
-    let mut index_args = vec![
-        "diff",
-        "--cached",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--",
-        path,
-    ];
+    let mut index_args = diff_args();
+    index_args.extend_from_slice(&["--cached", "--", path]);
     if ignore_whitespace {
         index_args.insert(1, "--ignore-space-change");
     }
@@ -114,18 +108,11 @@ pub fn file_diff(
         index_args.push(source);
     }
     let index = text(run(git, root, &index_args)?)?;
-    let mut worktree_args = if kind == ChangeKind::Conflicted {
-        vec![
-            "diff",
-            "--ours",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--",
-            path,
-        ]
-    } else {
-        vec!["diff", "--no-ext-diff", "--no-textconv", "--", path]
-    };
+    let mut worktree_args = diff_args();
+    if kind == ChangeKind::Conflicted {
+        worktree_args.push("--ours");
+    }
+    worktree_args.extend_from_slice(&["--", path]);
     if ignore_whitespace {
         worktree_args.insert(1, "--ignore-space-change");
     }

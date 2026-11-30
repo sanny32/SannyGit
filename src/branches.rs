@@ -34,9 +34,7 @@ pub fn load(git: &GitContext, root: &Path) -> Result<RefSnapshot, String> {
     Ok(RefSnapshot { refs, has_head })
 }
 
-pub(crate) fn is_commit_id(value: &str) -> bool {
-    matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
+pub(crate) use crate::git::is_object_id as is_commit_id;
 
 pub fn read_commit_message(git: &GitContext, root: &Path, oid: &str) -> Result<String, String> {
     if !is_commit_id(oid) {
@@ -329,11 +327,7 @@ pub fn create_tag(git: &GitContext, root: &Path, name: &str, message: &str) -> R
         return Err("A tag with this name already exists.".into());
     }
     // Resolve HEAD once so both forms refer to the same exact commit.
-    let commit = git::text(git::run(
-        git,
-        root,
-        &["rev-parse", "--verify", "HEAD^{commit}"],
-    )?)?;
+    let commit = git::head_oid(git, root)?;
     if message.trim().is_empty() {
         // Override tag.gpgSign so an empty message always creates a lightweight tag.
         git::run(
@@ -641,13 +635,7 @@ pub fn preview_delete(
     {
         return Err("This branch is checked out in a worktree and cannot be deleted.".into());
     }
-    let head = git::text(git::run(
-        git,
-        root,
-        &["rev-parse", "--verify", "HEAD^{commit}"],
-    )?)?
-    .trim()
-    .to_owned();
+    let head = git::head_oid(git, root)?;
     let merged = git::is_ancestor(git, root, &target.hash, &head)?;
     Ok(DeletePreview {
         full_name: target.full_name.clone(),
@@ -716,11 +704,7 @@ pub struct AdvancedReset {
 }
 
 fn reset_head(git: &GitContext, root: &Path) -> Result<(String, String), String> {
-    let head = git::text(git::run(
-        git,
-        root,
-        &["rev-parse", "--verify", "HEAD^{commit}"],
-    )?)?;
+    let head = git::head_oid(git, root)?;
     let reference = git::text(git::run(
         git,
         root,

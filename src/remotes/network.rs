@@ -225,19 +225,9 @@ pub fn run_with_options(
                 );
             }
             require_pull_ready(git, root, operation, strategy)?;
-            let remote_is_ahead = git::run(
-                git,
-                root,
-                &["merge-base", "--is-ancestor", &original, fetched.trim()],
-            )
-            .is_ok();
+            let remote_is_ahead = git::is_ancestor(git, root, &original, fetched.trim())?;
             let local_is_ahead = operation == Operation::Sync
-                && git::run(
-                    git,
-                    root,
-                    &["merge-base", "--is-ancestor", fetched.trim(), &original],
-                )
-                .is_ok();
+                && git::is_ancestor(git, root, fetched.trim(), &original)?;
             let diverged = !remote_is_ahead && !local_is_ahead;
             if operation == Operation::Pull && strategy == PullStrategy::FastForward {
                 // Fast-forward when the remote is ahead. Create a merge commit when
@@ -334,12 +324,7 @@ fn merge_fetched(
         Err(error) => error,
     };
     let snapshot = git::load(git, root)?;
-    if snapshot.sequencing == git::Sequencing::Merge
-        && snapshot
-            .changes
-            .iter()
-            .any(|change| change.kind == crate::models::ChangeKind::Conflicted)
-    {
+    if git::stopped_on_conflicts(&snapshot, git::Sequencing::Merge) {
         return Ok(());
     }
     if snapshot.sequencing == git::Sequencing::Merge {

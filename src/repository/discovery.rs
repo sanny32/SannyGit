@@ -161,10 +161,7 @@ pub(super) fn parse_clone_branches(output: &str) -> Result<Vec<String>, String> 
         {
             default = Some(name.to_owned());
         } else if let Some((oid, name)) = line.split_once("\trefs/heads/") {
-            if !matches!(oid.len(), 40 | 64)
-                || !oid.bytes().all(|b| b.is_ascii_hexdigit())
-                || name.is_empty()
-            {
+            if !git::is_object_id(oid) || name.is_empty() {
                 return Err("Invalid remote branch response".into());
             }
             branches.push(name.to_owned());

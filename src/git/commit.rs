@@ -88,11 +88,7 @@ pub fn commit_patch(
         .trim()
         .to_owned(),
     };
-    let mut arg_storage = vec![
-        "diff".to_owned(),
-        "--no-ext-diff".to_owned(),
-        "--no-textconv".to_owned(),
-    ];
+    let mut arg_storage: Vec<String> = diff_args().into_iter().map(str::to_owned).collect();
     if contents == CommitContents::Staged {
         arg_storage.push("--cached".to_owned());
     }

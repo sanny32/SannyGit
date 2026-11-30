@@ -168,28 +168,12 @@ pub(super) fn path_collisions<'a>(local_paths: &'a str, target_paths: &str) -> V
 
 /// Checked-out branch name, or `Detached at <short>` when HEAD is not a branch.
 pub(crate) fn head_branch(git: &GitContext, path: &Path) -> Result<String, String> {
-    match execute(
-        git,
-        path,
-        &["symbolic-ref", "--quiet", "HEAD"],
-        None,
-        TIMEOUT,
-        None,
-        CommandMode::Normal,
-    ) {
-        Ok(output) => {
-            let name = text(output.stdout)?;
-            Ok(name
-                .trim_end_matches('\n')
-                .strip_prefix("refs/heads/")
-                .ok_or("Unexpected HEAD reference")?
-                .to_owned())
-        }
-        Err(error) if error.kind == FailureKind::Exit && error.exit_code == Some(1) => Ok(format!(
+    match head_branch_name(git, path)? {
+        Some(name) => Ok(name),
+        None => Ok(format!(
             "Detached at {}",
             text(run(git, path, &["rev-parse", "--short", "HEAD"])?)?.trim()
         )),
-        Err(error) => Err(error.to_string()),
     }
 }
 
@@ -313,39 +297,23 @@ pub(crate) fn preflight_apply_commit(
     expected_branch: &str,
     target: &str,
 ) -> Result<(), String> {
-    if !matches!(target.len(), 40 | 64) || !target.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !is_object_id(target) {
         return Err("Select a valid commit before continuing.".into());
     }
-    require_no_operation(git, root)?;
-    let head = text(run(git, root, &["rev-parse", "--verify", "HEAD^{commit}"])?)?;
-    if head.trim() != expected_head {
-        return Err("HEAD changed. Refresh the repository and retry.".into());
-    }
-    let snapshot = load(git, root)?;
-    if snapshot.branch != expected_branch {
-        return Err("The current branch changed. Refresh the repository and retry.".into());
-    }
-    if !snapshot.changes.is_empty() {
-        let untracked = snapshot
-            .changes
-            .iter()
-            .filter(|change| change.kind == ChangeKind::Untracked)
-            .map(|change| change.path.as_str())
-            .collect::<Vec<_>>()
-            .join("\0");
-        if !untracked.is_empty() {
-            require_no_path_collisions(git, root, target, &untracked, "Untracked files")?;
-        }
-        if snapshot
-            .changes
-            .iter()
-            .any(|change| change.kind != ChangeKind::Untracked)
-        {
-            return Err("Commit or stash local changes before continuing.".into());
-        }
-    }
-    require_no_ignored_collisions(git, root, target)?;
-    Ok(())
+    preflight_target(
+        git,
+        root,
+        expected_head,
+        expected_branch,
+        target,
+        PreflightOptions {
+            allow_untracked: true,
+            check_untracked_collisions: true,
+            head_changed: "HEAD changed. Refresh the repository and retry.",
+            branch_changed: "The current branch changed. Refresh the repository and retry.",
+            local_changes: "Commit or stash local changes before continuing.",
+        },
+    )
 }
 
 fn read_merge_message(directory: &Path) -> Result<Option<String>, String> {
@@ -377,13 +345,7 @@ pub(crate) fn load_path_changes(
     root: &Path,
     paths: &[String],
 ) -> Result<Vec<ChangeFile>, String> {
-    let mut args = vec![
-        "status",
-        "--porcelain=v1",
-        "-z",
-        "--untracked-files=all",
-        "--ignore-submodules=none",
-    ];
+    let mut args = status_args();
     if !paths.is_empty() {
         args.push("--");
         args.extend(paths.iter().map(String::as_str));

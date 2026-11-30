@@ -32,6 +32,20 @@ pub(crate) fn run(git: &GitContext, path: &Path, args: &[&str]) -> Result<Vec<u8
     run_controlled(git, path, args, TIMEOUT, None)
 }
 
+/// Typed command boundary. Expected exit codes, cancellation and timeouts must
+/// be distinguished here rather than inferred from a display diagnostic.
+pub(crate) fn run_checked(
+    git: &GitContext,
+    path: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+    timeout: Duration,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<u8>, GitError> {
+    execute(git, path, args, input, timeout, cancel, CommandMode::Normal)
+        .map(|output| output.stdout)
+}
+
 pub(crate) fn is_ancestor(
     git: &GitContext,
     path: &Path,
@@ -60,9 +74,7 @@ pub(crate) fn run_controlled(
     timeout: Duration,
     cancel: Option<&AtomicBool>,
 ) -> Result<Vec<u8>, String> {
-    execute(git, path, args, None, timeout, cancel, CommandMode::Normal)
-        .map(|output| output.stdout)
-        .map_err(|error| error.to_string())
+    run_checked(git, path, args, None, timeout, cancel).map_err(|error| error.to_string())
 }
 
 /// Return whether Sync needs to pull after a non-fast-forward push rejection.
@@ -112,9 +124,7 @@ pub(crate) fn run_with_input(
     args: &[&str],
     input: Option<&[u8]>,
 ) -> Result<Vec<u8>, String> {
-    execute(git, path, args, input, TIMEOUT, None, CommandMode::Normal)
-        .map(|output| output.stdout)
-        .map_err(|error| error.to_string())
+    run_checked(git, path, args, input, TIMEOUT, None).map_err(|error| error.to_string())
 }
 
 pub(crate) fn refresh_checkout_line_endings(
@@ -256,6 +266,7 @@ pub(super) fn execute(
     cancel: Option<&AtomicBool>,
     mode: CommandMode<'_>,
 ) -> Result<CommandOutput, CommandError> {
+    let cancel = cancel.or(git.cancel.as_deref());
     let operation = if matches!(mode, CommandMode::Stash) {
         "stash"
     } else {
@@ -738,7 +749,7 @@ pub(super) fn command_error(operation: &str) -> String {
     // Do not parse localized diagnostics or echo private URLs and hook output.
     let reason = if operation == "commit" {
         "Check your Git identity, signing configuration and commit hooks. Refresh before retrying."
-    } else if operation == "merge" {
+    } else if matches!(operation, "merge" | "cherry-pick" | "revert" | "rebase") {
         "Check local changes, repository permissions and Git identity. Refresh before retrying."
     } else if operation == "clone" {
         "Check the URL, destination, network access, credential helpers and SSH configuration. A partial destination may remain."
@@ -750,8 +761,10 @@ pub(super) fn command_error(operation: &str) -> String {
         "Check that the tag points to a commit and that the selected directory is writable."
     } else if operation == "stash" {
         "Check for conflicts, index/ref locks, file permissions and Git identity. Inspect the working tree and stash list before retrying."
-    } else if operation == "config" {
+    } else if matches!(operation, "config" | "remote") {
         "Check Git config file permissions and configuration syntax."
+    } else if operation == "apply" {
+        "Check whether the selected patch still applies and whether the index or working-tree files changed. Refresh before retrying."
     } else if operation == "switch" {
         "Check for a branch used by another worktree, an in-progress Git operation, file conflicts or repository permissions. Refresh before retrying."
     } else if operation == "branch" {

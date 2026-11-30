@@ -1,6 +1,8 @@
 //! Rebase only after checking the HEAD and branch reviewed in the dialog.
+use crate::git;
 use crate::git::GitContext;
-use crate::{git, merge};
+#[cfg(test)]
+use crate::merge;
 use std::path::Path;
 
 pub fn execute(
@@ -10,21 +12,23 @@ pub fn execute(
     expected_branch: &str,
     target: &str,
 ) -> Result<(), String> {
-    if !matches!(target.len(), 40 | 64) || !target.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !git::is_object_id(target) {
         return Err("Select a valid commit before rebasing.".into());
     }
-    git::require_no_operation(git, root)?;
-    if merge::head(git, root)? != expected_head {
-        return Err("HEAD changed. Close and reopen Rebase before retrying.".into());
-    }
-    let snapshot = git::load(git, root)?;
-    if snapshot.branch != expected_branch {
-        return Err("The current branch changed. Close and reopen Rebase before retrying.".into());
-    }
-    if !snapshot.changes.is_empty() {
-        return Err("Commit or stash local changes before rebasing.".into());
-    }
-    git::require_no_ignored_collisions(git, root, target)?;
+    git::preflight_target(
+        git,
+        root,
+        expected_head,
+        expected_branch,
+        target,
+        git::PreflightOptions {
+            allow_untracked: false,
+            check_untracked_collisions: false,
+            head_changed: "HEAD changed. Close and reopen Rebase before retrying.",
+            branch_changed: "The current branch changed. Close and reopen Rebase before retrying.",
+            local_changes: "Commit or stash local changes before rebasing.",
+        },
+    )?;
     // Pin the chosen commit and keep configuration from enabling interactive
     // steps, autostashing, or rewriting other local branches.
     git::run(git, root, &[

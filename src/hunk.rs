@@ -126,7 +126,8 @@ fn rewrite_untracked(
     if trailing_newline {
         output.push('\n');
     }
-    std::fs::write(&target, output).map_err(|error| format!("Could not update {path}: {error}"))
+    crate::git::atomic_write(&target, output.as_bytes())
+        .map_err(|error| format!("Could not update {path}: {error}"))
 }
 
 fn untracked_added_text(lines: &[crate::models::DiffLine]) -> Vec<String> {

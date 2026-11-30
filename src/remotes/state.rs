@@ -191,10 +191,5 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
 }
 
 pub(super) fn head(git: &GitContext, root: &Path) -> Result<String, String> {
-    let oid = git::text(git::run(
-        git,
-        root,
-        &["rev-parse", "--verify", "HEAD^{commit}"],
-    )?)?;
-    Ok(oid.trim().into())
+    git::head_oid(git, root)
 }

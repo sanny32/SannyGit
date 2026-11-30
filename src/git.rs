@@ -3,8 +3,9 @@ use crate::{
     logging::{self, Level},
     models::{ChangeFile, ChangeKind, Repository},
 };
-use diagnostics::{CommandError, FailureKind};
-#[cfg(windows)]
+use diagnostics::CommandError;
+pub(crate) use diagnostics::FailureKind;
+pub(crate) type GitError = CommandError;
 use std::sync::Arc;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -20,12 +21,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod atomic_write;
 mod commit;
 mod diff;
+mod helpers;
 mod ignore;
 mod process;
 mod staging;
 mod status;
+
+pub(crate) use atomic_write::atomic_write;
+pub(crate) use helpers::{
+    diff_args, head_branch_name, head_oid, is_object_id, preflight_target, status_args,
+    stopped_on_conflicts, PreflightOptions, UPSTREAM_REF_FORMAT,
+};
 
 pub use commit::amend_commit;
 pub use commit::amend_message;
@@ -43,6 +52,7 @@ pub(crate) use ignore::ignore_paths;
 pub(crate) use ignore::ignore_pattern;
 pub(crate) use ignore::valid_ignore_glob;
 use process::command_error;
+#[cfg(test)]
 use process::execute;
 pub(crate) use process::find_executable;
 #[cfg(test)]
@@ -52,6 +62,7 @@ pub(crate) use process::is_ancestor;
 use process::push_needs_pull;
 pub(crate) use process::refresh_checkout_line_endings;
 pub(crate) use process::run;
+pub(crate) use process::run_checked;
 pub(crate) use process::run_controlled;
 pub(crate) use process::run_diagnostic;
 pub(crate) use process::run_stash;
@@ -59,6 +70,7 @@ pub(crate) use process::run_sync_push;
 pub(crate) use process::run_with_input;
 pub(crate) use process::run_with_input_controlled;
 pub(crate) use process::signal_cancel;
+#[cfg(test)]
 use process::CommandMode;
 pub use staging::ignored_changes;
 pub use staging::move_path;
@@ -114,17 +126,24 @@ impl std::fmt::Debug for CommandOutput {
 #[derive(Clone, Debug)]
 pub(crate) struct GitContext {
     executable: String,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl GitContext {
     pub(crate) fn new(executable: String) -> Self {
         Self {
+            cancel: None,
             executable: if executable.is_empty() {
                 "git".into()
             } else {
                 executable
             },
         }
+    }
+
+    pub(crate) fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(cancel);
+        self
     }
 }
 

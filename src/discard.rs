@@ -343,18 +343,9 @@ fn review_head(git: &GitContext, root: &Path) -> Result<Vec<u8>, String> {
 }
 
 fn path_status(git: &GitContext, root: &Path, path: &str) -> Result<Vec<u8>, String> {
-    git::run(
-        git,
-        root,
-        &[
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=all",
-            "--",
-            path,
-        ],
-    )
+    let mut args = git::status_args();
+    args.extend_from_slice(&["--", path]);
+    git::run(git, root, &args)
 }
 
 #[cfg(test)]

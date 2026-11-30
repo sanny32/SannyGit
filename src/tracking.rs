@@ -58,12 +58,9 @@ fn files(git: &GitContext, root: &Path, range: &str, count: u64) -> Option<usize
     if count == 0 {
         return Some(0);
     }
-    let output = git::run(
-        git,
-        root,
-        &["diff", "--no-ext-diff", "--name-only", "-z", range, "--"],
-    )
-    .ok()?;
+    let mut args = git::diff_args();
+    args.extend_from_slice(&["--name-only", "-z", range, "--"]);
+    let output = git::run(git, root, &args).ok()?;
     Some(output.split(|b| *b == 0).filter(|p| !p.is_empty()).count())
 }
 

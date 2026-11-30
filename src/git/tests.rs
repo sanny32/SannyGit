@@ -390,16 +390,7 @@ fn command_results_keep_exit_codes_and_distinguish_cancellation_from_git_failure
         (vec!["config", "--local", "--get", "sannygit.missing"], 1),
         (vec!["rev-parse", "--verify", "HEAD"], 128),
     ] {
-        let error = execute(
-            &SYSTEM_GIT,
-            &repo.0,
-            &args,
-            None,
-            TIMEOUT,
-            None,
-            CommandMode::Normal,
-        )
-        .unwrap_err();
+        let error = run_checked(&SYSTEM_GIT, &repo.0, &args, None, TIMEOUT, None).unwrap_err();
         assert_eq!(error.kind, FailureKind::Exit);
         assert_eq!(error.exit_code, Some(expected));
         assert!(error
@@ -407,14 +398,13 @@ fn command_results_keep_exit_codes_and_distinguish_cancellation_from_git_failure
             .contains(&format!("exit code: {expected}")));
     }
     let cancelled = AtomicBool::new(true);
-    let error = execute(
+    let error = run_checked(
         &SYSTEM_GIT,
         &repo.0,
         &["status"],
         None,
         TIMEOUT,
         Some(&cancelled),
-        CommandMode::Normal,
     )
     .unwrap_err();
     assert_eq!(error.kind, FailureKind::Cancelled);

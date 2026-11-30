@@ -1,12 +1,8 @@
 use crate::git::GitContext;
 use crate::{discard, git};
-use std::{
-    fs,
-    io::Write,
-    ops::Range,
-    path::Path,
-    sync::atomic::{AtomicU64, Ordering},
-};
+#[cfg(test)]
+use std::fs;
+use std::{ops::Range, path::Path};
 
 mod apply;
 mod compare;

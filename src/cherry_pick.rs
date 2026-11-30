@@ -1,15 +1,7 @@
 //! Cherry-pick a reviewed commit onto the current branch.
+use crate::git;
 use crate::git::GitContext;
-use crate::{git, models::ChangeKind};
 use std::path::Path;
-
-fn stopped_on_conflicts(snapshot: &git::Snapshot) -> bool {
-    snapshot.sequencing == git::Sequencing::CherryPick
-        && snapshot
-            .changes
-            .iter()
-            .any(|change| change.kind == ChangeKind::Conflicted)
-}
 
 pub fn execute(
     git: &GitContext,
@@ -23,7 +15,7 @@ pub fn execute(
         Ok(_) => Ok(false),
         Err(error) => {
             let snapshot = git::load(git, root)?;
-            if stopped_on_conflicts(&snapshot) {
+            if git::stopped_on_conflicts(&snapshot, git::Sequencing::CherryPick) {
                 Ok(true)
             } else {
                 Err(error)
@@ -37,7 +29,7 @@ pub fn continue_pick(git: &GitContext, root: &Path) -> Result<bool, String> {
         Ok(_) => Ok(false),
         Err(error) => {
             let snapshot = git::load(git, root)?;
-            if stopped_on_conflicts(&snapshot) {
+            if git::stopped_on_conflicts(&snapshot, git::Sequencing::CherryPick) {
                 Ok(true)
             } else {
                 Err(error)
