@@ -3120,7 +3120,7 @@ mod tests {
         eframe::App::save(&mut app, &mut storage);
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Dark);
         restored.repositories = app.repositories;
-        let saved = crate::persistence::load(Some(&storage));
+        let saved = crate::persistence::load(Some(&storage)).unwrap();
         restored.commit.commit_drafts = saved.commit_drafts;
         if let Some(path) = saved.active_repository {
             restored.restore_active_repository(path);
@@ -3163,7 +3163,7 @@ mod tests {
         repo.write("file", "keep unstaged\n");
         let mut restored = SannyGitApp::with_theme(ThemeChoice::Dark);
         restored.repositories = app.repositories;
-        let saved = crate::persistence::load(Some(&storage));
+        let saved = crate::persistence::load(Some(&storage)).unwrap();
         restored.commit.commit_drafts = saved.commit_drafts;
         if let Some(path) = saved.active_repository {
             restored.restore_active_repository(path);
@@ -3187,7 +3187,7 @@ mod tests {
         assert!(restored.error.is_none());
         assert!(restored.commit.message.is_empty());
         eframe::App::save(&mut restored, &mut storage);
-        let saved = crate::persistence::load(Some(&storage));
+        let saved = crate::persistence::load(Some(&storage)).unwrap();
         restored.commit.commit_drafts = saved.commit_drafts;
         restored.load_commit_draft();
         assert!(restored.commit.message.is_empty());

@@ -392,6 +392,8 @@ pub struct SannyGitApp {
     pub open_dialog: bool,
     pub error: Option<String>,
     pub error_dialogs: errors::ErrorDialogs,
+    /// Never replace unreadable settings with the defaults used for this session.
+    persistence_load_failed: bool,
     pub status: String,
     worker: Option<Receiver<WorkerResult>>,
     /// Commit-message generation. It reads a patch and calls the model, so it
@@ -444,7 +446,10 @@ impl SannyGitApp {
         } else {
             ThemeChoice::Light
         };
-        let saved = crate::persistence::load(creation_context.storage);
+        let (saved, persistence_error) = match crate::persistence::load(creation_context.storage) {
+            Ok(saved) => (saved, None),
+            Err(error) => (crate::persistence::Loaded::default(), Some(error)),
+        };
         let saved_theme = saved.saved_theme;
         let preferences = saved.preferences;
         let theme = if preferences.follow_system_theme {
@@ -462,6 +467,13 @@ impl SannyGitApp {
         crate::i18n::activate(app.preferences.language);
         if let Err(error) = logging::configure(app.preferences.log_level) {
             app.error = Some(error);
+        }
+        if let Some(error) = persistence_error {
+            app.persistence_load_failed = true;
+            logging::record(logging::Level::Error, format_args!("{error}"));
+            app.error_dialogs.pending.push_back(format!(
+                "{error}\nSettings will not be saved in this session to preserve the existing files. Repair the settings file and restart SannyGit."
+            ));
         }
         logging::record(
             logging::Level::Info,
@@ -586,6 +598,7 @@ impl SannyGitApp {
             open_dialog: false,
             error: None,
             error_dialogs: Default::default(),
+            persistence_load_failed: false,
             status: "Ready".into(),
             worker: None,
             generation_worker: None,
@@ -3231,9 +3244,20 @@ impl eframe::App for SannyGitApp {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        if self.persistence_load_failed {
+            return;
+        }
         self.remember_commit_draft();
         self.llm_models.update();
-        crate::persistence::save(self, storage);
+        if let Err(error) = crate::persistence::save(self, storage) {
+            logging::record(logging::Level::Error, format_args!("{error}"));
+            if !self.error_dialogs.pending.contains(&error) {
+                self.error_dialogs.pending.push_back(error);
+            }
+            if let Some(ctx) = &self.index_repaint {
+                ctx.request_repaint();
+            }
+        }
     }
 }
 

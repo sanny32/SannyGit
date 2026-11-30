@@ -12,7 +12,13 @@ use crate::{
     theme::{InterfaceStyle, ThemeChoice, INTERFACE_STYLE_STORAGE_KEY, THEME_STORAGE_KEY},
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io::Write, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{ErrorKind, Write},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 pub const PREFERENCES_FILE: &str = "preferences.json";
 pub const APPEARANCE_FILE: &str = "appearance.json";
@@ -167,20 +173,24 @@ impl Default for Loaded {
     }
 }
 
-pub fn load(_storage: Option<&dyn eframe::Storage>) -> Loaded {
+pub fn load(_storage: Option<&dyn eframe::Storage>) -> Result<Loaded, String> {
     if cfg!(test) {
-        return load_from_storage(_storage);
+        return Ok(load_from_storage(_storage));
     }
-    load_from_disk().unwrap_or_default()
+    load_from_disk()
 }
 
-pub fn save(app: &crate::app::SannyGitApp, storage: &mut dyn eframe::Storage) {
+pub fn save(
+    app: &crate::app::SannyGitApp,
+    storage: &mut dyn eframe::Storage,
+) -> Result<(), String> {
     if cfg!(test) {
         save_to_storage(app, storage);
-        return;
+        return Ok(());
     }
-    let _ = save_to_disk(app);
+    save_to_disk(app)?;
     strip_app_keys_from_frame_storage(storage);
+    Ok(())
 }
 
 /// Keep eframe `frame.ron` limited to window geometry and egui memory.
@@ -206,22 +216,27 @@ fn strip_app_keys_from_frame_storage(storage: &mut dyn eframe::Storage) {
     }
 }
 
-fn load_from_disk() -> Option<Loaded> {
-    let preferences = read_json(config_dir()?.join(PREFERENCES_FILE))?;
+fn load_from_disk() -> Result<Loaded, String> {
+    let config = config_dir().ok_or("Cannot determine config directory")?;
+    let data = data_dir().ok_or("Cannot determine data directory")?;
+    load_from_dirs(&config, &data)
+}
+
+fn load_from_dirs(config: &Path, data: &Path) -> Result<Loaded, String> {
+    let preferences = read_json(config.join(PREFERENCES_FILE))?.unwrap_or_default();
     let appearance: AppearanceDocument =
-        read_json(config_dir()?.join(APPEARANCE_FILE)).unwrap_or(AppearanceDocument {
+        read_json(config.join(APPEARANCE_FILE))?.unwrap_or(AppearanceDocument {
             theme: ThemeChoice::Light,
             interface_style: InterfaceStyle::default(),
         });
     let repositories: RepositoriesDocument =
-        read_json(config_dir()?.join(REPOSITORIES_FILE)).unwrap_or_default();
-    let llm: LlmDocument = read_json(config_dir()?.join(LLM_FILE)).unwrap_or_default();
-    let workspace: WorkspaceDocument =
-        read_json(config_dir()?.join(WORKSPACE_FILE)).unwrap_or_default();
+        read_json(config.join(REPOSITORIES_FILE))?.unwrap_or_default();
+    let llm: LlmDocument = read_json(config.join(LLM_FILE))?.unwrap_or_default();
+    let workspace: WorkspaceDocument = read_json(config.join(WORKSPACE_FILE))?.unwrap_or_default();
     let commit_drafts: BTreeMap<String, PersistedCommitDraft> =
-        read_json(data_dir()?.join(COMMIT_DRAFTS_FILE)).unwrap_or_default();
+        read_json(data.join(COMMIT_DRAFTS_FILE))?.unwrap_or_default();
 
-    Some(Loaded {
+    Ok(Loaded {
         preferences,
         saved_theme: Some(appearance.theme),
         interface_style: appearance.interface_style,
@@ -253,7 +268,7 @@ fn save_loaded(loaded: &Loaded) -> Result<(), String> {
     write_json(
         config.join(APPEARANCE_FILE),
         &AppearanceDocument {
-            theme: loaded.saved_theme.unwrap_or(ThemeChoice::Dark),
+            theme: loaded.saved_theme.unwrap_or(ThemeChoice::Light),
             interface_style: loaded.interface_style,
         },
     )?;
@@ -381,12 +396,20 @@ pub fn set_value<T: Serialize>(storage: &mut dyn eframe::Storage, key: &str, val
     }
 }
 
-fn read_json<T: DeserializeOwned>(path: PathBuf) -> Option<T> {
-    if !path.is_file() {
-        return None;
-    }
-    let text = fs::read_to_string(&path).ok()?;
-    serde_json::from_str(&text).ok()
+fn read_json<T: DeserializeOwned>(path: PathBuf) -> Result<Option<T>, String> {
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("Could not read {}: {error}", path.display())),
+    };
+    serde_json::from_str(&text).map(Some).map_err(|error| {
+        format!(
+            "Could not parse {}: invalid JSON settings at line {}, column {}.",
+            path.display(),
+            error.line(),
+            error.column()
+        )
+    })
 }
 
 fn write_json<T: Serialize>(path: PathBuf, value: &T) -> Result<(), String> {
@@ -394,14 +417,33 @@ fn write_json<T: Serialize>(path: PathBuf, value: &T) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
-    let temp = path.with_extension("json.tmp");
-    {
-        let mut file = fs::File::create(&temp).map_err(|error| error.to_string())?;
-        file.write_all(text.as_bytes())
-            .map_err(|error| error.to_string())?;
-        file.write_all(b"\n").map_err(|error| error.to_string())?;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let (temp, mut file) = loop {
+        let temp = path.with_file_name(format!(
+            ".sannygit-settings-{}-{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+        {
+            Ok(file) => break (temp, file),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("Could not prepare {}: {error}", path.display())),
+        }
+    };
+    let written = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.write_all(b"\n"))
+        .and_then(|()| file.sync_all());
+    drop(file);
+    let result = written.and_then(|()| fs::rename(&temp, &path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
     }
-    fs::rename(temp, path).map_err(|error| error.to_string())
+    result.map_err(|error| format!("Could not save {}: {error}", path.display()))
 }
 
 #[cfg(test)]
@@ -411,6 +453,88 @@ mod tests {
         preferences::{FileDoubleClick, Preferences as AppPreferences},
         repository::{Preferences as RepositoryPreferences, RepositoryGroup},
     };
+
+    fn temporary_dir(label: &str) -> PathBuf {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "sannygit-persistence-{label}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn missing_documents_use_defaults_without_losing_existing_documents() {
+        let dir = temporary_dir("missing");
+        assert!(read_json::<AppPreferences>(dir.join(PREFERENCES_FILE))
+            .unwrap()
+            .is_none());
+        let document = RepositoriesDocument {
+            paths: vec!["/kept".into()],
+            ..Default::default()
+        };
+        write_json(dir.join(REPOSITORIES_FILE), &document).unwrap();
+        let loaded = load_from_dirs(&dir, &dir).unwrap();
+        assert_eq!(loaded.repository_paths, vec!["/kept"]);
+        assert_eq!(loaded.preferences, AppPreferences::default());
+        assert_eq!(loaded.saved_theme, Some(ThemeChoice::Light));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn malformed_and_unreadable_documents_are_errors_not_defaults() {
+        let dir = temporary_dir("invalid");
+        let path = dir.join(PREFERENCES_FILE);
+        let contents = "{invalid private contents}";
+        fs::write(&path, contents).unwrap();
+        let error = match load_from_dirs(&dir, &dir) {
+            Err(error) => error,
+            Ok(_) => panic!("invalid document must not be silently replaced"),
+        };
+        assert!(error.contains(PREFERENCES_FILE));
+        assert!(!error.contains("private contents"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(read_json::<AppPreferences>(path).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn concurrent_writers_publish_complete_json_and_clean_temporary_files() {
+        let dir = temporary_dir("concurrent");
+        let path = dir.join("settings.json");
+        std::thread::scope(|scope| {
+            let writers: Vec<_> = (0..8)
+                .map(|writer| {
+                    let path = &path;
+                    scope.spawn(move || write_json(path.clone(), &vec![writer; 500]))
+                })
+                .collect();
+            for writer in writers {
+                writer.join().unwrap().unwrap();
+            }
+        });
+        let values: Vec<u32> = read_json(path).unwrap().unwrap();
+        assert_eq!(values.len(), 500);
+        assert!(values.iter().all(|value| *value == values[0]));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_publication_preserves_destination_and_removes_temporary_file() {
+        let dir = temporary_dir("publish-failure");
+        let target = dir.join("settings.json");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("keep"), "kept").unwrap();
+        assert!(write_json(target.clone(), &true).is_err());
+        assert_eq!(fs::read_to_string(target.join("keep")).unwrap(), "kept");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn json_round_trip_preferences() {
@@ -429,7 +553,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join(PREFERENCES_FILE);
         write_json(path.clone(), &preferences).unwrap();
-        let restored: AppPreferences = read_json(path).unwrap();
+        let restored: AppPreferences = read_json(path).unwrap().unwrap();
         assert_eq!(restored, preferences);
         fs::remove_dir_all(dir).ok();
     }
@@ -480,7 +604,7 @@ mod tests {
         write_json(path.clone(), &document).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"Team\""));
-        let restored: RepositoriesDocument = read_json(path).unwrap();
+        let restored: RepositoriesDocument = read_json(path).unwrap().unwrap();
         assert_eq!(restored.paths, document.paths);
         assert_eq!(restored.bookmarks.groups[0].name, "Team");
         fs::remove_dir_all(dir).ok();
