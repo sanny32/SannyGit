@@ -6,6 +6,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
+    thread::JoinHandle,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -151,13 +152,25 @@ pub fn launch_diff(
     Ok(())
 }
 
+/// The merge tool process and the channel that reports when it exits.
+pub struct MergeWatch {
+    pub receiver: mpsc::Receiver<()>,
+    pub worker: JoinHandle<()>,
+}
+
+impl std::fmt::Debug for MergeWatch {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("MergeWatch")
+    }
+}
+
 pub fn launch_merge(
     git: &GitContext,
     root: &Path,
     path: &str,
     tool: &ExternalTool,
     on_exit: Option<Box<dyn FnOnce() + Send>>,
-) -> Result<mpsc::Receiver<()>, String> {
+) -> Result<MergeWatch, String> {
     if !tool.is_configured() {
         return Err("External merge tool is not configured. Configure it in Preferences.".into());
     }
@@ -191,7 +204,7 @@ pub fn launch_merge(
     };
     let (sender, receiver) = mpsc::channel();
     let cleanup_dir = temp_dir.clone();
-    if std::thread::Builder::new()
+    let worker = std::thread::Builder::new()
         .name("sannygit-external-merge".into())
         .spawn(move || {
             let _ = child.wait();
@@ -201,11 +214,11 @@ pub fn launch_merge(
                 callback();
             }
         })
-        .is_err()
-    {
-        let _ = fs::remove_dir_all(&temp_dir);
-    }
-    Ok(receiver)
+        .map_err(|error| {
+            let _ = fs::remove_dir_all(&temp_dir);
+            format!("Cannot start external merge tool: {error}")
+        })?;
+    Ok(MergeWatch { receiver, worker })
 }
 
 struct MergeFiles {
@@ -527,7 +540,8 @@ mod tests {
             arguments: ExternalTool::DEFAULT_MERGE_ARGUMENTS.into(),
         };
         let done = launch_merge(&git, &repo.0, "conflict.txt", &tool, None).unwrap();
-        done.recv_timeout(Duration::from_secs(5))
+        done.receiver
+            .recv_timeout(Duration::from_secs(5))
             .expect("merge tool should finish");
 
         let captured = fs::read_to_string(&record_file).unwrap();

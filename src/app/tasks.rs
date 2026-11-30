@@ -119,6 +119,19 @@ impl<T: Send + 'static> TaskHandle<T> {
     }
 }
 
+impl<T> TaskHandle<T> {
+    /// Keeps a thread that was started outside `spawn`, such as an external tool.
+    pub(super) fn from_join(receiver: mpsc::Receiver<T>, worker: JoinHandle<()>) -> Self {
+        Self {
+            receiver,
+            cancel: Arc::new(AtomicBool::new(false)),
+            worker: Some(worker),
+            completed: Cell::new(false),
+            streaming: true,
+        }
+    }
+}
+
 impl<T> From<mpsc::Receiver<T>> for TaskHandle<T> {
     fn from(receiver: mpsc::Receiver<T>) -> Self {
         Self {

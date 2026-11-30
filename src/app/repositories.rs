@@ -386,7 +386,7 @@ pub enum ResultMessage {
     Editor(Result<(), String>),
     ExternalMerge {
         repository: String,
-        result: Result<std::sync::mpsc::Receiver<()>, String>,
+        result: Result<crate::external_tools::MergeWatch, String>,
     },
 }
 
@@ -1569,9 +1569,11 @@ impl SannyGitApp {
                 }
             }),
             ResultMessage::Window(result) | ResultMessage::Editor(result) => result,
-            ResultMessage::ExternalMerge { repository, result } => result.map(|receiver| {
-                self.external_merge_watchers
-                    .push((repository, receiver.into()));
+            ResultMessage::ExternalMerge { repository, result } => result.map(|watch| {
+                self.external_merge_watchers.push((
+                    repository,
+                    crate::app::tasks::TaskHandle::from_join(watch.receiver, watch.worker),
+                ));
             }),
             ResultMessage::Open(result) => result.map(|snapshot| {
                 crate::logging::record(
