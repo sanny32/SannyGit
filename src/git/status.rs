@@ -340,6 +340,16 @@ pub(crate) fn load_changes(git: &GitContext, path: &Path) -> Result<Vec<ChangeFi
     load_path_changes(git, path, &[])
 }
 
+/// Status and the in-progress operation. Skips the branch, HEAD and merge message.
+pub(crate) fn load_changes_and_sequencing(
+    git: &GitContext,
+    path: &Path,
+) -> Result<(Vec<ChangeFile>, Sequencing), String> {
+    let changes = load_changes(git, path)?;
+    let sequencing = detect_sequencing(&operation_directory(git, path)?)?;
+    Ok((changes, sequencing))
+}
+
 pub(crate) fn load_path_changes(
     git: &GitContext,
     root: &Path,

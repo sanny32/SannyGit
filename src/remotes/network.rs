@@ -18,7 +18,7 @@ fn require_pull_ready(
     // incoming commits do not touch them; Git aborts when they would be
     // overwritten. Rebase and Sync still need a clean worktree.
     let fast_forward_pull = operation == Operation::Pull && strategy == PullStrategy::FastForward;
-    if !fast_forward_pull && !git::load(git, root)?.changes.is_empty() {
+    if !fast_forward_pull && !git::load_changes(git, root)?.is_empty() {
         return Err("Commit or move aside local changes before pulling.".into());
     }
     git::require_no_operation(git, root)
@@ -325,11 +325,11 @@ fn merge_fetched(
         Ok(_) => return Ok(()),
         Err(error) => error,
     };
-    let snapshot = git::load(git, root)?;
-    if git::stopped_on_conflicts(&snapshot, git::Sequencing::Merge) {
+    let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+    if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge) {
         return Ok(());
     }
-    if snapshot.sequencing == git::Sequencing::Merge {
+    if sequencing == git::Sequencing::Merge {
         git::run(git, root, &["merge", "--abort"]).map_err(|abort| {
             format!("Could not merge fetched changes: {error} Cleanup also failed: {abort}")
         })?;

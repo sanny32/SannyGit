@@ -84,6 +84,7 @@ use status::detect_sequencing;
 pub(crate) use status::head_branch;
 pub use status::load;
 pub(crate) use status::load_changes;
+pub(crate) use status::load_changes_and_sequencing;
 pub(crate) use status::load_path_changes;
 pub(crate) use status::operation_directory;
 pub use status::parse_status;

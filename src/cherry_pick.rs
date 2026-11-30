@@ -14,8 +14,8 @@ pub fn execute(
     match git::run(git, root, &["cherry-pick", target]) {
         Ok(_) => Ok(false),
         Err(error) => {
-            let snapshot = git::load(git, root)?;
-            if git::stopped_on_conflicts(&snapshot, git::Sequencing::CherryPick) {
+            let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+            if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::CherryPick) {
                 Ok(true)
             } else {
                 Err(error)
@@ -28,8 +28,8 @@ pub fn continue_pick(git: &GitContext, root: &Path) -> Result<bool, String> {
     match git::run(git, root, &["cherry-pick", "--continue"]) {
         Ok(_) => Ok(false),
         Err(error) => {
-            let snapshot = git::load(git, root)?;
-            if git::stopped_on_conflicts(&snapshot, git::Sequencing::CherryPick) {
+            let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+            if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::CherryPick) {
                 Ok(true)
             } else {
                 Err(error)

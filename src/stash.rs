@@ -87,9 +87,8 @@ pub fn preview_save_paths(
     paths: &[String],
 ) -> Result<SavePreview, String> {
     git::require_no_operation(git, root)?;
-    let snapshot = git::load(git, root)?;
-    if snapshot
-        .changes
+    let changes = git::load_changes(git, root)?;
+    if changes
         .iter()
         .any(|change| change.kind == ChangeKind::Conflicted)
     {
@@ -104,8 +103,7 @@ pub fn preview_save_paths(
     let mut include_ignored = false;
     let mut new_files = Vec::new();
     if include_untracked {
-        for change in snapshot
-            .changes
+        for change in changes
             .iter()
             .filter(|change| change.kind == ChangeKind::Untracked && selected(change))
         {
@@ -113,7 +111,7 @@ pub fn preview_save_paths(
         }
         let missing = paths
             .iter()
-            .any(|path| !snapshot.changes.iter().any(|change| &change.path == path));
+            .any(|path| !changes.iter().any(|change| &change.path == path));
         if !paths.is_empty() && missing {
             for change in git::ignored_changes(git, root)? {
                 if selected(&change) {
@@ -123,7 +121,7 @@ pub fn preview_save_paths(
             }
         }
     }
-    if !snapshot.changes.iter().any(|change| {
+    if !changes.iter().any(|change| {
         selected(change) && (include_untracked || change.kind != ChangeKind::Untracked)
     }) && !include_ignored
     {
@@ -200,10 +198,10 @@ pub fn save(
     if after.len() != before.len() + 1 || after.get(1..) != Some(before.as_slice()) {
         return Err("Stash save completed, but the stash list changed unexpectedly. Inspect the list and working tree before retrying.".into());
     }
-    let remaining = git::load(git, root).map_err(|error| format!("Stash saved, but the working tree could not be checked: {error}. Inspect it before retrying."))?;
+    let remaining = git::load_changes(git, root).map_err(|error| format!("Stash saved, but the working tree could not be checked: {error}. Inspect it before retrying."))?;
     let selected =
         |path: &str| expected.paths.is_empty() || expected.paths.iter().any(|item| item == path);
-    if remaining.changes.iter().any(|change| {
+    if remaining.iter().any(|change| {
         selected(&change.path)
             && (expected.include_untracked || change.kind != ChangeKind::Untracked)
     }) {
@@ -408,7 +406,7 @@ pub fn apply(
 ) -> Result<(), String> {
     git::require_no_operation(git, root)?;
     let entry = check_list(git, root, expected, index)?;
-    if !git::load(git, root)?.changes.is_empty() {
+    if !git::load_changes(git, root)?.is_empty() {
         return Err("Commit or move aside local changes before applying a stash.".into());
     }
     // Git may overwrite ignored paths. Check every affected path absent from the

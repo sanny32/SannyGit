@@ -160,7 +160,7 @@ pub fn remove_worktree(
     {
         return Err("The main, active or locked worktree cannot be removed.".into());
     }
-    if !git::load(git, path)?.changes.is_empty() {
+    if !git::load_changes(git, path)?.is_empty() {
         return Err("The worktree contains local changes; removal was refused.".into());
     }
     // Include ignored files: Git's normal remove would allow losing those.

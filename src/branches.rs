@@ -749,14 +749,14 @@ pub fn preview_reset(git: &GitContext, root: &Path, tag: &str) -> Result<ResetPr
     } else {
         (tag.to_owned(), object)
     };
-    let snapshot = git::load(git, root)?;
+    let changes = git::load_changes(git, root)?;
     Ok(ResetPreview {
         tag: stored_tag,
         target,
         tag_oid,
         branch,
         head,
-        has_tracked_changes: reset_has_tracked_changes(&snapshot),
+        has_tracked_changes: reset_has_tracked_changes(&changes),
     })
 }
 
@@ -783,9 +783,8 @@ fn check_reset(
     Ok(current)
 }
 
-fn reset_has_tracked_changes(snapshot: &git::Snapshot) -> bool {
-    snapshot
-        .changes
+fn reset_has_tracked_changes(changes: &[crate::models::ChangeFile]) -> bool {
+    changes
         .iter()
         .any(|change| change.kind != crate::models::ChangeKind::Untracked)
 }
@@ -867,7 +866,7 @@ fn refresh_reset_line_endings(
     let (head, branch) = reset_head(git, root)?;
     if head != expected.target
         || branch != expected.branch
-        || reset_has_tracked_changes(&git::load(git, root)?)
+        || reset_has_tracked_changes(&git::load_changes(git, root)?)
     {
         return Err("HEAD, the current branch or tracked files changed after Reset.".into());
     }

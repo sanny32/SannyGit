@@ -87,8 +87,8 @@ pub fn execute(
         ) {
             Ok(_) => Ok(false),
             Err(error) => {
-                let snapshot = git::load(git, root)?;
-                if git::stopped_on_conflicts(&snapshot, git::Sequencing::Merge) {
+                let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+                if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge) {
                     Ok(true)
                 } else {
                     Err(error)
@@ -132,8 +132,8 @@ pub fn execute(
     match git::run(git, root, &args) {
         Ok(_) => Ok(false),
         Err(error) => {
-            let snapshot = git::load(git, root)?;
-            if git::stopped_on_conflicts(&snapshot, git::Sequencing::Merge) {
+            let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+            if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge) {
                 Ok(true)
             } else {
                 Err(error)

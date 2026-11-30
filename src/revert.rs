@@ -41,8 +41,8 @@ pub fn execute(
     match run {
         Ok(_) => Ok(false),
         Err(error) => {
-            let snapshot = git::load(git, root)?;
-            if git::stopped_on_conflicts(&snapshot, git::Sequencing::Revert) {
+            let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+            if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Revert) {
                 Ok(true)
             } else {
                 Err(error)
@@ -55,8 +55,8 @@ pub fn continue_revert(git: &GitContext, root: &Path) -> Result<bool, String> {
     match git::run(git, root, &["revert", "--continue"]) {
         Ok(_) => Ok(false),
         Err(error) => {
-            let snapshot = git::load(git, root)?;
-            if git::stopped_on_conflicts(&snapshot, git::Sequencing::Revert) {
+            let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+            if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Revert) {
                 Ok(true)
             } else {
                 Err(error)

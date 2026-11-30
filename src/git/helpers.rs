@@ -48,10 +48,13 @@ pub(crate) fn diff_args() -> Vec<&'static str> {
 pub(crate) const UPSTREAM_REF_FORMAT: &str =
     "--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)";
 
-pub(crate) fn stopped_on_conflicts(snapshot: &Snapshot, sequencing: Sequencing) -> bool {
-    snapshot.sequencing == sequencing
-        && snapshot
-            .changes
+pub(crate) fn stopped_on_conflicts(
+    sequencing: Sequencing,
+    changes: &[ChangeFile],
+    expected: Sequencing,
+) -> bool {
+    sequencing == expected
+        && changes
             .iter()
             .any(|change| change.kind == ChangeKind::Conflicted)
 }
@@ -77,13 +80,13 @@ pub(crate) fn preflight_target(
     if head_oid(git, root)? != expected_head {
         return Err(options.head_changed.into());
     }
-    let snapshot = load(git, root)?;
-    if snapshot.branch != expected_branch {
+    let branch = head_branch(git, root)?;
+    if branch != expected_branch {
         return Err(options.branch_changed.into());
     }
+    let changes = load_changes(git, root)?;
     if options.check_untracked_collisions {
-        let untracked = snapshot
-            .changes
+        let untracked = changes
             .iter()
             .filter(|change| change.kind == ChangeKind::Untracked)
             .map(|change| change.path.as_str())
@@ -91,8 +94,7 @@ pub(crate) fn preflight_target(
             .join("\0");
         require_no_path_collisions(git, root, target, &untracked, "Untracked files")?;
     }
-    if snapshot
-        .changes
+    if changes
         .iter()
         .any(|change| !options.allow_untracked || change.kind != ChangeKind::Untracked)
     {

@@ -119,7 +119,7 @@ fn load(
     tag: Option<&str>,
 ) -> Result<Snapshot, String> {
     let head = merge::head(git, root)?;
-    let branch = crate::git::load(git, root)?.branch;
+    let branch = crate::git::head_branch(git, root)?;
     let refs = branches::load(git, root)?.refs;
     let (tag, history) = if let Some(full_name) = tag {
         let (label, object) = if let Some(reference) = refs.iter().find(|entry| {

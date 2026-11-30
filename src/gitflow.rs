@@ -547,15 +547,14 @@ pub fn integrate_develop(git: &GitContext, root: &Path) -> Result<FinishOutcome,
         return Err(format!("Branch '{develop}' does not exist locally."));
     }
 
-    let snapshot = git::load(git, root)?;
-    if snapshot
-        .changes
+    let changes = git::load_changes(git, root)?;
+    if changes
         .iter()
         .any(|change| change.kind != ChangeKind::Untracked)
     {
         return Err("Commit or stash local changes before integrating develop.".into());
     }
-    let untracked = untracked_paths(&snapshot);
+    let untracked = untracked_paths(&changes);
 
     if merge_branch(git, root, &develop, &untracked, false)? {
         let updated = inspect(git, root)?;
@@ -658,20 +657,20 @@ pub fn finish(
         None
     };
 
-    let snapshot = git::load(git, root)?;
-    if snapshot
-        .changes
+    let branch = git::head_branch(git, root)?;
+    let changes = git::load_changes(git, root)?;
+    if changes
         .iter()
         .any(|change| change.kind != ChangeKind::Untracked)
     {
         return Err("Commit or stash local changes before finishing a Git-Flow branch.".into());
     }
-    let untracked = untracked_paths(&snapshot);
+    let untracked = untracked_paths(&changes);
 
     match kind {
         FlowKind::Feature => {
             let develop = state.config.develop.clone();
-            switch_local_if_needed(git, root, &develop, &snapshot.branch)?;
+            switch_local_if_needed(git, root, &develop, &branch)?;
             if merge_branch(git, root, full_branch, &untracked, true)? {
                 let updated = inspect(git, root)?;
                 return Ok(FinishOutcome::Conflicts {
@@ -694,7 +693,7 @@ pub fn finish(
         FlowKind::Release | FlowKind::Hotfix => {
             let master = state.config.master.clone();
             let develop = state.config.develop.clone();
-            switch_local_if_needed(git, root, &master, &snapshot.branch)?;
+            switch_local_if_needed(git, root, &master, &branch)?;
             if merge_branch(git, root, full_branch, &untracked, true)? {
                 let updated = inspect(git, root)?;
                 return Ok(FinishOutcome::Conflicts {
@@ -742,9 +741,8 @@ pub fn finish(
     }
 }
 
-fn untracked_paths(snapshot: &git::Snapshot) -> String {
-    snapshot
-        .changes
+fn untracked_paths(changes: &[crate::models::ChangeFile]) -> String {
+    changes
         .iter()
         .filter(|change| change.kind == ChangeKind::Untracked)
         .map(|change| change.path.as_str())
@@ -844,13 +842,8 @@ fn merge_branch(
     match git::run(git, root, &args) {
         Ok(_) => Ok(false),
         Err(error) => {
-            let snapshot = git::load(git, root)?;
-            if snapshot.sequencing == git::Sequencing::Merge
-                && snapshot
-                    .changes
-                    .iter()
-                    .any(|change| change.kind == ChangeKind::Conflicted)
-            {
+            let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
+            if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge) {
                 Ok(true)
             } else {
                 Err(error)
