@@ -8,7 +8,7 @@ use crate::{
 };
 use eframe::egui::{self, Align, Button, ComboBox, Layout, RichText, Ui};
 
-pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) {
+pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) -> egui::Response {
     let response = icons::button(ui, Icon::Folder, "Open directory chooser");
     if response.clicked() {
         let mut picker = rfd::FileDialog::new()
@@ -22,6 +22,25 @@ pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) {
             *value = path.to_string_lossy().into_owned();
         }
     }
+    response
+}
+
+fn url_repository_row(
+    ui: &mut Ui,
+    value: &mut String,
+    hint: &str,
+) -> (egui::Response, egui::Response) {
+    ui.horizontal(|ui| {
+        let gap = ui.spacing().item_spacing.x;
+        let field_width = (ui.available_width() - icons::BUTTON_SIZE - gap).max(80.0);
+        let field = ui.add_sized(
+            [field_width, crate::theme::CONTROL_HEIGHT],
+            crate::ui::controls::singleline(value).hint_text(hint),
+        );
+        let folder = choose_folder(ui, value);
+        (field, folder)
+    })
+    .inner
 }
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
@@ -34,38 +53,29 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         super::controls::dialog_style::setup(ui);
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         ui.horizontal_top(|ui| {
-            egui::Frame::new()
-                .fill(palette.panel)
-                .corner_radius(egui::CornerRadius {
-                    nw: 7,
-                    ne: 0,
-                    sw: 7,
-                    se: 0,
-                })
-                .inner_margin(18)
-                .show(ui, |ui| {
+            let background = ui.painter().add(egui::Shape::Noop);
+            let steps = egui::Frame::new().inner_margin(18).show(ui, |ui| {
+                ui.set_width(114.0);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
                     ui.set_width(114.0);
-                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                        ui.set_width(114.0);
-                        ui.set_min_height(408.0);
-                        ui.spacing_mut().item_spacing.y = 10.0;
-                        ui.strong(crate::i18n::tr_msg("Steps"));
-                        ui.add_space(8.0);
-                        for (index, title) in ["Repository", "Selection", "Local Directory"]
-                            .iter()
-                            .enumerate()
-                        {
-                            let title = crate::i18n::tr_msg(title);
-                            let text = if index == app.manager.clone_step {
-                                RichText::new(format!("› {title}")).strong()
-                            } else {
-                                RichText::new(title).color(palette.muted)
-                            };
-                            ui.label(text);
-                        }
-                    });
+                    ui.spacing_mut().item_spacing.y = 10.0;
+                    ui.strong(crate::i18n::tr_msg("Steps"));
+                    ui.add_space(8.0);
+                    for (index, title) in ["Repository", "Selection", "Local Directory"]
+                        .iter()
+                        .enumerate()
+                    {
+                        let title = crate::i18n::tr_msg(title);
+                        let text = if index == app.manager.clone_step {
+                            RichText::new(format!("› {title}")).strong()
+                        } else {
+                            RichText::new(title).color(palette.muted)
+                        };
+                        ui.label(text);
+                    }
                 });
-            ui.vertical(|ui| {
+            });
+            let page = ui.vertical(|ui| {
                 ui.set_width(610.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let step = app.manager.clone_step;
@@ -156,6 +166,28 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     },
                 );
             });
+            let height = steps
+                .response
+                .rect
+                .height()
+                .max(page.response.rect.height());
+            let panel = egui::Rect::from_min_size(
+                steps.response.rect.min,
+                egui::vec2(steps.response.rect.width(), height),
+            );
+            ui.painter().set(
+                background,
+                egui::Shape::rect_filled(
+                    panel,
+                    egui::CornerRadius {
+                        nw: 7,
+                        ne: 0,
+                        sw: 7,
+                        se: 0,
+                    },
+                    palette.panel,
+                ),
+            );
         });
     });
     if let Some(action) = action {
@@ -211,21 +243,20 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
             } else {
                 "Repository path or clone URL:"
             }));
-            if ui
-                .add_sized(
+            let changed = if provider == Provider::Url {
+                url_repository_row(ui, app.manager.clone_form.input(), provider.hint())
+                    .0
+                    .changed()
+            } else {
+                ui.add_sized(
                     [width, crate::theme::CONTROL_HEIGHT],
                     crate::ui::controls::singleline(app.manager.clone_form.input())
                         .hint_text(provider.hint()),
                 )
                 .changed()
-            {
+            };
+            if changed {
                 app.workspace.error = None;
-            }
-            if provider == Provider::Url {
-                ui.horizontal(|ui| {
-                    ui.label(crate::i18n::tr_msg("Local repository:"));
-                    choose_folder(ui, app.manager.clone_form.input());
-                });
             }
         });
     });
@@ -334,9 +365,11 @@ mod tests {
                 theme.apply(&ctx);
                 let mut app = SannyGitApp::with_theme(theme);
                 let mut footer = None;
+                let mut url_field = None;
                 for provider in Provider::ALL {
                     app.manager.clone_form.provider = provider;
                     for error in [None, Some("Connection failed. ".repeat(100))] {
+                        let quiet = error.is_none();
                         app.workspace.error = error;
                         let mut output = egui::FullOutput::default();
                         for _ in 0..3 {
@@ -383,10 +416,161 @@ mod tests {
                         }
                         footer = Some(cancel);
                         assert!(text("Continue").y < size.y);
+                        assert!(
+                            !output.shapes.iter().any(|shape| shape_contains_text(
+                                &shape.shape,
+                                "Local repository:"
+                            )),
+                            "Local repository label should be folded into the folder button"
+                        );
+                        if quiet && provider == Provider::Url {
+                            url_field = Some(path_field_rect(&output.shapes));
+                            assert_steps_panel_reaches_page_bottom(&output.shapes);
+                            let mut previous = text("Steps");
+                            for label in ["› Repository", "Selection", "Local Directory"] {
+                                let pos = text(label);
+                                assert!(
+                                    (pos.x - previous.x).abs() < 1.0 && pos.y > previous.y + 8.0,
+                                    "step labels should stack: {label} at {pos:?}, previous {previous:?}"
+                                );
+                                previous = pos;
+                            }
+                        }
+                        if quiet && provider == Provider::GitHub {
+                            let hosted = path_field_rect(&output.shapes);
+                            let local = url_field.expect("URL path field");
+                            let reserved = icons::BUTTON_SIZE + 10.0;
+                            assert!(
+                                (local.left() - hosted.left()).abs() < 0.5,
+                                "path fields drifted: local {local:?} hosted {hosted:?}"
+                            );
+                            assert!(
+                                (hosted.right() - local.right() - reserved).abs() < 1.5,
+                                "URL path field should leave room for the folder button: local {local:?} hosted {hosted:?}"
+                            );
+                            assert!((local.height() - crate::theme::CONTROL_HEIGHT).abs() < 0.6);
+                        }
                         assert!(!app.busy(), "Rendering must not start Git operations");
                     }
                 }
             }
         }
+    }
+
+    fn shape_contains_text(shape: &egui::Shape, label: &str) -> bool {
+        match shape {
+            egui::Shape::Text(text) => text.galley.job.text == label,
+            egui::Shape::Vec(shapes) => {
+                shapes.iter().any(|shape| shape_contains_text(shape, label))
+            }
+            _ => false,
+        }
+    }
+
+    fn shape_rects(shape: &egui::Shape, rects: &mut Vec<egui::Rect>) {
+        match shape {
+            egui::Shape::Rect(rect) => rects.push(rect.rect),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    shape_rects(shape, rects);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn assert_steps_panel_reaches_page_bottom(shapes: &[egui::epaint::ClippedShape]) {
+        let mut rects = Vec::new();
+        for shape in shapes {
+            shape_rects(&shape.shape, &mut rects);
+        }
+        let steps = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "Steps" => Some(text.pos),
+                _ => None,
+            })
+            .expect("Steps label");
+        let panel = rects
+            .iter()
+            .copied()
+            .filter(|rect| rect.contains(steps) && rect.width() < 220.0 && rect.height() > 300.0)
+            .min_by(|left, right| {
+                left.width()
+                    .partial_cmp(&right.width())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .expect("steps panel");
+        let page_bottom = rects
+            .iter()
+            .filter(|rect| rect.left() >= panel.right() - 1.0 && rect.width() > 400.0)
+            .map(|rect| rect.bottom())
+            .fold(panel.top(), f32::max);
+        assert!(
+            (panel.bottom() - page_bottom).abs() < 1.0,
+            "steps panel should reach the dialog bottom: panel {panel:?} page bottom {page_bottom}"
+        );
+    }
+
+    fn path_field_rect(shapes: &[egui::epaint::ClippedShape]) -> egui::Rect {
+        let mut rects = Vec::new();
+        for shape in shapes {
+            shape_rects(&shape.shape, &mut rects);
+        }
+        let label = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text)
+                    if text.galley.job.text == "Repository URL or local path:"
+                        || text.galley.job.text == "Repository path or clone URL:" =>
+                {
+                    Some(text.pos)
+                }
+                _ => None,
+            })
+            .expect("repository path label");
+        rects
+            .into_iter()
+            .filter(|rect| {
+                rect.top() >= label.y
+                    && rect.top() < label.y + 40.0
+                    && (rect.height() - crate::theme::CONTROL_HEIGHT).abs() < 0.6
+                    && rect.width() > 80.0
+            })
+            .max_by(|left, right| {
+                left.width()
+                    .partial_cmp(&right.width())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .expect("repository path field")
+    }
+
+    #[test]
+    fn url_repository_path_and_folder_share_a_row() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        let mut value = String::new();
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(360.0, 40.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let (field, folder) =
+                    url_repository_row(ui, &mut value, "https://example/repo.git");
+                assert!((field.rect.height() - crate::theme::CONTROL_HEIGHT).abs() < 0.6);
+                assert!((folder.rect.width() - icons::BUTTON_SIZE).abs() < 0.6);
+                assert!((folder.rect.height() - icons::BUTTON_SIZE).abs() < 0.6);
+                assert!((field.rect.center().y - folder.rect.center().y).abs() < 0.6);
+                assert!((folder.rect.left() - field.rect.right() - 10.0).abs() < 0.6);
+                assert!(folder.rect.right() <= 360.5);
+            },
+        );
+        output.textures_delta.clear();
     }
 }

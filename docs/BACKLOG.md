@@ -168,24 +168,3 @@ and Conflict Solver close paths (`Cancel`, **OK**, unsaved close confirm).
 (`finish_first_presentation` hook).
 
 **Status:** Not started
-
-## UI — Clone Repository wizard
-
-### Folder picker beside the repository path (Repository step)
-
-**Problem:** On the **Repository** step with provider **URL or Path**, the
-**Repository URL or local path** field spans the full width, while **Local
-repository:** and the folder icon sit on a separate row below (screenshot
-2026-11-30). The **Local Directory** step already places **Parent Directory** text
-and `choose_folder` on one row (`directory_page`).
-
-**Goal:** Put the native folder chooser on the same row as the path field
-(text + browse button), matching Add Repository, clone destination, and SmartGit.
-Remove the extra **Local repository:** line or fold it into one control group with
-a clear tooltip on the folder button. Preserve `CONTROL_HEIGHT` and narrow
-wizard width.
-
-**Likely touch points:** `src/ui/clone_dialog.rs` (`repository_page`,
-`choose_folder`), clone layout tests if present.
-
-**Status:** Not started
