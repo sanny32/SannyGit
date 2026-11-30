@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::branches;
 use std::path::{Path, PathBuf};
 
@@ -16,18 +17,16 @@ impl PickOrRevert {
         }
     }
 
-    fn success(self, conflicts: bool, failed: bool) -> &'static str {
+    fn success(self, conflicts: bool, failed: bool) -> OperationKind {
         match (self, conflicts, failed) {
             (_, _, true) => match self {
-                Self::CherryPick => "Cherry-pick failed",
-                Self::Revert => "Revert failed",
+                Self::CherryPick => OperationKind::CherryPickFailed,
+                Self::Revert => OperationKind::RevertFailed,
             },
-            (Self::CherryPick, true, false) => {
-                "Cherry-pick started. Resolve conflicts in the working tree"
-            }
-            (Self::CherryPick, false, false) => "Cherry-pick complete",
-            (Self::Revert, true, false) => "Revert started. Resolve conflicts in the working tree",
-            (Self::Revert, false, false) => "Revert complete",
+            (Self::CherryPick, true, false) => OperationKind::CherryPickConflicted,
+            (Self::CherryPick, false, false) => OperationKind::CherryPick,
+            (Self::Revert, true, false) => OperationKind::RevertConflicted,
+            (Self::Revert, false, false) => OperationKind::Revert,
         }
     }
 
@@ -71,14 +70,14 @@ impl SannyGitApp {
         if self.start_worker(move |git| {
             let path = Path::new(&root);
             match crate::revert::parent_ids(git, path, &commit) {
-                Ok(parents) => WorkerResult::RevertMergeParents(RevertMergeDialog {
+                Ok(parents) => WorkerResult::RevertMergeParents(Ok(RevertMergeDialog {
                     root,
                     commit,
                     parents,
                     expected_head,
                     expected_branch,
-                }),
-                Err(error) => WorkerResult::Repository(Err(error)),
+                })),
+                Err(error) => WorkerResult::RevertMergeParents(Err(error)),
             }
         }) {
             self.status = "Checking revert…".into();
@@ -144,7 +143,7 @@ impl SannyGitApp {
                 PickOrRevert::Revert.success(result.as_ref() == Ok(&true), result.is_err());
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome: result.map(|_| ()),
                 snapshot,
             }
@@ -166,7 +165,7 @@ impl SannyGitApp {
             let outcome = crate::branches::checkout_commit(git, &root, &commit);
             WorkerResult::Operation {
                 committed: false,
-                success: "Checkout complete",
+                kind: OperationKind::Checkout,
                 outcome,
                 snapshot: crate::git::load(git, &root),
             }
@@ -197,7 +196,7 @@ impl SannyGitApp {
             let success = operation.success(result.as_ref() == Ok(&true), result.is_err());
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome: result.map(|_| ()),
                 snapshot,
             }

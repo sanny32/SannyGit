@@ -1,5 +1,6 @@
 //! Periodic, read-only working-tree checks, independent of interactive operations.
 use super::SannyGitApp;
+use crate::app::operation::OperationKind;
 use crate::git::GitContext;
 use crate::models::{ChangeFile, ChangeKind};
 use crate::{git, models::DiffPreview};
@@ -371,9 +372,9 @@ impl SannyGitApp {
             snapshot
         });
         let success = if staged {
-            "File staged"
+            OperationKind::FileStaged
         } else {
-            "Index updated"
+            OperationKind::IndexUpdated
         };
         if outcome.is_ok() && staged && self.preferences.staged_only_after_staging {
             self.commit.contents = git::CommitContents::Staged;
@@ -396,7 +397,7 @@ impl SannyGitApp {
             }
         };
         self.status = if outcome.is_ok() {
-            success
+            success.message()
         } else {
             "Operation failed"
         }

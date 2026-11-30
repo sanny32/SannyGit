@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::{branches, models::RefKind, remotes};
 use std::{
     path::PathBuf,
@@ -131,7 +132,7 @@ impl SannyGitApp {
         self.status = "Pushing commits…".into();
         if self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
-            success: "Commits pushed",
+            kind: OperationKind::CommitsPushed,
             outcome: remotes::push_up_to(git, &root, &preview, force_with_lease, &cancel),
             snapshot: crate::git::load(git, &root),
         }) {

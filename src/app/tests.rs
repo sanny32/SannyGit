@@ -1,6 +1,22 @@
 use super::*;
+use crate::app::operation::OperationKind;
 use crate::test_support::SYSTEM_GIT;
 use eframe::egui::{self, epaint::ClippedShape, Rect, Vec2};
+
+#[test]
+fn revert_preparation_failure_preserves_view_and_reports_the_revert_operation() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.status = "Checking revert".into();
+    app.commit.message = "Retain draft".into();
+    let error = "Could not read the selected commit";
+    deliver(
+        &mut app,
+        WorkerResult::RevertMergeParents(Err(error.into())),
+    );
+    assert_eq!(app.status, "Could not prepare revert");
+    assert_eq!(app.error.as_deref(), Some(error));
+    assert_eq!(app.commit.message, "Retain draft");
+}
 
 #[test]
 fn tracking_badge_survives_same_branch_refresh_but_not_repository_switch() {
@@ -620,7 +636,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                         &mut app,
                         WorkerResult::Operation {
                             committed: false,
-                            success: operation.success(),
+                            kind: operation.into(),
                             outcome: if failed {
                                 Err("Rejected".into())
                             } else {
@@ -816,11 +832,11 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
 #[test]
 fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
     for success in [
-        "Commit created",
-        "Commit amended",
-        "Fetch complete",
-        "Pull complete",
-        "Push complete",
+        OperationKind::CommitCreated,
+        OperationKind::CommitAmended,
+        OperationKind::Fetch,
+        OperationKind::Pull,
+        OperationKind::Push,
     ] {
         for failed in [false, true] {
             for refresh_failed in [false, true] {
@@ -859,8 +875,12 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                     deliver(
                         &mut app,
                         WorkerResult::Operation {
-                            committed: !failed && success.starts_with("Commit"),
-                            success,
+                            committed: !failed
+                                && matches!(
+                                    success,
+                                    OperationKind::CommitCreated | OperationKind::CommitAmended
+                                ),
+                            kind: success,
                             outcome: if failed {
                                 Err("Operation diagnostic".into())
                             } else {
@@ -874,7 +894,11 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                     assert_eq!(app.changes[app.selection.active].path, selected_path);
                     assert_eq!(
                         app.commit.message.is_empty(),
-                        !failed && success.starts_with("Commit")
+                        !failed
+                            && matches!(
+                                success,
+                                OperationKind::CommitCreated | OperationKind::CommitAmended
+                            )
                     );
                     if failed {
                         assert!(app
@@ -889,7 +913,7 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                             assert!(app.status.starts_with("Operation failed"));
                         }
                     } else {
-                        assert!(app.status.starts_with(success));
+                        assert!(app.status.starts_with(success.message()));
                     }
                     if refresh_failed {
                         assert!(app.error.as_deref().unwrap().contains("Refresh diagnostic"));
@@ -915,7 +939,7 @@ fn operation_errors_keep_draft_and_success_restores_normal_draft_even_if_refresh
         &mut app,
         WorkerResult::Operation {
             committed: false,
-            success: "Index updated",
+            kind: OperationKind::IndexUpdated,
             outcome: Err("Hook rejected commit".into()),
             snapshot: Err("Refresh failed".into()),
         },
@@ -929,7 +953,7 @@ fn operation_errors_keep_draft_and_success_restores_normal_draft_even_if_refresh
         &mut app,
         WorkerResult::Operation {
             committed: true,
-            success: "Commit created",
+            kind: OperationKind::CommitCreated,
             outcome: Ok(()),
             snapshot: Err("Refresh failed".into()),
         },
@@ -1032,7 +1056,7 @@ fn rename_requires_fresh_local_target_and_retains_draft_on_failure() {
         &mut app,
         WorkerResult::Operation {
             committed: false,
-            success: "Branch renamed",
+            kind: OperationKind::BranchRenamed,
             outcome: Err("Cannot rename".into()),
             snapshot: Err("Refresh failed".into()),
         },
@@ -1046,7 +1070,7 @@ fn rename_requires_fresh_local_target_and_retains_draft_on_failure() {
         &mut app,
         WorkerResult::Operation {
             committed: false,
-            success: "Branch renamed",
+            kind: OperationKind::BranchRenamed,
             outcome: Ok(()),
             snapshot: Err("Refresh failed".into()),
         },
@@ -1074,7 +1098,7 @@ fn tag_creation_requires_fresh_state_and_keeps_draft_on_failure() {
         &mut app,
         WorkerResult::Operation {
             committed: false,
-            success: "Tag created",
+            kind: OperationKind::TagCreated,
             outcome: Err("Tag exists".into()),
             snapshot: Err("Refresh failed".into()),
         },
@@ -1087,7 +1111,7 @@ fn tag_creation_requires_fresh_state_and_keeps_draft_on_failure() {
         &mut app,
         WorkerResult::Operation {
             committed: false,
-            success: "Tag created",
+            kind: OperationKind::TagCreated,
             outcome: Ok(()),
             snapshot: Err("Refresh failed".into()),
         },
@@ -1316,7 +1340,7 @@ fn pull_keeps_the_selected_diff_visible_until_its_replacement_is_ready() {
         &mut app,
         WorkerResult::Operation {
             committed: false,
-            success: "Pull complete",
+            kind: OperationKind::Pull,
             outcome: Ok(()),
             snapshot: git::load(&SYSTEM_GIT, &repo.0),
         },
@@ -2807,10 +2831,14 @@ fn automatic_staged_mode_requires_successful_staging_and_enabled_preference() {
     repo.git(&["add", "--", "file.txt"]);
     for enabled in [false, true] {
         for (success, outcome, expected) in [
-            ("File staged", Ok(()), enabled),
-            ("File staged", Err("Staging failed".to_owned()), false),
-            ("Index updated", Ok(()), false),
-            ("Fetch complete", Ok(()), false),
+            (OperationKind::FileStaged, Ok(()), enabled),
+            (
+                OperationKind::FileStaged,
+                Err("Staging failed".to_owned()),
+                false,
+            ),
+            (OperationKind::IndexUpdated, Ok(()), false),
+            (OperationKind::Fetch, Ok(()), false),
         ] {
             let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
             app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
@@ -2820,7 +2848,7 @@ fn automatic_staged_mode_requires_successful_staging_and_enabled_preference() {
                 &mut app,
                 WorkerResult::Operation {
                     committed: false,
-                    success,
+                    kind: success,
                     outcome,
                     snapshot: git::load(&SYSTEM_GIT, &repo.0),
                 },

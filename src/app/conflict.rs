@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::{
     conflict::{self, Action, BlockEdit, Comparison, Review},
     git,
@@ -557,10 +558,10 @@ impl SannyGitApp {
             let outcome = conflict::apply(git, &root, &path, action, &review, draft);
             WorkerResult::Operation {
                 committed: false,
-                success: if action == Action::Recreate {
-                    "Conflict recreated"
+                kind: if action == Action::Recreate {
+                    OperationKind::ConflictRecreated
                 } else {
-                    "Conflict resolved"
+                    OperationKind::ConflictResolved
                 },
                 outcome,
                 snapshot: git::load(git, &root),

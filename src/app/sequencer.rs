@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::{git::Sequencing, models::ChangeKind};
 use std::path::Path;
 
@@ -51,18 +52,18 @@ impl SannyGitApp {
                 _ => (Ok(()), false),
             };
             let success = match (sequencing, paused, outcome.is_err()) {
-                (_, true, false) => "Resolve conflicts in the working tree",
-                (Sequencing::CherryPick, _, false) => "Cherry-pick complete",
-                (Sequencing::CherryPick, _, true) => "Cherry-pick failed",
-                (Sequencing::Revert, _, false) => "Revert complete",
-                (Sequencing::Revert, _, true) => "Revert failed",
-                (Sequencing::Rebase, _, false) => "Rebase complete",
-                (Sequencing::Rebase, _, true) => "Rebase failed",
-                _ => "Operation complete",
+                (_, true, false) => OperationKind::SequenceConflicted,
+                (Sequencing::CherryPick, _, false) => OperationKind::CherryPick,
+                (Sequencing::CherryPick, _, true) => OperationKind::CherryPickFailed,
+                (Sequencing::Revert, _, false) => OperationKind::Revert,
+                (Sequencing::Revert, _, true) => OperationKind::RevertFailed,
+                (Sequencing::Rebase, _, false) => OperationKind::Rebase,
+                (Sequencing::Rebase, _, true) => OperationKind::RebaseFailed,
+                _ => OperationKind::Complete,
             };
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome,
                 snapshot: crate::git::load(git, root),
             }
@@ -78,9 +79,12 @@ impl SannyGitApp {
         let root = self.repositories[self.selected_repository].path.clone();
         let sequencing = self.sequencing;
         let (status, success) = match sequencing {
-            Sequencing::CherryPick => ("Skipping cherry-pick commit…", "Cherry-pick skipped"),
-            Sequencing::Revert => ("Skipping revert…", "Revert skipped"),
-            Sequencing::Rebase => ("Skipping rebase commit…", "Rebase step skipped"),
+            Sequencing::CherryPick => (
+                "Skipping cherry-pick commit…",
+                OperationKind::CherryPickSkipped,
+            ),
+            Sequencing::Revert => ("Skipping revert…", OperationKind::RevertSkipped),
+            Sequencing::Rebase => ("Skipping rebase commit…", OperationKind::RebaseSkipped),
             _ => return,
         };
         if self.start_worker(move |git| {
@@ -93,7 +97,7 @@ impl SannyGitApp {
             };
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome,
                 snapshot: crate::git::load(git, root),
             }

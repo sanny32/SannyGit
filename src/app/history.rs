@@ -1,4 +1,6 @@
 use super::{SannyGitApp, WorkerResult};
+#[cfg(test)]
+use crate::app::operation::OperationKind;
 use crate::{
     history as backend,
     models::{Commit, DiffPreview, HistoryEdge},
@@ -586,19 +588,19 @@ mod tests {
         assert_eq!(app.take_history_scroll(), Some((head.clone(), 0.0)));
 
         for (success, committed, succeeded) in [
-            ("Commit created", true, true),
-            ("Pull complete", false, true),
-            ("Push complete", false, true),
-            ("Push complete", false, false),
-            ("Fetch complete", false, true),
-            ("Checkout complete", false, true),
-            ("Stash applied", false, true),
+            (OperationKind::CommitCreated, true, true),
+            (OperationKind::Pull, false, true),
+            (OperationKind::Push, false, true),
+            (OperationKind::Push, false, false),
+            (OperationKind::Fetch, false, true),
+            (OperationKind::Checkout, false, true),
+            (OperationKind::StashApplied, false, true),
         ] {
             app.history.journal_filter = "hidden".into();
             app.remember_history_scroll(head.clone(), 8.0);
             app.apply_worker_result(WorkerResult::Operation {
                 committed,
-                success,
+                kind: success,
                 outcome: if succeeded {
                     Ok(())
                 } else {

@@ -2,6 +2,7 @@ use super::{
     working_tree::{FileDiff, Update},
     SannyGitApp, WorkerResult,
 };
+use crate::app::operation::OperationKind;
 use crate::git::GitContext;
 use crate::{git, models::ChangeKind};
 use std::path::{Path, PathBuf};
@@ -274,7 +275,7 @@ impl SannyGitApp {
         self.status = "Updating .gitignore…".into();
         if self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
-            success: ".gitignore updated",
+            kind: OperationKind::IgnoreUpdated,
             outcome: git::ignore_paths(git, &root, &paths, &target_dir, pattern.as_deref()),
             snapshot: git::load(git, &root),
         }) {

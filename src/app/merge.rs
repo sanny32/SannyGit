@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::git::GitContext;
 use crate::{
     branches, history, merge,
@@ -202,16 +203,18 @@ impl SannyGitApp {
             return;
         }
         let (status, success) = match self.sequencing {
-            crate::git::Sequencing::CherryPick => ("Aborting cherry-pick…", "Cherry-pick aborted"),
-            crate::git::Sequencing::Revert => ("Aborting revert…", "Revert aborted"),
-            crate::git::Sequencing::Rebase => ("Aborting rebase…", "Rebase aborted"),
-            _ => ("Aborting merge…", "Merge aborted"),
+            crate::git::Sequencing::CherryPick => {
+                ("Aborting cherry-pick…", OperationKind::CherryPickAborted)
+            }
+            crate::git::Sequencing::Revert => ("Aborting revert…", OperationKind::RevertAborted),
+            crate::git::Sequencing::Rebase => ("Aborting rebase…", OperationKind::RebaseAborted),
+            _ => ("Aborting merge…", OperationKind::MergeAborted),
         };
         if self.start_worker(move |git| {
             let root = Path::new(&root);
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome: merge::abort(git, root),
                 snapshot: crate::git::load(git, root),
             }
@@ -419,20 +422,20 @@ impl SannyGitApp {
             };
             let snapshot = crate::git::load(git, root);
             let success = match (mode, &result) {
-                (None, _) => "Rebase complete",
-                (_, Ok(true)) => "Merge started. Resolve conflicts in the working tree",
+                (None, _) => OperationKind::Rebase,
+                (_, Ok(true)) => OperationKind::MergeConflicted,
                 (Some(merge::Mode::WorkingTree), _)
                     if snapshot.as_ref().is_ok_and(|s| s.merging) =>
                 {
-                    "Merge ready to review and commit"
+                    OperationKind::MergeReady
                 }
-                (Some(merge::Mode::Squash), Ok(_)) => "Squash merge staged. Review and commit",
-                (Some(merge::Mode::FastForward), Ok(_)) => "Fast-forward merge complete",
-                _ => "Merge complete",
+                (Some(merge::Mode::Squash), Ok(_)) => OperationKind::SquashMerge,
+                (Some(merge::Mode::FastForward), Ok(_)) => OperationKind::FastForwardMerge,
+                _ => OperationKind::Merge,
             };
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome: result.map(|_| ()),
                 snapshot,
             }

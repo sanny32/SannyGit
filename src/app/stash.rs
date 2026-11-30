@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::{git, models::DiffPreview, stash as backend};
 use std::path::PathBuf;
 
@@ -258,28 +259,28 @@ impl SannyGitApp {
                         .as_ref()
                         .ok_or_else(|| "Preview changes before saving.".to_owned())
                         .and_then(|preview| backend::save(git, &root, &message, preview)),
-                    "Stash saved",
+                    OperationKind::StashSaved,
                 ),
                 Action::Apply => (
                     backend::apply(git, &root, &entries, selected, restore_index, false),
-                    "Stash applied; entry retained",
+                    OperationKind::StashApplied,
                 ),
                 Action::Pop => (
                     backend::apply(git, &root, &entries, selected, restore_index, true),
-                    "Stash applied and removed",
+                    OperationKind::StashPopped,
                 ),
                 Action::Drop => (
                     backend::drop_entry(git, &root, &entries, selected),
-                    "Stash dropped",
+                    OperationKind::StashDropped,
                 ),
                 Action::Rename => (
                     backend::rename_entry(git, &root, &entries, selected, &rename_message),
-                    "Stash renamed",
+                    OperationKind::StashRenamed,
                 ),
             };
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome,
                 snapshot: git::load(git, &root),
             }

@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::git::GitContext;
 use crate::{discard as backend, git, models::ChangeKind};
 use std::path::PathBuf;
@@ -188,16 +189,16 @@ impl SannyGitApp {
         self.status = "Discard operation in progress…".into();
         if !self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
-            success: if prepared.action == backend::Action::Remove {
-                "Files removed"
+            kind: if prepared.action == backend::Action::Remove {
+                OperationKind::FilesRemoved
             } else if entries.len() > 1 {
-                "Files discarded"
+                OperationKind::FilesDiscarded
             } else {
                 match prepared.action {
-                    backend::Action::Restore => "File restored from index",
-                    backend::Action::DeleteUntracked => "Untracked file deleted",
-                    backend::Action::RestoreHead => "Merge changes discarded",
-                    backend::Action::Remove => "Files removed",
+                    backend::Action::Restore => OperationKind::FileRestored,
+                    backend::Action::DeleteUntracked => OperationKind::UntrackedDeleted,
+                    backend::Action::RestoreHead => OperationKind::MergeChangesDiscarded,
+                    backend::Action::Remove => OperationKind::FilesRemoved,
                 }
             },
             outcome: backend::execute_many(git, &root, &entries),

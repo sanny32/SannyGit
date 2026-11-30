@@ -263,7 +263,7 @@ impl SannyGitApp {
             });
             WorkerResult::Operation {
                 committed: false,
-                success: operation.success(),
+                kind: operation.into(),
                 outcome,
                 snapshot: crate::git::load(git, &root),
             }

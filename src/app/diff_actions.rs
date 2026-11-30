@@ -1,5 +1,6 @@
 //! Stage, unstage, and discard reviewed diff lines, and rename one file.
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::diff_edit::{self, DiffEdit};
 use crate::models::{ChangeKind, DiffLineKind};
 use std::collections::BTreeSet;
@@ -34,14 +35,14 @@ pub fn destination_error(to: &str) -> Option<&'static str> {
     None
 }
 
-fn edit_success(edit: DiffEdit, hunk: bool) -> &'static str {
+fn edit_success(edit: DiffEdit, hunk: bool) -> OperationKind {
     match (edit, hunk) {
-        (DiffEdit::Stage, true) => "Hunk staged",
-        (DiffEdit::Stage, false) => "Lines staged",
-        (DiffEdit::Unstage, true) => "Hunk unstaged",
-        (DiffEdit::Unstage, false) => "Lines unstaged",
-        (DiffEdit::Discard, true) => "Hunk discarded",
-        (DiffEdit::Discard, false) => "Lines discarded",
+        (DiffEdit::Stage, true) => OperationKind::HunkStaged,
+        (DiffEdit::Stage, false) => OperationKind::LinesStaged,
+        (DiffEdit::Unstage, true) => OperationKind::HunkUnstaged,
+        (DiffEdit::Unstage, false) => OperationKind::LinesUnstaged,
+        (DiffEdit::Discard, true) => OperationKind::HunkDiscarded,
+        (DiffEdit::Discard, false) => OperationKind::LinesDiscarded,
     }
 }
 
@@ -141,7 +142,7 @@ impl SannyGitApp {
             let outcome = crate::hunk::apply(git, &root, &request);
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome,
                 snapshot: crate::git::load(git, &root),
             }
@@ -212,7 +213,7 @@ impl SannyGitApp {
             let outcome = crate::git::move_path(git, &root, &from, &to);
             WorkerResult::Operation {
                 committed: false,
-                success: "File renamed",
+                kind: OperationKind::FileRenamed,
                 outcome,
                 snapshot: crate::git::load(git, &root),
             }

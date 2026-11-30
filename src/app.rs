@@ -1,4 +1,6 @@
 use crate::git::GitContext;
+mod operation;
+use operation::OperationKind;
 mod commit;
 mod commit_ops;
 mod compare;
@@ -136,11 +138,11 @@ enum WorkerResult {
     Repository(Result<crate::git::Snapshot, String>),
     Operation {
         committed: bool,
-        success: &'static str,
+        kind: OperationKind,
         outcome: Result<(), String>,
         snapshot: Result<crate::git::Snapshot, String>,
     },
-    RevertMergeParents(commit_ops::RevertMergeDialog),
+    RevertMergeParents(Result<commit_ops::RevertMergeDialog, String>),
     CommitCompare {
         path: String,
         from: String,
@@ -1767,7 +1769,7 @@ impl SannyGitApp {
             let outcome = crate::branches::rename(git, &root, &source, &name);
             WorkerResult::Operation {
                 committed: false,
-                success: "Branch renamed",
+                kind: OperationKind::BranchRenamed,
                 outcome,
                 snapshot: git::load(git, &root),
             }
@@ -1817,10 +1819,10 @@ impl SannyGitApp {
         }
         if self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
-            success: if push {
-                "Tag created and pushed"
+            kind: if push {
+                OperationKind::TagCreatedAndPushed
             } else {
-                "Tag created"
+                OperationKind::TagCreated
             },
             outcome: if push {
                 crate::remotes::create_and_push_tag(git, &root, &name, &message, &cancel)
@@ -1915,7 +1917,7 @@ impl SannyGitApp {
             let snapshot = git::load(git, &root);
             WorkerResult::Operation {
                 committed: false,
-                success: "Branch or tag switched",
+                kind: OperationKind::RefSwitched,
                 outcome,
                 snapshot,
             }
@@ -1972,7 +1974,7 @@ impl SannyGitApp {
             let outcome = crate::branches::checkout_remote(git, &root, &remote, &choice);
             WorkerResult::Operation {
                 committed: false,
-                success: "Checkout complete",
+                kind: OperationKind::Checkout,
                 outcome,
                 snapshot: git::load(git, &root),
             }
@@ -1996,10 +1998,10 @@ impl SannyGitApp {
             let snapshot = git::load(git, &root);
             WorkerResult::Operation {
                 committed: false,
-                success: if switch_to {
-                    "Branch created and switched"
+                kind: if switch_to {
+                    OperationKind::BranchCreatedAndSwitched
                 } else {
-                    "Branch created"
+                    OperationKind::BranchCreated
                 },
                 outcome,
                 snapshot,
@@ -2246,10 +2248,10 @@ impl SannyGitApp {
             let snapshot = git::load(git, &root);
             WorkerResult::Operation {
                 committed,
-                success: if amend_head.is_some() {
-                    "Commit amended"
+                kind: if amend_head.is_some() {
+                    OperationKind::CommitAmended
                 } else {
-                    "Commit created"
+                    OperationKind::CommitCreated
                 },
                 outcome,
                 snapshot,
@@ -2664,7 +2666,13 @@ impl SannyGitApp {
                 result,
             } => self.apply_discard_batch(root, paths, result),
             WorkerResult::MergeDetails { root, result } => self.apply_merge_details(root, result),
-            WorkerResult::RevertMergeParents(dialog) => self.apply_revert_merge_parents(dialog),
+            WorkerResult::RevertMergeParents(result) => match result {
+                Ok(dialog) => self.apply_revert_merge_parents(dialog),
+                Err(error) => {
+                    self.error = Some(error);
+                    self.status = "Could not prepare revert".into();
+                }
+            },
             WorkerResult::CommitCompare {
                 path,
                 from,
@@ -2808,31 +2816,31 @@ impl SannyGitApp {
             }
             WorkerResult::Operation {
                 committed,
-                success,
+                kind: success,
                 outcome,
                 snapshot,
             } => {
                 let managing_refs = matches!(
                     success,
-                    "Branch deleted"
-                        | "Tag deleted"
-                        | "Tag pushed"
-                        | "Remote branch pushed"
-                        | "Remote branch deleted"
-                        | "Local branch pushed"
-                        | "Commits pushed"
-                        | "Branch tracking updated"
-                        | "Branch tracking stopped"
-                        | "Reset complete"
-                        | "Remote configuration updated"
+                    OperationKind::BranchDeleted
+                        | OperationKind::TagDeleted
+                        | OperationKind::TagPushed
+                        | OperationKind::RemoteBranchPushed
+                        | OperationKind::RemoteBranchDeleted
+                        | OperationKind::LocalBranchPushed
+                        | OperationKind::CommitsPushed
+                        | OperationKind::TrackingUpdated
+                        | OperationKind::TrackingStopped
+                        | OperationKind::Reset
+                        | OperationKind::RemoteConfigurationUpdated
                 );
                 let discarding = matches!(
                     success,
-                    "File restored from index"
-                        | "Untracked file deleted"
-                        | "Files discarded"
-                        | "Files removed"
-                        | "Merge changes discarded"
+                    OperationKind::FileRestored
+                        | OperationKind::UntrackedDeleted
+                        | OperationKind::FilesDiscarded
+                        | OperationKind::FilesRemoved
+                        | OperationKind::MergeChangesDiscarded
                 );
                 let operation_succeeded = outcome.is_ok();
                 if operation_succeeded {
@@ -2840,30 +2848,30 @@ impl SannyGitApp {
                 }
                 if (matches!(
                     success,
-                    "Merge complete"
-                        | "Merge started. Resolve conflicts in the working tree"
-                        | "Merge ready to review and commit"
-                        | "Rebase complete"
+                    OperationKind::Merge
+                        | OperationKind::MergeConflicted
+                        | OperationKind::MergeReady
+                        | OperationKind::Rebase
                 )) && operation_succeeded
                 {
                     self.merge_dialog = None;
                 }
                 if operation_succeeded
-                    && success == "File staged"
+                    && success == OperationKind::FileStaged
                     && self.preferences.staged_only_after_staging
                 {
                     self.commit.contents = git::CommitContents::Staged;
                 }
-                if operation_succeeded && success.starts_with("Stash ") {
+                if operation_succeeded && success.is_stash() {
                     self.stash_dialog = None;
-                } else if success.starts_with("Stash ") {
+                } else if success.is_stash() {
                     if let Some(dialog) = &mut self.stash_dialog {
                         dialog.invalidate_preview();
                         dialog.entries_current = false;
                         dialog.reload_pending = true;
                     }
                 }
-                let hidden_remote = matches!(success, "Push complete" | "Sync complete")
+                let hidden_remote = matches!(success, OperationKind::Push | OperationKind::Sync)
                     && self.remote_confirmation_hidden();
                 let cancellation_requested = self
                     .manager
@@ -2872,7 +2880,10 @@ impl SannyGitApp {
                     .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
                 if matches!(
                     success,
-                    "Fetch complete" | "Pull complete" | "Push complete" | "Sync complete"
+                    OperationKind::Fetch
+                        | OperationKind::Pull
+                        | OperationKind::Push
+                        | OperationKind::Sync
                 ) {
                     self.manager.cancel = None;
                     if outcome.is_ok() {
@@ -2880,7 +2891,7 @@ impl SannyGitApp {
                             dialog.set_upstream
                                 || self.tracking.status.as_ref().is_some_and(|status| {
                                     status.remote.as_deref() == Some(dialog.remote.as_str())
-                                        && (success == "Fetch complete"
+                                        && (success == OperationKind::Fetch
                                             || status.remote_ref.as_deref()
                                                 == Some(
                                                     format!("refs/heads/{}", dialog.branch)
@@ -2895,16 +2906,21 @@ impl SannyGitApp {
                         self.network_dialog = None;
                     }
                 }
-                if outcome.is_ok() && success == "Branch renamed" {
+                if outcome.is_ok() && success == OperationKind::BranchRenamed {
                     if let Some(dialog) = self.branches.rename_branch_dialog.take() {
                         self.branches.selected_branch = format!("refs/heads/{}", dialog.name);
                         self.branches.selected_ref_group = None;
                     }
                 }
-                if success == "Tag created and pushed" {
+                if success == OperationKind::TagCreatedAndPushed {
                     self.manager.cancel = None;
                 }
-                if outcome.is_ok() && matches!(success, "Tag created" | "Tag created and pushed") {
+                if outcome.is_ok()
+                    && matches!(
+                        success,
+                        OperationKind::TagCreated | OperationKind::TagCreatedAndPushed
+                    )
+                {
                     self.branches.selected_branch =
                         format!("refs/tags/{}", self.branches.new_tag_name);
                     self.branches.selected_ref_group = None;
@@ -2916,11 +2932,11 @@ impl SannyGitApp {
                     self.commit.finish_commit();
                     self.remember_commit_draft();
                 }
-                if outcome.is_ok() && success.starts_with("Branch created") {
+                if outcome.is_ok() && success.creates_branch() {
                     self.branches.branch_dialog_open = false;
                     self.branches.new_branch_name.clear();
                 }
-                if outcome.is_ok() && success == "Checkout complete" {
+                if outcome.is_ok() && success == OperationKind::Checkout {
                     self.branches.remote_checkout = None;
                 }
                 let refresh_error = match snapshot {
@@ -2938,12 +2954,12 @@ impl SannyGitApp {
                 };
                 match outcome {
                     Ok(()) => {
-                        self.status = if success == "Pull complete"
+                        self.status = if success == OperationKind::Pull
                             && self.sequencing == git::Sequencing::Merge
                         {
                             "Pull started. Resolve conflicts in the working tree".into()
                         } else {
-                            success.into()
+                            success.message().into()
                         };
                         self.error = refresh_error.map(|error| format!("{success}. {error}"));
                     }
@@ -2971,14 +2987,17 @@ impl SannyGitApp {
                     self.status
                         .push_str("; refresh required before further operations");
                 }
-                if operation_succeeded && success == ".gitignore updated" {
+                if operation_succeeded && success == OperationKind::IgnoreUpdated {
                     self.ignore_dialog = None;
                 }
                 if discarding {
                     self.finish_discard(operation_succeeded);
                 }
                 if operation_succeeded
-                    && matches!(success, "Conflict resolved" | "Conflict recreated")
+                    && matches!(
+                        success,
+                        OperationKind::ConflictResolved | OperationKind::ConflictRecreated
+                    )
                 {
                     self.conflict_dialog = None;
                 }

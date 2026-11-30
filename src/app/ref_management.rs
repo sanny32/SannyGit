@@ -1,4 +1,5 @@
 use super::{SannyGitApp, WorkerResult};
+use crate::app::operation::OperationKind;
 use crate::git::GitContext;
 use crate::{branches, git, models::RefKind, remote_config, remotes};
 use std::{
@@ -422,7 +423,7 @@ impl SannyGitApp {
             };
             WorkerResult::Operation {
                 committed: false,
-                success: "Tag pushed",
+                kind: OperationKind::TagPushed,
                 outcome,
                 snapshot: git::load(git, &path),
             }
@@ -772,7 +773,7 @@ impl SannyGitApp {
                     } else {
                         remotes::push_branch(git, &root, &prepared, custom_ref, None, &cancel)
                     };
-                    (outcome, "Remote branch pushed")
+                    (outcome, OperationKind::RemoteBranchPushed)
                 }
                 RefAction::Branch(
                     prepared,
@@ -812,35 +813,35 @@ impl SannyGitApp {
                             &cancel,
                         )
                     };
-                    (outcome, "Local branch pushed")
+                    (outcome, OperationKind::LocalBranchPushed)
                 }
                 RefAction::Branch(prepared, BranchAction::SetTracking { upstream }) => (
                     remotes::update_branch_tracking(git, &root, &prepared, Some(&upstream)),
-                    "Branch tracking updated",
+                    OperationKind::TrackingUpdated,
                 ),
                 RefAction::Branch(prepared, BranchAction::StopTracking) => (
                     remotes::update_branch_tracking(git, &root, &prepared, None),
-                    "Branch tracking stopped",
+                    OperationKind::TrackingStopped,
                 ),
                 RefAction::Branch(prepared, BranchAction::Delete { also_remote }) => (
                     remotes::delete_branch(git, &root, &prepared, also_remote, &cancel),
-                    "Remote branch deleted",
+                    OperationKind::RemoteBranchDeleted,
                 ),
                 RefAction::DeleteBranch(prepared) => {
-                    (branches::delete(git, &root, &prepared), "Branch deleted")
+                    (branches::delete(git, &root, &prepared), OperationKind::BranchDeleted)
                 }
                 RefAction::DeleteTag(prepared, also_remote) => (
                     remotes::delete_tag(git, &root, &prepared, also_remote, &cancel),
-                    "Tag deleted",
+                    OperationKind::TagDeleted,
                 ),
                 RefAction::PushTag(prepared) => (
                     remotes::push_tag(git, &root, &prepared, &cancel),
-                    "Tag pushed",
+                    OperationKind::TagPushed,
                 ),
             };
             WorkerResult::Operation {
                 committed: false,
-                success,
+                kind: success,
                 outcome,
                 snapshot: git::load(git, &root),
             }
@@ -899,7 +900,7 @@ impl SannyGitApp {
         self.status = "Resetting HEAD…".into();
         if !self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
-            success: "Reset complete",
+            kind: OperationKind::Reset,
             outcome: branches::reset_tag(git, &root, &prepared, mode, advanced),
             snapshot: git::load(git, &root),
         }) {
@@ -960,7 +961,7 @@ impl SannyGitApp {
         self.status = "Updating remote configuration…".into();
         if !self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
-            success: "Remote configuration updated",
+            kind: OperationKind::RemoteConfigurationUpdated,
             outcome: remote_config::change(git, &root, &snapshot, &change),
             snapshot: git::load(git, &root),
         }) {
@@ -1111,31 +1112,34 @@ impl SannyGitApp {
         }
     }
 
-    pub(super) fn finish_ref_operation(&mut self, success: &str, succeeded: bool) {
+    pub(super) fn finish_ref_operation(&mut self, success: OperationKind, succeeded: bool) {
         if succeeded
             && matches!(
                 success,
-                "Branch tracking updated" | "Branch tracking stopped"
+                OperationKind::TrackingUpdated | OperationKind::TrackingStopped
             )
         {
             self.tracking.branch_changed();
         }
         if matches!(
             success,
-            "Remote branch pushed"
-                | "Remote branch deleted"
-                | "Local branch pushed"
-                | "Commits pushed"
-                | "Branch tracking updated"
-                | "Branch tracking stopped"
+            OperationKind::RemoteBranchPushed
+                | OperationKind::RemoteBranchDeleted
+                | OperationKind::LocalBranchPushed
+                | OperationKind::CommitsPushed
+                | OperationKind::TrackingUpdated
+                | OperationKind::TrackingStopped
         ) {
             self.manager.cancel = None;
             return;
         }
-        if matches!(success, "Tag pushed" | "Tag deleted") {
+        if matches!(
+            success,
+            OperationKind::TagPushed | OperationKind::TagDeleted
+        ) {
             self.manager.cancel = None;
         }
-        if success == "Remote configuration updated" {
+        if success == OperationKind::RemoteConfigurationUpdated {
             self.tracking.branch_changed();
             self.invalidate_repository_hosting();
             if succeeded {
