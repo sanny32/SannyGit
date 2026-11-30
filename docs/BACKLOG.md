@@ -36,31 +36,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
-## UI — Repositories panel
-
-### Preference to show repository path under the name (both themes)
-
-**Problem:** The local path appears under the display name only in **Modern**
-interface style (`repository_row` when `palette.panel_radius > 0`). **Classic**
-rows are single-line (name + optional branch suffix only). There is no user
-setting to show or hide the path; layout is tied to interface style, not
-preference.
-
-**Goal:** Add a persisted preference (e.g. under **Settings → User Interface**)
-such as “Show repository path” that, when enabled, paints the repository
-directory under the name in **both** light and dark themes and in **Classic** and
-**Modern**, with truncation and tooltip on elision. When disabled, keep today’s
-compact single-line row in Classic and decide whether Modern still shows path by
-default or follows the toggle. Row height, separators, and drag preview must
-stay stable.
-
-**Likely touch points:** `src/preferences.rs` (new field + serde default),
-`src/ui/settings.rs` (Appearance or General page), `src/ui/repositories.rs`
-(`repository_row`, `repository_row_height`, `paint_repository_drag_image`), layout
-tests in `src/ui/repositories.rs`.
-
-**Status:** Not started
-
 ## Observability — logging
 
 ### Refactor logging for humans, agents, and scenario replay
@@ -91,20 +66,6 @@ an AI agent to reconstruct “what happened before the error”.
 `src/git/diagnostics.rs`, `src/app.rs` worker results, `src/preferences.rs`
 (`log_level`), `src/ui/settings.rs` (Logging page), `AGENTS.md` / `.agents/docs`
 if agents should read logs.
-
-**Status:** Not started
-
-## Copy and branding
-
-### Tagline: “A smart Git client”
-
-**Problem:** The product subtitle still reads **A simple Git client** in the
-About dialog and toolbar welcome/title strip.
-
-**Goal:** Replace with **A smart Git client** everywhere that subtitle is shown,
-in both themes. Update any UI tests that assert the old string.
-
-**Likely touch points:** `src/ui/about.rs`, `src/ui/toolbar.rs`.
 
 **Status:** Not started
 

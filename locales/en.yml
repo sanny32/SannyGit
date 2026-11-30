@@ -230,6 +230,7 @@ Discard lines: Discard lines
 Discard operation in progress…: Discard operation in progress…
 Discard resolution draft?: Discard resolution draft?
 Discard…: Discard…
+Display the local directory path below each repository name: Display the local directory path below each repository name
 Do you want to proceed with sync?: Do you want to proceed with sync?
 Do you want to push changes up to this commit?: Do you want to push changes up to this commit?
 Don't create local branch (detached HEAD): Don't create local branch (detached HEAD)
@@ -674,6 +675,7 @@ Show Today and Yesterday for recent dates: Show Today and Yesterday for recent d
 Show a diff against the current branch tip: Show a diff against the current branch tip
 Show changes in the diff panel: Show changes in the diff panel
 Show old and new lines in two columns: Show old and new lines in two columns
+Show repository path: Show repository path
 Show the diff as one column: Show the diff as one column
 Show this dialog if no repository was opened: Show this dialog if no repository was opened
 Show this file in its folder: Show this file in its folder

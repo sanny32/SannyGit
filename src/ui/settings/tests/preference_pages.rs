@@ -525,6 +525,10 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         app.settings.settings_window.theme = ThemeChoice::Dark;
         app.settings.settings_window.preferences.git_executable = "/custom Git/git".into();
         app.settings.settings_window.preferences.show_welcome = false;
+        app.settings
+            .settings_window
+            .preferences
+            .show_repository_path = false;
         app.settings.settings_window.preferences.file_double_click =
             crate::preferences::FileDoubleClick::ToggleStage;
         app.settings.settings_window.preferences.date_format =
@@ -542,6 +546,7 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         };
         let mut output = render(&mut app, vec![]);
         assert!(visible_text(&output.shapes, "Modern"));
+        assert!(visible_text(&output.shapes, "Show repository path"));
         let target = output
             .shapes
             .iter()
@@ -585,6 +590,10 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
             }
         );
         assert_eq!(app.settings.preferences.show_welcome, button != "OK");
+        assert_eq!(
+            app.settings.preferences.show_repository_path,
+            button != "OK"
+        );
         let log_level = if button == "OK" {
             Level::Off
         } else {
@@ -611,8 +620,80 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         assert_eq!(app.settings.settings_window.interface_style, style);
         assert_eq!(app.settings.settings_window.theme, theme);
         assert_eq!(
+            app.settings
+                .settings_window
+                .preferences
+                .show_repository_path,
+            button != "OK"
+        );
+        assert_eq!(
             app.settings.settings_window.preferences.log_level,
             log_level
+        );
+    }
+}
+#[test]
+fn show_repository_path_checkbox_toggles_draft_in_both_themes() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let context = egui::Context::default();
+        crate::theme::install_fonts(&context);
+        theme.apply(&context);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.open_settings();
+        app.settings.settings_window.page = SettingsPage::Appearance;
+        assert!(
+            app.settings
+                .settings_window
+                .preferences
+                .show_repository_path
+        );
+        let render = |app: &mut SannyGitApp, events| {
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(680.0, 380.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, app),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let output = render(&mut app, vec![]);
+        let target = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "Show repository path" => {
+                    Some(text.pos + text.galley.size() / 2.0)
+                }
+                _ => None,
+            })
+            .expect("Show repository path checkbox");
+        for pressed in [true, false] {
+            render(
+                &mut app,
+                vec![
+                    Event::PointerMoved(target),
+                    Event::PointerButton {
+                        pos: target,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        assert!(
+            !app.settings
+                .settings_window
+                .preferences
+                .show_repository_path,
+            "Clicking checkbox should toggle draft in {theme:?}"
+        );
+        assert!(
+            app.settings.preferences.show_repository_path,
+            "Live preference must wait for OK in {theme:?}"
         );
     }
 }

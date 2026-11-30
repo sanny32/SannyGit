@@ -1,4 +1,4 @@
-use super::row::{repository_icon, MODERN_REPOSITORY_ROW_SEPARATOR_INSET};
+use super::row::{repository_icon, REPOSITORY_ROW_SEPARATOR_INSET};
 use crate::ui::controls::icons::Icon;
 use eframe::egui::{RichText, Ui};
 /// Drag payload for one bookmark. The path is the bookmark identity.
@@ -170,7 +170,7 @@ fn repository_drop_line(
     } else {
         rect.bottom() - 1.0
     };
-    let inset = MODERN_REPOSITORY_ROW_SEPARATOR_INSET;
+    let inset = REPOSITORY_ROW_SEPARATOR_INSET;
     let left = rect.left() + inset;
     let right = rect.right() - inset;
     if right <= left {

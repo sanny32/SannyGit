@@ -202,6 +202,17 @@ mod caption_tests {
                         last_left.right() < settings_rect.left(),
                         "{locale} {style:?}: toolbar buttons reach Settings at 1100px: last={last_left:?}, settings={settings_rect:?}"
                     );
+                    let has_tagline = output.shapes.iter().any(|shape| {
+                        matches!(
+                            &shape.shape,
+                            egui::Shape::Text(text)
+                                if text.galley.job.text == crate::branding::APP_TAGLINE
+                        )
+                    });
+                    assert_eq!(
+                        has_tagline, modern,
+                        "{locale} {theme:?} {style:?}: unexpected toolbar tagline presence"
+                    );
                 }
             }
         }

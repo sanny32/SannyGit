@@ -3,9 +3,7 @@ mod menus;
 mod row;
 
 #[cfg(test)]
-use self::row::{
-    inactive_repository_icon_color, repository_icon, MODERN_REPOSITORY_ROW_SEPARATOR_INSET,
-};
+use self::row::{inactive_repository_icon_color, repository_icon, REPOSITORY_ROW_SEPARATOR_INSET};
 use self::{
     drag::{
         group_drag, group_drag_id, group_reorder_id, is_favorite, reorder_favorite_repositories,
@@ -15,7 +13,7 @@ use self::{
     menus::{apply_group_action, group_menu_entries, GroupAction, RepositoryAction},
     row::{
         repository_row, repository_row_height, repository_row_in_section, repository_row_separator,
-        shown_branch, MODERN_REPOSITORY_SEPARATOR_GAP,
+        shown_branch, REPOSITORY_SEPARATOR_GAP,
     },
 };
 use super::controls::{
@@ -125,8 +123,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .changes
         .iter()
         .any(|change| change.kind == crate::models::ChangeKind::Conflicted);
-    let modern = palette.panel_radius > 0;
-    let height = repository_row_height(ui, modern);
+    let show_path = app.settings.preferences.show_repository_path;
+    let height = repository_row_height(ui, show_path);
     let ungrouped_exists = app.repository_list.repositories.iter().any(|repository| {
         !is_favorite(&app.manager.preferences, &repository.path)
             && !app
@@ -188,7 +186,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             for (position, (index, repository)) in
                                 favorite_repositories.into_iter().enumerate()
                             {
-                                let draw_separator = modern && position + 1 < favorites_count;
+                                let draw_separator = show_path && position + 1 < favorites_count;
                                 let branch = shown_branch(
                                     index,
                                     app.repository_list.selected_repository,
@@ -221,6 +219,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                     height,
                                     &enabled_actions,
                                     draw_separator,
+                                    show_path,
                                     true,
                                 ) {
                                     context_action = Some((repository.path.clone(), action));
@@ -228,12 +227,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             }
                         })
                     });
-                if modern && group_names.is_empty() && ungrouped_exists {
+                if show_path && group_names.is_empty() && ungrouped_exists {
                     let (gap, _) = ui.allocate_exact_size(
-                        eframe::egui::Vec2::new(
-                            ui.available_width(),
-                            MODERN_REPOSITORY_SEPARATOR_GAP,
-                        ),
+                        eframe::egui::Vec2::new(ui.available_width(), REPOSITORY_SEPARATOR_GAP),
                         eframe::egui::Sense::hover(),
                     );
                     repository_row_separator(ui, gap, palette);
@@ -271,7 +267,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 for (position, (index, repository)) in
                                     group_repositories.into_iter().enumerate()
                                 {
-                                    let draw_separator = modern
+                                    let draw_separator = show_path
                                         && (position + 1 < group_count
                                             || (position + 1 == group_count && ungrouped_exists));
                                     let branch = shown_branch(
@@ -306,6 +302,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                         height,
                                         &enabled_actions,
                                         draw_separator,
+                                        show_path,
                                     ) {
                                         context_action = Some((repository.path.clone(), action));
                                     }
@@ -344,7 +341,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .collect();
             let ungrouped_count = ungrouped_repositories.len();
             for (position, (index, repository)) in ungrouped_repositories.into_iter().enumerate() {
-                let draw_separator = modern && position + 1 < ungrouped_count;
+                let draw_separator = show_path && position + 1 < ungrouped_count;
                 let branch = shown_branch(
                     index,
                     app.repository_list.selected_repository,
@@ -377,6 +374,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     height,
                     &enabled_actions,
                     draw_separator,
+                    show_path,
                 ) {
                     context_action = Some((repository.path.clone(), action));
                 }

@@ -136,6 +136,7 @@ pub struct Preferences {
     pub external_merge_tool: ExternalTool,
     pub follow_system_theme: bool,
     pub show_welcome: bool,
+    pub show_repository_path: bool,
     pub file_double_click: FileDoubleClick,
     pub staged_only_after_staging: bool,
     pub date_format: DateFormat,
@@ -161,6 +162,7 @@ impl Default for Preferences {
             external_merge_tool: ExternalTool::default_merge(),
             follow_system_theme: true,
             show_welcome: true,
+            show_repository_path: true,
             file_double_click: FileDoubleClick::default(),
             staged_only_after_staging: true,
             date_format: DateFormat::default(),
@@ -257,6 +259,7 @@ mod tests {
     #[test]
     fn preferences_round_trip_and_missing_fields_use_defaults() {
         let preferences = Preferences {
+            show_repository_path: false,
             file_double_click: FileDoubleClick::ToggleStage,
             staged_only_after_staging: false,
             verbose_dates: true,
@@ -278,6 +281,7 @@ mod tests {
         assert!(preferences.external_merge_tool.is_configured());
         assert!(!Preferences::default().external_diff_tool.is_configured());
         assert!(!Preferences::default().external_merge_tool.is_configured());
+        assert!(Preferences::default().show_repository_path);
         let json = serde_json::to_string(&preferences).unwrap();
         assert_eq!(
             serde_json::from_str::<Preferences>(&json).unwrap(),

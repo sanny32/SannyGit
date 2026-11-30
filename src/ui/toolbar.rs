@@ -192,7 +192,7 @@ fn brand(ui: &mut Ui, palette: Palette) {
     }
     let title = ui.fonts_mut(|fonts| fonts.layout_job(title));
     let subtitle = ui.painter().layout_no_wrap(
-        "A simple Git client".to_owned(),
+        crate::branding::APP_TAGLINE.to_owned(),
         FontId::proportional(ui_font_size()),
         palette.muted,
     );

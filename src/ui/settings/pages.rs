@@ -164,6 +164,21 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                         ui.end_row();
                     });
             });
+            ui.add_space(6.0);
+            group(ui, palette, &crate::i18n::tr_msg("Repositories"), |ui| {
+                ui.spacing_mut().interact_size.y = 20.0;
+                ui.checkbox(
+                    &mut app
+                        .settings
+                        .settings_window
+                        .preferences
+                        .show_repository_path,
+                    crate::i18n::tr_msg("Show repository path"),
+                )
+                .help_text(crate::i18n::tr_msg(
+                    "Display the local directory path below each repository name",
+                ));
+            });
         }
         SettingsPage::DateTime => {
             use crate::preferences::{DateFormat, TimeFormat};

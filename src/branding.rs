@@ -4,6 +4,7 @@ use crate::models::Repository;
 use eframe::egui::{self, ViewportCommand};
 
 pub const APP_NAME: &str = "SannyGit";
+pub const APP_TAGLINE: &str = "A smart Git client";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PREFERENCES_WINDOW_TITLE: &str = "SannyGit Preferences";
 pub const SIGN_IN_CHATGPT: &str = "Sign in to ChatGPT in your browser. SannyGit uses your account and sends the selected diff when you generate a message.";

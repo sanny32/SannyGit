@@ -137,6 +137,7 @@ fn classic_unopened_repository_uses_regular_text_color() {
                 height,
                 &[],
                 false,
+                false,
             );
             repository_row(
                 ui,
@@ -156,6 +157,7 @@ fn classic_unopened_repository_uses_regular_text_color() {
                 &mut move_to,
                 height,
                 &[],
+                false,
                 false,
             );
         },
@@ -193,262 +195,287 @@ fn name_stays_next_to_icon_with_tracking_counts() {
         (ThemeChoice::Light, InterfaceStyle::Modern),
         (ThemeChoice::Dark, InterfaceStyle::Modern),
     ] {
-        for width in [190.0, 260.0, 350.0] {
-            let ctx = Context::default();
-            crate::theme::install_fonts(&ctx);
-            theme.apply_style(&ctx, interface);
-            let palette = interface.palette(theme);
-            let modern = interface == InterfaceStyle::Modern;
-            let repository = crate::models::Repository {
-                name: "SannyGit".into(),
-                path: "/test/repository".into(),
-            };
-            let mut highlighted = None;
-            let mut requested = None;
-            let mut move_to = None;
-            for _ in 0..3 {
-                let mut left = 0.0;
-                let mut row_top = 0.0;
-                let mut row_height = 0.0;
-                let mut output = ctx.run_ui(
-                    RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 200.0))),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        left = ui.next_widget_position().x;
-                        row_top = ui.next_widget_position().y;
-                        row_height = repository_row_height(ui, modern);
-                        repository_row(
-                            ui,
-                            0,
-                            &repository,
-                            Some("main"),
-                            Icon::Repository,
-                            0,
-                            true,
-                            true,
-                            Some((
-                                "↑1 ↓1",
-                                "Upstream: origin/main",
-                                &[
-                                    crate::tracking::SyncMark::Outgoing(1),
-                                    crate::tracking::SyncMark::Incoming(1),
-                                ][..],
-                            )),
-                            &mut highlighted,
-                            palette,
-                            &[],
-                            &crate::repository::BookmarkPreferences::default(),
-                            &mut requested,
-                            &mut move_to,
-                            row_height,
-                            &[],
-                            false,
-                        );
-                    },
-                );
-                let text = output
-                    .shapes
-                    .iter()
-                    .filter_map(|s| {
-                        if let eframe::egui::Shape::Text(t) = &s.shape {
-                            Some(t)
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                let name = text
-                    .iter()
-                    .find(|t| t.galley.job.text == "SannyGit")
-                    .unwrap();
-                assert!(
-                    name.pos.x < left + 35.0,
-                    "Name detached from icon: {:?} at width {width}",
-                    name.pos
-                );
-                let marker = text
-                    .iter()
-                    .find(|t| t.galley.job.text == "<merging>")
-                    .unwrap();
-                assert!(marker.pos.x > name.pos.x);
-                assert!((marker.pos.y - name.pos.y).abs() < 2.0);
-                assert_eq!(name.galley.job.text, "SannyGit");
-                let tracking = text.iter().find(|t| t.galley.job.text == "↑1 ↓1").unwrap();
-                let text_center = if modern {
-                    let path = text
-                        .iter()
-                        .find(|t| t.galley.job.text == repository.path)
-                        .unwrap();
-                    assert_eq!(name.pos.x, path.pos.x);
-                    let name_format = &name.galley.job.sections[0].format;
-                    let path_format = &path.galley.job.sections[0].format;
-                    assert!(path_format.font_id.size < name_format.font_id.size);
-                    assert_eq!(name_format.color, palette.text);
-                    assert_eq!(path_format.color, palette.muted);
-                    (name.pos.y + path.pos.y + path.galley.size().y) / 2.0
-                } else {
-                    name.pos.y + name.galley.size().y / 2.0
+        for show_path in [false, true] {
+            for width in [190.0, 260.0, 350.0] {
+                let ctx = Context::default();
+                crate::theme::install_fonts(&ctx);
+                theme.apply_style(&ctx, interface);
+                let palette = interface.palette(theme);
+                let repository = crate::models::Repository {
+                    name: "SannyGit".into(),
+                    path: "/test/repository".into(),
                 };
-                let tracking_center = tracking.pos.y + tracking.galley.size().y / 2.0;
-                assert!((text_center - tracking_center).abs() < 2.0);
-                let row_bottom = row_top + row_height;
-                let name_bottom = name.pos.y + name.galley.size().y;
-                let path_bottom = text
-                    .iter()
-                    .find(|t| t.galley.job.text == repository.path)
-                    .map(|path| path.pos.y + path.galley.size().y)
-                    .unwrap_or(name_bottom);
-                assert!(
-                    name.pos.y >= row_top - 0.5 && path_bottom <= row_bottom + 0.5,
-                    "Text leaves the row at width {width}: {row_top}..{row_bottom}, text {}..{path_bottom}",
-                    name.pos.y
-                );
-                assert!(
-                    tracking.pos.y >= row_top - 0.5
-                        && tracking.pos.y + tracking.galley.size().y <= row_bottom + 0.5,
-                    "Sync badge leaves the row at width {width}"
-                );
-                if modern {
-                    assert!(row_height < 44.0, "Modern row stayed tall: {row_height}");
-                    let path = text
+                let mut highlighted = None;
+                let mut requested = None;
+                let mut move_to = None;
+                for _ in 0..3 {
+                    let mut left = 0.0;
+                    let mut row_top = 0.0;
+                    let mut row_height = 0.0;
+                    let mut output = ctx.run_ui(
+                        RawInput {
+                            screen_rect: Some(Rect::from_min_size(
+                                Pos2::ZERO,
+                                Vec2::new(width, 200.0),
+                            )),
+                            ..Default::default()
+                        },
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            left = ui.next_widget_position().x;
+                            row_top = ui.next_widget_position().y;
+                            row_height = repository_row_height(ui, show_path);
+                            repository_row(
+                                ui,
+                                0,
+                                &repository,
+                                Some("main"),
+                                Icon::Repository,
+                                0,
+                                true,
+                                true,
+                                Some((
+                                    "↑1 ↓1",
+                                    "Upstream: origin/main",
+                                    &[
+                                        crate::tracking::SyncMark::Outgoing(1),
+                                        crate::tracking::SyncMark::Incoming(1),
+                                    ][..],
+                                )),
+                                &mut highlighted,
+                                palette,
+                                &[],
+                                &crate::repository::BookmarkPreferences::default(),
+                                &mut requested,
+                                &mut move_to,
+                                row_height,
+                                &[],
+                                false,
+                                show_path,
+                            );
+                        },
+                    );
+                    let text = output
+                        .shapes
+                        .iter()
+                        .filter_map(|s| {
+                            if let eframe::egui::Shape::Text(t) = &s.shape {
+                                Some(t)
+                            } else {
+                                None
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    let name = text
+                        .iter()
+                        .find(|t| t.galley.job.text == "SannyGit")
+                        .unwrap();
+                    assert!(
+                        name.pos.x < left + 35.0,
+                        "Name detached from icon: {:?} at width {width}",
+                        name.pos
+                    );
+                    let marker = text
+                        .iter()
+                        .find(|t| t.galley.job.text == "<merging>")
+                        .unwrap();
+                    assert!(marker.pos.x > name.pos.x);
+                    assert!((marker.pos.y - name.pos.y).abs() < 2.0);
+                    assert_eq!(name.galley.job.text, "SannyGit");
+                    let tracking = text.iter().find(|t| t.galley.job.text == "↑1 ↓1").unwrap();
+                    let text_center = if show_path {
+                        let path = text
+                            .iter()
+                            .find(|t| t.galley.job.text == repository.path)
+                            .unwrap();
+                        assert_eq!(name.pos.x, path.pos.x);
+                        let name_format = &name.galley.job.sections[0].format;
+                        let path_format = &path.galley.job.sections[0].format;
+                        assert!(path_format.font_id.size < name_format.font_id.size);
+                        assert_eq!(name_format.color, palette.text);
+                        assert_eq!(path_format.color, palette.muted);
+                        (name.pos.y + path.pos.y + path.galley.size().y) / 2.0
+                    } else {
+                        assert!(
+                            !text.iter().any(|t| t.galley.job.text == repository.path),
+                            "Path should be hidden when show_path=false ({theme:?}, {interface:?})"
+                        );
+                        assert_eq!(row_height, 24.0);
+                        name.pos.y + name.galley.size().y / 2.0
+                    };
+                    let tracking_center = tracking.pos.y + tracking.galley.size().y / 2.0;
+                    assert!((text_center - tracking_center).abs() < 2.0);
+                    let row_bottom = row_top + row_height;
+                    let name_bottom = name.pos.y + name.galley.size().y;
+                    let path_bottom = text
                         .iter()
                         .find(|t| t.galley.job.text == repository.path)
-                        .unwrap();
-                    let gap = path.pos.y - name_bottom;
+                        .map(|path| path.pos.y + path.galley.size().y)
+                        .unwrap_or(name_bottom);
                     assert!(
-                        (0.0..3.0).contains(&gap),
-                        "Path gap is {gap} at width {width}"
+                        name.pos.y >= row_top - 0.5 && path_bottom <= row_bottom + 0.5,
+                        "Text leaves the row at width {width}: {row_top}..{row_bottom}, text {}..{path_bottom}",
+                        name.pos.y
                     );
+                    assert!(
+                        tracking.pos.y >= row_top - 0.5
+                            && tracking.pos.y + tracking.galley.size().y <= row_bottom + 0.5,
+                        "Sync badge leaves the row at width {width}"
+                    );
+                    if show_path {
+                        assert!(row_height < 44.0, "Two-line row stayed tall: {row_height}");
+                        let path = text
+                            .iter()
+                            .find(|t| t.galley.job.text == repository.path)
+                            .unwrap();
+                        let gap = path.pos.y - name_bottom;
+                        assert!(
+                            (0.0..3.0).contains(&gap),
+                            "Path gap is {gap} at width {width}"
+                        );
+                    }
+                    let conflict = text.iter().find(|t| t.galley.job.text == "!").unwrap();
+                    assert!(conflict.pos.x < name.pos.x);
+                    assert!(output.shapes.iter().any(|shape| {
+                        matches!(&shape.shape, eframe::egui::Shape::Rect(rect)
+                            if rect.fill == palette.removed_text
+                                && rect.rect.size() == Vec2::splat(10.0)
+                                && rect.rect.top() >= row_top - 0.5
+                                && rect.rect.bottom() <= row_bottom + 0.5)
+                    }));
+                    let branch_label = text.iter().find(|t| t.galley.job.text == "(main)");
+                    if width >= 260.0 {
+                        let branch_label = branch_label.expect("branch label");
+                        assert!((branch_label.pos.y - name.pos.y).abs() < 2.0);
+                        assert!(branch_label.pos.x > name.pos.x);
+                        assert!(marker.pos.x > branch_label.pos.x);
+                        assert!(
+                            branch_label.pos.x + branch_label.galley.size().x
+                                <= tracking.pos.x + 1.0
+                        );
+                        let branch_color = branch_label.galley.job.sections[0].format.color;
+                        assert_eq!(branch_color, palette.muted);
+                    } else if let Some(branch_label) = branch_label {
+                        assert!((branch_label.pos.y - name.pos.y).abs() < 2.0);
+                        assert!(branch_label.pos.x > name.pos.x);
+                        assert!(
+                            branch_label.pos.x + branch_label.galley.size().x
+                                <= tracking.pos.x + 1.0
+                        );
+                    }
+                    output.textures_delta.clear();
                 }
-                let conflict = text.iter().find(|t| t.galley.job.text == "!").unwrap();
-                assert!(conflict.pos.x < name.pos.x);
-                assert!(output.shapes.iter().any(|shape| {
-                    matches!(&shape.shape, eframe::egui::Shape::Rect(rect)
-                        if rect.fill == palette.removed_text
-                            && rect.rect.size() == Vec2::splat(10.0)
-                            && rect.rect.top() >= row_top - 0.5
-                            && rect.rect.bottom() <= row_bottom + 0.5)
-                }));
-                let branch_label = text.iter().find(|t| t.galley.job.text == "(main)");
-                if width >= 260.0 {
-                    let branch_label = branch_label.expect("branch label");
-                    assert!((branch_label.pos.y - name.pos.y).abs() < 2.0);
-                    assert!(branch_label.pos.x > name.pos.x);
-                    assert!(marker.pos.x > branch_label.pos.x);
-                    assert!(
-                        branch_label.pos.x + branch_label.galley.size().x <= tracking.pos.x + 1.0
-                    );
-                    let branch_color = branch_label.galley.job.sections[0].format.color;
-                    assert_eq!(branch_color, palette.muted);
-                } else if let Some(branch_label) = branch_label {
-                    assert!((branch_label.pos.y - name.pos.y).abs() < 2.0);
-                    assert!(branch_label.pos.x > name.pos.x);
-                    assert!(
-                        branch_label.pos.x + branch_label.galley.size().x <= tracking.pos.x + 1.0
-                    );
-                }
-                output.textures_delta.clear();
             }
         }
     }
 }
 #[test]
-fn modern_rows_draw_inset_separators_between_repositories() {
+fn rows_draw_inset_separators_only_when_paths_are_shown() {
     use crate::theme::{InterfaceStyle, ThemeChoice};
 
-    let ctx = Context::default();
-    crate::theme::install_fonts(&ctx);
-    let theme = ThemeChoice::Light;
-    let interface = InterfaceStyle::Modern;
-    theme.apply_style(&ctx, interface);
-    let palette = interface.palette(theme);
-    let first = crate::models::Repository {
-        name: "First".into(),
-        path: "/first".into(),
-    };
-    let second = crate::models::Repository {
-        name: "Second".into(),
-        path: "/second".into(),
-    };
-    let mut highlighted = None;
-    let mut requested = None;
-    let mut move_to = None;
-    let preferences = crate::repository::BookmarkPreferences::default();
-    let border = palette.border.gamma_multiply(0.6);
-    let mut output = ctx.run_ui(
-        RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(320.0, 160.0))),
-            ..Default::default()
-        },
-        |ui| {
-            let height = repository_row_height(ui, true);
-            repository_row(
-                ui,
-                0,
-                &first,
-                Some("main"),
-                Icon::Repository,
-                0,
-                false,
-                false,
-                None,
-                &mut highlighted,
-                palette,
-                &[],
-                &preferences,
-                &mut requested,
-                &mut move_to,
-                height,
-                &[],
-                true,
-            );
-            repository_row(
-                ui,
-                1,
-                &second,
-                Some("dev"),
-                Icon::Repository,
-                usize::MAX,
-                false,
-                false,
-                None,
-                &mut highlighted,
-                palette,
-                &[],
-                &preferences,
-                &mut requested,
-                &mut move_to,
-                height,
-                &[],
-                false,
-            );
-        },
-    );
-    output.textures_delta.clear();
-    let separators: Vec<_> = output
-        .shapes
-        .iter()
-        .filter_map(|shape| match &shape.shape {
-            eframe::egui::Shape::LineSegment { points, stroke }
-                if stroke.color == border && stroke.width == 1.0 =>
-            {
-                Some((points[0], points[1]))
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for interface in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
+            for show_path in [true, false] {
+                let ctx = Context::default();
+                crate::theme::install_fonts(&ctx);
+                theme.apply_style(&ctx, interface);
+                let palette = interface.palette(theme);
+                let first = crate::models::Repository {
+                    name: "First".into(),
+                    path: "/first".into(),
+                };
+                let second = crate::models::Repository {
+                    name: "Second".into(),
+                    path: "/second".into(),
+                };
+                let mut highlighted = None;
+                let mut requested = None;
+                let mut move_to = None;
+                let preferences = crate::repository::BookmarkPreferences::default();
+                let border = palette.border.gamma_multiply(0.6);
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(320.0, 160.0))),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let height = repository_row_height(ui, show_path);
+                        repository_row(
+                            ui,
+                            0,
+                            &first,
+                            Some("main"),
+                            Icon::Repository,
+                            0,
+                            false,
+                            false,
+                            None,
+                            &mut highlighted,
+                            palette,
+                            &[],
+                            &preferences,
+                            &mut requested,
+                            &mut move_to,
+                            height,
+                            &[],
+                            true,
+                            show_path,
+                        );
+                        repository_row(
+                            ui,
+                            1,
+                            &second,
+                            Some("dev"),
+                            Icon::Repository,
+                            usize::MAX,
+                            false,
+                            false,
+                            None,
+                            &mut highlighted,
+                            palette,
+                            &[],
+                            &preferences,
+                            &mut requested,
+                            &mut move_to,
+                            height,
+                            &[],
+                            false,
+                            show_path,
+                        );
+                    },
+                );
+                output.textures_delta.clear();
+                let separators: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        eframe::egui::Shape::LineSegment { points, stroke }
+                            if stroke.color == border && stroke.width == 1.0 =>
+                        {
+                            Some((points[0], points[1]))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if show_path {
+                    assert_eq!(
+                        separators.len(),
+                        1,
+                        "Expected one separator when paths are shown ({theme:?}, {interface:?})"
+                    );
+                    let (start, end) = separators[0];
+                    assert!((start.y - end.y).abs() < 0.01);
+                    assert!(start.x >= REPOSITORY_ROW_SEPARATOR_INSET - 0.5);
+                    assert!((end.x - start.x) > 200.0);
+                } else {
+                    assert!(
+                        separators.is_empty(),
+                        "Separators must be hidden when paths are off ({theme:?}, {interface:?})"
+                    );
+                }
             }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        separators.len(),
-        1,
-        "Expected one separator between two modern rows"
-    );
-    let (start, end) = separators[0];
-    assert!((start.y - end.y).abs() < 0.01);
-    assert!(start.x >= MODERN_REPOSITORY_ROW_SEPARATOR_INSET - 0.5);
-    assert!((end.x - start.x) > 200.0);
+        }
+    }
 }
 #[test]
 fn single_click_selects_and_double_click_requests_activation() {
@@ -508,6 +535,7 @@ fn single_click_selects_and_double_click_requests_activation() {
                         24.0,
                         &[],
                         false,
+                        false,
                     );
                 },
             );
@@ -518,5 +546,168 @@ fn single_click_selects_and_double_click_requests_activation() {
             }
         }
         assert_eq!(requested.as_deref(), Some(repository.path.as_str()));
+    }
+}
+#[test]
+fn repository_path_preference_controls_rows_and_shows_tooltip_on_elision() {
+    use crate::theme::{InterfaceStyle, ThemeChoice};
+
+    let short_path = "/repos/short";
+    let long_path =
+        "/Users/developer/workspaces/organization/very-long-nested-repository-directory";
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
+            for show_path in [true, false] {
+                let ctx = Context::default();
+                crate::theme::install_fonts(&ctx);
+                egui_extras::install_image_loaders(&ctx);
+                theme.apply_style(&ctx, style);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.settings.interface_style = style;
+                app.settings.preferences.show_repository_path = show_path;
+                app.repository_list.repositories = vec![
+                    crate::models::Repository {
+                        name: "Short".into(),
+                        path: short_path.into(),
+                    },
+                    crate::models::Repository {
+                        name: "Long".into(),
+                        path: long_path.into(),
+                    },
+                ];
+                app.repository_list.selected_repository = usize::MAX;
+
+                let mut time = 0.0_f64;
+                let mut render = |events: Vec<Event>, dt: f64| {
+                    time += dt;
+                    let mut output = ctx.run_ui(
+                        RawInput {
+                            screen_rect: Some(Rect::from_min_size(
+                                Pos2::ZERO,
+                                Vec2::new(1100.0, 700.0),
+                            )),
+                            time: Some(time),
+                            events,
+                            ..Default::default()
+                        },
+                        |ui| {
+                            ui.set_width(210.0);
+                            show(ui, &mut app);
+                        },
+                    );
+                    output.textures_delta.clear();
+                    output
+                };
+
+                let mut output = render(vec![], 0.1);
+                for _ in 0..2 {
+                    output = render(vec![], 0.1);
+                }
+                fn texts(out: &eframe::egui::FullOutput) -> Vec<&eframe::egui::epaint::TextShape> {
+                    out.shapes
+                        .iter()
+                        .filter_map(|shape| match &shape.shape {
+                            eframe::egui::Shape::Text(text) => Some(text),
+                            _ => None,
+                        })
+                        .collect()
+                }
+                let initial = texts(&output);
+                let short_name = initial
+                    .iter()
+                    .find(|t| t.galley.job.text == "Short")
+                    .expect("Short repository name");
+                let long_name = initial
+                    .iter()
+                    .find(|t| t.galley.job.text == "Long")
+                    .expect("Long repository name");
+                let short_hover = Pos2::new(short_name.pos.x + 4.0, short_name.pos.y + 4.0);
+                let long_hover = Pos2::new(long_name.pos.x + 4.0, long_name.pos.y + 4.0);
+
+                if show_path {
+                    let short_rendered = initial
+                        .iter()
+                        .find(|t| t.galley.job.text == short_path)
+                        .unwrap_or_else(|| {
+                            panic!("Expected visible short path ({theme:?}, {style:?})")
+                        });
+                    assert!(!short_rendered.galley.elided);
+                    let long_rendered = initial
+                        .iter()
+                        .find(|t| t.galley.job.text == long_path)
+                        .unwrap_or_else(|| {
+                            panic!("Expected visible long path ({theme:?}, {style:?})")
+                        });
+                    assert!(
+                        long_rendered.galley.elided,
+                        "Long path should elide at 210px width ({theme:?}, {style:?})"
+                    );
+                } else {
+                    assert!(
+                        !initial.iter().any(|t| t.galley.job.text == short_path),
+                        "Short path should be hidden when disabled ({theme:?}, {style:?})"
+                    );
+                    assert!(
+                        !initial.iter().any(|t| t.galley.job.text == long_path),
+                        "Long path should be hidden when disabled ({theme:?}, {style:?})"
+                    );
+                }
+
+                // Hovering the short row shows a tooltip only when paths are hidden.
+                render(vec![Event::PointerMoved(short_hover)], 0.1);
+                render(vec![], 1.0);
+                let hovered_short = render(vec![], 0.1);
+                let short_path_count = texts(&hovered_short)
+                    .iter()
+                    .filter(|t| t.galley.job.text == short_path)
+                    .count();
+                if show_path {
+                    assert_eq!(
+                        short_path_count, 1,
+                        "Non-elided path should not spawn a duplicate tooltip ({theme:?}, {style:?})"
+                    );
+                } else {
+                    assert_eq!(
+                        short_path_count, 1,
+                        "Hidden path should appear in row tooltip ({theme:?}, {style:?})"
+                    );
+                }
+
+                // Hovering the long row (and its truncated path line when shown) reveals the full path.
+                let hover_target = if show_path {
+                    let long_rendered = initial
+                        .iter()
+                        .find(|t| t.galley.job.text == long_path)
+                        .expect("long path");
+                    Pos2::new(long_rendered.pos.x + 8.0, long_rendered.pos.y + 4.0)
+                } else {
+                    long_hover
+                };
+                render(vec![Event::PointerMoved(hover_target)], 0.1);
+                render(vec![], 1.0);
+                let hovered_long = render(vec![], 0.1);
+                let long_path_matches: Vec<_> = texts(&hovered_long)
+                    .into_iter()
+                    .filter(|t| t.galley.job.text == long_path)
+                    .collect();
+                if show_path {
+                    assert_eq!(
+                        long_path_matches.len(),
+                        2,
+                        "Elided path should show full path tooltip on hover ({theme:?}, {style:?})"
+                    );
+                    assert!(
+                        long_path_matches.iter().any(|t| !t.galley.elided),
+                        "Tooltip for elided path must not be elided ({theme:?}, {style:?})"
+                    );
+                } else {
+                    assert_eq!(
+                        long_path_matches.len(),
+                        1,
+                        "Hidden long path should appear in row tooltip ({theme:?}, {style:?})"
+                    );
+                }
+            }
+        }
     }
 }

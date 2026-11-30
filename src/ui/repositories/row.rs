@@ -119,13 +119,13 @@ fn repository_name_line(
     );
 }
 
-/// Gap between the repository name and the path line in the Modern list.
-const MODERN_REPOSITORY_PATH_GAP: f32 = 1.0;
+/// Gap between the repository name and the path line when repository paths are shown.
+const REPOSITORY_PATH_GAP: f32 = 1.0;
 
-/// Horizontal inset for Modern list row separators (matches row outset).
-pub(super) const MODERN_REPOSITORY_ROW_SEPARATOR_INSET: f32 = 8.0;
-/// Vertical gap between rows; the separator sits on its center line.
-pub(super) const MODERN_REPOSITORY_SEPARATOR_GAP: f32 = 9.0;
+/// Horizontal inset for two-line repository row separators (matches row outset).
+pub(super) const REPOSITORY_ROW_SEPARATOR_INSET: f32 = 8.0;
+/// Vertical gap between rows when paths are shown; the separator sits on its center line.
+pub(super) const REPOSITORY_SEPARATOR_GAP: f32 = 9.0;
 
 pub(super) fn repository_row_separator(
     ui: &Ui,
@@ -135,8 +135,8 @@ pub(super) fn repository_row_separator(
     let y = gap.center().y;
     ui.painter().line_segment(
         [
-            eframe::egui::pos2(gap.left() + MODERN_REPOSITORY_ROW_SEPARATOR_INSET, y),
-            eframe::egui::pos2(gap.right() - MODERN_REPOSITORY_ROW_SEPARATOR_INSET, y),
+            eframe::egui::pos2(gap.left() + REPOSITORY_ROW_SEPARATOR_INSET, y),
+            eframe::egui::pos2(gap.right() - REPOSITORY_ROW_SEPARATOR_INSET, y),
         ],
         (1.0, palette.border.gamma_multiply(0.6)),
     );
@@ -157,8 +157,6 @@ pub(super) fn inactive_repository_icon_color(
     )
 }
 
-/// Classic rows are a single line. Modern rows stack the path under the name
-/// and stay only as tall as those two lines, plus the row inset.
 pub(super) fn repository_icon(
     ui: &mut Ui,
     icon: Icon,
@@ -183,17 +181,24 @@ pub(super) fn repository_icon(
     response
 }
 
-pub(super) fn repository_row_height(ui: &Ui, modern: bool) -> f32 {
-    if !modern {
+fn repository_path_font(ui: &Ui) -> eframe::egui::FontId {
+    let mut font = TextStyle::Body.resolve(ui.style());
+    font.size = (font.size - 2.0).max(1.0);
+    font
+}
+
+/// Compact rows are a single line. When `show_path` is enabled, rows stack the
+/// path under the name and stay only as tall as those two lines, plus the row inset.
+pub(super) fn repository_row_height(ui: &Ui, show_path: bool) -> f32 {
+    if !show_path {
         return 24.0;
     }
     let name_height = ui.text_style_height(&TextStyle::Body);
-    let mut path_font = TextStyle::Body.resolve(ui.style());
-    path_font.size = (path_font.size - 2.0).max(1.0);
+    let path_font = repository_path_font(ui);
     let path_height = ui.fonts_mut(|fonts| fonts.row_height(&path_font));
     // `selectable_row_with_outset` insets the content by 1px on each side.
     // One more pixel above and below keeps the glyphs off the selection edge.
-    (name_height + MODERN_REPOSITORY_PATH_GAP + path_height + 4.0).ceil()
+    (name_height + REPOSITORY_PATH_GAP + path_height + 4.0).ceil()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -216,6 +221,7 @@ pub(super) fn repository_row(
     height: f32,
     enabled: &[MenuAction],
     draw_separator: bool,
+    show_path: bool,
 ) -> Option<RepositoryAction> {
     repository_row_in_section(
         ui,
@@ -236,6 +242,7 @@ pub(super) fn repository_row(
         height,
         enabled,
         draw_separator,
+        show_path,
         false,
     )
 }
@@ -260,6 +267,7 @@ pub(super) fn repository_row_in_section(
     height: f32,
     enabled: &[MenuAction],
     draw_separator: bool,
+    show_path: bool,
     in_favorites: bool,
 ) -> Option<RepositoryAction> {
     let active = selected == index;
@@ -272,7 +280,6 @@ pub(super) fn repository_row_in_section(
         .get(&repository.path)
         .map(String::as_str)
         .unwrap_or(repository.name.as_str());
-    let modern = palette.panel_radius > 0;
     let selected_row = highlighted.as_deref().map_or(active, |path| {
         crate::repository::same_path(path, &repository.path)
     });
@@ -284,6 +291,7 @@ pub(super) fn repository_row_in_section(
         } else {
             inactive_repository_icon_color(palette)
         };
+    let mut path_elided = false;
     let response = crate::ui::controls::selectable_row_with_outset(
         ui,
         selected_row,
@@ -291,8 +299,8 @@ pub(super) fn repository_row_in_section(
         8.0,
         eframe::egui::Sense::click_and_drag(),
         |ui| {
-            if modern {
-                ui.spacing_mut().item_spacing.y = MODERN_REPOSITORY_PATH_GAP;
+            if show_path {
+                ui.spacing_mut().item_spacing.y = REPOSITORY_PATH_GAP;
             }
             let icon_response = repository_icon(ui, icon, icon_color);
             if active && conflicted {
@@ -328,9 +336,8 @@ pub(super) fn repository_row_in_section(
                 .x;
             let width = (ui.available_width() - suffix_width - 4.0).max(20.0);
             let name_height = ui.text_style_height(&TextStyle::Body);
-            let mut path_font = TextStyle::Body.resolve(ui.style());
-            path_font.size -= 2.0;
-            let text_height = if modern {
+            let path_font = repository_path_font(ui);
+            let text_height = if show_path {
                 name_height
                     + ui.spacing().item_spacing.y
                     + ui.fonts_mut(|f| f.row_height(&path_font))
@@ -339,7 +346,7 @@ pub(super) fn repository_row_in_section(
             };
             ui.allocate_ui_with_layout(
                 eframe::egui::vec2(width, text_height),
-                if modern {
+                if show_path {
                     Layout::top_down(Align::Min)
                 } else {
                     Layout::left_to_right(Align::Center).with_main_align(Align::Min)
@@ -353,8 +360,7 @@ pub(super) fn repository_row_in_section(
                     })
                     .halign(Align::Min)
                     .truncate()
-                    .show_tooltip_when_elided(false)
-                    .sense(eframe::egui::Sense::hover());
+                    .show_tooltip_when_elided(false);
                     repository_name_line(
                         ui,
                         name,
@@ -362,13 +368,23 @@ pub(super) fn repository_row_in_section(
                         favorite && !(active && merging),
                         active && merging,
                         palette,
-                        if modern {
+                        if show_path {
                             name_height
                         } else {
                             ui.available_height()
                         },
                     );
-                    if modern {
+                    if show_path {
+                        let full_path_width = ui
+                            .painter()
+                            .layout_no_wrap(
+                                repository.path.clone(),
+                                path_font.clone(),
+                                palette.muted,
+                            )
+                            .size()
+                            .x;
+                        path_elided = full_path_width > ui.available_width();
                         ui.add(
                             eframe::egui::Label::new(
                                 RichText::new(&repository.path)
@@ -389,16 +405,19 @@ pub(super) fn repository_row_in_section(
             }
         },
     );
-    if modern && draw_separator {
+    if show_path && draw_separator {
         let (gap, _) = ui.allocate_exact_size(
-            eframe::egui::Vec2::new(ui.available_width(), MODERN_REPOSITORY_SEPARATOR_GAP),
+            eframe::egui::Vec2::new(ui.available_width(), REPOSITORY_SEPARATOR_GAP),
             eframe::egui::Sense::hover(),
         );
         repository_row_separator(ui, gap, palette);
     }
-    let response = if palette.panel_radius > 0 {
-        // Modern rows already display the path below the repository name.
-        response
+    let response = if show_path {
+        if path_elided {
+            response.help_text(repository.path.clone())
+        } else {
+            response
+        }
     } else {
         response.help_text(if active {
             format!(

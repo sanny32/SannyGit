@@ -207,7 +207,7 @@ fn brand_caption(ui: &mut Ui, palette: Palette) {
     }
     ui.label(title);
     ui.label(
-        RichText::new("A simple Git client")
+        RichText::new(crate::branding::APP_TAGLINE)
             .size(ABOUT_CAPTION_FONT_SIZE)
             .color(palette.muted),
     );
@@ -250,6 +250,7 @@ mod tests {
                     let mut details = 0;
                     let mut wrapped = Vec::new();
                     let mut last_detail_bottom = 0.0_f32;
+                    let mut tagline = false;
                     let mut copyright = None;
                     let mut ok = None;
                     let mut output = ctx.run_ui(
@@ -275,6 +276,7 @@ mod tests {
                         if let egui::epaint::Shape::Text(text) = &shape.shape {
                             let rect = text.galley.rect.translate(text.pos.to_vec2());
                             match text.galley.job.text.as_str() {
+                                crate::branding::APP_TAGLINE => tagline = true,
                                 COPYRIGHT => copyright = Some(rect),
                                 "OK" => ok = Some(rect),
                                 _ => {}
@@ -308,6 +310,7 @@ mod tests {
                         "About body should use the text field background ({theme:?}, {style:?})"
                     );
                     assert!(wrapped.is_empty(), "Wrapped About detail(s): {wrapped:?}");
+                    assert!(tagline, "About tagline missing ({theme:?}, {style:?})");
                     assert_eq!(details, 5);
                     let copyright = copyright.expect("About copyright");
                     let ok = ok.expect("About OK button");

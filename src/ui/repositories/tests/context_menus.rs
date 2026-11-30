@@ -49,6 +49,7 @@ fn context_menu_targets_the_clicked_repository_without_activating_it() {
                             24.0,
                             &[MenuAction::NewWindow, MenuAction::Push],
                             false,
+                            false,
                         );
                     },
                 );
@@ -178,6 +179,7 @@ fn context_menu_open_in_terminal_targets_clicked_repository_in_both_themes() {
                             &mut move_to,
                             24.0,
                             &enabled,
+                            false,
                             false,
                         );
                     },
