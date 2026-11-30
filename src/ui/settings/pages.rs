@@ -272,19 +272,35 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 });
                 if let Some(path) = logging::path() {
                     let display = path.to_string_lossy().into_owned();
-                    egui::Sides::new().shrink_left().show(
-                        ui,
-                        |ui| {
-                            label(ui, "Log file:");
-                            ui.add(Label::new(display.as_str()).truncate())
-                                .help_text(&display);
-                        },
-                        |ui| {
-                            if icons::button(ui, Icon::ExternalLink, "Open log file").clicked() {
-                                app.open_log_file(path);
-                            }
-                        },
-                    );
+                    ui.horizontal(|ui| {
+                        label(ui, "Log file:");
+                        let max_path_width = (ui.available_width()
+                            - icons::BUTTON_SIZE
+                            - ui.spacing().item_spacing.x)
+                            .max(0.0);
+                        let natural_width = ui
+                            .painter()
+                            .layout_no_wrap(
+                                display.clone(),
+                                egui::TextStyle::Body.resolve(ui.style()),
+                                palette.text,
+                            )
+                            .size()
+                            .x
+                            .ceil()
+                            + 1.0;
+                        ui.allocate_ui_with_layout(
+                            egui::Vec2::new(natural_width.min(max_path_width), icons::BUTTON_SIZE),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.add(Label::new(display.as_str()).truncate())
+                                    .help_text(&display);
+                            },
+                        );
+                        if icons::button(ui, Icon::ExternalLink, "Open log file").clicked() {
+                            app.open_log_file(path);
+                        }
+                    });
                 }
             });
         }

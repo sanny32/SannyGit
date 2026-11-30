@@ -66,6 +66,10 @@ fn logging_path_shares_a_row_with_its_label_and_open_button() {
             assert!((file.center().y - path.center().y).abs() < 2.0);
             assert!((path.center().y - open.center().y).abs() < 2.0);
             assert!(file.right() < path.left() && path.right() < open.left());
+            assert!(
+                open.left() - path.right() < 16.0,
+                "Open button {open:?} should sit right after path {path:?}"
+            );
             assert!(open.right() < size.x);
         }
     }
