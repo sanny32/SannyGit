@@ -128,12 +128,14 @@ impl std::fmt::Debug for CommandOutput {
 pub(crate) struct GitContext {
     executable: String,
     cancel: Option<Arc<AtomicBool>>,
+    operation: Option<logging::OperationContext>,
 }
 
 impl GitContext {
     pub(crate) fn new(executable: String) -> Self {
         Self {
             cancel: None,
+            operation: None,
             executable: if executable.is_empty() {
                 "git".into()
             } else {
@@ -144,6 +146,11 @@ impl GitContext {
 
     pub(crate) fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {
         self.cancel = Some(cancel);
+        self
+    }
+
+    pub(crate) fn with_operation(mut self, operation: logging::OperationContext) -> Self {
+        self.operation = Some(operation);
         self
     }
 }

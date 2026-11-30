@@ -161,6 +161,78 @@ impl OperationKind {
             Self::LinesDiscarded => "Lines discarded",
         }
     }
+    pub(super) fn code(self) -> &'static str {
+        match self {
+            Self::BranchRenamed => "branch_renamed",
+            Self::FileRenamed => "file_renamed",
+            Self::TagCreatedAndPushed => "tag_created_and_pushed",
+            Self::TagCreated => "tag_created",
+            Self::RefSwitched => "ref_switched",
+            Self::Checkout => "checkout",
+            Self::BranchCreatedAndSwitched => "branch_created_and_switched",
+            Self::BranchCreated => "branch_created",
+            Self::CommitAmended => "commit_amended",
+            Self::CommitCreated => "commit_created",
+            Self::BranchDeleted => "branch_deleted",
+            Self::TagDeleted => "tag_deleted",
+            Self::TagPushed => "tag_pushed",
+            Self::RemoteBranchPushed => "remote_branch_pushed",
+            Self::RemoteBranchDeleted => "remote_branch_deleted",
+            Self::LocalBranchPushed => "local_branch_pushed",
+            Self::CommitsPushed => "commits_pushed",
+            Self::TrackingUpdated => "tracking_updated",
+            Self::TrackingStopped => "tracking_stopped",
+            Self::Reset => "reset",
+            Self::RemoteConfigurationUpdated => "remote_configuration_updated",
+            Self::FileRestored => "file_restored",
+            Self::UntrackedDeleted => "untracked_deleted",
+            Self::FilesDiscarded => "files_discarded",
+            Self::FilesRemoved => "files_removed",
+            Self::MergeChangesDiscarded => "merge_changes_discarded",
+            Self::Merge => "merge",
+            Self::MergeConflicted => "merge_conflicted",
+            Self::MergeReady => "merge_ready",
+            Self::Rebase => "rebase",
+            Self::SquashMerge => "squash_merge",
+            Self::FastForwardMerge => "fast_forward_merge",
+            Self::FileStaged => "file_staged",
+            Self::IndexUpdated => "index_updated",
+            Self::StashSaved => "stash_saved",
+            Self::StashApplied => "stash_applied",
+            Self::StashPopped => "stash_popped",
+            Self::StashDropped => "stash_dropped",
+            Self::StashRenamed => "stash_renamed",
+            Self::Push => "push",
+            Self::Sync => "sync",
+            Self::Fetch => "fetch",
+            Self::Pull => "pull",
+            Self::IgnoreUpdated => "ignore_updated",
+            Self::ConflictResolved => "conflict_resolved",
+            Self::ConflictRecreated => "conflict_recreated",
+            Self::CherryPickFailed => "cherry_pick_failed",
+            Self::RevertFailed => "revert_failed",
+            Self::CherryPickConflicted => "cherry_pick_conflicted",
+            Self::CherryPick => "cherry_pick",
+            Self::RevertConflicted => "revert_conflicted",
+            Self::Revert => "revert",
+            Self::CherryPickAborted => "cherry_pick_aborted",
+            Self::RevertAborted => "revert_aborted",
+            Self::RebaseAborted => "rebase_aborted",
+            Self::MergeAborted => "merge_aborted",
+            Self::SequenceConflicted => "sequence_conflicted",
+            Self::RebaseFailed => "rebase_failed",
+            Self::Complete => "complete",
+            Self::CherryPickSkipped => "cherry_pick_skipped",
+            Self::RevertSkipped => "revert_skipped",
+            Self::RebaseSkipped => "rebase_skipped",
+            Self::HunkStaged => "hunk_staged",
+            Self::LinesStaged => "lines_staged",
+            Self::HunkUnstaged => "hunk_unstaged",
+            Self::LinesUnstaged => "lines_unstaged",
+            Self::HunkDiscarded => "hunk_discarded",
+            Self::LinesDiscarded => "lines_discarded",
+        }
+    }
 }
 
 impl From<crate::remotes::Operation> for OperationKind {
@@ -187,6 +259,7 @@ impl super::SannyGitApp {
         success: OperationKind,
         outcome: Result<(), String>,
         snapshot: Result<crate::git::Snapshot, String>,
+        duration_ms: Option<u128>,
     ) {
         use std::sync::atomic::Ordering;
 
@@ -213,8 +286,45 @@ impl super::SannyGitApp {
                 | OperationKind::MergeChangesDiscarded
         );
         let operation_succeeded = outcome.is_ok();
-        if operation_succeeded {
-            crate::logging::record(crate::logging::Level::Info, format_args!("{success}"));
+        let cancellation_requested = self
+            .manager
+            .cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
+        {
+            let mut event = if operation_succeeded {
+                crate::logging::Event::new(
+                    crate::logging::Level::Info,
+                    crate::logging::Category::Job,
+                    "job.finished",
+                )
+                .outcome(crate::logging::Outcome::Ok)
+                .detail(success.message())
+            } else {
+                let err_summary = outcome
+                    .as_ref()
+                    .err()
+                    .and_then(|err| err.lines().next())
+                    .unwrap_or("Operation failed");
+                crate::logging::Event::new(
+                    crate::logging::Level::Error,
+                    crate::logging::Category::Job,
+                    "job.failed",
+                )
+                .outcome(if cancellation_requested {
+                    crate::logging::Outcome::Cancelled
+                } else {
+                    crate::logging::Outcome::Err
+                })
+                .detail(err_summary)
+            }
+            .repo_opt(self.current_repo_path())
+            .branch_opt(self.current_branch_name())
+            .field("action", success.code());
+            if let Some(ms) = duration_ms {
+                event = event.duration_ms(ms);
+            }
+            crate::logging::emit(event);
         }
         if matches!(
             success,
@@ -243,11 +353,6 @@ impl super::SannyGitApp {
         }
         let hidden_remote = matches!(success, OperationKind::Push | OperationKind::Sync)
             && self.remote_confirmation_hidden();
-        let cancellation_requested = self
-            .manager
-            .cancel
-            .as_ref()
-            .is_some_and(|cancel| cancel.load(Ordering::Relaxed));
         if matches!(
             success,
             OperationKind::Fetch | OperationKind::Pull | OperationKind::Push | OperationKind::Sync

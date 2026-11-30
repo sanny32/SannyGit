@@ -80,6 +80,47 @@ impl SannyGitApp {
         started
     }
 
+    pub(super) fn current_repo_path(&self) -> Option<&str> {
+        self.repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|repository| repository.path.as_str())
+    }
+
+    pub(super) fn current_branch_name(&self) -> Option<&str> {
+        let branch = self.branches.current_branch.trim();
+        (!branch.is_empty()).then_some(branch)
+    }
+
+    pub(super) fn new_operation_context(&self) -> crate::logging::OperationContext {
+        crate::logging::OperationContext::new(
+            self.current_repo_path().map(str::to_owned),
+            self.current_branch_name().map(str::to_owned),
+        )
+    }
+
+    pub(super) fn active_or_new_operation_context(&self) -> crate::logging::OperationContext {
+        crate::logging::current_operation().unwrap_or_else(|| self.new_operation_context())
+    }
+
+    pub(super) fn timed_event<'a>(
+        &'a self,
+        level: crate::logging::Level,
+        category: crate::logging::Category,
+        name: &'static str,
+        outcome: crate::logging::Outcome,
+        duration_ms: Option<u128>,
+    ) -> crate::logging::Event<'a> {
+        let mut event = crate::logging::Event::new(level, category, name)
+            .repo_opt(self.current_repo_path())
+            .branch_opt(self.current_branch_name())
+            .outcome(outcome);
+        if let Some(ms) = duration_ms {
+            event = event.duration_ms(ms);
+        }
+        event
+    }
+
     pub(super) fn start_worker(
         &mut self,
         job: impl FnOnce(&GitContext) -> WorkerResult + Send + 'static,
@@ -104,19 +145,49 @@ impl SannyGitApp {
             self.manager.cancel = None;
         }
         drop(previous);
+        let operation = self.active_or_new_operation_context();
+        crate::logging::emit(
+            crate::logging::Event::new(
+                crate::logging::Level::Debug,
+                crate::logging::Category::Job,
+                "job.started",
+            )
+            .context(&operation)
+            .detail(&self.workspace.status),
+        );
+        let worker_operation = operation.clone();
         let git_context =
-            crate::git::GitContext::new(self.settings.preferences.git_executable.clone());
+            crate::git::GitContext::new(self.settings.preferences.git_executable.clone())
+                .with_operation(operation.clone());
         match TaskHandle::spawn(
             "sannygit-worker",
             self.tasks.index_repaint.clone(),
             self.manager.cancel.clone(),
-            move |cancel| job(&git_context.with_cancel(cancel)),
+            move |cancel| {
+                let _scope = crate::logging::enter_operation(worker_operation);
+                job(&git_context.with_cancel(cancel))
+            },
         ) {
             Ok(worker) => {
                 self.tasks.worker = Some(worker);
+                self.tasks.worker_operation = Some(super::state::ActiveOperation {
+                    context: operation,
+                    started: std::time::Instant::now(),
+                });
                 true
             }
             Err(error) => {
+                self.tasks.worker_operation = None;
+                crate::logging::emit(
+                    crate::logging::Event::new(
+                        crate::logging::Level::Error,
+                        crate::logging::Category::Job,
+                        "job.start_failed",
+                    )
+                    .context(&operation)
+                    .outcome(crate::logging::Outcome::StartFailed)
+                    .detail(error.to_string()),
+                );
                 self.workspace.error = Some(format!("Cannot start background worker: {error}"));
                 self.workspace.status = "Operation failed".into();
                 false
@@ -138,13 +209,20 @@ impl SannyGitApp {
         cancel: Option<Arc<AtomicBool>>,
         job: impl FnOnce(&GitContext) -> T + Send + 'static,
     ) -> Result<TaskHandle<T>, String> {
-        let git_context =
+        let operation = crate::logging::current_operation();
+        let mut git_context =
             crate::git::GitContext::new(self.settings.preferences.git_executable.clone());
+        if let Some(op) = operation.clone() {
+            git_context = git_context.with_operation(op);
+        }
         TaskHandle::spawn(
             "sannygit-view",
             repaint.or_else(|| self.tasks.index_repaint.clone()),
             cancel,
-            move |cancel| job(&git_context.with_cancel(cancel)),
+            move |cancel| {
+                let _scope = operation.map(crate::logging::enter_operation);
+                job(&git_context.with_cancel(cancel))
+            },
         )
         .map_err(|error| format!("Cannot start background reader: {error}"))
     }

@@ -278,21 +278,59 @@ pub(super) fn execute(
     let started = Instant::now();
     let result = execute_command(git, path, args, input, timeout, cancel, mode, operation);
     let milliseconds = started.elapsed().as_millis();
+    let repo_text = path.to_string_lossy();
+    let argv = diagnostics::argv_summary(args);
+    let op_context = git.operation.clone().or_else(logging::current_operation);
     match &result {
-        Ok(output) => logging::record(
-            Level::Debug,
-            format_args!(
-                "Git {operation} finished in {milliseconds} ms (exit code {:?})",
-                output.status.code()
-            ),
-        ),
-        Err(error) => logging::record(
-            Level::Debug,
-            format_args!(
-                "Git {operation} failed in {milliseconds} ms ({:?}, exit code {:?})",
-                error.kind, error.exit_code
-            ),
-        ),
+        Ok(output) => {
+            let mut event = logging::Event::new(Level::Debug, logging::Category::Git, "git.exec")
+                .repo(repo_text.as_ref())
+                .duration_ms(milliseconds)
+                .outcome(logging::Outcome::Ok)
+                .field("cmd", operation)
+                .field("argv", argv);
+            if let Some(ctx) = op_context.as_ref() {
+                event = event.context(ctx);
+            }
+            if let Some(code) = output.status.code() {
+                event = event.field("exit", code);
+            }
+            logging::emit(event);
+        }
+        Err(error) => {
+            let level = match error.kind {
+                FailureKind::Start
+                | FailureKind::TimedOut
+                | FailureKind::OutputLimit
+                | FailureKind::Worker => Level::Warn,
+                FailureKind::Exit | FailureKind::Cancelled | FailureKind::Io => Level::Debug,
+            };
+            let outcome = match error.kind {
+                FailureKind::Start => logging::Outcome::StartFailed,
+                FailureKind::Io => logging::Outcome::IoError,
+                FailureKind::Worker => logging::Outcome::WorkerError,
+                FailureKind::Exit => logging::Outcome::Err,
+                FailureKind::Cancelled => logging::Outcome::Cancelled,
+                FailureKind::TimedOut => logging::Outcome::TimedOut,
+                FailureKind::OutputLimit => logging::Outcome::OutputLimit,
+            };
+            let mut event = logging::Event::new(level, logging::Category::Git, "git.exec")
+                .repo(repo_text.as_ref())
+                .duration_ms(milliseconds)
+                .outcome(outcome)
+                .field("cmd", operation)
+                .field("argv", argv);
+            if let Some(ctx) = op_context.as_ref() {
+                event = event.context(ctx);
+            }
+            if let Some(code) = error.exit_code {
+                event = event.field("exit", code);
+            }
+            if let Some(diagnostic) = error.log_diagnostic() {
+                event = event.field("stderr", diagnostic);
+            }
+            logging::emit(event);
+        }
     }
     result
 }

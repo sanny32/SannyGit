@@ -1,6 +1,6 @@
 //! Apply settings and credential changes independently of rendering.
 use super::{SannyGitApp, SettingsPage};
-use crate::logging::{self, Level};
+use crate::logging::{self, Category, Event, Level, Outcome};
 
 #[derive(Debug)]
 pub(crate) enum SettingsError {
@@ -10,6 +10,13 @@ pub(crate) enum SettingsError {
 
 impl SannyGitApp {
     pub(crate) fn apply_settings(&mut self) -> Result<(), SettingsError> {
+        let operation = self.active_or_new_operation_context();
+        let _scope = logging::enter_operation(operation.clone());
+        let scope_label = if self.settings.settings_window.llm_repository.is_some() {
+            "repository"
+        } else {
+            "application"
+        };
         if let Some(path) = &self.settings.settings_window.llm_repository {
             self.settings
                 .settings_window
@@ -64,9 +71,11 @@ impl SannyGitApp {
             let log_level = self.settings.settings_window.preferences.log_level;
             if log_level != self.settings.preferences.log_level {
                 logging::configure(log_level).map_err(SettingsError::Logging)?;
-                logging::record(
-                    Level::Info,
-                    format_args!("Log level set to {}", log_level.label()),
+                logging::emit(
+                    Event::new(Level::Info, Category::Ui, "settings.log_level")
+                        .context(&operation)
+                        .outcome(Outcome::Ok)
+                        .field("level", log_level.tag()),
                 );
             }
             self.settings.theme = self.settings.settings_window.theme;
@@ -89,18 +98,40 @@ impl SannyGitApp {
                 SannyGitApp::strip_repository_connection_mode(config, &self.settings.llm_config);
             }
         }
+        logging::emit(
+            Event::new(Level::Info, Category::Ui, "settings.applied")
+                .context(&operation)
+                .outcome(Outcome::Ok)
+                .field("scope", scope_label),
+        );
         Ok(())
     }
 
     pub(crate) fn report_settings_error(&mut self, error: SettingsError) {
-        let error = match error {
-            SettingsError::Credential(error) => error,
+        let (kind, error) = match error {
+            SettingsError::Credential(error) => ("credential", error),
             SettingsError::Logging(error) => {
+                logging::emit(
+                    Event::new(Level::Error, Category::Ui, "settings.apply_failed")
+                        .repo_opt(self.current_repo_path())
+                        .branch_opt(self.current_branch_name())
+                        .outcome(Outcome::Err)
+                        .field("kind", "logging")
+                        .detail(&error),
+                );
                 self.settings.settings_window.page = SettingsPage::Logging;
                 self.workspace.error = Some(error);
                 return;
             }
         };
+        logging::emit(
+            Event::new(Level::Error, Category::Ui, "settings.apply_failed")
+                .repo_opt(self.current_repo_path())
+                .branch_opt(self.current_branch_name())
+                .outcome(Outcome::Err)
+                .field("kind", kind)
+                .detail(&error),
+        );
         self.settings.settings_window.page = SettingsPage::Llm;
         let draft = match self.settings.settings_window.llm_repository.as_deref() {
             Some(path) => self.settings.settings_window.llm_repositories.get_mut(path),
@@ -109,5 +140,16 @@ impl SannyGitApp {
         if let Some(draft) = draft {
             draft.secret_error = Some(error);
         }
+    }
+
+    pub fn open_log_file(&mut self, path: std::path::PathBuf) {
+        let context = self.new_operation_context();
+        let _scope = logging::enter_operation(context.clone());
+        logging::emit(
+            logging::Event::new(logging::Level::Info, logging::Category::Ui, "ui.action")
+                .context(&context)
+                .field("action", "settings.open_log_file"),
+        );
+        self.run_repository_job(crate::app::repositories::Job::OpenFile(path));
     }
 }

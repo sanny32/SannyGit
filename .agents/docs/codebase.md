@@ -71,9 +71,15 @@ Read the linked rules before non-trivial edits:
 - `Cargo.toml` may patch `eframe` and `winit` from git. See `docs/BACKLOG.md`
   before upgrading those crates; validate patch removal only when the task
   explicitly covers it.
-- Prefer `logging::record` and existing `git::diagnostics` when extending error
-  paths. Align with structured logging goals in `docs/BACKLOG.md` when touching
-  support-heavy flows.
+- Emit structured events through `logging::emit(logging::Event::new(...))` with
+  stable `Category` (`app`, `ui`, `job`, `git`, `persistence`, `llm`), event
+  names, and `Outcome`. Correlate multi-thread work with
+  `logging::enter_operation` / `GitContext::with_operation`.
+- `sannygit.log` (and rotated `sannygit.log.1`) uses single-line logfmt fields
+  (`cat=`, `event=`, `op=`, `repo=`, `branch=`, `duration_ms=`, `outcome=`).
+  Filter by `op=op-N` to trace a user action through worker threads and Git
+  commands. Never log passwords, tokens, API keys, raw URLs, or unredacted
+  stderr.
 
 ## Platform code
 

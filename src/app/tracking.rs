@@ -150,8 +150,19 @@ impl Monitor {
                         // the inexpensive local counts.
                         self.next_read = Instant::now();
                     }
-                    if error.is_some() {
-                        logging::record(Level::Warn, format_args!("Automatic fetch failed"));
+                    if let Some(err) = error.as_deref() {
+                        let repo = self.root.as_ref().map(|p| p.to_string_lossy());
+                        logging::emit(
+                            logging::Event::new(
+                                Level::Warn,
+                                logging::Category::Job,
+                                "tracking.auto_fetch_failed",
+                            )
+                            .repo_opt(repo.as_deref())
+                            .branch_opt(self.status.as_ref().map(|status| status.branch.as_str()))
+                            .outcome(logging::Outcome::Err)
+                            .detail(err.lines().next().unwrap_or(err)),
+                        );
                         self.error = error;
                     }
                     if fetched {

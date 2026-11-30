@@ -389,9 +389,15 @@ pub fn get_value<T: DeserializeOwned>(storage: &dyn eframe::Storage, key: &str) 
 pub fn set_value<T: Serialize>(storage: &mut dyn eframe::Storage, key: &str, value: &T) {
     match serde_json::to_string(value) {
         Ok(string) => storage.set_string(key, string),
-        Err(error) => crate::logging::record(
-            crate::logging::Level::Error,
-            format_args!("Failed to encode JSON for {key}: {error}"),
+        Err(error) => crate::logging::emit(
+            crate::logging::Event::new(
+                crate::logging::Level::Error,
+                crate::logging::Category::Persistence,
+                "persistence.encode_failed",
+            )
+            .outcome(crate::logging::Outcome::Err)
+            .field("key", key)
+            .detail(error.to_string()),
         ),
     }
 }

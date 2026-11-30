@@ -151,14 +151,32 @@ impl SannyGitApp {
         }
         if let Some(error) = persistence_error {
             app.settings.persistence_load_failed = true;
-            logging::record(logging::Level::Error, format_args!("{error}"));
+            logging::emit(
+                logging::Event::new(
+                    logging::Level::Error,
+                    logging::Category::Persistence,
+                    "persistence.load_failed",
+                )
+                .outcome(logging::Outcome::Err)
+                .detail(&error),
+            );
             app.workspace.error_dialogs.pending.push_back(format!(
                 "{error}\nSettings will not be saved in this session to preserve the existing files. Repair the settings file and restart SannyGit."
             ));
         }
-        logging::record(
-            logging::Level::Info,
-            format_args!("SannyGit {} started", env!("CARGO_PKG_VERSION")),
+        logging::emit(
+            logging::Event::new(logging::Level::Info, logging::Category::App, "app.started")
+                .outcome(logging::Outcome::Ok)
+                .field("version", env!("CARGO_PKG_VERSION"))
+                .field("prefs_version", crate::preferences::SCHEMA_VERSION)
+                .field("os", std::env::consts::OS)
+                .field("arch", std::env::consts::ARCH)
+                .field("lang", app.settings.preferences.language.locale())
+                .field("theme", format!("{theme:?}"))
+                .field("style", format!("{interface_style:?}"))
+                .field("log_level", app.settings.preferences.log_level.tag())
+                .field("auto_fetch", saved.auto_fetch)
+                .field("repos", saved.repository_paths.len()),
         );
         app.dialogs.welcome_pending = app.settings.preferences.show_welcome;
         app.settings.interface_style = interface_style;

@@ -1,4 +1,4 @@
-﻿# Source Map
+# Source Map
 | Path | Purpose |
 | --- | --- |
 | `src/main.rs` | Entry point, native window options, module declarations |
@@ -14,6 +14,7 @@
 | `src/remotes.rs`, `src/tracking.rs` | Fetch/pull/push, selected-tag push and upstream tracking |
 | `src/remote_config.rs`, `src/app/ref_management.rs`, `src/ui/ref_management.rs` | Local remote configuration, reviewed branch deletion and tag-push dialogs |
 | `src/preferences.rs`, `src/persistence.rs`, `src/llm.rs` | User settings (JSON on disk), commit-message generation and credential access |
+| `src/logging.rs`, `src/logging/` | Structured event logging, cross-thread operation correlation, and redaction |
 | `src/diff.rs` | Unified diff parser and its unit tests |
 | `src/theme.rs` | Light and dark themes, palettes, typography, theme storage key |
 | `src/ui/mod.rs` | Panel layout and sizing |

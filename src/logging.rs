@@ -1,16 +1,28 @@
-use chrono::{SecondsFormat, Utc};
+//! Structured, correlation-aware application logging with bounded rotation.
+mod format;
+
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::RefCell,
     fmt,
     fs::{self, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread::{self, JoinHandle},
 };
 
 const MAX_FILE_SIZE: u64 = 5 * 1024 * 1024;
 static LOGGER: Mutex<Option<Logger>> = Mutex::new(None);
+static NEXT_OPERATION_ID: AtomicU64 = AtomicU64::new(1);
+
+thread_local! {
+    static CURRENT_OPERATION: RefCell<Option<OperationContext>> = const { RefCell::new(None) };
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 pub enum Level {
@@ -35,8 +47,201 @@ impl Level {
         }
     }
 
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Off => "OFF",
+            Self::Error => "ERROR",
+            Self::Warn => "WARN",
+            Self::Info => "INFO",
+            Self::Debug => "DEBUG",
+        }
+    }
+
     fn records(self, event: Self) -> bool {
         event != Self::Off && event <= self
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    App,
+    Ui,
+    Job,
+    Git,
+    Persistence,
+    Llm,
+}
+
+impl Category {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::App => "app",
+            Self::Ui => "ui",
+            Self::Job => "job",
+            Self::Git => "git",
+            Self::Persistence => "persistence",
+            Self::Llm => "llm",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Ok,
+    Err,
+    Cancelled,
+    TimedOut,
+    StartFailed,
+    OutputLimit,
+    IoError,
+    WorkerError,
+}
+
+impl Outcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Err => "err",
+            Self::Cancelled => "cancelled",
+            Self::TimedOut => "timed_out",
+            Self::StartFailed => "start_failed",
+            Self::OutputLimit => "output_limit",
+            Self::IoError => "io_error",
+            Self::WorkerError => "worker_error",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OperationId(u64);
+
+impl OperationId {
+    pub fn next() -> Self {
+        Self(NEXT_OPERATION_ID.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+impl fmt::Display for OperationId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "op-{}", self.0)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OperationContext {
+    pub id: OperationId,
+    pub repo: Option<String>,
+    pub branch: Option<String>,
+}
+
+impl OperationContext {
+    pub fn new(repo: Option<String>, branch: Option<String>) -> Self {
+        Self {
+            id: OperationId::next(),
+            repo,
+            branch,
+        }
+    }
+}
+
+pub struct OperationScope {
+    previous: Option<OperationContext>,
+}
+
+impl Drop for OperationScope {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        CURRENT_OPERATION.with(|slot| {
+            *slot.borrow_mut() = previous;
+        });
+    }
+}
+
+pub fn enter_operation(context: OperationContext) -> OperationScope {
+    let previous = CURRENT_OPERATION.with(|slot| slot.borrow_mut().replace(context));
+    OperationScope { previous }
+}
+
+pub fn current_operation() -> Option<OperationContext> {
+    CURRENT_OPERATION.with(|slot| slot.borrow().clone())
+}
+
+pub struct Event<'a> {
+    pub(crate) level: Level,
+    pub(crate) category: Category,
+    pub(crate) name: &'static str,
+    pub(crate) operation: Option<OperationId>,
+    pub(crate) repo: Option<&'a str>,
+    pub(crate) branch: Option<&'a str>,
+    pub(crate) duration_ms: Option<u128>,
+    pub(crate) outcome: Option<Outcome>,
+    pub(crate) fields: Vec<(&'static str, String)>,
+}
+
+impl<'a> Event<'a> {
+    pub fn new(level: Level, category: Category, name: &'static str) -> Self {
+        Self {
+            level,
+            category,
+            name,
+            operation: None,
+            repo: None,
+            branch: None,
+            duration_ms: None,
+            outcome: None,
+            fields: Vec::new(),
+        }
+    }
+
+    pub fn context(mut self, ctx: &'a OperationContext) -> Self {
+        self.operation = Some(ctx.id);
+        if self.repo.is_none() {
+            self.repo = ctx.repo.as_deref();
+        }
+        if self.branch.is_none() {
+            self.branch = ctx.branch.as_deref();
+        }
+        self
+    }
+
+    pub fn repo(mut self, path: &'a str) -> Self {
+        if !path.trim().is_empty() {
+            self.repo = Some(path);
+        }
+        self
+    }
+
+    pub fn repo_opt(mut self, path: Option<&'a str>) -> Self {
+        if let Some(path) = path.filter(|value| !value.trim().is_empty()) {
+            self.repo = Some(path);
+        }
+        self
+    }
+
+    pub fn branch_opt(mut self, name: Option<&'a str>) -> Self {
+        if let Some(name) = name.filter(|value| !value.trim().is_empty()) {
+            self.branch = Some(name);
+        }
+        self
+    }
+
+    pub fn duration_ms(mut self, ms: u128) -> Self {
+        self.duration_ms = Some(ms);
+        self
+    }
+
+    pub fn outcome(mut self, outcome: Outcome) -> Self {
+        self.outcome = Some(outcome);
+        self
+    }
+
+    pub fn field(mut self, key: &'static str, value: impl fmt::Display) -> Self {
+        self.fields.push((key, value.to_string()));
+        self
+    }
+
+    pub fn detail(self, text: impl AsRef<str>) -> Self {
+        self.field("detail", text.as_ref())
     }
 }
 
@@ -65,10 +270,11 @@ pub fn configure(level: Level) -> Result<(), String> {
     Ok(())
 }
 
-pub fn record(level: Level, message: fmt::Arguments<'_>) {
+pub fn emit(event: Event<'_>) {
+    let ambient = current_operation();
     let logger = LOGGER.lock().unwrap_or_else(|error| error.into_inner());
     if let Some(logger) = logger.as_ref() {
-        logger.record(level, message);
+        logger.emit(&event, ambient.as_ref());
     }
 }
 
@@ -123,21 +329,13 @@ impl Logger {
         })
     }
 
-    fn record(&self, level: Level, message: fmt::Arguments<'_>) {
-        if self.level.records(level) {
-            let tag = match level {
-                Level::Off => return,
-                Level::Error => "ERROR",
-                Level::Warn => "WARN",
-                Level::Info => "INFO",
-                Level::Debug => "DEBUG",
-            };
-            let timestamp = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-            // Logging must not block Git workers or the UI when the disk is busy.
-            let _ = self
-                .sender
-                .try_send(format!("{timestamp} [{tag}] {message}\n"));
+    fn emit(&self, event: &Event<'_>, ambient: Option<&OperationContext>) {
+        if !self.level.records(event.level) {
+            return;
         }
+        let line = format::format_event(Utc::now(), event, ambient);
+        // Logging must not block Git workers or the UI when the disk is busy.
+        let _ = self.sender.try_send(line);
     }
 
     fn finish(self) {
@@ -169,70 +367,4 @@ fn append(path: &Path, line: &str, max_size: u64) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn log_path() -> PathBuf {
-        std::env::temp_dir()
-            .join(format!(
-                "sannygit-log-test-{}-{}",
-                std::process::id(),
-                Utc::now().timestamp_nanos_opt().unwrap()
-            ))
-            .join("sannygit.log")
-    }
-
-    #[test]
-    fn levels_filter_records_and_shutdown_drains_the_queue() {
-        let path = log_path();
-        let mut logger = Logger::start(path.clone(), Level::Warn).unwrap();
-        logger.record(Level::Info, format_args!("filtered information"));
-        logger.record(Level::Warn, format_args!("model list failed"));
-        logger.record(Level::Error, format_args!("operation failed"));
-        logger.level = Level::Off;
-        logger.record(Level::Error, format_args!("filtered error"));
-        logger.finish();
-
-        let log = fs::read_to_string(&path).unwrap();
-        let lines: Vec<_> = log.lines().collect();
-        assert_eq!(lines.len(), 2);
-        let (timestamp, warning) = lines[0].split_once(' ').unwrap();
-        assert!(chrono::DateTime::parse_from_rfc3339(timestamp).is_ok());
-        assert_eq!(warning, "[WARN] model list failed");
-        assert!(lines[1].ends_with("[ERROR] operation failed"));
-        fs::remove_dir_all(path.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn rotation_keeps_only_the_latest_backup() {
-        let path = log_path();
-        for line in ["first\n", "second\n", "third\n"] {
-            append(&path, line, 8).unwrap();
-        }
-        assert_eq!(fs::read_to_string(&path).unwrap(), "third\n");
-        assert_eq!(
-            fs::read_to_string(path.with_extension("log.1")).unwrap(),
-            "second\n"
-        );
-        fs::remove_dir_all(path.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn failed_writes_are_reported_to_the_application() {
-        let path = log_path();
-        let directory = path.parent().unwrap();
-        fs::write(directory, "blocks creation of the log directory").unwrap();
-        let logger = Logger::start(path.clone(), Level::Error).unwrap();
-        let pending = Arc::clone(&logger.error);
-        logger.record(Level::Error, format_args!("First event"));
-        logger.record(Level::Error, format_args!("Second event"));
-        logger.finish();
-        assert!(pending
-            .lock()
-            .unwrap()
-            .take()
-            .unwrap()
-            .starts_with("Cannot write the application log:"));
-        fs::remove_file(directory).unwrap();
-    }
-}
+mod tests;

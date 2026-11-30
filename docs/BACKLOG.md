@@ -36,39 +36,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
-## Observability — logging
-
-### Refactor logging for humans, agents, and scenario replay
-
-**Problem:** Application logging (`src/logging.rs`, `sannygit.log`, level in
-**Settings → Logging**) is mostly ad-hoc `logging::record` strings. Git
-diagnostics live separately (`git::diagnostics`, command errors in modals). A
-support bundle or log tail is hard to tie to a user action sequence, repository
-context, or UI state, which slows debugging for people and makes it difficult for
-an AI agent to reconstruct “what happened before the error”.
-
-**Goal:** Refactor logging into a coherent model:
-
-- Stable **event names** and categories (UI action, background job, Git command,
-  persistence, LLM) with consistent fields: timestamp, level, repository path,
-  branch, operation id, duration, outcome.
-- **Correlation**: one id per user-initiated operation spanning worker threads
-  (open repo, commit, push, settings save).
-- **Git**: structured command metadata (argv summary, exit code, sanitized stderr
-  pointer) without secrets or full credential output.
-- **Replay narrative**: ordered, grep-friendly lines so a log excerpt plus
-  preferences version is enough to approximate the reproduction steps; optional
-  “copy support info” that references the log path and redacts secrets.
-- Keep the user-facing log level control; document what each level includes.
-  Do not log passwords, tokens, or API keys.
-
-**Likely touch points:** `src/logging.rs`, `src/git/process.rs` and
-`src/git/diagnostics.rs`, `src/app.rs` worker results, `src/preferences.rs`
-(`log_level`), `src/ui/settings.rs` (Logging page), `AGENTS.md` / `.agents/docs`
-if agents should read logs.
-
-**Status:** Not started
-
 ## Git — Submodules (SmartGit parity)
 
 ### Submodule workflows and dialogs aligned with SmartGit

@@ -58,6 +58,29 @@ pub enum MenuAction {
     About,
 }
 
+impl MenuAction {
+    /// Stable dotted action identifier from the menu catalog, for structured logs.
+    pub fn id(self) -> &'static str {
+        fn find(items: &[MenuItem], target: MenuAction) -> Option<&'static str> {
+            for item in items {
+                if item.action == Some(target) {
+                    return Some(item.label_key);
+                }
+                if let Some(found) = find(item.children, target) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        for menu in MENUS {
+            if let Some(id) = find(menu.items, self) {
+                return id;
+            }
+        }
+        "unknown"
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 impl MenuAction {
     pub fn shortcut(

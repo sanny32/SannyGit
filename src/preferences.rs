@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::shortcuts::ShortcutBindings;
 
 pub const STORAGE_KEY: &str = "sannygit.preferences";
+pub const SCHEMA_VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Language {

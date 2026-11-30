@@ -217,10 +217,17 @@ impl RepositoryListState {
     }
 }
 
+pub(super) struct ActiveOperation {
+    pub(super) context: crate::logging::OperationContext,
+    pub(super) started: std::time::Instant,
+}
+
 #[derive(Default)]
 pub(super) struct TasksState {
     pub(super) worker: Option<TaskHandle<WorkerResult>>,
+    pub(super) worker_operation: Option<ActiveOperation>,
     pub(super) generation_worker: Option<TaskHandle<WorkerResult>>,
+    pub(super) generation_operation: Option<ActiveOperation>,
     pub(super) external_reader: Option<TaskHandle<WorkerResult>>,
     pub(super) external_merge_watchers: Vec<(String, TaskHandle<()>)>,
     pub(super) index_repaint: Option<eframe::egui::Context>,

@@ -123,6 +123,17 @@ impl SannyGitApp {
         if !self.menu_action_enabled(action) {
             return;
         }
+        let operation = self.new_operation_context();
+        crate::logging::emit(
+            crate::logging::Event::new(
+                crate::logging::Level::Info,
+                crate::logging::Category::Ui,
+                "ui.action",
+            )
+            .context(&operation)
+            .field("action", action.id()),
+        );
+        let _scope = crate::logging::enter_operation(operation);
         use crate::menu::MenuAction;
         match action {
             MenuAction::NewWindow => self.run_repository_job(RepositoryJob::NewWindow),

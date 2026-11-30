@@ -127,9 +127,22 @@ pub(super) enum WorkerResult {
 impl SannyGitApp {
     pub(super) fn poll_worker(&mut self) {
         if let Some(result) = Self::poll_reader(&mut self.tasks.generation_worker) {
+            let active = self.tasks.generation_operation.take();
+            let duration_ms = active.as_ref().map(|op| op.started.elapsed().as_millis());
+            let _scope = active.map(|op| logging::enter_operation(op.context));
             match result {
-                Ok(result) => self.apply_worker_result(result),
+                Ok(result) => self.apply_worker_result_timed(result, duration_ms),
                 Err(error) => {
+                    logging::emit(
+                        self.timed_event(
+                            logging::Level::Error,
+                            logging::Category::Llm,
+                            "llm.generate_finished",
+                            logging::Outcome::WorkerError,
+                            duration_ms,
+                        )
+                        .detail(&error),
+                    );
                     self.workspace.commit.generating_message = false;
                     self.workspace.commit.generation_cancel = None;
                     self.workspace.error = Some(error);
@@ -145,6 +158,16 @@ impl SannyGitApp {
             None => return,
             Some(Err(())) => {
                 self.tasks.worker = None;
+                let active = self.tasks.worker_operation.take();
+                let duration_ms = active.as_ref().map(|op| op.started.elapsed().as_millis());
+                let _scope = active.map(|op| logging::enter_operation(op.context));
+                logging::emit(self.timed_event(
+                    logging::Level::Error,
+                    logging::Category::Job,
+                    "job.worker_stopped",
+                    logging::Outcome::WorkerError,
+                    duration_ms,
+                ));
                 if self.settings.settings_window.chatgpt_status
                     == AiConnectionStatus::ChangingSession
                 {
@@ -194,17 +217,41 @@ impl SannyGitApp {
                 return;
             }
         };
-        if !matches!(
+        let (duration_ms, _scope) = if !matches!(
             result,
             WorkerResult::IndexPathsUpdated { .. } | WorkerResult::IndexDiffUpdated { .. }
         ) {
             self.tasks.worker = None;
             self.workspace.background_progress_only = false;
-        }
-        self.apply_worker_result(result);
+            let active = self.tasks.worker_operation.take();
+            let duration_ms = active.as_ref().map(|op| op.started.elapsed().as_millis());
+            let scope = active.map(|op| logging::enter_operation(op.context));
+            (duration_ms, scope)
+        } else {
+            (None, None)
+        };
+        self.apply_worker_result_timed(result, duration_ms);
     }
 
     pub(super) fn apply_worker_result(&mut self, result: WorkerResult) {
+        self.apply_worker_result_timed(result, None);
+    }
+
+    fn apply_worker_result_timed(&mut self, result: WorkerResult, duration_ms: Option<u128>) {
+        let log_index = |app: &Self, staged: bool| {
+            let name = if staged {
+                "index.staged"
+            } else {
+                "index.unstaged"
+            };
+            logging::emit(app.timed_event(
+                logging::Level::Info,
+                logging::Category::Job,
+                name,
+                logging::Outcome::Ok,
+                duration_ms,
+            ));
+        };
         match result {
             WorkerResult::ConflictReview(result) => self.finish_conflict_review(result),
             WorkerResult::IndexPathsUpdated {
@@ -222,12 +269,7 @@ impl SannyGitApp {
                 update,
             } => {
                 if outcome.is_ok() {
-                    let event = if staged {
-                        "Index staged"
-                    } else {
-                        "Index unstaged"
-                    };
-                    logging::record(logging::Level::Info, format_args!("{event}"));
+                    log_index(self, staged);
                 }
                 self.apply_index_update(update, staged, outcome);
             }
@@ -239,12 +281,7 @@ impl SannyGitApp {
                     self.refresh_working_tree();
                     self.workspace.error = Some(error);
                 } else {
-                    let event = if staged {
-                        "Index staged"
-                    } else {
-                        "Index unstaged"
-                    };
-                    logging::record(logging::Level::Info, format_args!("{event}"));
+                    log_index(self, staged);
                     self.set_view_current(true);
                     // Reconcile a clean worktree without blocking the checkbox.
                     self.refresh_working_tree();
@@ -344,11 +381,17 @@ impl SannyGitApp {
                 }
                 match result {
                     Ok(generation) => {
-                        logging::record(
+                        let mut event = self.timed_event(
                             logging::Level::Info,
-                            format_args!("Commit message generated"),
+                            logging::Category::Llm,
+                            "llm.generate_finished",
+                            logging::Outcome::Ok,
+                            duration_ms,
                         );
-                        self.workspace.commit.message = generation.message;
+                        if let Some(usage) = generation.usage {
+                            event = event.field("tokens", usage.total);
+                        }
+                        logging::emit(event);
                         if let Some(usage) = generation.usage {
                             self.workspace.commit.last_generation_tokens = Some(usage);
                             self.workspace.commit.session_generation_tokens = self
@@ -357,9 +400,20 @@ impl SannyGitApp {
                                 .session_generation_tokens
                                 .saturating_add(u64::from(usage.total));
                         }
+                        self.workspace.commit.message = generation.message;
                         self.workspace.status = "Commit message generated".into();
                     }
                     Err(error) => {
+                        logging::emit(
+                            self.timed_event(
+                                logging::Level::Error,
+                                logging::Category::Llm,
+                                "llm.generate_finished",
+                                logging::Outcome::Err,
+                                duration_ms,
+                            )
+                            .detail(error.lines().next().unwrap_or(&error)),
+                        );
                         self.workspace.error = Some(error);
                         self.workspace.status = "Could not generate commit message".into();
                     }
@@ -398,11 +452,32 @@ impl SannyGitApp {
                 }
             },
             WorkerResult::Repository(Ok(snapshot)) => {
-                logging::record(logging::Level::Info, format_args!("Repository opened"));
+                let mut event = logging::Event::new(
+                    logging::Level::Info,
+                    logging::Category::Job,
+                    "repo.opened",
+                )
+                .repo(&snapshot.repository.path)
+                .branch_opt((!snapshot.branch.is_empty()).then_some(snapshot.branch.as_str()))
+                .outcome(logging::Outcome::Ok);
+                if let Some(ms) = duration_ms {
+                    event = event.duration_ms(ms);
+                }
+                logging::emit(event);
                 self.apply_snapshot(snapshot);
                 self.workspace.history.reveal_head_on_reload();
             }
             WorkerResult::Repository(Err(error)) => {
+                logging::emit(
+                    self.timed_event(
+                        logging::Level::Error,
+                        logging::Category::Job,
+                        "repo.open_failed",
+                        logging::Outcome::Err,
+                        duration_ms,
+                    )
+                    .detail(error.lines().next().unwrap_or(&error)),
+                );
                 self.workspace.error = Some(error);
                 self.workspace.status = "Could not load repository; previous view retained".into();
             }
@@ -411,7 +486,7 @@ impl SannyGitApp {
                 kind,
                 outcome,
                 snapshot,
-            } => self.apply_operation_result(committed, kind, outcome, snapshot),
+            } => self.apply_operation_result(committed, kind, outcome, snapshot, duration_ms),
             WorkerResult::Diff { index, result } => self.apply_selected_diff(index, result),
         }
     }

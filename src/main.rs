@@ -121,11 +121,18 @@ fn main() -> eframe::Result<()> {
         }),
     );
     if result.is_ok() {
-        logging::record(logging::Level::Info, format_args!("Application closed"));
+        logging::emit(
+            logging::Event::new(logging::Level::Info, logging::Category::App, "app.closed")
+                .outcome(logging::Outcome::Ok),
+        );
     } else {
-        logging::record(
-            logging::Level::Error,
-            format_args!("Application terminated with an error"),
+        logging::emit(
+            logging::Event::new(
+                logging::Level::Error,
+                logging::Category::App,
+                "app.terminated",
+            )
+            .outcome(logging::Outcome::Err),
         );
     }
     logging::shutdown();

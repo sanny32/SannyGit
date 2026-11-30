@@ -126,7 +126,15 @@ impl ModelCatalog {
         ) {
             Ok(receiver) => models.receiver = Some(receiver),
             Err(error) => {
-                logging::record(Level::Warn, format_args!("Cannot start model list worker"));
+                logging::emit(
+                    logging::Event::new(
+                        Level::Warn,
+                        logging::Category::Llm,
+                        "llm.models_worker_failed",
+                    )
+                    .outcome(logging::Outcome::StartFailed)
+                    .detail(error.to_string()),
+                );
                 models.error = Some(format!("Cannot start model list worker: {error}"));
             }
         }
@@ -154,7 +162,15 @@ impl ModelList {
                 self.error = None;
             }
             Err(error) => {
-                logging::record(Level::Warn, format_args!("Model list refresh failed"));
+                logging::emit(
+                    logging::Event::new(
+                        Level::Warn,
+                        logging::Category::Llm,
+                        "llm.models_refresh_failed",
+                    )
+                    .outcome(logging::Outcome::Err)
+                    .detail(error.lines().next().unwrap_or(&error)),
+                );
                 self.error = Some(error);
             }
         }

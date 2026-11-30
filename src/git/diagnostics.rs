@@ -62,7 +62,7 @@ impl CommandError {
                 | "status"
                 | "symbolic-ref"
         ) {
-            "[Operation output hidden: it may contain hook output or credentials]".into()
+            HIDDEN_OPERATION_OUTPUT.into()
         } else {
             match std::str::from_utf8(stderr) {
                 Ok(text) => redact(text),
@@ -75,6 +75,13 @@ impl CommandError {
             operation,
             message: super::command_error(operation),
             diagnostic,
+        }
+    }
+    pub(crate) fn log_diagnostic(&self) -> Option<String> {
+        if self.diagnostic.is_empty() {
+            None
+        } else {
+            Some(single_line_bounded(&self.diagnostic))
         }
     }
 }
@@ -160,6 +167,119 @@ pub(super) fn operation(mut args: &[&str]) -> &'static str {
     }
 }
 
+/// Produce a bounded, secret-free summary of a Git invocation for structured logs.
+/// Keeps only the known subcommand, safe flags, and positional/path counts.
+pub(super) fn argv_summary(mut args: &[&str]) -> String {
+    let op = operation(args);
+    while args.first() == Some(&"-c") && args.len() >= 2 {
+        args = &args[2..];
+    }
+    let rest = if args.is_empty() { &[] } else { &args[1..] };
+    let mut parts = vec![op.to_owned()];
+    let mut flags_kept = 0usize;
+    let mut extra_flags = 0usize;
+    let mut positional = 0usize;
+    let mut paths = 0usize;
+    let mut after_sep = false;
+
+    for &arg in rest {
+        if after_sep {
+            paths += 1;
+            continue;
+        }
+        if arg == "--" {
+            after_sep = true;
+            continue;
+        }
+        if arg.starts_with('-') && arg.len() > 1 {
+            if flags_kept >= 8 {
+                extra_flags += 1;
+                continue;
+            }
+            if let Some(summary) = safe_flag_summary(arg) {
+                parts.push(summary);
+                flags_kept += 1;
+            } else {
+                extra_flags += 1;
+            }
+        } else {
+            positional += 1;
+        }
+    }
+    if extra_flags > 0 {
+        parts.push(format!("+{extra_flags}flags"));
+    }
+    if positional > 0 {
+        parts.push(format!("pos={positional}"));
+    }
+    if paths > 0 {
+        parts.push(format!("paths={paths}"));
+    }
+    redact_for_log(&parts.join(" "))
+}
+
+fn safe_flag_summary(arg: &str) -> Option<String> {
+    if let Some((flag, value)) = arg.split_once('=') {
+        if !is_safe_flag_name(flag) {
+            return None;
+        }
+        let keep_value = match flag {
+            "--porcelain" => matches!(value, "v1" | "v2" | "1" | "2"),
+            "--untracked-files" => matches!(value, "all" | "normal" | "no"),
+            "--ignored" => matches!(value, "matching" | "traditional" | "no"),
+            "--color" => matches!(value, "never" | "false"),
+            "--submodule" => matches!(value, "short" | "log" | "diff"),
+            "--max-count" | "--unified" | "--depth" | "--abbrev" => {
+                !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
+            }
+            "--diff-filter" => {
+                !value.is_empty()
+                    && value.len() <= 16
+                    && value.bytes().all(|b| b.is_ascii_alphabetic() || b == b'*')
+            }
+            _ => false,
+        };
+        return Some(if keep_value {
+            format!("{flag}={value}")
+        } else {
+            format!("{flag}=<redacted>")
+        });
+    }
+    is_safe_flag_name(arg).then(|| arg.to_owned())
+}
+
+fn is_safe_flag_name(flag: &str) -> bool {
+    flag.starts_with('-')
+        && flag.len() <= 32
+        && flag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+const LOG_SUMMARY_LIMIT: usize = 240;
+const HIDDEN_OPERATION_OUTPUT: &str =
+    "[Operation output hidden: it may contain hook output or credentials]";
+
+pub(crate) fn redact_for_log(text: &str) -> String {
+    if text == HIDDEN_OPERATION_OUTPUT {
+        return HIDDEN_OPERATION_OUTPUT.into();
+    }
+    single_line_bounded(&redact(text))
+}
+
+fn single_line_bounded(text: &str) -> String {
+    let mut line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.len() > LOG_SUMMARY_LIMIT {
+        let mut end = LOG_SUMMARY_LIMIT;
+        while !line.is_char_boundary(end) {
+            end -= 1;
+        }
+        line.truncate(end);
+        line.push_str("...");
+    }
+    line
+}
+
 fn redact(text: &str) -> String {
     // Inspect the complete captured message before truncation. Suppress the
     // whole diagnostic on credential markers, including wrapped/PEM values.
@@ -236,126 +356,4 @@ fn redact(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded() {
-        for url in [
-            "https://alice:hunter2@example.invalid/repo?auth=abc123#fragment",
-            "ssh://alice:hunter2@example.invalid/repo",
-            "https://example.invalid/abc123/repo",
-            "https://alice%3Ahunter2@example.invalid/%61%62%63",
-            "https://[malformed/alice:hunter2",
-            "alice:hunter2@example.invalid:repo",
-        ] {
-            let error = CommandError::exited(
-                "status",
-                Some(128),
-                format!("fatal: cannot access '{url}': connection refused").as_bytes(),
-            );
-            let shown = error.to_string();
-            assert!(shown.contains("connection refused"));
-            assert!(shown.contains("exit code: 128"));
-            for hidden in [
-                "alice",
-                "hunter2",
-                "abc123",
-                "fragment",
-                "%61",
-                "example.invalid",
-            ] {
-                assert!(!shown.contains(hidden));
-                assert!(!format!("{error:?}").contains(hidden));
-            }
-        }
-    }
-
-    #[test]
-    fn credential_markers_hide_the_entire_diagnostic_before_truncation() {
-        for text in [
-            "Authorization: Basic YWxhZGRpbjpvcGVuIHNlc2FtZQ==",
-            "access_token=unlabelled-value",
-            "API-Key: unlabelled-value",
-            "client-secret: unlabelled-value",
-            "pass\nword=unlabelled-value",
-            "-----BEGIN OPENSSH PRIVATE KEY-----\nunlabelled-value\n-----END OPENSSH PRIVATE KEY-----",
-            "ghp_unlabelled-value", "glpat-unlabelled-value", "sk-unlabelled-value",
-            "eyJhbGciOiJIUzI1NiJ9.unlabelled-value.signature",
-        ] {
-            let raw = format!("{}\n{text}", "ordinary text ".repeat(DISPLAY_LIMIT));
-            let error = CommandError::exited("config", Some(1), raw.as_bytes());
-            let shown = error.to_string();
-            assert!(shown.contains("potentially sensitive data"));
-            assert!(!shown.contains("unlabelled-value"));
-            assert!(!shown.contains("YWxh"));
-            assert!(!shown.contains("ordinary text"));
-            assert!(!format!("{error:?}").contains("unlabelled-value"));
-        }
-    }
-
-    #[test]
-    fn hook_network_and_unknown_operations_never_display_unlabelled_output() {
-        for operation in [
-            "commit",
-            "stash",
-            "switch",
-            "checkout",
-            "branch",
-            "tag",
-            "restore",
-            "update-ref",
-            "worktree",
-            "fetch",
-            "push",
-            "clone",
-            "ls-remote",
-            "command",
-        ] {
-            let error = CommandError::exited(operation, Some(1), b"unlabelled-private-content");
-            assert!(error.to_string().contains("Operation output hidden"));
-            assert!(!format!("{error:?}").contains("unlabelled-private-content"));
-        }
-        assert_eq!(
-            operation(&[
-                "-c",
-                "http.extraHeader=Authorization: Bearer hidden",
-                "push"
-            ]),
-            "push"
-        );
-        assert_eq!(
-            operation(&["https://alice:password@example.invalid"]),
-            "command"
-        );
-        assert_eq!(operation(&["-c", "status"]), "command");
-    }
-
-    #[test]
-    fn localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden() {
-        let message = "fatal: dépôt introuvable\r\n";
-        let error = CommandError::exited("status", Some(128), message.as_bytes());
-        assert!(error.to_string().contains("fatal: dépôt introuvable"));
-        assert_eq!(error.kind, FailureKind::Exit);
-        assert_eq!(error.exit_code, Some(128));
-        let long = CommandError::exited("status", None, "é".repeat(DISPLAY_LIMIT).as_bytes());
-        assert!(long.diagnostic.len() < DISPLAY_LIMIT + 100);
-        assert!(long.to_string().contains("without an exit code"));
-        assert!(long.diagnostic.ends_with("[Diagnostic truncated]"));
-        for bytes in [
-            b"\xffprivate".as_slice(),
-            b"\x1b[31mprivate",
-            b"private\0rest",
-            "\u{202e}private".as_bytes(),
-        ] {
-            let error = CommandError::exited("status", Some(1), bytes);
-            assert!(!error.to_string().contains("private"));
-        }
-        let huge = CommandError::exited(
-            "status",
-            Some(1),
-            &vec![b'x'; super::super::OUTPUT_LIMIT + 1],
-        );
-        assert!(huge.diagnostic.contains("capture limit"));
-    }
-}
+mod tests;

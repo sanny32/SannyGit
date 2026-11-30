@@ -271,17 +271,17 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                         ));
                 });
                 if let Some(path) = logging::path() {
-                    let path = path.to_string_lossy();
+                    let display = path.to_string_lossy().into_owned();
                     egui::Sides::new().shrink_left().show(
                         ui,
                         |ui| {
                             label(ui, "Log file:");
-                            ui.add(Label::new(path.as_ref()).truncate())
-                                .help_text(path.as_ref());
+                            ui.add(Label::new(display.as_str()).truncate())
+                                .help_text(&display);
                         },
                         |ui| {
-                            if ui.button(crate::i18n::tr_msg("Copy path")).clicked() {
-                                ui.ctx().copy_text(path.to_string());
+                            if icons::button(ui, Icon::ExternalLink, "Open log file").clicked() {
+                                app.open_log_file(path);
                             }
                         },
                     );

@@ -51,9 +51,15 @@ impl SannyGitApp {
                 ));
             }),
             ResultMessage::Open(result) => result.map(|snapshot| {
-                crate::logging::record(
-                    crate::logging::Level::Info,
-                    format_args!("Repository opened"),
+                crate::logging::emit(
+                    crate::logging::Event::new(
+                        crate::logging::Level::Info,
+                        crate::logging::Category::Job,
+                        "repo.opened",
+                    )
+                    .repo(&snapshot.repository.path)
+                    .branch_opt((!snapshot.branch.is_empty()).then_some(snapshot.branch.as_str()))
+                    .outcome(crate::logging::Outcome::Ok),
                 );
                 self.apply_snapshot(snapshot);
                 self.workspace.history.reveal_head_on_reload();

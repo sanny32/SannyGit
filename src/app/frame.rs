@@ -177,7 +177,15 @@ impl eframe::App for SannyGitApp {
         self.remember_commit_draft();
         self.settings.llm_models.update();
         if let Err(error) = crate::persistence::save(self, storage) {
-            logging::record(logging::Level::Error, format_args!("{error}"));
+            logging::emit(
+                logging::Event::new(
+                    logging::Level::Error,
+                    logging::Category::Persistence,
+                    "persistence.save_failed",
+                )
+                .outcome(logging::Outcome::Err)
+                .detail(&error),
+            );
             if !self.workspace.error_dialogs.pending.contains(&error) {
                 self.workspace.error_dialogs.pending.push_back(error);
             }

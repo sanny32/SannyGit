@@ -294,6 +294,10 @@ pub(super) fn try_spawn_terminal_candidates(
 }
 
 fn run_desktop_command(mut command: Command, path: &Path, action: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let path = strip_windows_verbatim(path);
+    #[cfg(target_os = "windows")]
+    let path = path.as_path();
     let mut child = command
         .arg(path)
         .stdin(Stdio::null())

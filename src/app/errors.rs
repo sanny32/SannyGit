@@ -1,5 +1,5 @@
 use super::SannyGitApp;
-use crate::logging::{self, Level};
+use crate::logging::{self, Category, Event, Level, Outcome};
 use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Default)]
@@ -9,15 +9,28 @@ pub struct ErrorDialogs {
 }
 
 impl ErrorDialogs {
-    fn observe(&mut self, current: BTreeMap<String, String>) {
+    fn observe(
+        &mut self,
+        current: BTreeMap<String, String>,
+        repo: Option<&str>,
+        branch: Option<&str>,
+    ) {
         for (source, error) in &current {
             if self.observed.get(source) != Some(error) && !self.pending.contains(error) {
                 let source = if source.starts_with("settings:") {
-                    "repository settings"
+                    "repository_settings"
                 } else {
-                    source
+                    source.as_str()
                 };
-                logging::record(Level::Error, format_args!("Error reported in {source}"));
+                let summary = error.lines().next().unwrap_or(error);
+                logging::emit(
+                    Event::new(Level::Error, Category::Ui, "ui.error")
+                        .repo_opt(repo)
+                        .branch_opt(branch)
+                        .outcome(Outcome::Err)
+                        .field("source", source)
+                        .detail(summary),
+                );
                 self.pending.push_back(error.clone());
             }
         }
@@ -101,7 +114,11 @@ impl SannyGitApp {
                 current.insert(format!("settings:{path}"), error.clone());
             }
         }
-        self.workspace.error_dialogs.observe(current);
+        let repo = self.current_repo_path().map(str::to_owned);
+        let branch = self.current_branch_name().map(str::to_owned);
+        self.workspace
+            .error_dialogs
+            .observe(current, repo.as_deref(), branch.as_deref());
     }
 
     pub fn dismiss_error(&mut self) {

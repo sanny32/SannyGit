@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn logging_path_shares_a_row_with_its_label_and_copy_button() {
+fn logging_path_shares_a_row_with_its_label_and_open_button() {
     let Some(path) = logging::path() else {
         return;
     };
@@ -9,7 +9,9 @@ fn logging_path_shares_a_row_with_its_label_and_copy_button() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         for size in [Vec2::new(740.0, 420.0), Vec2::new(680.0, 380.0)] {
             let context = egui::Context::default();
+            context.enable_accesskit();
             crate::theme::install_fonts(&context);
+            egui_extras::install_image_loaders(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
             app.settings.settings_window.page = SettingsPage::Logging;
@@ -36,10 +38,25 @@ fn logging_path_shares_a_row_with_its_label_and_copy_button() {
                     })
                     .unwrap_or_else(|| panic!("Missing {label} at {size:?} in {theme:?}"))
             };
+            let open = output
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .and_then(|update| {
+                    update.nodes.iter().find_map(|(_, node)| {
+                        (node.label() == Some("Open log file")).then(|| {
+                            let bounds = node.bounds().expect("Open log file button bounds");
+                            Rect::from_min_max(
+                                pos2(bounds.x0 as f32, bounds.y0 as f32),
+                                pos2(bounds.x1 as f32, bounds.y1 as f32),
+                            )
+                        })
+                    })
+                })
+                .unwrap_or_else(|| panic!("Missing Open log file button at {size:?} in {theme:?}"));
             let level = bounds("Log level:");
             let file = bounds("Log file:");
             let path = bounds(&path);
-            let copy = bounds("Copy path");
             assert_eq!(level.left(), file.left());
             let selection = bounds("Information");
             assert!(
@@ -47,9 +64,9 @@ fn logging_path_shares_a_row_with_its_label_and_copy_button() {
                 "Path {path:?} and level {selection:?} should start in the same column"
             );
             assert!((file.center().y - path.center().y).abs() < 2.0);
-            assert!((path.center().y - copy.center().y).abs() < 2.0);
-            assert!(file.right() < path.left() && path.right() < copy.left());
-            assert!(copy.right() < size.x);
+            assert!((path.center().y - open.center().y).abs() < 2.0);
+            assert!(file.right() < path.left() && path.right() < open.left());
+            assert!(open.right() < size.x);
         }
     }
 }

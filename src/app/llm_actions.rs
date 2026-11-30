@@ -120,49 +120,87 @@ impl SannyGitApp {
         self.workspace.status = "Generating commit message…".into();
         let cancel = Arc::new(AtomicBool::new(false));
         self.workspace.commit.generation_cancel = Some(cancel.clone());
-        match self.spawn_reader_with_cancel(
-            None,
-            self.workspace.commit.generation_cancel.clone(),
-            move |git| {
-                let branch = if include_branch {
-                    git::run(git, &root, &["branch", "--show-current"])
-                        .ok()
-                        .and_then(|bytes| git::text(bytes).ok())
-                        .map(|name| name.trim().to_owned())
-                        .filter(|name| !name.is_empty())
-                } else {
-                    None
-                };
-                let branch = branch.as_deref();
-                let result =
-                    git::commit_patch(git, &root, contents, head.as_deref(), patch_options)
-                        .and_then(git::limit_diff)
-                        .and_then(|patch| {
-                            if patch.trim().is_empty() {
-                                return Err("The commit diff is empty".into());
-                            }
-                            if cancel.load(Ordering::Relaxed) {
-                                return Err("Commit message generation cancelled".into());
-                            }
-                            crate::llm::load_api_key_if_needed(
-                                &mut config,
-                                repository_scope.as_deref(),
-                            )?;
-                            config.validate()?;
-                            crate::llm::generate(&config, &patch, branch, &cancel)
-                        });
-                WorkerResult::CommitMessage {
-                    result,
-                    config,
-                    repository: repository_scope,
-                }
-            },
-        ) {
+        let operation = self.active_or_new_operation_context();
+        let provider = if config.chatgpt_subscription {
+            match config.subscription_provider {
+                crate::llm::SubscriptionProvider::ChatGpt => "chatgpt_subscription",
+                crate::llm::SubscriptionProvider::Copilot => "copilot_subscription",
+            }
+        } else if config.is_local() {
+            "local"
+        } else {
+            "openai_compatible"
+        };
+        crate::logging::emit(
+            crate::logging::Event::new(
+                crate::logging::Level::Info,
+                crate::logging::Category::Llm,
+                "llm.generate_started",
+            )
+            .context(&operation)
+            .field("provider", provider),
+        );
+        let spawn_result = {
+            let _scope = crate::logging::enter_operation(operation.clone());
+            self.spawn_reader_with_cancel(
+                None,
+                self.workspace.commit.generation_cancel.clone(),
+                move |git| {
+                    let branch = if include_branch {
+                        git::run(git, &root, &["branch", "--show-current"])
+                            .ok()
+                            .and_then(|bytes| git::text(bytes).ok())
+                            .map(|name| name.trim().to_owned())
+                            .filter(|name| !name.is_empty())
+                    } else {
+                        None
+                    };
+                    let branch = branch.as_deref();
+                    let result =
+                        git::commit_patch(git, &root, contents, head.as_deref(), patch_options)
+                            .and_then(git::limit_diff)
+                            .and_then(|patch| {
+                                if patch.trim().is_empty() {
+                                    return Err("The commit diff is empty".into());
+                                }
+                                if cancel.load(Ordering::Relaxed) {
+                                    return Err("Commit message generation cancelled".into());
+                                }
+                                crate::llm::load_api_key_if_needed(
+                                    &mut config,
+                                    repository_scope.as_deref(),
+                                )?;
+                                config.validate()?;
+                                crate::llm::generate(&config, &patch, branch, &cancel)
+                            });
+                    WorkerResult::CommitMessage {
+                        result,
+                        config,
+                        repository: repository_scope,
+                    }
+                },
+            )
+        };
+        match spawn_result {
             Ok(receiver) => {
                 self.tasks.generation_worker = Some(receiver);
+                self.tasks.generation_operation = Some(super::state::ActiveOperation {
+                    context: operation,
+                    started: std::time::Instant::now(),
+                });
                 self.workspace.commit.generating_message = true;
             }
             Err(error) => {
+                crate::logging::emit(
+                    crate::logging::Event::new(
+                        crate::logging::Level::Error,
+                        crate::logging::Category::Llm,
+                        "llm.generate_finished",
+                    )
+                    .context(&operation)
+                    .outcome(crate::logging::Outcome::StartFailed)
+                    .detail(&error),
+                );
                 self.workspace.commit.generation_cancel = None;
                 self.workspace.error = Some(error);
                 self.workspace.status = "Could not generate commit message".into();
