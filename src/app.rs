@@ -1478,46 +1478,8 @@ impl SannyGitApp {
         self.branches.error = None;
         self.queue_history_reload();
         if !same_repository {
-            self.close_tag_log();
-            self.clear_commit_preview();
-            self.manager.dialog = None;
-            self.manager.worktrees.clear();
-            self.manager.settings = None;
-            self.branches.selected_branch.clear();
-            self.branches.selected_ref_group = None;
-            self.branches.entries.clear();
-            self.branches.branch_head_exists = false;
-            self.branches.branch_dialog_open = false;
-            self.branches.rename_branch_dialog = None;
-            self.branches.tag_dialog_open = false;
-            self.branches.new_tag_name.clear();
-            self.branches.new_tag_message.clear();
-            self.branches.remote_checkout = None;
-            self.branches.worktree_checkout = None;
-            self.network_dialog = None;
-            self.stash_dialog = None;
-            self.discard_dialog = None;
-            self.diff_discard = None;
-            self.rename_dialog = None;
-            self.ignore_dialog = None;
-            self.branches.ref_dialog = None;
-            self.merge_dialog = None;
-            self.push_up_to = None;
-            if !self.conflict_solver_open() {
-                self.conflict_dialog = None;
-            }
-            self.abort_merge_dialog = None;
-            self.branches.new_branch_name.clear();
-            self.history.commits.clear();
-            self.history.history_session.clear_view();
-            self.history.history_edges.clear();
-            self.history.history_max_lane = 0;
-            self.history.history_truncated = false;
-            self.history.selected_commit = None;
-            self.history.commit_details_open = false;
-            self.history.commit_preview_error = None;
+            self.reset_for_repository_change();
             self.load_commit_draft();
-            self.history.journal_filter.clear();
             self.history.reveal_head_on_reload();
         } else if self.tag_log.is_some() {
             self.with_history_window(|app| app.queue_history_reload());
@@ -1533,6 +1495,53 @@ impl SannyGitApp {
             "Ready"
         }
         .into();
+    }
+
+    /// Drop view state that belongs to the repository being left.
+    ///
+    /// Refreshing the same repository keeps this state. Closing a repository
+    /// uses the same list, then clears the empty-workspace fields itself.
+    fn reset_for_repository_change(&mut self) {
+        self.close_tag_log();
+        self.clear_commit_preview();
+        self.manager.dialog = None;
+        self.manager.worktrees.clear();
+        self.manager.settings = None;
+        self.branches.selected_branch.clear();
+        self.branches.selected_ref_group = None;
+        self.branches.entries.clear();
+        self.branches.branch_head_exists = false;
+        self.branches.branch_dialog_open = false;
+        self.branches.rename_branch_dialog = None;
+        self.branches.tag_dialog_open = false;
+        self.branches.new_tag_name.clear();
+        self.branches.new_tag_message.clear();
+        self.branches.remote_checkout = None;
+        self.branches.worktree_checkout = None;
+        self.network_dialog = None;
+        self.stash_dialog = None;
+        self.discard_dialog = None;
+        self.diff_discard = None;
+        self.rename_dialog = None;
+        self.ignore_dialog = None;
+        self.branches.ref_dialog = None;
+        self.merge_dialog = None;
+        self.push_up_to = None;
+        if !self.conflict_solver_open() {
+            self.conflict_dialog = None;
+        }
+        self.abort_merge_dialog = None;
+        self.revert_merge_dialog = None;
+        self.branches.new_branch_name.clear();
+        self.history.commits.clear();
+        self.history.history_session.clear_view();
+        self.history.history_edges.clear();
+        self.history.history_max_lane = 0;
+        self.history.history_truncated = false;
+        self.history.selected_commit = None;
+        self.history.commit_details_open = false;
+        self.history.commit_preview_error = None;
+        self.history.journal_filter.clear();
     }
 
     fn update_merge_message(

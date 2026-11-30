@@ -2399,48 +2399,22 @@ impl SannyGitApp {
         self.selection.anchor = None;
         self.branches.current_branch.clear();
         self.changes.clear();
-        self.branches.entries.clear();
-        self.history.commits.clear();
-        self.history.history_edges.clear();
-        self.history.history_max_lane = 0;
-        self.history.history_truncated = false;
+        self.reset_for_repository_change();
         self.history.history_loading = false;
         self.history.history_pending = false;
-        self.history.history_session.clear_view();
         self.history.history_error = None;
         self.branches.current = false;
         self.branches.worker = None;
         self.branches.loading = false;
         self.branches.pending = false;
         self.branches.error = None;
-        self.branches.branch_head_exists = false;
-        self.branches.branch_dialog_open = false;
-        self.branches.rename_branch_dialog = None;
-        self.branches.tag_dialog_open = false;
-        self.branches.new_tag_name.clear();
-        self.branches.new_tag_message.clear();
-        self.branches.remote_checkout = None;
-        self.branches.worktree_checkout = None;
-        self.network_dialog = None;
-        self.stash_dialog = None;
-        self.discard_dialog = None;
-        self.branches.ref_dialog = None;
-        self.branches.selected_branch.clear();
-        self.branches.selected_ref_group = None;
         self.loaded_diff = None;
         self.diff_preview = None;
-        self.history.selected_commit = None;
-        self.history.commit_details_open = false;
-        self.clear_commit_preview();
         self.state_current = false;
         self.commit.message.clear();
         self.commit.merge_default_message = None;
         self.merging = false;
         self.sequencing = git::Sequencing::None;
-        self.history.journal_filter.clear();
-        self.manager.dialog = None;
-        self.manager.worktrees.clear();
-        self.manager.settings = None;
         self.error = None;
         self.status = "Ready".into();
     }
@@ -3335,6 +3309,83 @@ mod tests {
         app.confirm_remove_repository();
         assert_eq!(app.repositories.len(), 4);
         assert_eq!(app.manager.dialog, Some(Dialog::RemoveRepository));
+    }
+
+    #[test]
+    fn repository_change_drops_scoped_dialogs_and_keeps_them_on_refresh() {
+        let first = crate::test_support::TempRepo::new();
+        let second = crate::test_support::TempRepo::new();
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.commit.message = "Keep".into();
+        open_scoped_dialogs(&mut app);
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
+        assert!(app.push_up_to.is_some());
+        assert!(app.ignore_dialog.is_some());
+        assert!(app.merge_dialog.is_some());
+        assert!(app.revert_merge_dialog.is_some());
+        assert_eq!(app.branches.new_branch_name, "feature");
+        assert_eq!(app.commit.message, "Keep");
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &second.0).unwrap());
+        assert_scoped_dialogs_closed(&app);
+        assert!(app.commit.message.is_empty());
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &first.0).unwrap());
+        assert_eq!(app.commit.message, "Keep");
+        open_scoped_dialogs(&mut app);
+        app.close_repository(true);
+        assert_scoped_dialogs_closed(&app);
+        assert_eq!(app.selected_repository, usize::MAX);
+        assert!(app.commit.message.is_empty());
+    }
+
+    fn open_scoped_dialogs(app: &mut SannyGitApp) {
+        app.push_up_to = Some(super::super::push_up_to::Dialog {
+            root: "old".into(),
+            commit: "abc".into(),
+            subject: "Subject".into(),
+            branch_name: "main".into(),
+            upstream: "origin/main".into(),
+            force_with_lease: false,
+            preview: None,
+            error: None,
+        });
+        app.ignore_dialog = Some(super::super::file_selection::IgnoreDialog {
+            root: "old".into(),
+            paths: vec!["new.txt".into()],
+            parent: None,
+            use_parent: false,
+            use_pattern: false,
+            pattern: String::new(),
+        });
+        app.merge_dialog = Some(super::super::merge::Dialog {
+            operation: super::super::merge::Operation::Merge,
+            root: "old".into(),
+            snapshot: None,
+            tag: None,
+            fast_forward_only: false,
+            selected: None,
+            shown: Default::default(),
+            filter: String::new(),
+            branches_open: false,
+            include_tracked: true,
+            include_head: true,
+        });
+        app.revert_merge_dialog = Some(super::super::commit_ops::RevertMergeDialog {
+            root: "old".into(),
+            commit: "abc".into(),
+            parents: vec!["one".into(), "two".into()],
+            expected_head: "abc".into(),
+            expected_branch: "main".into(),
+        });
+        app.branches.new_branch_name = "feature".into();
+    }
+
+    fn assert_scoped_dialogs_closed(app: &SannyGitApp) {
+        assert!(app.push_up_to.is_none());
+        assert!(app.ignore_dialog.is_none());
+        assert!(app.merge_dialog.is_none());
+        assert!(app.revert_merge_dialog.is_none());
+        assert!(app.branches.new_branch_name.is_empty());
     }
 
     #[test]
