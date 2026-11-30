@@ -525,15 +525,15 @@ fn parse(bytes: &[u8]) -> Result<Vec<Commit>, String> {
             if !valid_hash(hash) || parents.iter().any(|p| !valid_hash(p)) || !seen.insert(hash) {
                 return Err("Invalid or duplicate commit ID in Git history".into());
             }
-            Ok(Commit {
-                hash: hash.into(),
+            Ok(Commit::new(
+                values[5].trim_end_matches('\n'),
+                values[2],
+                values[3],
+                values[4],
+                hash,
                 parents,
-                author: values[2].into(),
-                email: values[3].into(),
-                date: values[4].into(),
-                message: values[5].trim_end_matches('\n').into(),
-                lane: 0,
-            })
+                0,
+            ))
         })
         .collect()
 }

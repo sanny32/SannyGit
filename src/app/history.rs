@@ -638,24 +638,24 @@ mod tests {
         });
         app.selected_repository = 0;
         app.history.commits = vec![
-            crate::models::Commit {
-                message: "Head".into(),
-                author: String::new(),
-                email: String::new(),
-                date: String::new(),
-                hash: head.clone(),
-                parents: Vec::new(),
-                lane: 0,
-            },
-            crate::models::Commit {
-                message: "Older".into(),
-                author: String::new(),
-                email: String::new(),
-                date: String::new(),
-                hash: other,
-                parents: Vec::new(),
-                lane: 0,
-            },
+            crate::models::Commit::new(
+                "Head",
+                String::new(),
+                String::new(),
+                String::new(),
+                head.clone(),
+                Vec::new(),
+                0,
+            ),
+            crate::models::Commit::new(
+                "Older",
+                String::new(),
+                String::new(),
+                String::new(),
+                other,
+                Vec::new(),
+                0,
+            ),
         ];
         app.branches.entries.push(crate::models::BranchRef {
             name: "main".into(),
@@ -1098,15 +1098,15 @@ mod tests {
             path: "/repo".into(),
         });
         app.selected_repository = 0;
-        app.history.commits = vec![crate::models::Commit {
-            message: "Chosen".into(),
-            author: String::new(),
-            email: String::new(),
-            date: String::new(),
-            hash: hash.clone(),
-            parents: Vec::new(),
-            lane: 0,
-        }];
+        app.history.commits = vec![crate::models::Commit::new(
+            "Chosen",
+            String::new(),
+            String::new(),
+            String::new(),
+            hash.clone(),
+            Vec::new(),
+            0,
+        )];
         app.tag_log = Some(View {
             tag: Some("refs/tags/v1".into()),
             commit_details_open: true,

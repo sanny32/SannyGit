@@ -125,10 +125,13 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let status_sort = ui.data(|data| data.get_temp::<bool>(sort_id));
     let index_sort = ui.data(|data| data.get_temp::<bool>(index_sort_id));
     let display_order = sync_display_order(ui, app);
+    let mut rank = std::collections::HashMap::<&str, usize>::with_capacity(display_order.len());
+    for (position, path) in display_order.iter().enumerate() {
+        rank.entry(path.as_str()).or_insert(position);
+    }
     let path_rank = |index: usize| {
-        display_order
-            .iter()
-            .position(|path| path == &app.changes[index].path)
+        rank.get(app.changes[index].path.as_str())
+            .copied()
             .unwrap_or(usize::MAX)
     };
     let mut visible = app
@@ -908,6 +911,7 @@ fn changes_title(ui: &mut Ui, count: usize) {
 fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     let width_scale = (ui.available_width() / FILTER_WIDTH).min(1.0);
     ui.spacing_mut().item_spacing.x = 0.0;
+    let counts = filter_counts(&app.changes);
     for (filter, label, width) in [
         (ChangeFilter::All, "All", 34.0),
         (ChangeFilter::Modified, "Modified", 88.0),
@@ -915,11 +919,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         (ChangeFilter::Deleted, "Deleted", 76.0),
         (ChangeFilter::Conflicted, "Conflicted", 96.0),
     ] {
-        let count = app
-            .changes
-            .iter()
-            .filter(|c| filter_matches(filter, c.kind))
-            .count();
+        let count = counts[filter_index(filter)];
         let selected = app.change_filter == filter;
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(width * width_scale, 22.0), Sense::click());
@@ -1142,19 +1142,29 @@ fn sync_display_order(ui: &mut Ui, app: &SannyGitApp) -> Vec<String> {
         .filter(|change| row_visible(app, change))
         .map(|change| change.path.clone())
         .collect();
-    let mut order: Vec<String> =
+    let stored: Vec<String> =
         ui.data_mut(|data| data.get_persisted(order_id).unwrap_or_default());
+    let mut order = stored.clone();
     if order.is_empty() {
-        order = visible_paths.clone();
+        order.clone_from(&visible_paths);
     } else {
-        for path in &visible_paths {
-            if !order.contains(path) {
-                order.push(path.clone());
-            }
-        }
+        let extra: Vec<String> = {
+            let mut seen: std::collections::HashSet<&str> =
+                order.iter().map(String::as_str).collect();
+            visible_paths
+                .iter()
+                .filter(|path| seen.insert(path.as_str()))
+                .cloned()
+                .collect()
+        };
+        order.extend(extra);
     }
-    order.retain(|path| visible_paths.iter().any(|visible| visible == path));
-    ui.data_mut(|data| data.insert_persisted(order_id, order.clone()));
+    let visible: std::collections::HashSet<&str> =
+        visible_paths.iter().map(String::as_str).collect();
+    order.retain(|path| visible.contains(path.as_str()));
+    if order != stored {
+        ui.data_mut(|data| data.insert_persisted(order_id, order.clone()));
+    }
     order
 }
 
@@ -1260,6 +1270,33 @@ fn paint_directory_header(
         palette.text,
     );
     chevron
+}
+
+fn filter_index(filter: ChangeFilter) -> usize {
+    match filter {
+        ChangeFilter::All => 0,
+        ChangeFilter::Modified => 1,
+        ChangeFilter::Added => 2,
+        ChangeFilter::Deleted => 3,
+        ChangeFilter::Conflicted => 4,
+    }
+}
+
+fn filter_counts(changes: &[crate::models::ChangeFile]) -> [usize; 5] {
+    let mut counts = [0; 5];
+    for change in changes {
+        counts[0] += 1;
+        if let Some(index) = match change.kind {
+            ChangeKind::Modified => Some(1),
+            ChangeKind::Added => Some(2),
+            ChangeKind::Deleted => Some(3),
+            ChangeKind::Conflicted => Some(4),
+            ChangeKind::Renamed | ChangeKind::Untracked | ChangeKind::Ignored => None,
+        } {
+            counts[index] += 1;
+        }
+    }
+    counts
 }
 
 fn filter_matches(filter: ChangeFilter, kind: ChangeKind) -> bool {

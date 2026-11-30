@@ -90,17 +90,49 @@ pub struct Commit {
     pub hash: String,
     pub parents: Vec<String>,
     pub lane: usize,
+    /// Lowercased message, author, email and hash. Rebuilt only when those fields change.
+    search: [String; 4],
 }
 
 impl Commit {
+    pub fn new(
+        message: impl Into<String>,
+        author: impl Into<String>,
+        email: impl Into<String>,
+        date: impl Into<String>,
+        hash: impl Into<String>,
+        parents: Vec<String>,
+        lane: usize,
+    ) -> Self {
+        let mut commit = Self {
+            message: message.into(),
+            author: author.into(),
+            email: email.into(),
+            date: date.into(),
+            hash: hash.into(),
+            parents,
+            lane,
+            search: [String::new(), String::new(), String::new(), String::new()],
+        };
+        commit.sync_search();
+        commit
+    }
+
+    /// Rebuild the cached search text after `message`, `author`, `email` or `hash` changes.
+    pub fn sync_search(&mut self) {
+        self.search = [
+            self.message.to_lowercase(),
+            self.author.to_lowercase(),
+            self.email.to_lowercase(),
+            self.hash.to_lowercase(),
+        ];
+    }
+
     pub fn subject(&self) -> &str {
         self.message.lines().next().unwrap_or("(no message)")
     }
     pub fn matches(&self, query: &str) -> bool {
-        query.is_empty()
-            || [&self.message, &self.author, &self.email, &self.hash]
-                .iter()
-                .any(|value| value.to_lowercase().contains(query))
+        query.is_empty() || self.search.iter().any(|value| value.contains(query))
     }
 }
 

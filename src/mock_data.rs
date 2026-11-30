@@ -145,6 +145,7 @@ pub fn long_history() -> Vec<Commit> {
             commits().into_iter().map(move |mut commit| {
                 commit.hash = format!("{batch:02}{}", commit.hash);
                 commit.message = format!("History {batch}: {}", commit.message);
+                commit.sync_search();
                 commit
             })
         })
@@ -153,60 +154,60 @@ pub fn long_history() -> Vec<Commit> {
 
 pub fn commits() -> Vec<Commit> {
     vec![
-        Commit {
-            email: "test@example.invalid".into(),
-            message: "Improve diff view highlighting".into(),
-            author: "SaNNy".into(),
-            date: "2 hours ago".into(),
-            hash: "a1b2c3d".into(),
-            parents: vec!["f4e5d6c".into(), "9a8b7c6".into()],
-            lane: 0,
-        },
-        Commit {
-            email: "test@example.invalid".into(),
-            message: "Add commit panel and shortcuts".into(),
-            author: "SaNNy".into(),
-            date: "5 hours ago".into(),
-            hash: "f4e5d6c".into(),
-            parents: vec!["3c2d1e0".into()],
-            lane: 1,
-        },
-        Commit {
-            email: "test@example.invalid".into(),
-            message: "Update icons and application name".into(),
-            author: "SaNNy".into(),
-            date: "1 day ago".into(),
-            hash: "9a8b7c6".into(),
-            parents: vec!["1a2b3c4".into()],
-            lane: 0,
-        },
-        Commit {
-            email: "test@example.invalid".into(),
-            message: "Refactor UI layout".into(),
-            author: "SaNNy".into(),
-            date: "1 day ago".into(),
-            hash: "3c2d1e0".into(),
-            parents: vec!["7f6e5d4".into()],
-            lane: 1,
-        },
-        Commit {
-            email: "test@example.invalid".into(),
-            message: "Initial egui application".into(),
-            author: "SaNNy".into(),
-            date: "2 days ago".into(),
-            hash: "7f6e5d4".into(),
-            parents: vec!["1a2b3c4".into()],
-            lane: 1,
-        },
-        Commit {
-            email: "test@example.invalid".into(),
-            message: "Initial commit".into(),
-            author: "SaNNy".into(),
-            date: "2 days ago".into(),
-            hash: "1a2b3c4".into(),
-            parents: vec![],
-            lane: 0,
-        },
+        Commit::new(
+            "Improve diff view highlighting",
+            "SaNNy",
+            "test@example.invalid",
+            "2 hours ago",
+            "a1b2c3d",
+            vec!["f4e5d6c".into(), "9a8b7c6".into()],
+            0,
+        ),
+        Commit::new(
+            "Add commit panel and shortcuts",
+            "SaNNy",
+            "test@example.invalid",
+            "5 hours ago",
+            "f4e5d6c",
+            vec!["3c2d1e0".into()],
+            1,
+        ),
+        Commit::new(
+            "Update icons and application name",
+            "SaNNy",
+            "test@example.invalid",
+            "1 day ago",
+            "9a8b7c6",
+            vec!["1a2b3c4".into()],
+            0,
+        ),
+        Commit::new(
+            "Refactor UI layout",
+            "SaNNy",
+            "test@example.invalid",
+            "1 day ago",
+            "3c2d1e0",
+            vec!["7f6e5d4".into()],
+            1,
+        ),
+        Commit::new(
+            "Initial egui application",
+            "SaNNy",
+            "test@example.invalid",
+            "2 days ago",
+            "7f6e5d4",
+            vec!["1a2b3c4".into()],
+            1,
+        ),
+        Commit::new(
+            "Initial commit",
+            "SaNNy",
+            "test@example.invalid",
+            "2 days ago",
+            "1a2b3c4",
+            vec![],
+            0,
+        ),
     ]
 }
 
@@ -214,6 +215,7 @@ pub fn merge_dialog() -> crate::app::merge::Dialog {
     let mut commits = commits();
     for commit in &mut commits {
         commit.hash = format!("{:0<40}", commit.hash);
+        commit.sync_search();
         commit.parents = commit
             .parents
             .iter()

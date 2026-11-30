@@ -177,15 +177,15 @@ mod tests {
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.branches.current = true;
         app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
-        app.history.commits = vec![crate::models::Commit {
-            message: "middle".into(),
-            author: String::new(),
-            email: String::new(),
-            date: String::new(),
-            hash: middle.clone(),
-            parents: Vec::new(),
-            lane: 0,
-        }];
+        app.history.commits = vec![crate::models::Commit::new(
+            "middle",
+            String::new(),
+            String::new(),
+            String::new(),
+            middle.clone(),
+            Vec::new(),
+            0,
+        )];
         app.open_push_up_to("abc".into());
         assert!(app.push_up_to.is_none() && !app.busy());
         app.open_push_up_to(middle.clone());
@@ -257,15 +257,15 @@ mod tests {
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         app.branches.current = true;
         app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
-        app.history.commits = vec![crate::models::Commit {
-            message: "rewritten".into(),
-            author: String::new(),
-            email: String::new(),
-            date: String::new(),
-            hash: rewritten.clone(),
-            parents: Vec::new(),
-            lane: 0,
-        }];
+        app.history.commits = vec![crate::models::Commit::new(
+            "rewritten",
+            String::new(),
+            String::new(),
+            String::new(),
+            rewritten.clone(),
+            Vec::new(),
+            0,
+        )];
         app.open_push_up_to(rewritten.clone());
         wait(&mut app);
         let dialog = app.push_up_to.as_ref().expect("push dialog did not open");

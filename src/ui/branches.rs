@@ -117,10 +117,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             // The open state is stored on the header id. This scope makes that
             // id include the repository path, so each repository keeps its own
             // expanded and collapsed groups across switches and restarts.
+            let local_tree = LocalTree::build(
+                app.branches
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.kind == RefKind::Local),
+            );
             ui.push_id(&repository, |ui| {
                 local_folder_groups(
                     ui,
-                    &app.branches.entries,
+                    &local_tree,
                     palette,
                     &mut app.branches.selected_branch,
                     &mut app.branches.selected_ref_group,
@@ -131,6 +137,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     add_tag_requested |= branch_group(
                         ui,
                         &app.branches.entries,
+                        (kind == RefKind::Local).then_some(&local_tree),
                         &mut app.branches.selected_branch,
                         &mut app.branches.selected_ref_group,
                         kind,
@@ -408,6 +415,7 @@ pub(crate) fn handle_branch_shortcuts(ctx: &egui::Context, app: &mut SannyGitApp
 fn branch_group(
     ui: &mut Ui,
     refs: &[BranchRef],
+    local_tree: Option<&LocalTree<'_>>,
     selected: &mut String,
     selected_group: &mut Option<RefKind>,
     kind: RefKind,
@@ -427,10 +435,10 @@ fn branch_group(
     }
     // Folder groups are top-level sections, so this header keeps only the
     // branches that sit directly under refs/heads.
-    let tree = (kind == RefKind::Local).then(|| LocalTree::build(matching.iter().copied()));
-    let shown = tree
-        .as_ref()
-        .map_or(matching.len(), |tree| tree.leaves.len());
+    let owned = (kind == RefKind::Local && local_tree.is_none())
+        .then(|| LocalTree::build(matching.iter().copied()));
+    let tree = local_tree.or(owned.as_ref());
+    let shown = tree.map_or(matching.len(), |tree| tree.leaves.len());
     if kind == RefKind::Local && shown == 0 {
         return false;
     }
@@ -465,7 +473,7 @@ fn branch_group(
     .show_unindented(ui, |ui| {
         *ui.visuals_mut() = body_visuals;
         let indent = tree_step(ui);
-        if let Some(tree) = &tree {
+        if let Some(tree) = tree {
             for branch in &tree.leaves {
                 branch_row(
                     ui,
@@ -611,14 +619,13 @@ fn group_title(segment: &str) -> String {
 #[allow(clippy::too_many_arguments)]
 fn local_folder_groups(
     ui: &mut Ui,
-    refs: &[BranchRef],
+    tree: &LocalTree<'_>,
     palette: Palette,
     selected: &mut String,
     selected_group: &mut Option<RefKind>,
     requested: &mut BranchRequests,
     shortcuts: &crate::shortcuts::ShortcutBindings,
 ) {
-    let tree = LocalTree::build(refs.iter().filter(|entry| entry.kind == RefKind::Local));
     for (segment, child) in &tree.children {
         local_group(
             ui,
@@ -2118,6 +2125,7 @@ mod tests {
                         let _ = branch_group(
                             ui,
                             &refs,
+                            None,
                             &mut selected,
                             &mut selected_group,
                             RefKind::Local,
@@ -2301,6 +2309,7 @@ mod tests {
                             branch_group(
                                 ui,
                                 &refs,
+                                None,
                                 &mut selected,
                                 &mut selected_group,
                                 kind,
@@ -2423,6 +2432,7 @@ mod tests {
                         let _ = branch_group(
                             ui,
                             &refs,
+                            None,
                             &mut selected,
                             &mut selected_group,
                             RefKind::Local,
@@ -2483,6 +2493,7 @@ mod tests {
                                 let _ = branch_group(
                                     ui,
                                     &refs,
+                                    None,
                                     &mut selected,
                                     &mut selected_group,
                                     RefKind::Local,

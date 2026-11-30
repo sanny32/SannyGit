@@ -1040,7 +1040,7 @@ fn files(ui: &mut Ui, app: &mut SannyGitApp) {
         .commit_files
         .iter()
         .flatten()
-        .filter(|file| file.path.to_lowercase().contains(&query))
+        .filter(|file| query.is_empty() || file.path.to_lowercase().contains(&query))
         .collect::<Vec<_>>();
     let mut selected = None;
     ui.spacing_mut().item_spacing.x = 8.0;
@@ -1931,15 +1931,15 @@ mod tests {
     }
 
     fn sample_commit(hash: &str, message: &str) -> crate::models::Commit {
-        crate::models::Commit {
-            message: message.into(),
-            author: "Sam".into(),
-            email: "sam@example.invalid".into(),
-            date: "2026-01-01T00:00:00Z".into(),
-            hash: hash.into(),
-            parents: Vec::new(),
-            lane: 0,
-        }
+        crate::models::Commit::new(
+            message,
+            "Sam",
+            "sam@example.invalid",
+            "2026-01-01T00:00:00Z",
+            hash,
+            Vec::new(),
+            0,
+        )
     }
 
     #[test]
