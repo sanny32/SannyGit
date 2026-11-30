@@ -8,6 +8,7 @@ mod message_generation;
 mod operation_results;
 mod ref_actions;
 mod session;
+#[cfg(not(target_os = "macos"))]
 mod shortcut_input;
 mod stored_credentials;
 mod workspace_layout;
