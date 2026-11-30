@@ -366,7 +366,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     let modern = app.interface_style == crate::theme::InterfaceStyle::Modern;
     let height = if modern { 68.0 } else { 56.0 };
-    Panel::top("working_tree.v2.toolbar")
+    Panel::top("working_tree.v3.toolbar")
         .exact_size(height)
         .frame(Frame::new().fill(palette.header).inner_margin(Margin {
             left: 8,
@@ -575,7 +575,7 @@ mod caption_tests {
                             ..Default::default()
                         },
                         |ui| {
-                            let response = Panel::top("working_tree.v2.toolbar.test")
+                            let response = Panel::top("working_tree.v3.toolbar.test")
                                 .exact_size(height)
                                 .frame(Frame::new().fill(palette.header).inner_margin(Margin {
                                     left: 8,

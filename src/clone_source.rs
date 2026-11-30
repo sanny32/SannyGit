@@ -1,5 +1,5 @@
 //! Hosting-specific clone source forms. Authentication is delegated to Git.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
     #[default]
     Url,
@@ -91,21 +91,25 @@ impl Provider {
 #[derive(Default)]
 pub struct Form {
     pub provider: Provider,
-    inputs: [String; 9],
-    servers: [String; 9],
+    inputs: std::collections::BTreeMap<Provider, String>,
+    servers: std::collections::BTreeMap<Provider, String>,
 }
 
 impl Form {
     pub fn input(&mut self) -> &mut String {
-        &mut self.inputs[self.provider as usize]
+        self.inputs.entry(self.provider).or_default()
     }
 
     pub fn server(&mut self) -> &mut String {
-        &mut self.servers[self.provider as usize]
+        self.servers.entry(self.provider).or_default()
     }
 
     pub fn resolve(&self) -> Result<String, String> {
-        let input = self.inputs[self.provider as usize].trim();
+        let input = self
+            .inputs
+            .get(&self.provider)
+            .map_or("", String::as_str)
+            .trim();
         if input.is_empty() {
             return Err("Enter a repository URL or path.".into());
         }
@@ -139,7 +143,10 @@ impl Form {
             Provider::GitLab => "https://gitlab.com".to_owned(),
             Provider::Azure => "https://dev.azure.com".to_owned(),
             _ => {
-                let server = self.servers[self.provider as usize]
+                let server = self
+                    .servers
+                    .get(&self.provider)
+                    .map_or("", String::as_str)
                     .trim()
                     .trim_end_matches('/');
                 let url =

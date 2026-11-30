@@ -953,7 +953,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             );
         }
         let text_color = if selected {
-            Color32::WHITE
+            palette.on_accent
         } else {
             palette.text
         };

@@ -27,7 +27,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     } else {
         crate::i18n::tr_msg(&app.status)
     };
-    Panel::bottom("working_tree.v2.status")
+    Panel::bottom("working_tree.v3.status")
         .exact_size(HEIGHT)
         .show_separator_line(false)
         .frame(

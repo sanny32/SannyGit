@@ -1341,7 +1341,7 @@ fn paint_repository_drag_image(
                     offset: [1, 2],
                     blur: 8,
                     spread: 0,
-                    color: eframe::egui::Color32::from_black_alpha(48),
+                    color: palette.drag_shadow,
                 })
                 .inner_margin(eframe::egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {

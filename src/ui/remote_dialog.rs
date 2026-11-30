@@ -271,13 +271,12 @@ fn branch_confirmation(
             ui.vertical(|ui| {
                 ui.set_width(464.0);
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                let branch = state.branch.as_deref().unwrap_or_else(|| {
-                    if !loaded && !view.branch.is_empty() {
-                        view.branch
-                    } else {
-                        "—"
-                    }
-                });
+                let fallback = if !loaded && !view.branch.is_empty() {
+                    view.branch
+                } else {
+                    "—"
+                };
+                let branch = state.branch.as_deref().unwrap_or(fallback);
                 // Reuse one compact line for all operation states. Neither a spinner
                 // nor a long error may add rows or move the options and buttons.
                 let (message, tooltip, color, spinning) = if view.has_error {

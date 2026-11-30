@@ -497,7 +497,7 @@ fn render_preview_with(
     selection: Option<&BTreeSet<usize>>,
 ) -> DiffClicks {
     let mut clicks = DiffClicks::default();
-    let code_theme = CodeTheme::from_style(ui.style());
+    let code_theme = DiffHighlighting::new(ui, id);
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.spacing_mut().interact_size.y = 18.0;
     let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
@@ -544,7 +544,7 @@ fn render_side_by_side_with(
     let mut clicks = DiffClicks::default();
     ui.spacing_mut().interact_size.y = 18.0;
     ui.spacing_mut().item_spacing = Vec2::ZERO;
-    let code_theme = CodeTheme::from_style(ui.style());
+    let code_theme = DiffHighlighting::new(ui, id);
     let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
     let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
     let available = (ui.available_width() - ui.spacing().scroll.allocated_width() - 4.0).max(0.0);
@@ -672,11 +672,28 @@ fn render_side_by_side_with(
         });
     clicks
 }
+struct DiffHighlighting<'a> {
+    theme: CodeTheme,
+    language: &'a str,
+}
+
+impl<'a> DiffHighlighting<'a> {
+    fn new(ui: &Ui, path: &'a str) -> Self {
+        Self {
+            theme: CodeTheme::from_style(ui.style()),
+            language: std::path::Path::new(path)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .unwrap_or("txt"),
+        }
+    }
+}
+
 fn show_line(
     ui: &mut Ui,
     line: &DiffLine,
     palette: crate::theme::Palette,
-    code_theme: &CodeTheme,
+    code_theme: &DiffHighlighting<'_>,
     width: f32,
     old_side: bool,
     click: Option<LineClick<'_>>,
@@ -740,9 +757,9 @@ fn show_line(
                     let mut job = syntax_highlighting::highlight(
                         ui.ctx(),
                         ui.style(),
-                        code_theme,
+                        &code_theme.theme,
                         &line.text,
-                        "rs",
+                        code_theme.language,
                     );
                     for section in &mut job.sections {
                         let token = section.byte_range.slice(&job.text);
