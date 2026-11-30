@@ -202,12 +202,7 @@ pub fn push_branch_to(
                 .into(),
         );
     }
-    let (endpoint, config) = crate::remote_config::push_endpoint(git, root, remote)?;
-    if config != expected.config {
-        return Err(
-            "The remote configuration changed. Reload details and review the push again.".into(),
-        );
-    }
+    let endpoint = expected.config.push_endpoint(git, root, remote)?;
     let destination = expected.push_destination(remote, custom_ref);
     git::run(git, root, &["check-ref-format", &destination])
         .map_err(|_| "Enter a valid Git ref for the push destination.".to_owned())?;
@@ -373,10 +368,7 @@ pub fn push_up_to(
         }
         None
     };
-    let (endpoint, config) = crate::remote_config::push_endpoint(git, root, &expected.remote)?;
-    if config != expected.config {
-        return Err("The remote configuration changed. Close and reopen Push.".into());
-    }
+    let endpoint = expected.config.push_endpoint(git, root, &expected.remote)?;
     git::run(git, root, &["check-ref-format", &expected.destination])
         .map_err(|_| "The tracked remote branch is not a valid Git ref.".to_owned())?;
     // Push the reviewed commit, never the branch tip or a configured force refspec.
@@ -446,13 +438,7 @@ pub fn delete_branch(
         if !expected.can_delete_remote {
             return Err("The remote does not use the standard branch fetch mapping.".into());
         }
-        let (endpoint, config) = crate::remote_config::push_endpoint(git, root, &expected.owner)?;
-        if config != expected.config {
-            return Err(
-                "The remote configuration changed. Reload details and review the deletion again."
-                    .into(),
-            );
-        }
+        let endpoint = expected.config.push_endpoint(git, root, &expected.owner)?;
         let destination = format!("refs/heads/{}", expected.branch);
         git::run_controlled(
             git,

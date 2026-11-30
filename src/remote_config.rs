@@ -384,6 +384,58 @@ pub fn change(
     Ok(())
 }
 
+impl Snapshot {
+    /// Resolve one push URL from this snapshot. Callers that already compared
+    /// the snapshot skip a second full config read.
+    pub fn push_endpoint(
+        &self,
+        git: &GitContext,
+        root: &Path,
+        name: &str,
+    ) -> Result<String, String> {
+        if !self.entries.iter().any(|entry| entry.name == name) {
+            return Err("Choose a configured remote.".into());
+        }
+        if !values(&self.effective, &format!("remote.{name}.vcs")).is_empty() {
+            return Err("Custom remote helpers are not supported for reviewed pushes.".into());
+        }
+        let output = git::text(git::run(
+            git,
+            root,
+            &["remote", "get-url", "--push", "--all", "--", name],
+        )?)?;
+        let urls: Vec<_> = output
+            .strip_suffix('\n')
+            .unwrap_or(&output)
+            .split('\n')
+            .collect();
+        if urls.len() != 1 {
+            return Err(
+                "Push requires exactly one push URL; multiple destinations are not supported."
+                    .into(),
+            );
+        }
+        let url = urls[0];
+        if url_hint(url).is_some() {
+            return Err("Push URL contains credentials or unsupported syntax. Use Git credential helpers and a supported URL before pushing.".into());
+        }
+        let drive = url.as_bytes().get(1) == Some(&b':')
+            && url.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
+        let scp = !drive
+            && url
+                .split_once(':')
+                .is_some_and(|(authority, _)| !authority.contains(['/', '\\']));
+        if url.contains("://") || scp {
+            Ok(url.to_owned())
+        } else {
+            let path = root.join(url);
+            reqwest::Url::from_file_path(path)
+                .map(|url| url.to_string())
+                .map_err(|_| "Cannot convert the local push path to a file URL".to_owned())
+        }
+    }
+}
+
 /// Resolve one actual push endpoint; reject fan-out and unsafe/custom transports.
 pub fn push_endpoint(
     git: &GitContext,
@@ -391,45 +443,7 @@ pub fn push_endpoint(
     name: &str,
 ) -> Result<(String, Snapshot), String> {
     let snapshot = load(git, root)?;
-    if !snapshot.entries.iter().any(|entry| entry.name == name) {
-        return Err("Choose a configured remote.".into());
-    }
-    if !values(&snapshot.effective, &format!("remote.{name}.vcs")).is_empty() {
-        return Err("Custom remote helpers are not supported for reviewed pushes.".into());
-    }
-    let output = git::text(git::run(
-        git,
-        root,
-        &["remote", "get-url", "--push", "--all", "--", name],
-    )?)?;
-    let urls: Vec<_> = output
-        .strip_suffix('\n')
-        .unwrap_or(&output)
-        .split('\n')
-        .collect();
-    if urls.len() != 1 {
-        return Err(
-            "Push requires exactly one push URL; multiple destinations are not supported.".into(),
-        );
-    }
-    let url = urls[0];
-    if url_hint(url).is_some() {
-        return Err("Push URL contains credentials or unsupported syntax. Use Git credential helpers and a supported URL before pushing.".into());
-    }
-    let drive = url.as_bytes().get(1) == Some(&b':')
-        && url.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
-    let scp = !drive
-        && url
-            .split_once(':')
-            .is_some_and(|(authority, _)| !authority.contains(['/', '\\']));
-    let endpoint = if url.contains("://") || scp {
-        url.to_owned()
-    } else {
-        let path = root.join(url);
-        reqwest::Url::from_file_path(path)
-            .map_err(|_| "Cannot convert the local push path to a file URL")?
-            .into()
-    };
+    let endpoint = snapshot.push_endpoint(git, root, name)?;
     Ok((endpoint, snapshot))
 }
 

@@ -148,12 +148,13 @@ pub fn delete_tag(
     let mut removed = 0;
     let result = (|| {
         if also_remote {
+            let config = crate::remote_config::load(git, root)?;
+            if config != expected.config {
+                return Err("The remote configuration changed after review. Reload details and confirm again.".into());
+            }
             let mut destinations = Vec::new();
             for remote in &expected.remotes {
-                let (endpoint, config) = crate::remote_config::push_endpoint(git, root, remote)?;
-                if config != expected.config {
-                    return Err("The remote configuration changed after review. Reload details and confirm again.".into());
-                }
+                let endpoint = config.push_endpoint(git, root, remote)?;
                 let listed = git::text(git::run_controlled(
                     git,
                     root,
