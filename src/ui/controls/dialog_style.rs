@@ -269,7 +269,9 @@ pub fn header_with_icon(
                 .selectable(false),
             );
             text.add(egui::Label::new(description).wrap().selectable(false));
-            let height = text.min_rect().height().max(48.0);
+            // Size the row from its text. A fixed 48px floor left a gap under a
+            // title and one description line and pushed the action button down.
+            let height = text.min_rect().height();
             let (content_rect, _) =
                 ui.allocate_exact_size(egui::vec2(content_width, height), egui::Sense::hover());
             let icon_rect = egui::Rect::from_center_size(

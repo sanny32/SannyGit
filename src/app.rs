@@ -95,6 +95,9 @@ enum WorkerResult {
         root: String,
         source: String,
         preferred_remote: Option<String>,
+        /// The probe does not change the repository, so the view freshness from
+        /// before the worker is restored when this result is applied.
+        restore_view: bool,
     },
     DiscardPrepared {
         root: String,
@@ -2862,7 +2865,8 @@ impl SannyGitApp {
                 root,
                 source,
                 preferred_remote,
-            } => self.apply_tag_push_selection(root, source, preferred_remote),
+                restore_view,
+            } => self.apply_tag_push_selection(root, source, preferred_remote, restore_view),
             WorkerResult::DiscardPrepared { root, path, result } => {
                 self.apply_discard_prepared(root, path, result)
             }

@@ -403,6 +403,7 @@ impl SannyGitApp {
         let Some(launch) = self.begin_operation("Pushing tag…", false) else {
             return;
         };
+        let restore_view = launch.previous_state;
         self.manager.cancel = Some(cancel);
         let started = self.start_background_operation(move |git| {
             let path = PathBuf::from(&root);
@@ -419,6 +420,7 @@ impl SannyGitApp {
                             root,
                             source,
                             preferred_remote,
+                            restore_view,
                         };
                     };
                     remotes::preview_tag_push(git, &path, &source, remote).and_then(|preview| {
@@ -447,6 +449,7 @@ impl SannyGitApp {
         root: String,
         source: String,
         preferred_remote: Option<String>,
+        restore_view: bool,
     ) {
         if self
             .manager
@@ -455,6 +458,9 @@ impl SannyGitApp {
             .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
         {
             self.workspace.status = "Tag push cancelled".into();
+            if restore_view {
+                self.set_view_current(true);
+            }
             return;
         }
         if !self
@@ -464,6 +470,9 @@ impl SannyGitApp {
             .is_some_and(|repo| crate::repository::same_path(&repo.path, &root))
         {
             return;
+        }
+        if restore_view {
+            self.set_view_current(true);
         }
         self.workspace.status = match &preferred_remote {
             Some(_) => "Choose a remote for the tag",

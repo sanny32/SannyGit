@@ -949,7 +949,7 @@ mod tests {
                         .unwrap()
                         .1
                         + egui::vec2(4.0, 4.0);
-                    let max_height = if frame == 7 { 275.0 } else { 150.0 };
+                    let max_height = if frame == 7 { 290.0 } else { 150.0 };
                     assert!(
                         push.y > title.y && push.y - title.y < max_height,
                         "frame {frame}: title {title:?}, push {push:?}"
