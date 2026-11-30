@@ -216,3 +216,27 @@ existing layout and block actions). On use:
 in `src/llm` or repository instructions, `src/ui/settings.rs` (AI pages).
 
 **Status:** Not started
+
+## UI — Native child windows (OS modals)
+
+### No black flash when closing Settings / About / Conflict Solver
+
+**Problem:** Native OS child windows (Preferences, About, text Conflict Solver)
+are shown with `show_viewport_immediate`, `begin_modal` / `end_modal`, and
+`paint_native_background`. When the user closes the window (X or OK), the client
+area can flash **solid black** for a frame or longer before the viewport
+disappears, especially on Windows with mixed-DPI and deferred
+`prepare_child_presentation` / `finish_first_presentation`.
+
+**Goal:** Closing any modal child viewport must not show a black fill: match
+`palette.background` (light/dark) through teardown, or hide/destroy the surface
+before the last paint. Verify on Windows, Linux, and macOS for Settings, About,
+and Conflict Solver close paths (`Cancel`, **OK**, unsaved close confirm).
+
+**Likely touch points:** `src/theme.rs` (`paint_native_background`, `native_viewport`
+`with_visible(false)`), `src/native_window.rs` and platform `begin_modal` /
+`end_modal`, `src/ui/settings.rs`, `src/ui/about.rs`, `src/ui/conflict.rs`
+(close / `ViewportCommand::Close`), `src/app.rs`
+(`finish_first_presentation` hook).
+
+**Status:** Not started
