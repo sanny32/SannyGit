@@ -31,7 +31,7 @@ parity). Phase 7 starts only as an explicit project decision.
 | 3 | Commit/journal operations, sequence UI | **Mostly complete** (optional cherry-pick/revert confirm; no rebase **Step**) | 92% |
 | 4 | Pull, push safety, tracking, worktrees | **Complete** | 100% |
 | 5 | Repository list tools, external diff/merge | **Complete** | 100% |
-| 6 | Submodule, LFS, notes, bisect, interactive rebase, clean | **In progress** (LFS and Git-Flow ship; submodule partial) | 45% |
+| 6 | Submodule, LFS, notes, bisect, interactive rebase, clean | **In progress** (LFS, Git-Flow and submodule commands ship) | 45% |
 | 7 | Hosting Review, Standard window | **Not started** (by design until decided) | 0% |
 
 **Phases 1–6 combined (~equal weight): ~88%.** Including phase 7 in the
@@ -63,7 +63,7 @@ over the gap tables): **~63%**. Deliberate exclusions live under
 | Remote | Fetch; pull with fast-forward merge or rebase; push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates); push of a selected tag; sync as push then fast-forward pull; set upstream from push or branch menu; add, edit, and remove repository-local remotes |
 | Git-Flow | Branch → Git-Flow: Light/Full naming, Start/Finish feature, release, hotfix, integrate develop, support branch, optional version tags, conflict solver integration |
 | LFS | Install, track/untrack, lock, unlock, prune (menus and dialogs, availability-gated) |
-| Submodule (partial) | Recursive clone; status lists gitlinks; **Repository → Submodules…** for add, init, update, reset gitlink, open |
+| Submodule | Recursive clone; status lists gitlinks; **Remote → Submodule** for the Add wizard, Initialize/Synchronize with optional Pull, Deactivate, Deinit, Unregister, Reset, and repository selection/open |
 | Settings | Light and dark themes, Git executable, date format, confirmation skips, repository and user Git config, external diff and merge tools |
 | Tools | Conflict solver for text conflicts (ours, theirs, recreate) during merge, cherry-pick, revert, and rebase |
 
@@ -158,7 +158,7 @@ Status means the SannyGit command, not a partial visual similarity.
 
 | SmartGit menu | SannyGit |
 | --- | --- |
-| Submodule: add, init, deinit, sync, reset, unregister, open | Partial. Clone can recurse into submodules and Status lists them; `Repository → Submodules…` adds, initializes, updates (optionally `--recursive`), resets gitlinks to HEAD, and opens initialized submodules. Deinit, sync, and unregister are still absent |
+| Submodule: add, initialize, synchronize, reset, deactivate, deinit, unregister, open | `Remote → Submodule` provides separate confirmation dialogs. Initialize/Synchronize support one or all submodules and optional Pull (checkout of recorded commits). Add is a two-step remote/local repository wizard with separate local path and .gitmodules URL. Deactivate sets local active=false; Initialize reactivates. Unregister keeps the directory and stages metadata removal. Fetch/Pull of the parent do not recurse. |
 | Subtree: add, merge, push, reset, split | Absent |
 | LFS: install, track, lock, unlock, prune | Present. `Local → LFS` and the Changes **LFS** submenu: Install…, Track…, Lock, Unlock, Prune…, with availability-gated enablement |
 | Bisect: start, good, bad, try, reset | Absent |
@@ -192,7 +192,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Force push | Explicit reviewed non-FF push | **Done:** `--no-force` by default; explicit reviewed `--force-with-lease` against the reviewed remote OID in Push, Branch Push / Push To, and Push Up To | — | Phase 4 |
 | Format Patch / Pull rebase in menu | Available where SmartGit enables them | **Done:** Format Patch on tags; Pull rebase on Pull dialog | — | Phase 5 |
 | Annotated tags | Create annotated and signed tags | Annotated when message is set; signing follows `tag.gpgSign` only | Signed-tag UX if SmartGit parity requires explicit -s/-u | Phase 6 |
-| Submodule | Full submodule window | Partial commands and dialog | Deinit, sync, unregister; discard policy for gitlinks | Phase 6 |
+| Submodule | Full submodule window | Commands and confirmation dialogs | Commands implemented; Discard refuses gitlinks, use Reset Gitlink | Phase 6 |
 | LFS | Install, track, lock, prune | **Done:** menus and dialogs | Status surfacing in Changes if gaps remain | Phase 6 |
 | Git-Flow | Feature, release, hotfix | **Done:** Branch → Git-Flow | — | Shipped (listed in phase 6) |
 
@@ -205,7 +205,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase continue/skip/abort + solver | Optional cherry-pick/revert confirm; rebase **Step**; reveal commit |
 | 4 | Pull merge/rebase; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint | Fetch All / Fetch More; more Push Up To entry points |
 | 5 | Open in Terminal; favorites section; group reorder; external tools | — |
-| 6 | LFS; Git-Flow; partial submodules; annotated tags (no forced signing) | Submodule deinit/sync/unregister; notes; bisect; interactive rebase; clean working tree; signed-tag workflow |
+| 6 | LFS; Git-Flow; partial submodules; annotated tags (no forced signing) | Notes; bisect; interactive rebase; clean working tree; signed-tag workflow |
 | 7 | — | Hosting APIs, Review, Standard window |
 
 ## Proposed order
@@ -273,7 +273,7 @@ Interactive rebase, reorder, and split stay in phase 6. Non-interactive rebase k
 
 These are separate backends, each with its own tests.
 
-- Submodule add, init, update, and reset of the gitlink. **Partial.** Discard still refuses submodule gitlinks.
+- Submodule add, init, update, deinit, synchronize, unregister, open, and reset of the gitlink. Discard refuses gitlinks; use Reset Gitlink to restore the recorded commit without overwriting local files.
 - Git LFS install, track, lock, unlock, prune. **Implemented.**
 - Git Notes on a commit. **Not started** (history uses `--no-notes`).
 - Bisect start, good, bad, and reset. **Not started.**

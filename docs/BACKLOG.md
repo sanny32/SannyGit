@@ -36,36 +36,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
-## Git — Submodules (SmartGit parity)
-
-### Submodule workflows and dialogs aligned with SmartGit
-
-**Problem:** Submodule support is partial compared to SmartGit (`docs/ROADMAP.md`):
-clone can recurse, status lists gitlinks, and **Repository → Submodules…** covers
-add, init, update (incl. `--recursive`), reset gitlink to HEAD, and open in file
-manager — but **deinit**, **sync**, and **unregister** are missing. The
-`submodules_dialog` layout, copy, and action flow may not match SmartGit’s
-**Submodules** window (list + detail, confirmations, error modals, progress in the
-status bar). Discard and other operations still refuse submodule paths explicitly.
-
-**Goal:** Audit SmartGit’s submodule commands and UI (same menu names as in
-`docs/ROADMAP.md`). Bring SannyGit submodule **work** and **dialogs** to the same
-coverage and UX:
-
-- Implement missing Git operations with reviewed confirmations and background jobs.
-- Unify the Submodules dialog with shared `dialog_style`, stable sizing, and the
-  same operation→status-bar pattern as other repository dialogs.
-- Clear states for uninitialized / dirty / detached submodule; safe handling in
-  changes, fetch, and pull (`submodule.recurse` policy documented in UI).
-- English strings and tooltips consistent with the rest of the app.
-
-**Likely touch points:** `src/submodules.rs`, `src/ui/repository_dialogs.rs`
-(`submodules_dialog`), `src/app/repositories.rs` (`Submodule`, jobs),
-`src/repository/discovery.rs` (clone options), `src/discard.rs`, `src/menu.rs`,
-`docs/ROADMAP.md` (update parity table when done).
-
-**Status:** Not started
-
 ## UI — Settings (AI)
 
 ### Token usage statistics in Settings
@@ -166,5 +136,28 @@ and Conflict Solver close paths (`Cancel`, **OK**, unsaved close confirm).
 `end_modal`, `src/ui/settings.rs`, `src/ui/about.rs`, `src/ui/conflict.rs`
 (close / `ViewportCommand::Close`), `src/app.rs`
 (`finish_first_presentation` hook).
+
+**Status:** Not started
+
+## UI — Clone Repository wizard
+
+### Stable dialog size across wizard steps
+
+**Problem:** The **Clone Repository** modal (`clone.wizard`, width 760 px) still
+changes overall height when moving between **Repository**, **Selection**, and
+**Local Directory**. Step-specific headers, provider lists, and page bodies
+(`source_page`, `selection_page`, `directory_page`) measure differently even though
+the body uses a 258 px allocation; the painted panel height follows
+`max(steps, page)` and can grow or shrink.
+
+**Goal:** Keep the clone wizard’s outer size fixed when changing steps (per
+`.agents/docs/ui.md`: dialog geometry must not jump on navigation). Reserve one
+height for the content column (header + body + status row + footer), use
+`ScrollArea` inside the body when a step needs more space, and align the steps
+rail background without resizing the modal.
+
+**Likely touch points:** `src/ui/clone_dialog.rs` (`show`, `allocate_ui_with_layout`
+258.0, panel `height` sync), optional layout snapshot test for each
+`clone_step`.
 
 **Status:** Not started

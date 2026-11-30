@@ -40,7 +40,7 @@ pub(crate) use llm_models::STORAGE_KEY as LLM_MODELS_STORAGE_KEY;
 pub use remotes::RemoteDialog;
 pub use repositories::{
     Dialog as RepositoryDialog, GitFlowDialogKind, Job as RepositoryJob, LfsDialogKind,
-    LfsTrackMode, RepositoryManager,
+    LfsTrackMode, RepositoryManager, SubmoduleForm,
 };
 pub use settings_window::{
     AiConnectionStatus, LlmSettings, SettingsPage, SettingsWindow, ShortcutConflict,

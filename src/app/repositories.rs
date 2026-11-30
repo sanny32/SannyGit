@@ -1,3 +1,5 @@
+mod submodule_workflow;
+pub use submodule_workflow::SubmoduleForm;
 mod availability;
 mod bookmarks;
 mod dialogs;
@@ -143,11 +145,11 @@ pub struct RepositoryManager {
     pub prune_preview: Option<String>,
     pub submodules: Vec<Submodule>,
     pub submodules_loaded: bool,
+    pub submodule_form: SubmoduleForm,
     pub selected_submodule: Option<String>,
     pub submodule_url: String,
     pub submodule_path: String,
     pub submodule_branch: String,
-    pub submodule_recursive: bool,
     pub confirm_reset_submodule: bool,
     pub lfs_overview: Option<LfsOverview>,
     pub lfs_loaded: bool,
@@ -224,11 +226,11 @@ impl Default for RepositoryManager {
             prune_preview: None,
             submodules: Vec::new(),
             submodules_loaded: false,
+            submodule_form: SubmoduleForm::default(),
             selected_submodule: None,
             submodule_url: String::new(),
             submodule_path: String::new(),
             submodule_branch: String::new(),
-            submodule_recursive: true,
             confirm_reset_submodule: false,
             lfs_overview: None,
             lfs_loaded: false,
@@ -290,18 +292,7 @@ pub enum Job {
     PreviewPrune,
     Prune,
     ListSubmodules,
-    AddSubmodule {
-        url: String,
-        path: String,
-        branch: Option<String>,
-    },
-    InitSubmodule(Option<String>),
-    UpdateSubmodule {
-        path: Option<String>,
-        init: bool,
-        recursive: bool,
-    },
-    ResetSubmoduleGitlink(String),
+    SubmoduleWorkflow(SubmoduleForm),
     InspectLfs,
     InstallLfs(InstallOptions),
     TrackLfs {

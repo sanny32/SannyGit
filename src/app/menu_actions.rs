@@ -5,6 +5,16 @@ impl SannyGitApp {
     pub fn menu_action_enabled(&self, action: crate::menu::MenuAction) -> bool {
         use crate::menu::MenuAction;
         match action {
+            MenuAction::SubmoduleInitialize
+            | MenuAction::SubmoduleSynchronize
+            | MenuAction::SubmoduleAdd => self.menu_action_enabled(MenuAction::Submodules),
+            MenuAction::SubmoduleReset
+            | MenuAction::SubmoduleDeactivate
+            | MenuAction::SubmoduleDeinit
+            | MenuAction::SubmoduleUnregister => {
+                self.menu_action_enabled(MenuAction::Submodules)
+                    && self.submodule_target().is_some()
+            }
             MenuAction::NewWindow
             | MenuAction::AddGroup
             | MenuAction::Clone
@@ -169,6 +179,7 @@ impl SannyGitApp {
                 self.run_repository_job(RepositoryJob::PreviewPrune);
             }
             MenuAction::Submodules => {
+                self.manager.submodule_form = Default::default();
                 self.manager.dialog = Some(RepositoryDialog::Submodules);
                 self.manager.submodules_loaded = false;
                 self.manager.submodules.clear();
@@ -176,6 +187,13 @@ impl SannyGitApp {
                 self.manager.confirm_reset_submodule = false;
                 self.run_repository_job(RepositoryJob::ListSubmodules);
             }
+            action @ (MenuAction::SubmoduleInitialize
+            | MenuAction::SubmoduleSynchronize
+            | MenuAction::SubmoduleAdd
+            | MenuAction::SubmoduleReset
+            | MenuAction::SubmoduleDeactivate
+            | MenuAction::SubmoduleDeinit
+            | MenuAction::SubmoduleUnregister) => self.open_submodule_form(action),
             MenuAction::LfsInstall => self.open_lfs_install_dialog(),
             MenuAction::LfsTrack => self.open_lfs_track_dialog(),
             MenuAction::LfsLock => self.lock_selected_lfs_files(),

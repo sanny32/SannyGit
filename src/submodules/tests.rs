@@ -153,4 +153,55 @@ fn adds_initializes_updates_and_resets_submodule_gitlink_in_temp_repo() {
         .trim()
         .to_owned();
     assert_eq!(sub_head, v1);
+    assert!(after_reset[0]
+        .describe
+        .as_deref()
+        .unwrap()
+        .contains("Detached"));
+    std::fs::write(sub_dir.join("local.txt"), "keep me").unwrap();
+    assert!(list(&git, &clone_dir).unwrap()[0]
+        .describe
+        .as_deref()
+        .unwrap()
+        .contains("Dirty"));
+    assert!(manage(
+        &git,
+        &clone_dir,
+        "libs/dep",
+        ManagementAction::Deinit,
+        false
+    )
+    .is_err());
+    assert!(sub_dir.join("local.txt").exists());
+    manage(
+        &git,
+        &clone_dir,
+        "libs/dep",
+        ManagementAction::Synchronize,
+        true,
+    )
+    .unwrap();
+    assert!(manage(&git, &clone_dir, "../dep", ManagementAction::Deinit, false).is_err());
+    manage(
+        &git,
+        &clone_dir,
+        "libs/dep",
+        ManagementAction::Unregister,
+        false,
+    )
+    .unwrap();
+    assert!(sub_dir.join("local.txt").exists());
+    assert!(list(&git, &clone_dir).unwrap().is_empty());
+    manage(
+        &git,
+        &superproject.0,
+        "libs/dep",
+        ManagementAction::Deinit,
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        list(&git, &superproject.0).unwrap()[0].status,
+        SubmoduleStatus::Uninitialized
+    );
 }

@@ -48,14 +48,11 @@ impl SannyGitApp {
                 | Job::ListWorktrees
                 | Job::PrepareAddWorktree
                 | Job::AddWorktree { .. }
+                | Job::SubmoduleWorkflow(_)
                 | Job::RemoveWorktree(_)
                 | Job::PreviewPrune
                 | Job::Prune
                 | Job::ListSubmodules
-                | Job::AddSubmodule { .. }
-                | Job::InitSubmodule(_)
-                | Job::UpdateSubmodule { .. }
-                | Job::ResetSubmoduleGitlink(_)
                 | Job::InspectLfs
                 | Job::InstallLfs(_)
                 | Job::TrackLfs { .. }
@@ -105,10 +102,7 @@ impl SannyGitApp {
             Job::PreviewPrune => "Inspecting obsolete worktrees…",
             Job::Prune => "Pruning obsolete worktree metadata…",
             Job::ListSubmodules => "Loading submodules…",
-            Job::AddSubmodule { .. } => "Adding submodule…",
-            Job::InitSubmodule(_) => "Initializing submodule…",
-            Job::UpdateSubmodule { .. } => "Updating submodules…",
-            Job::ResetSubmoduleGitlink(_) => "Resetting submodule gitlink…",
+            Job::SubmoduleWorkflow(_) => "Updating submodules…",
             Job::InspectLfs => "Loading Git LFS status…",
             Job::InstallLfs(_) => "Installing Git LFS in repository…",
             Job::TrackLfs { .. } => "Tracking Git LFS pattern…",
@@ -136,8 +130,7 @@ impl SannyGitApp {
                 | Job::Clone { .. }
                 | Job::Search { .. }
                 | Job::AddWorktree { .. }
-                | Job::AddSubmodule { .. }
-                | Job::UpdateSubmodule { .. }
+                | Job::SubmoduleWorkflow(_)
                 | Job::LockLfs(_)
                 | Job::UnlockLfs { .. }
                 | Job::PreviewLfsPrune { .. }
@@ -149,12 +142,9 @@ impl SannyGitApp {
             Job::AddOrCreate(_)
                 | Job::Clone { .. }
                 | Job::AddWorktree { .. }
+                | Job::SubmoduleWorkflow(_)
                 | Job::RemoveWorktree(_)
                 | Job::Prune
-                | Job::AddSubmodule { .. }
-                | Job::InitSubmodule(_)
-                | Job::UpdateSubmodule { .. }
-                | Job::ResetSubmoduleGitlink(_)
                 | Job::InstallLfs(_)
                 | Job::TrackLfs { .. }
                 | Job::UntrackLfsPattern(_)

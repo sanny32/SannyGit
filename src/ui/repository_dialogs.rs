@@ -1,5 +1,6 @@
 mod bookmarks;
 mod search_settings;
+mod submodule_forms;
 mod submodules;
 
 use self::{

@@ -25,7 +25,7 @@ pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) -> egui::Response {
     response
 }
 
-fn url_repository_row(
+pub(super) fn url_repository_row(
     ui: &mut Ui,
     value: &mut String,
     hint: &str,

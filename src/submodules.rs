@@ -7,6 +7,9 @@ use std::{
 
 use crate::git::{self, GitContext};
 
+mod management;
+pub use management::{add_registered, manage, ManagementAction};
+
 const SUBMODULE_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,19 +64,38 @@ pub fn list(git: &GitContext, root: &Path) -> Result<Vec<Submodule>, String> {
             entry.url = meta.url.clone();
             entry.branch = meta.branch.clone();
         }
+        if entry.status != SubmoduleStatus::Uninitialized {
+            let child = root.join(validate_relative_path(&entry.path)?);
+            let dirty = !git::run(
+                git,
+                &child,
+                &["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
+            )?
+            .is_empty();
+            let detached = git::text(git::run(
+                git,
+                &child,
+                &["rev-parse", "--abbrev-ref", "HEAD"],
+            )?)?
+            .trim()
+                == "HEAD";
+            let mut details = entry.describe.take().unwrap_or_default();
+            if dirty {
+                if !details.is_empty() {
+                    details.push_str(", ");
+                }
+                details.push_str(&crate::i18n::tr_msg("Dirty"));
+            }
+            if detached {
+                if !details.is_empty() {
+                    details.push_str(", ");
+                }
+                details.push_str(&crate::i18n::tr_msg("Detached HEAD"));
+            }
+            entry.describe = (!details.is_empty()).then_some(details);
+        }
     }
     Ok(entries)
-}
-
-pub fn add(
-    git: &GitContext,
-    root: &Path,
-    url: &str,
-    path: &str,
-    branch: Option<&str>,
-    cancel: &AtomicBool,
-) -> Result<(), String> {
-    add_with_prefix(git, root, &[], url, path, branch, cancel)
 }
 
 fn add_with_prefix(
@@ -103,7 +125,7 @@ fn add_with_prefix(
 
 pub fn init(git: &GitContext, root: &Path, path: Option<&str>) -> Result<(), String> {
     let validated = path.map(validate_relative_path).transpose()?;
-    let mut args = vec!["submodule", "init"];
+    let mut args = vec!["--literal-pathspecs", "submodule", "init"];
     if let Some(path) = validated.as_deref() {
         args.push("--");
         args.push(path);
@@ -133,7 +155,7 @@ fn update_with_prefix(
 ) -> Result<(), String> {
     let validated = path.map(validate_relative_path).transpose()?;
     let mut args = prefix.to_vec();
-    args.extend(["submodule", "update"]);
+    args.extend(["--literal-pathspecs", "submodule", "update"]);
     if init {
         args.push("--init");
     }
@@ -152,14 +174,22 @@ pub fn reset_gitlink(git: &GitContext, root: &Path, path: &str) -> Result<(), St
     if !head_has_gitlink(git, root, &path)? {
         return Err("Submodule is not recorded in HEAD and cannot be reset.".into());
     }
-    git::run(git, root, &["reset", "-q", "HEAD", "--", &path])?;
+    git::run(
+        git,
+        root,
+        &["--literal-pathspecs", "reset", "-q", "HEAD", "--", &path],
+    )?;
     let current = list(git, root)?;
     let initialized = current
         .iter()
         .find(|entry| entry.path == path)
         .is_some_and(|entry| entry.status != SubmoduleStatus::Uninitialized);
     if initialized {
-        git::run(git, root, &["submodule", "update", "--", &path])?;
+        git::run(
+            git,
+            root,
+            &["--literal-pathspecs", "submodule", "update", "--", &path],
+        )?;
     }
     Ok(())
 }

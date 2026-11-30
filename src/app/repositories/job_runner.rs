@@ -126,49 +126,13 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
                     status: None,
                     clear_form: false,
                 },
-                Job::AddSubmodule { url, path, branch } => {
-                    let result =
-                        submodules::add(git, &root, &url, &path, branch.as_deref(), &cancel)
-                            .and_then(|()| submodules::list(git, &root));
-                    ResultMessage::Submodules {
-                        result,
-                        snapshot: Some(git::load(git, &root)),
-                        status: Some("Submodule added"),
-                        clear_form: true,
-                    }
-                }
-                Job::InitSubmodule(path) => {
-                    let result = submodules::init(git, &root, path.as_deref())
+                Job::SubmoduleWorkflow(form) => {
+                    let result = super::submodule_workflow::execute(git, &root, &form, &cancel)
                         .and_then(|()| submodules::list(git, &root));
-                    ResultMessage::Submodules {
-                        result,
-                        snapshot: Some(git::load(git, &root)),
-                        status: Some("Submodule initialized"),
-                        clear_form: false,
-                    }
-                }
-                Job::UpdateSubmodule {
-                    path,
-                    init,
-                    recursive,
-                } => {
-                    let result =
-                        submodules::update(git, &root, path.as_deref(), init, recursive, &cancel)
-                            .and_then(|()| submodules::list(git, &root));
                     ResultMessage::Submodules {
                         result,
                         snapshot: Some(git::load(git, &root)),
                         status: Some("Submodules updated"),
-                        clear_form: false,
-                    }
-                }
-                Job::ResetSubmoduleGitlink(path) => {
-                    let result = submodules::reset_gitlink(git, &root, &path)
-                        .and_then(|()| submodules::list(git, &root));
-                    ResultMessage::Submodules {
-                        result,
-                        snapshot: Some(git::load(git, &root)),
-                        status: Some("Submodule gitlink reset"),
                         clear_form: false,
                     }
                 }
