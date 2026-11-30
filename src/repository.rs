@@ -23,11 +23,11 @@ pub use bookmarks::PullDefaults;
 pub use bookmarks::RepositoryGroup;
 pub use bookmarks::RepositoryIcon;
 pub use desktop::edit_config;
-#[cfg(any(all(unix, not(target_os = "macos")), test))]
+#[cfg(test)]
 use desktop::flag_with_path;
-#[cfg(any(all(unix, not(target_os = "macos")), test))]
+#[cfg(test)]
 use desktop::linux_terminal_commands;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(test)]
 use desktop::macos_terminal_commands;
 pub use desktop::new_repository_window;
 pub use desktop::new_window;
@@ -36,12 +36,10 @@ pub use desktop::open_in_terminal;
 pub use desktop::reveal;
 pub use desktop::reveal_file;
 #[cfg(test)]
-#[cfg(any(target_os = "windows", test))]
 use desktop::strip_windows_verbatim;
 #[cfg(test)]
 use desktop::try_spawn_terminal_candidates;
 #[cfg(test)]
-#[cfg(any(target_os = "windows", test))]
 use desktop::windows_terminal_commands;
 pub use discovery::add_or_create;
 pub use discovery::clone_branches;

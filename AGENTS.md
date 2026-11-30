@@ -16,17 +16,16 @@ ROADMAP does not authorize additional implementation. Ignored local requirements
 
 ## Read on demand
 
-Read these mandatory rules before the indicated work, even outside `src/ui`:
+Read the matching guide before that kind of work. Load only what the task needs;
+project dependency versions beat older skill examples.
 
 | Work | Instructions |
 | --- | --- |
+| Layers, splits, tests, high-churn paths, i18n, patched deps | [Codebase guide](.agents/docs/codebase.md) |
 | UI, dialogs, themes, menus, shortcuts, UI-facing app state/errors | [UI rules](.agents/docs/ui.md) |
-| Git execution/parsing, repository operations, background workers | [Backend rules](.agents/docs/backend.md) |
+| Git execution/parsing, workers, repository operations | [Backend rules](.agents/docs/backend.md) |
 | Settings storage, persisted paths/formats, migrations | [Persistence rules](.agents/docs/persistence.md) |
-| Finding modules (optional lookup) | [Source map](.agents/docs/source-map.md) |
-
-Load only task-relevant skills and references, not all documents upfront.
-Project dependency versions take precedence over older skill examples.
+| Module lookup (optional) | [Source map](.agents/docs/source-map.md) |
 
 ## Git Safety
 
@@ -59,18 +58,14 @@ Project dependency versions take precedence over older skill examples.
 - Keep all local review notes, drafts and findings under `.review/`.
 - Search narrowly with `rg` and read relevant ranges. Expand scope as needed;
   avoid full-file/log dumps and reuse findings already obtained in this task.
-
 - Before making changes, read the affected modules and inspect the working tree.
   For substantial tasks, briefly describe the plan, then implement the smallest
   practical solution.
 - Follow the existing style and idiomatic Rust. Avoid unnecessary abstractions,
   duplication, and refactoring unrelated to the task.
-- Keep production Rust source files under `src/` at or below 500 lines (and
-  never let a production file grow toward 1,000 lines). When a change would
-  push a file past 500 lines, extract cohesive responsibilities into submodules
-  and move inline `#[cfg(test)] mod tests` blocks into a sibling `tests.rs`
-  file. Standalone test files (`tests.rs` and `tests/`) are exempt from this
-  line limit.
+- Keep production Rust under `src/` at or below **500 lines** (never toward
+  1,000). When a change would exceed that, split submodules and use sibling
+  `tests.rs`; see [Codebase guide](.agents/docs/codebase.md) for patterns.
 - Maintain compatibility with Rust 1.95. Do not upgrade dependencies or add
   libraries unless the current task requires them.
 - Handle errors explicitly. Do not use `unwrap()` or `expect()` for recoverable
@@ -99,7 +94,11 @@ cargo test
 cargo build
 ```
 
-Use focused checks during iteration; they do not replace the final set above. Reuse successful checks while their inputs are unchanged; rerun affected checks after edits. Keep successful output brief and inspect failure details as needed. For documentation-only changes, check content, links and diff; Rust checks are optional.
+Use focused checks during iteration; they do not replace the final set above.
+Reuse successful checks while their inputs are unchanged; rerun affected checks
+after edits. Keep successful output brief and inspect failure details as needed.
+For documentation-only changes, check content, links and diff; Rust checks are
+optional.
 
 Use `cargo fmt` to fix formatting. For manual UI verification, run `cargo run`
 when a graphical environment is available.
@@ -113,10 +112,7 @@ repeat a known-failing sandboxed run just to rediscover this limitation. Treat
 other test failures separately; do not assume they are sandbox restrictions.
 
 Add meaningful tests when changing diff parsing, Git output parsing, status
-handling, branches, or error handling. Keep unit tests next to the code and
-place integration tests in `tests/` when needed. Tests and agents must not depend
-on or modify the agent's checkout of SannyGit itself; provision separate
-repositories under `tempfile`, `tests/fixtures`, or another disposable path.
+handling, branches, or error handling. Placement and fixtures: [Codebase guide](.agents/docs/codebase.md).
 
 In the final response, briefly describe the result, list created and modified
 files, and report the checks performed and their results. Mention checks that

@@ -233,6 +233,7 @@ fn inspect_reads_gitattributes_gracefully_even_without_git_lfs() {
 #[cfg(unix)]
 #[test]
 fn end_to_end_smartgit_lfs_operations_with_git_wrapper() {
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
     let repo = TempRepo::new();
@@ -520,6 +521,7 @@ exec "{git}" "$@"
 #[cfg(unix)]
 #[test]
 fn inspect_falls_back_to_plain_text_track_with_lockable_marker() {
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
     let repo = TempRepo::new();

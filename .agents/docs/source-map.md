@@ -27,3 +27,6 @@
 Create new modules only when needed. Do not create empty architectural scaffolding
 or mix Git logic with panel rendering.
 
+For layer boundaries, module splits, and high-churn paths, see
+[Codebase guide](codebase.md).
+

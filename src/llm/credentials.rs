@@ -215,7 +215,7 @@ pub(super) mod macos_credentials {
                 config.store_api_key = false;
                 crate::llm::save_api_key(&config, None)?;
                 config.store_api_key = true;
-                let removed = crate::llm::load_api_key(&config, None)?;
+                let removed = super::super::load_api_key(&config, None)?;
                 Ok((restored, updated, removed))
             })();
             // Clean up only this generated account, including on a failed read.

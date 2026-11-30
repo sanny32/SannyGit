@@ -1,4 +1,14 @@
 ﻿# User Interface
+
+## Layer rules
+
+- UI code paints and forwards intent to `SannyGitApp`. Do not run `git`, network
+  calls, or other blocking work inside layout or widget callbacks.
+- User-visible copy goes through i18n; update `locales/en.yml` and
+  `locales/ru.yml` together when adding keys.
+
+## Layout and behavior
+
 - Keep the OS-provided title bar and window controls. Do not replace them with
   custom controls in the application toolbar.
 - All dialogs except Settings must use the shared header from

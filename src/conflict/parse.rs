@@ -95,8 +95,8 @@ pub fn prepare(
         if review.text.is_some() {
             let mut objects = Vec::new();
             let mut slots = Vec::new();
-            for stage in 1..=3 {
-                if !review.stages[stage] {
+            for (stage, present) in review.stages.iter().enumerate().skip(1) {
+                if !present {
                     continue;
                 }
                 objects.push(format!(":{stage}:{path}"));
