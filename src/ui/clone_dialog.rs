@@ -52,6 +52,16 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         ui.set_width(760.0);
         super::controls::dialog_style::setup(ui);
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        let step = app.manager.clone_step;
+        let (title, description) = match step {
+            1 => ("Selection", "Customize how and what to clone."),
+            2 => (
+                "Local Directory",
+                "Specify the local directory for the new repository.",
+            ),
+            _ => ("Repository", "Specify the repository to clone."),
+        };
+        let header_rect = super::controls::dialog_style::header(ui, palette, title, description);
         ui.horizontal_top(|ui| {
             let background = ui.painter().add(egui::Shape::Noop);
             let steps = egui::Frame::new().inner_margin(18).show(ui, |ui| {
@@ -66,7 +76,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                         .enumerate()
                     {
                         let title = crate::i18n::tr_msg(title);
-                        let text = if index == app.manager.clone_step {
+                        let text = if index == step {
                             RichText::new(format!("› {title}")).strong()
                         } else {
                             RichText::new(title).color(palette.muted)
@@ -78,16 +88,6 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             let page = ui.vertical(|ui| {
                 ui.set_width(610.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let step = app.manager.clone_step;
-                let (title, description) = match step {
-                    1 => ("Selection", "Customize how and what to clone."),
-                    2 => (
-                        "Local Directory",
-                        "Specify the local directory for the new repository.",
-                    ),
-                    _ => ("Repository", "Specify the repository to clone."),
-                };
-                super::controls::dialog_style::header(ui, palette, title, description);
                 super::controls::dialog_style::section(
                     ui,
                     palette.header,
@@ -180,7 +180,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 egui::Shape::rect_filled(
                     panel,
                     egui::CornerRadius {
-                        nw: 7,
+                        nw: 0,
                         ne: 0,
                         sw: 7,
                         se: 0,
@@ -188,7 +188,17 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     palette.panel,
                 ),
             );
+            ui.painter().vline(
+                panel.right(),
+                panel.y_range(),
+                egui::Stroke::new(1.0, palette.border),
+            );
         });
+        ui.painter().hline(
+            header_rect.x_range(),
+            header_rect.bottom(),
+            egui::Stroke::new(1.0, palette.border),
+        );
     });
     if let Some(action) = action {
         app.apply_clone_wizard_action(action);
@@ -494,16 +504,30 @@ mod tests {
         let panel = rects
             .iter()
             .copied()
-            .filter(|rect| rect.contains(steps) && rect.width() < 220.0 && rect.height() > 300.0)
+            .filter(|rect| rect.contains(steps) && rect.width() < 220.0 && rect.height() > 250.0)
             .min_by(|left, right| {
                 left.width()
                     .partial_cmp(&right.width())
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
             .expect("steps panel");
+        let header = rects
+            .iter()
+            .copied()
+            .filter(|rect| rect.width() > 700.0 && rect.bottom() <= panel.top() + 1.0)
+            .max_by(|left, right| left.bottom().total_cmp(&right.bottom()))
+            .expect("full-width header above steps panel");
+        assert!(
+            (panel.top() - header.bottom()).abs() < 1.0,
+            "steps panel should start directly below header: header {header:?}, panel {panel:?}"
+        );
         let page_bottom = rects
             .iter()
-            .filter(|rect| rect.left() >= panel.right() - 1.0 && rect.width() > 400.0)
+            .filter(|rect| {
+                rect.left() >= panel.right() - 1.0
+                    && rect.top() >= panel.top() - 1.0
+                    && rect.width() > 400.0
+            })
             .map(|rect| rect.bottom())
             .fold(panel.top(), f32::max);
         assert!(

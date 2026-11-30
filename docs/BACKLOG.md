@@ -161,3 +161,26 @@ rail background without resizing the modal.
 `clone_step`.
 
 **Status:** Not started
+
+## UI — Modal dialogs (in-app header drag)
+
+### Move cursor while dragging dialog by title header
+
+**Problem:** In-app modal dialogs use a draggable title header
+(`header_with_icon` + `header_drag` in `dialog_style.rs`). The drag affordance
+uses `on_hover_and_drag_cursor(CursorIcon::Default)`, so the pointer stays the
+normal arrow while pressing and moving the header — not the expected “move in all
+directions” icon. This applies to shared `dialog_style` modals, not the OS title
+bar.
+
+**Goal:** When the user presses the left button on the dialog header drag region,
+show a move cursor (egui `CursorIcon::Grab` while dragging, or `Move` if that
+matches SmartGit). On hover without press, keep the default arrow (or a subtle
+hint if desired). Restore the previous cursor on mouse release. Scope: top modal
+layer header drag only; do not change native window chrome.
+
+**Likely touch points:** `src/ui/controls/dialog_style.rs` (`header_with_icon`,
+`Modal` drag offset logic), `src/ui/controls/dialog_style/tests.rs`
+(`dragging_header_text_moves_the_modal` — extend with cursor checks if feasible).
+
+**Status:** Not started
