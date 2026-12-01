@@ -141,3 +141,30 @@ layer header drag only; do not change native window chrome.
 (`dragging_header_text_moves_the_modal` — extend with cursor checks if feasible).
 
 **Status:** Not started
+
+## UI — Clone wizard
+
+### Prefill repository URL/path from clipboard on open
+
+**Problem:** Opening **Clone** leaves the **Repository** step empty even when the
+clipboard already holds a git remote URL, SCP-style address (`git@host:repo.git`),
+or a local path the wizard accepts. Users must paste manually after opening the
+dialog (SmartGit-style flows often seed the field from the clipboard).
+
+**Goal:** When the clone wizard opens on step **Repository** (menu, welcome, or
+manager entry), read the system clipboard once. If the trimmed text is a single
+line that looks like a clone source the wizard can resolve (`clone_form.resolve`,
+`Provider::from_remote_url`, existing URL/path rules in `clone_source`), insert it
+into the active input and pick the matching **provider** when applicable. Do not
+replace non-empty user input on later frames; skip multiline text, whitespace-only
+content, and arbitrary prose. Clipboard read failures are silent (field stays
+empty).
+
+**Likely touch points:** `src/app/menu_actions.rs` (`MenuAction::Clone`),
+`src/app/clone_wizard.rs` (`prepare_clone_wizard`), `src/ui/clone_dialog.rs`
+(`source_page`, `show`), `src/clone_source.rs` (`Form`, `Provider::from_remote_url`,
+`resolve`), shared clipboard helper using `eframe`/`egui` clipboard APIs;
+`src/app/repositories.rs` (`clone_form`); tests in `src/ui/clone_dialog.rs` or
+`src/clone_source.rs`.
+
+**Status:** Not started
