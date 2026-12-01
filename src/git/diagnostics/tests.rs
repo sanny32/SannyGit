@@ -106,12 +106,16 @@ fn localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden() {
     assert!(long.to_string().contains("without an exit code"));
     assert!(long.diagnostic.ends_with("[Diagnostic truncated]"));
     for bytes in [
-        b"\xffprivate".as_slice(),
-        b"\x1b[31mprivate",
+        b"\x1b[31mprivate".as_slice(),
         b"private\0rest",
         "\u{202e}private".as_bytes(),
     ] {
         let error = CommandError::exited("status", Some(1), bytes);
+        assert!(!error.to_string().contains("private"));
+    }
+    #[cfg(not(windows))]
+    {
+        let error = CommandError::exited("status", Some(1), b"\xffprivate");
         assert!(!error.to_string().contains("private"));
     }
     let huge = CommandError::exited(
@@ -120,6 +124,63 @@ fn localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden() {
         &vec![b'x'; super::super::OUTPUT_LIMIT + 1],
     );
     assert!(huge.diagnostic.contains("capture limit"));
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_ansi_diagnostics_decode_mixed_utf8_and_still_redact_or_reject_invalid() {
+    let mut mixed = Vec::new();
+    mixed.extend_from_slice(
+        "fatal: detected dubious ownership in repository at 'D:/Work/Проект'\n\
+         'D:/Work/Проект' is owned by:\n\tBUILTIN/"
+            .as_bytes(),
+    );
+    // "Администраторы" in Windows-1251, as emitted by Git for Windows LookupAccountSidA.
+    mixed.extend_from_slice(&[
+        0xc0, 0xe4, 0xec, 0xe8, 0xed, 0xe8, 0xf1, 0xf2, 0xf0, 0xe0, 0xf2, 0xee, 0xf0, 0xfb,
+    ]);
+    mixed.extend_from_slice(
+        b" (S-1-5-32-544)\nTo add an exception for this directory, call:\n\n\
+          \tgit config --global --add safe.directory D:/Work/\xd0\x9f\xd1\x80\xd0\xbe\xd0\xb5\xd0\xba\xd1\x82\n",
+    );
+
+    let decoded = decode_windows_stderr(&mixed, 1251).expect("mixed UTF-8 + CP1251 should decode");
+    let shown = redact(&decoded);
+    assert!(shown.contains("fatal: detected dubious ownership in repository at 'D:/Work/Проект'"));
+    assert!(shown.contains("BUILTIN/Администраторы (S-1-5-32-544)"));
+    assert!(shown.contains("git config --global --add safe.directory D:/Work/Проект"));
+
+    let c1_control = decode_windows_stderr(b"\x98private", 1251).unwrap();
+    assert_eq!(
+        redact(&c1_control),
+        "[Diagnostic hidden: unsupported control characters]"
+    );
+    assert_eq!(decode_windows_stderr(b"\xffprivate", 65001), None);
+
+    let sensitive = decode_windows_stderr(b"password=\xc0\xe4\xecsecret", 1251).unwrap();
+    assert_eq!(
+        redact(&sensitive),
+        "[Diagnostic hidden: potentially sensitive data]"
+    );
+
+    let with_control = decode_windows_stderr(b"\x1b[31m\xc0\xe4\xecprivate", 1251).unwrap();
+    assert_eq!(
+        redact(&with_control),
+        "[Diagnostic hidden: unsupported control characters]"
+    );
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetACP() -> u32;
+    }
+    // SAFETY: `GetACP` takes no arguments and returns the process ANSI code page.
+    if unsafe { GetACP() } == 1251 {
+        let error = CommandError::exited("rev-parse", Some(128), &mixed);
+        let displayed = error.to_string();
+        assert!(displayed.contains("BUILTIN/Администраторы (S-1-5-32-544)"));
+        assert!(displayed.contains("git config --global --add safe.directory D:/Work/Проект"));
+        assert!(!displayed.contains("Non-UTF-8 Git diagnostic hidden"));
+    }
 }
 
 #[test]
@@ -150,4 +211,44 @@ fn argv_summary_and_log_diagnostic_stay_single_line_and_secret_free() {
         .log_diagnostic()
         .unwrap()
         .contains("Operation output hidden"));
+}
+
+#[test]
+fn dubious_ownership_directory_extracts_paths_and_rejects_wildcards() {
+    let error = CommandError::exited(
+        "rev-parse",
+        Some(128),
+        b"fatal: detected dubious ownership in repository at 'D:/Work/NaftaSimulator'\n\
+          To add an exception for this directory, call:\n\n\
+          \tgit config --global --add safe.directory D:/Work/NaftaSimulator\n",
+    )
+    .to_string();
+    assert_eq!(
+        dubious_ownership_directory(&error).as_deref(),
+        Some("D:/Work/NaftaSimulator")
+    );
+
+    let with_spaces = "Git rev-parse failed.\n\nGit diagnostic:\n\
+        fatal: detected dubious ownership in repository at 'D:/My Work/Bob's Repo'\n";
+    assert_eq!(
+        dubious_ownership_directory(with_spaces).as_deref(),
+        Some("D:/My Work/Bob's Repo")
+    );
+
+    let localized = "Git rev-parse failed.\n\nGit diagnostic:\n\
+        фатальная ошибка: обнаружен сомнительный владелец\n\
+        \tgit config --global --add safe.directory '/mnt/my work/Bob'\\''s Repo'\n";
+    assert_eq!(
+        dubious_ownership_directory(localized).as_deref(),
+        Some("/mnt/my work/Bob's Repo")
+    );
+
+    assert_eq!(
+        dubious_ownership_directory("git config --global --add safe.directory *"),
+        None
+    );
+    assert_eq!(
+        dubious_ownership_directory("fatal: not a git repository"),
+        None
+    );
 }

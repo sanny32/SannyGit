@@ -388,6 +388,20 @@ impl SannyGitApp {
         self.finish_operation_launch(launch, started);
     }
 
+    pub fn trust_repository(&mut self, directory: String) {
+        if self.busy() {
+            return;
+        }
+        self.dismiss_error();
+        let launch = self.mark_operation("Trusting repository…", false);
+        let started = self.start_worker(move |git| {
+            let result = crate::repository::add_safe_directory(git, &directory)
+                .and_then(|()| git::load(git, &PathBuf::from(&directory)));
+            WorkerResult::Repository(result)
+        });
+        self.finish_operation_launch(launch, started);
+    }
+
     fn finish_startup(&mut self) {
         if self.dialogs.welcome_pending && !self.busy() && self.workspace.error.is_none() {
             self.dialogs.welcome_open = self.settings.preferences.show_welcome

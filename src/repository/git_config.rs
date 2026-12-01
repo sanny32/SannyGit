@@ -86,3 +86,42 @@ pub fn user_config_path() -> Result<PathBuf, String> {
         xdg
     })
 }
+
+pub fn add_safe_directory(git: &GitContext, directory: &str) -> Result<(), String> {
+    add_safe_directory_in(git, &["--global"], directory)
+}
+
+pub(super) fn add_safe_directory_in(
+    git: &GitContext,
+    scope: &[&str],
+    directory: &str,
+) -> Result<(), String> {
+    if directory.is_empty()
+        || directory == "*"
+        || directory.len() > 4096
+        || directory.chars().any(char::is_control)
+    {
+        return Err("Select a valid repository directory before trusting it.".into());
+    }
+    // Run outside the untrusted repository so Git does not inspect its local config first.
+    let cwd = std::env::temp_dir();
+    let mut read_args = vec!["config"];
+    read_args.extend_from_slice(scope);
+    read_args.extend(["--null", "--get-all", "safe.directory"]);
+    let existing =
+        match git::run_checked(git, &cwd, &read_args, None, Duration::from_secs(15), None) {
+            Ok(bytes) => git::text(bytes)?,
+            Err(error) if error.kind == git::FailureKind::Exit && error.exit_code == Some(1) => {
+                String::new()
+            }
+            Err(error) => return Err(error.to_string()),
+        };
+    if existing.split('\0').any(|entry| entry == directory) {
+        return Ok(());
+    }
+    let mut write_args = vec!["config"];
+    write_args.extend_from_slice(scope);
+    write_args.extend(["--add", "--", "safe.directory", directory]);
+    git::run(git, &cwd, &write_args)?;
+    Ok(())
+}

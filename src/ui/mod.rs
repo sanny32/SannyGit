@@ -15,6 +15,8 @@ mod controls;
 mod diff_actions;
 mod diff_view;
 mod discard;
+mod error_dialog;
+use error_dialog::show as show_errors;
 mod gitflow_dialog;
 mod ignore;
 mod journal;
@@ -428,66 +430,6 @@ fn modern_workspace(ui: &mut Ui, app: &mut SannyGitApp) {
         .show(ui, |ui| {
             workspace::show(ui, app);
         });
-}
-
-/// Show errors above every other dialog in the active viewport.
-fn show_errors(ui: &mut Ui, app: &mut SannyGitApp) {
-    app.collect_errors();
-    let palette = app.palette();
-    if let Some(error) = app.workspace.error_dialogs.pending.front().cloned() {
-        let (summary, details) = error
-            .split_once("\n\nGit diagnostic:\n")
-            .map_or((error.as_str(), None), |(summary, details)| {
-                (summary, Some(details.trim_end()))
-            });
-        let mut dismiss = false;
-        dialog_style::DialogScaffold::new("application.error", 460.0)
-            .header(
-                "Attention required",
-                "The operation could not be completed.",
-                controls::icons::Icon::Warning,
-            )
-            .show(ui.ctx(), palette, |ui| {
-                dialog_style::section(ui, palette.panel, Margin::same(18), |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    eframe::egui::ScrollArea::vertical()
-                        .id_salt("application.error.message")
-                        .max_height(240.0)
-                        .show(ui, |ui| {
-                            ui.add(eframe::egui::Label::new(summary).wrap().selectable(true));
-                            if let Some(details) = details {
-                                ui.add_space(12.0);
-                                ui.label(crate::i18n::tr_msg("Git details"));
-                                ui.add_space(4.0);
-                                eframe::egui::Frame::new()
-                                    .fill(palette.header)
-                                    .stroke((1.0, palette.border))
-                                    .inner_margin(8)
-                                    .show(ui, |ui| {
-                                        ui.set_min_width(ui.available_width());
-                                        ui.add(
-                                            eframe::egui::Label::new(
-                                                eframe::egui::RichText::new(details).monospace(),
-                                            )
-                                            .wrap()
-                                            .selectable(true),
-                                        );
-                                    });
-                            }
-                        });
-                });
-                dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
-                    dialog_style::button_row(ui, |ui| {
-                        if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
-                            dismiss = true;
-                        }
-                    });
-                });
-            });
-        if dismiss {
-            app.dismiss_error();
-        }
-    }
 }
 
 #[cfg(test)]

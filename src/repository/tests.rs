@@ -629,3 +629,39 @@ fn terminal_candidate_launcher_falls_back_on_not_found_and_stops_on_other_errors
         "Cannot open terminal: no supported terminal emulator was found"
     );
 }
+
+#[test]
+fn add_safe_directory_writes_once_and_rejects_invalid_values() {
+    use crate::test_support::TempRepo;
+    let dir = TempRepo::new();
+    let config = dir.0.join("gitconfig");
+    let config_str = config.to_string_lossy().into_owned();
+    let scope = ["--file", config_str.as_str()];
+
+    for invalid in ["", "*", "bad\npath"] {
+        assert!(super::add_safe_directory_in(&SYSTEM_GIT, &scope, invalid).is_err());
+    }
+
+    super::add_safe_directory_in(&SYSTEM_GIT, &scope, "D:/Work/Example Repo").unwrap();
+    super::add_safe_directory_in(&SYSTEM_GIT, &scope, "D:/Work/Example Repo").unwrap();
+    super::add_safe_directory_in(&SYSTEM_GIT, &scope, "D:/Work/Other").unwrap();
+
+    let entries = crate::git::text(
+        crate::git::run(
+            &SYSTEM_GIT,
+            &dir.0,
+            &[
+                "config",
+                "--file",
+                config_str.as_str(),
+                "--null",
+                "--get-all",
+                "safe.directory",
+            ],
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let list: Vec<_> = entries.split('\0').filter(|s| !s.is_empty()).collect();
+    assert_eq!(list, vec!["D:/Work/Example Repo", "D:/Work/Other"]);
+}

@@ -434,3 +434,26 @@ reasonable.
 `src/ui/clone_dialog.rs` (busy row may mirror status).
 
 **Status:** Not started
+
+## UI — Branches panel (no repository)
+
+### Empty branch list when no repository is open
+
+**Problem:** With no repository selected (e.g. after closing the last repo or before
+the first open), the **Branches** panel still paints the ref tree — at least
+**Tags (0)** — under the header (screenshot 2026-12-01). That looks like an active
+repo with no tags. `branch_group` always renders the **Tags** section even when
+`matching` is empty; the early return in `show` only applies when a repository
+*is* selected but refs are not loaded yet.
+
+**Goal:** When `repositories.get(selected_repository)` is `None` (`selected_repository
+== usize::MAX` or empty list), show an empty scroll area: no **Local Branches**,
+**Remote Branches**, **Tags**, or folder groups. Keep the panel title and disable
+create/reload actions without a repo. Optional muted hint only if it does not add
+layout height.
+
+**Likely touch points:** `src/ui/branches.rs` (`show`, `branch_group` Tags
+special-case), `branch_requests` enablement, tests in `src/ui/branches.rs` and
+`src/app/repositories.rs` (close repository).
+
+**Status:** Not started

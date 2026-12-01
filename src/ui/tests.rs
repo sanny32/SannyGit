@@ -642,6 +642,71 @@ fn error_dialog_does_not_move_panels_and_can_be_dismissed() {
                 app.dismiss_error();
                 render(&mut app, vec![]);
             }
+                let scrolling_details = (1..=25)
+                    .map(|line| format!("fatal: detail line {line} for repository ownership check"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                app.workspace.error = Some(format!(
+                    "Git rev-parse failed.\nGit rev-parse exit code: 128.\n\nGit diagnostic:\n{scrolling_details}"
+                ));
+                for _ in 0..3 {
+                    render(&mut app, vec![]);
+                }
+                let (_, output) = render(&mut app, vec![]);
+                fn find_details_frame(shape: &eframe::egui::Shape) -> Option<Rect> {
+                    match shape {
+                        eframe::egui::Shape::Rect(rect)
+                            if rect.stroke.width > 0.0
+                                && (400.0..=450.0).contains(&rect.rect.width())
+                                && (200.0..=230.0).contains(&rect.rect.height()) =>
+                        {
+                            Some(rect.rect)
+                        }
+                        eframe::egui::Shape::Vec(shapes) => {
+                            shapes.iter().find_map(find_details_frame)
+                        }
+                        _ => None,
+                    }
+                }
+                let (clip_rect, frame_rect) = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| {
+                        find_details_frame(&shape.shape).map(|rect| (shape.clip_rect, rect))
+                    })
+                    .expect("Missing Git details frame in scrolling error dialog");
+                assert!(
+                    clip_rect.contains_rect(frame_rect),
+                    "Git details frame border was clipped in {theme:?} {style:?}: frame={frame_rect:?}, clip={clip_rect:?}"
+                );
+                app.dismiss_error();
+                render(&mut app, vec![]);
+                app.workspace.error = Some(
+                    "Git rev-parse failed.\nGit rev-parse exit code: 128.\n\nGit diagnostic:\n\
+                     fatal: detected dubious ownership in repository at 'D:/Work/Example'\n\
+                     To add an exception for this directory, call:\n\n\
+                     git config --global --add safe.directory D:/Work/Example"
+                        .into(),
+                );
+                for _ in 0..3 {
+                    render(&mut app, vec![]);
+                }
+                let (_, output) = render(&mut app, vec![]);
+                let buttons: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        eframe::egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                assert!(
+                    buttons.contains(&"Trust Repository") && buttons.contains(&"Cancel"),
+                    "Missing Trust Repository / Cancel buttons in {theme:?} {style:?}"
+                );
+                assert!(!buttons.contains(&"OK"));
+                app.dismiss_error();
+                render(&mut app, vec![]);
             }
         }
     }

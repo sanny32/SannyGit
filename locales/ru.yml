@@ -1233,3 +1233,8 @@ Verify objects exist on remote before deleting (--verify-remote): Проверя
 'Total': 'Всего'
 'Total: %{count} tokens': 'Всего: %{count} токенов'
 
+'Add this directory to Git''s global safe.directory list and open it.': 'Добавить этот каталог в глобальный список Git safe.directory и открыть репозиторий.'
+'Select a valid repository directory before trusting it.': 'Выберите корректный каталог репозитория перед добавлением в доверенные.'
+'Trust Repository': 'Доверять репозиторию'
+'Trusting repository…': 'Добавление репозитория в доверенные…'
+

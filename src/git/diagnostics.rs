@@ -64,9 +64,9 @@ impl CommandError {
         ) {
             HIDDEN_OPERATION_OUTPUT.into()
         } else {
-            match std::str::from_utf8(stderr) {
-                Ok(text) => redact(text),
-                Err(_) => "[Non-UTF-8 Git diagnostic hidden]".into(),
+            match decode_stderr(stderr) {
+                Some(text) => redact(&text),
+                None => "[Non-UTF-8 Git diagnostic hidden]".into(),
             }
         };
         Self {
@@ -353,6 +353,134 @@ fn redact(text: &str) -> String {
         display.push_str("\n[Diagnostic truncated]");
     }
     display
+}
+
+fn decode_stderr(stderr: &[u8]) -> Option<std::borrow::Cow<'_, str>> {
+    if let Ok(text) = std::str::from_utf8(stderr) {
+        return Some(std::borrow::Cow::Borrowed(text));
+    }
+    #[cfg(windows)]
+    {
+        decode_windows_stderr(stderr, CP_ACP).map(std::borrow::Cow::Owned)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+#[cfg(windows)]
+const CP_ACP: u32 = 0;
+
+#[cfg(windows)]
+const MB_ERR_INVALID_CHARS: u32 = 0x0000_0008;
+
+/// Git for Windows mixes UTF-8 paths/messages with Windows ANSI code-page text
+/// from Win32 APIs (such as `LookupAccountSidA` in dubious-ownership errors).
+#[cfg(windows)]
+fn decode_windows_stderr(stderr: &[u8], code_page: u32) -> Option<String> {
+    let mut decoded = String::with_capacity(stderr.len());
+    for (index, line) in stderr.split(|&byte| byte == b'\n').enumerate() {
+        if index > 0 {
+            decoded.push('\n');
+        }
+        match std::str::from_utf8(line) {
+            Ok(text) => decoded.push_str(text),
+            Err(_) => decoded.push_str(&decode_windows_code_page(code_page, line)?),
+        }
+    }
+    Some(decoded)
+}
+
+#[cfg(windows)]
+fn decode_windows_code_page(code_page: u32, bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() {
+        return Some(String::new());
+    }
+    let len = i32::try_from(bytes.len()).ok()?;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MultiByteToWideChar(
+            code_page: u32,
+            flags: u32,
+            multi_byte_str: *const u8,
+            multi_byte_len: i32,
+            wide_char_str: *mut u16,
+            wide_char_len: i32,
+        ) -> i32;
+    }
+    // SAFETY: `bytes` is a valid non-empty slice of length `len`; passing a null
+    // destination with length 0 queries the required UTF-16 code-unit count.
+    let needed = unsafe {
+        MultiByteToWideChar(
+            code_page,
+            MB_ERR_INVALID_CHARS,
+            bytes.as_ptr(),
+            len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    let needed_len = usize::try_from(needed).ok().filter(|&n| n > 0)?;
+    let mut wide = vec![0u16; needed_len];
+    // SAFETY: `wide` has length `needed` UTF-16 code units, matching the buffer
+    // size just returned by `MultiByteToWideChar` for the same input slice.
+    let written = unsafe {
+        MultiByteToWideChar(
+            code_page,
+            MB_ERR_INVALID_CHARS,
+            bytes.as_ptr(),
+            len,
+            wide.as_mut_ptr(),
+            needed,
+        )
+    };
+    let written_len = usize::try_from(written)
+        .ok()
+        .filter(|&n| n > 0 && n <= wide.len())?;
+    wide.truncate(written_len);
+    String::from_utf16(&wide).ok()
+}
+
+/// Extract the repository path from a Git `detected dubious ownership` error.
+pub(crate) fn dubious_ownership_directory(error: &str) -> Option<String> {
+    let details = error
+        .split_once("\n\nGit diagnostic:\n")
+        .map_or(error, |(_, details)| details);
+    let candidate = details
+        .lines()
+        .find_map(|line| {
+            let (_, rest) = line.split_once("detected dubious ownership in repository at '")?;
+            rest.strip_suffix('\'').map(str::to_owned)
+        })
+        .or_else(|| {
+            // The suggested `git config` command stays untranslated across Git locales.
+            details.lines().find_map(|line| {
+                let raw = line
+                    .trim()
+                    .strip_prefix("git config --global --add safe.directory ")?
+                    .trim();
+                Some(unquote_shell_path(raw))
+            })
+        })?;
+    if candidate.is_empty()
+        || candidate == "*"
+        || candidate.len() > 4096
+        || candidate.chars().any(char::is_control)
+    {
+        return None;
+    }
+    Some(candidate)
+}
+
+fn unquote_shell_path(raw: &str) -> String {
+    if let Some(inner) = raw.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+        inner.replace("'\\''", "'")
+    } else if let Some(inner) = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        inner.to_owned()
+    } else {
+        raw.to_owned()
+    }
 }
 
 #[cfg(test)]

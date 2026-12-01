@@ -57,6 +57,9 @@ use discovery::parse_clone_branches;
 pub use discovery::search;
 pub use discovery::CloneOptions;
 pub use discovery::SearchResult;
+pub use git_config::add_safe_directory;
+#[cfg(test)]
+use git_config::add_safe_directory_in;
 pub use git_config::config_path;
 pub use git_config::save_settings;
 pub use git_config::settings;
