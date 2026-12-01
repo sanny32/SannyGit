@@ -229,6 +229,7 @@ pub fn clone_repository(
     clone_with_options(git, source, path, &CloneOptions::default(), cancel)
 }
 
+#[cfg(test)]
 pub fn clone_with_options(
     git: &GitContext,
     source: &str,
@@ -236,10 +237,22 @@ pub fn clone_with_options(
     options: &CloneOptions,
     cancel: &AtomicBool,
 ) -> Result<git::Snapshot, String> {
+    clone_with_options_and_progress(git, source, path, options, cancel, None)
+}
+
+pub fn clone_with_options_and_progress(
+    git: &GitContext,
+    source: &str,
+    path: &Path,
+    options: &CloneOptions,
+    cancel: &AtomicBool,
+    on_progress: Option<std::sync::Arc<dyn Fn(super::CloneProgress) + Send + Sync>>,
+) -> Result<git::Snapshot, String> {
     let source = clone_source(source)?;
     let path = new_destination(path)?;
     let mut args = vec![
         "clone",
+        "--progress",
         if options.include_submodules {
             "--recurse-submodules"
         } else {
@@ -253,13 +266,36 @@ pub fn clone_with_options(
         args.extend(["--branch", &options.branch]);
     }
     args.extend(["--", &source, path.to_str().ok_or("Non-UTF-8 destination")?]);
-    git::run_controlled(
-        git,
-        path.parent().ok_or("Missing parent")?,
-        &args,
-        Duration::from_secs(600),
-        Some(cancel),
-    )?;
+    let parent = path.parent().ok_or("Missing parent")?;
+    if let Some(callback) = on_progress.as_ref() {
+        let last = std::sync::Mutex::new(None::<super::CloneProgress>);
+        let emit = std::sync::Arc::clone(callback);
+        let on_line: std::sync::Arc<dyn Fn(&str) + Send + Sync> =
+            std::sync::Arc::new(move |line: &str| {
+                let Some(progress) = super::parse_clone_progress_line(line) else {
+                    return;
+                };
+                let mut guard = last
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if guard.as_ref() != Some(&progress) {
+                    *guard = Some(progress.clone());
+                    drop(guard);
+                    emit(progress);
+                }
+            });
+        git::run_controlled_with_progress(
+            git,
+            parent,
+            &args,
+            Duration::from_secs(600),
+            Some(cancel),
+            on_line,
+        )?;
+        callback(super::CloneProgress::OpeningRepository);
+    } else {
+        git::run_controlled(git, parent, &args, Duration::from_secs(600), Some(cancel))?;
+    }
     git::load(git, &path)
 }
 

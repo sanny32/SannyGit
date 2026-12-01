@@ -64,6 +64,7 @@ pub(crate) use process::refresh_checkout_line_endings;
 pub(crate) use process::run;
 pub(crate) use process::run_checked;
 pub(crate) use process::run_controlled;
+pub(crate) use process::run_controlled_with_progress;
 pub(crate) use process::run_diagnostic;
 pub(crate) use process::run_stash;
 pub(crate) use process::run_sync_push;

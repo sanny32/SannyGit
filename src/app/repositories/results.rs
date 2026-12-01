@@ -8,6 +8,7 @@ impl SannyGitApp {
     pub(in crate::app) fn apply_repository_result(&mut self, message: ResultMessage) {
         let keep_generation_status = self.workspace.commit.generating_message;
         self.manager.cancel = None;
+        self.manager.clone_progress = None;
         self.workspace.status = "Ready".into();
         let outcome = match message {
             ResultMessage::WorktreeBranches(result) => result.map(|branches| {
@@ -51,20 +52,13 @@ impl SannyGitApp {
                 ));
             }),
             ResultMessage::Open(result) => result.map(|snapshot| {
-                crate::logging::emit(
-                    crate::logging::Event::new(
-                        crate::logging::Level::Info,
-                        crate::logging::Category::Job,
-                        "repo.opened",
-                    )
-                    .repo(&snapshot.repository.path)
-                    .branch_opt((!snapshot.branch.is_empty()).then_some(snapshot.branch.as_str()))
-                    .outcome(crate::logging::Outcome::Ok),
-                );
-                self.apply_snapshot(snapshot);
-                self.workspace.history.reveal_head_on_reload();
-                self.manager.dialog = None;
-                self.workspace.status = "Repository opened".into();
+                self.finish_open_snapshot(snapshot);
+            }),
+            ResultMessage::Cloned { parent, result } => result.map(|snapshot| {
+                if self.remember_clone_parent(&parent) {
+                    self.manager.clone_parent = parent;
+                }
+                self.finish_open_snapshot(snapshot);
             }),
             ResultMessage::Search(result) => result.map(|result| {
                 self.manager.search_summary = format!(
@@ -348,5 +342,22 @@ impl SannyGitApp {
                 self.workspace.error = Some(format!("Refresh required: {error}"));
             }
         }
+    }
+
+    fn finish_open_snapshot(&mut self, snapshot: git::Snapshot) {
+        crate::logging::emit(
+            crate::logging::Event::new(
+                crate::logging::Level::Info,
+                crate::logging::Category::Job,
+                "repo.opened",
+            )
+            .repo(&snapshot.repository.path)
+            .branch_opt((!snapshot.branch.is_empty()).then_some(snapshot.branch.as_str()))
+            .outcome(crate::logging::Outcome::Ok),
+        );
+        self.apply_snapshot(snapshot);
+        self.workspace.history.reveal_head_on_reload();
+        self.manager.dialog = None;
+        self.workspace.status = "Repository opened".into();
     }
 }

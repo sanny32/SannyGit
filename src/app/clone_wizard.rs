@@ -10,9 +10,54 @@ pub(crate) enum CloneWizardAction {
 impl SannyGitApp {
     pub(crate) fn open_clone_wizard(&mut self, ctx: &eframe::egui::Context) {
         self.manager.clone_step = 0;
+        self.prefill_clone_parent();
         self.manager.dialog = Some(super::RepositoryDialog::Clone);
         self.manager.clone_clipboard_checked = false;
         ctx.request_repaint();
+    }
+
+    pub(crate) fn prefill_clone_parent(&mut self) {
+        let saved = self.settings.preferences.clone_parent_directory.trim();
+        if !saved.is_empty() && crate::repository::expand_path(saved).is_dir() {
+            self.manager.clone_parent = saved.to_owned();
+        } else {
+            self.manager.clone_parent = "~".into();
+        }
+    }
+
+    pub(crate) fn remember_clone_parent(&mut self, parent: &str) -> bool {
+        let trimmed = parent.trim();
+        if trimmed.is_empty() || !crate::repository::expand_path(trimmed).is_dir() {
+            return false;
+        }
+        self.settings.preferences.clone_parent_directory = trimmed.to_owned();
+        self.settings
+            .settings_window
+            .preferences
+            .clone_parent_directory = trimmed.to_owned();
+        true
+    }
+
+    pub(crate) fn status_bar_message(&self) -> String {
+        if self.tag_patch_pending() {
+            return crate::i18n::tr_msg("Exporting patch…");
+        }
+        let cancelling = self
+            .manager
+            .cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire));
+        if !cancelling {
+            if let Some(slot) = &self.manager.clone_progress {
+                let guard = slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(progress) = guard.as_ref() {
+                    return progress.status_text();
+                }
+            }
+        }
+        crate::i18n::tr_msg(&self.workspace.status)
     }
 
     pub(crate) fn prepare_clone_wizard(&mut self, ctx: &eframe::egui::Context) {
@@ -51,7 +96,7 @@ impl SannyGitApp {
                     && std::path::Path::new(name).components().count() == 1
                     && !matches!(name.as_str(), "." | "..")
                     && !name.contains(['/', '\\'])
-                    && !self.manager.clone_parent.is_empty()
+                    && !self.manager.clone_parent.trim().is_empty()
             }
             _ => false,
         }
@@ -86,14 +131,18 @@ impl SannyGitApp {
                         self.manager.clone_step = 2;
                         return;
                     }
-                    _ => RepositoryJob::Clone {
-                        source: self.manager.clone_source.clone(),
-                        destination: crate::repository::expand_path(&self.manager.clone_parent)
-                            .join(&self.manager.clone_name)
-                            .display()
-                            .to_string(),
-                        options: self.manager.clone_options.clone(),
-                    },
+                    _ => {
+                        let parent = self.manager.clone_parent.trim().to_owned();
+                        RepositoryJob::Clone {
+                            source: self.manager.clone_source.clone(),
+                            destination: crate::repository::expand_path(&parent)
+                                .join(&self.manager.clone_name)
+                                .display()
+                                .to_string(),
+                            parent,
+                            options: self.manager.clone_options.clone(),
+                        }
+                    }
                 };
                 self.run_repository_job(job);
             }
@@ -124,5 +173,106 @@ mod tests {
         app.manager.clone_step = 0;
         app.apply_clone_wizard_action(CloneWizardAction::Back);
         assert_eq!(app.manager.clone_step, 0);
+    }
+
+    #[test]
+    fn clone_parent_directory_persists_prefills_and_preserves_go_back() {
+        let root = std::env::temp_dir().join(format!(
+            "sannygit-clone-parent-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let dir_a = root.join("workspace-a");
+        let dir_b = root.join("workspace-b");
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+        let path_a = dir_a.to_string_lossy().into_owned();
+        let path_b = dir_b.to_string_lossy().into_owned();
+        let missing = root.join("does-not-exist").to_string_lossy().into_owned();
+
+        let ctx = eframe::egui::Context::default();
+        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+
+        // Invalid or empty paths are ignored.
+        assert!(!app.remember_clone_parent(""));
+        assert!(!app.remember_clone_parent("   "));
+        assert!(!app.remember_clone_parent(&missing));
+        assert!(app.settings.preferences.clone_parent_directory.is_empty());
+
+        // Remembering a valid folder prefills the next wizard open.
+        assert!(app.remember_clone_parent(&format!("  {path_a}  ")));
+        assert_eq!(app.settings.preferences.clone_parent_directory, path_a);
+        app.open_clone_wizard(&ctx);
+        assert_eq!(app.manager.clone_parent, path_a);
+
+        // Editing parent on step 2 and pressing Go Back keeps the edited parent in-session.
+        app.manager.clone_step = 2;
+        app.manager.clone_parent = path_b.clone();
+        app.apply_clone_wizard_action(CloneWizardAction::Back);
+        assert_eq!(app.manager.clone_step, 1);
+        assert_eq!(app.manager.clone_parent, path_b);
+        app.apply_clone_wizard_action(CloneWizardAction::Continue);
+        assert_eq!(app.manager.clone_step, 2);
+        assert_eq!(app.manager.clone_parent, path_b);
+
+        // Failed clone must not overwrite the remembered parent directory.
+        app.apply_repository_result(crate::app::repositories::ResultMessage::Cloned {
+            parent: path_b.clone(),
+            result: Err("Clone failed".into()),
+        });
+        assert_eq!(app.settings.preferences.clone_parent_directory, path_a);
+
+        // Closing and reopening restores the last persisted valid parent.
+        app.open_clone_wizard(&ctx);
+        assert_eq!(app.manager.clone_parent, path_a);
+
+        // Applying Settings preserves the remembered clone parent directory.
+        app.open_settings();
+        app.settings
+            .settings_window
+            .preferences
+            .clone_parent_directory
+            .clear();
+        app.apply_settings().unwrap();
+        assert_eq!(app.settings.preferences.clone_parent_directory, path_a);
+
+        // Preferences JSON round-trip preserves clone_parent_directory and defaults when absent.
+        let json = serde_json::to_string(&app.settings.preferences).unwrap();
+        let loaded: crate::preferences::Preferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.clone_parent_directory, path_a);
+        let legacy: crate::preferences::Preferences = serde_json::from_str("{}").unwrap();
+        assert!(legacy.clone_parent_directory.is_empty());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn status_bar_message_shows_live_clone_progress_until_cancelled() {
+        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        app.workspace.status = "Cloning repository…".into();
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+        app.manager.clone_progress = Some(std::sync::Arc::clone(&slot));
+        app.manager.cancel = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+            false,
+        )));
+
+        assert_eq!(app.status_bar_message(), "Cloning repository…");
+
+        *slot.lock().unwrap() = Some(crate::repository::CloneProgress::ReceivingObjects {
+            percent: 42,
+            done: 52,
+            total: 123,
+            transfer: Some("1.20 MiB | 2.40 MiB/s".into()),
+        });
+        assert_eq!(
+            app.status_bar_message(),
+            "Cloning repository… Receiving objects: 42% (52/123), 1.20 MiB | 2.40 MiB/s"
+        );
+
+        app.cancel_repository_job();
+        assert!(app.manager.clone_progress.is_none());
+        assert_eq!(app.status_bar_message(), "Cancelling operation…");
     }
 }

@@ -12,6 +12,7 @@ use std::{
 };
 
 mod bookmarks;
+mod clone_progress;
 mod desktop;
 mod discovery;
 mod git_config;
@@ -22,6 +23,8 @@ pub use bookmarks::BookmarkPreferences;
 pub use bookmarks::PullDefaults;
 pub use bookmarks::RepositoryGroup;
 pub use bookmarks::RepositoryIcon;
+pub use clone_progress::parse_clone_progress_line;
+pub use clone_progress::CloneProgress;
 pub use desktop::edit_config;
 #[cfg(test)]
 use desktop::flag_with_path;
@@ -47,7 +50,9 @@ pub use discovery::clone_branches;
 pub use discovery::clone_repository;
 #[cfg(test)]
 use discovery::clone_source;
+#[cfg(test)]
 pub use discovery::clone_with_options;
+pub use discovery::clone_with_options_and_progress;
 pub use discovery::expand_path;
 pub use discovery::hosting_provider;
 pub use discovery::init;

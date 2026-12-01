@@ -335,50 +335,6 @@ show accurate help when hosting is unsupported.
 
 **Status:** Not started
 
-## UI — Clone Repository wizard
-
-### Remember Parent Directory for the next clone
-
-**Problem:** On the **Local Directory** step, **Parent Directory** defaults to `~`
-in `WorkspaceManager::default` (`src/app/repositories.rs`). The path chosen for a
-successful clone (e.g. `D:\Work` in screenshot 2026-12-01) is session-only unless
-the wizard stays open — opening **Clone Repository** again does not restore the
-last parent folder.
-
-**Goal:** Persist the last valid **Parent Directory** (application preferences or
-existing persistence layer) and prefill it when the clone wizard opens. Update the
-stored value when the user finishes a clone or explicitly picks a folder on step
-3. Keep **Directory Name** derived per clone source as today; do not reset parent
-on **Go Back** within the same wizard session.
-
-**Likely touch points:** `src/preferences.rs` (new field + serde), persistence load
-in `src/app.rs`, `src/ui/clone_dialog.rs` (`directory_page`),
-`src/app/clone_wizard.rs` (on successful clone), `prepare_clone_wizard`.
-
-**Status:** Not started
-
-### Show clone progress in the status bar
-
-**Problem:** While `RepositoryJob::Clone` runs, the status bar shows only the static
-text **Cloning repository…** with a cancel control (screenshot 2026-12-01). Git is
-invoked via `clone_with_options` → `git::run_controlled` without surfacing
-`--progress` / sideband counts, so the user cannot see receive objects %, current
-phase, or estimated activity.
-
-**Goal:** During clone (and optionally **Inspecting repository…** for `ls-remote`),
-stream Git progress into `workspace.status` or a dedicated progress line: at minimum
-updating counts or phase labels; prefer parsing `git clone --progress` (or
-equivalent) on a background thread with cancel unchanged. Keep layout stable (no
-new modal); overflow in tooltip if needed. Match SmartGit-style feedback where
-reasonable.
-
-**Likely touch points:** `src/repository/discovery.rs` (`clone_with_options`,
-`clone_branches`), `src/git/process.rs` (`run_controlled`, stderr handling),
-`src/app/repositories/jobs.rs` (status message), `src/ui/status_bar.rs`,
-`src/ui/clone_dialog.rs` (busy row may mirror status).
-
-**Status:** Not started
-
 ## UI — Branches panel (no repository)
 
 ### Empty branch list when no repository is open

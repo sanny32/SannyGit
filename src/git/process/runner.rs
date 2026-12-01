@@ -40,8 +40,8 @@ pub(super) fn execute_command(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if matches!(mode, CommandMode::SyncPush) {
-        // Porcelain rejection summaries must be stable across Git locales.
+    if matches!(mode, CommandMode::SyncPush | CommandMode::Progress(_)) {
+        // Porcelain rejection summaries and progress counters must be stable across Git locales.
         command.env("LC_ALL", "C");
     }
     if let CommandMode::AlternateIndex(index) = mode {
@@ -140,7 +140,18 @@ pub(super) fn execute_command(
             .map_err(spawn_error)
         }
         let out = spawn_capture(stdout, &wake_tx, &spawn_error)?;
-        let err = spawn_capture(stderr, &wake_tx, &spawn_error)?;
+        let err = if let CommandMode::Progress(on_line) = &mode {
+            let wake = wake_tx.clone();
+            let on_line = Arc::clone(on_line);
+            pipe::Worker::spawn(stderr, move |pipe, stop| {
+                let result = pipe::capture_lines(pipe, stop, |line| on_line(line));
+                let _ = wake.send(GitWake::Pipe);
+                result
+            })
+            .map_err(spawn_error)?
+        } else {
+            spawn_capture(stderr, &wake_tx, &spawn_error)?
+        };
         let required_pipes = 2 + u8::from(writer.is_some());
         let Some(git_child) = child.0.take() else {
             return Err(fail(

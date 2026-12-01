@@ -289,15 +289,20 @@ fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
     assert_eq!(app.manager.clone_step, 1);
     assert_eq!(app.manager.clone_branches, vec!["main"]);
+    let parent = repo.0.to_string_lossy().into_owned();
     let destination = repo.0.join("finished-clone");
     app.run_repository_job(Job::Clone {
         source: app.manager.clone_source.clone(),
+        parent: parent.clone(),
         destination: destination.to_string_lossy().into_owned(),
         options: app.manager.clone_options.clone(),
     });
     finish_restore(&mut app);
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
     assert_eq!(app.manager.dialog, None);
+    assert_eq!(app.settings.preferences.clone_parent_directory, parent);
+    assert_eq!(app.manager.clone_parent, parent);
+    assert!(app.manager.clone_progress.is_none());
     assert_eq!(
         std::fs::read_to_string(destination.join("file"))
             .unwrap()

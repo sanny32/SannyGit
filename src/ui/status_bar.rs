@@ -22,11 +22,7 @@ pub(crate) fn operation_cancel_id() -> Id {
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
-    let status = if app.tag_patch_pending() {
-        crate::i18n::tr_msg("Exporting patch…")
-    } else {
-        crate::i18n::tr_msg(&app.workspace.status)
-    };
+    let status = app.status_bar_message();
     Panel::bottom("working_tree.v3.status")
         .exact_size(HEIGHT)
         .show_separator_line(false)

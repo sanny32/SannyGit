@@ -227,6 +227,68 @@ fn clone_selects_branch_and_limits_fetch() {
 }
 
 #[test]
+fn clone_with_options_and_progress_streams_git_progress_and_respects_cancel() {
+    let repo = TempRepo::new();
+    repo.write("file.txt", "progress fixture\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-m", "fixture"]);
+    // Keep the source compatible with Git for Windows clone protection.
+    repo.git(&["config", "--local", "--unset", "core.hooksPath"]);
+
+    let cancel = AtomicBool::new(false);
+    let destination = repo.0.join("progress-clone");
+    let updates = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let collector = std::sync::Arc::clone(&updates);
+    let source = repo.0.to_string_lossy().into_owned();
+    let snapshot = clone_with_options_and_progress(
+        &SYSTEM_GIT,
+        &source,
+        &destination,
+        &CloneOptions::default(),
+        &cancel,
+        Some(std::sync::Arc::new(move |progress| {
+            collector.lock().unwrap().push(progress);
+        })),
+    )
+    .unwrap();
+    assert_eq!(snapshot.branch, "main");
+    let seen = updates.lock().unwrap();
+    assert!(
+        seen.iter().any(|progress| matches!(
+            progress,
+            CloneProgress::EnumeratingObjects { .. }
+                | CloneProgress::CountingObjects { .. }
+                | CloneProgress::ReceivingObjects { .. }
+                | CloneProgress::UpdatingFiles { .. }
+        )),
+        "expected at least one git clone --progress phase, got: {seen:?}"
+    );
+    assert_eq!(seen.last(), Some(&CloneProgress::OpeningRepository));
+    for progress in seen.iter() {
+        let text = progress.status_text();
+        assert!(!text.contains(&source), "progress leaked source: {text}");
+    }
+
+    let cancelled = AtomicBool::new(true);
+    let cancelled_updates = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let collector = std::sync::Arc::clone(&cancelled_updates);
+    let err = clone_with_options_and_progress(
+        &SYSTEM_GIT,
+        &source,
+        &repo.0.join("cancelled-clone"),
+        &CloneOptions::default(),
+        &cancelled,
+        Some(std::sync::Arc::new(move |progress| {
+            collector.lock().unwrap().push(progress);
+        })),
+    )
+    .err()
+    .expect("cancelled clone must fail");
+    assert!(err.contains("cancelled"), "unexpected error: {err}");
+    assert!(cancelled_updates.lock().unwrap().is_empty());
+}
+
+#[test]
 fn search_discovers_worktrees_respects_depth_and_skips_symlinks() {
     let repo = TempRepo::new();
     repo.write("file", "fixture");

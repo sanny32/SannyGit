@@ -80,6 +80,27 @@ pub(crate) fn run_controlled(
     run_checked(git, path, args, None, timeout, cancel).map_err(|error| error.to_string())
 }
 
+pub(crate) fn run_controlled_with_progress(
+    git: &GitContext,
+    path: &Path,
+    args: &[&str],
+    timeout: Duration,
+    cancel: Option<&AtomicBool>,
+    on_stderr_line: Arc<dyn Fn(&str) + Send + Sync>,
+) -> Result<Vec<u8>, String> {
+    execute(
+        git,
+        path,
+        args,
+        None,
+        timeout,
+        cancel,
+        CommandMode::Progress(on_stderr_line),
+    )
+    .map(|output| output.stdout)
+    .map_err(|error| error.to_string())
+}
+
 /// Return whether Sync needs to pull after a non-fast-forward push rejection.
 /// Other failures retain the normal sanitized errors.
 pub(crate) fn run_sync_push(
@@ -258,6 +279,7 @@ pub(super) enum CommandMode<'a> {
     SyncPush,
     Stash,
     AlternateIndex(&'a Path),
+    Progress(Arc<dyn Fn(&str) + Send + Sync>),
 }
 
 pub(super) fn execute(

@@ -141,6 +141,48 @@ pub(super) fn capture(mut reader: impl Read, stop: &AtomicBool) -> Result<Vec<u8
     Ok(bytes)
 }
 
+const PROGRESS_LINE_LIMIT: usize = 1024;
+
+pub(super) fn capture_lines(
+    mut reader: impl Read,
+    stop: &AtomicBool,
+    mut on_line: impl FnMut(&str),
+) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    let mut line = Vec::new();
+    let mut buffer = [0; 8192];
+    while !stop.load(Ordering::Relaxed) {
+        match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => {
+                let chunk = &buffer[..count];
+                // Drain even after reaching the limit so Git cannot block.
+                let remaining = (super::OUTPUT_LIMIT + 1).saturating_sub(bytes.len());
+                bytes.extend_from_slice(&chunk[..count.min(remaining)]);
+                for &byte in chunk {
+                    if byte == b'\r' || byte == b'\n' {
+                        if !line.is_empty() {
+                            on_line(&String::from_utf8_lossy(&line));
+                            line.clear();
+                        }
+                    } else if line.len() < PROGRESS_LINE_LIMIT {
+                        line.push(byte);
+                    }
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(10))
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    if !line.is_empty() && !stop.load(Ordering::Relaxed) {
+        on_line(&String::from_utf8_lossy(&line));
+    }
+    Ok(bytes)
+}
+
 pub(super) fn write(
     mut writer: impl Write,
     mut bytes: &[u8],

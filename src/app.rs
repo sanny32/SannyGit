@@ -180,6 +180,7 @@ impl SannyGitApp {
                 .field("repos", saved.repository_paths.len()),
         );
         app.dialogs.welcome_pending = app.settings.preferences.show_welcome;
+        app.prefill_clone_parent();
         app.settings.interface_style = interface_style;
         app.settings.applied_interface_style = interface_style;
         app.settings.skip_push_confirmation = saved.skip_push_confirmation;

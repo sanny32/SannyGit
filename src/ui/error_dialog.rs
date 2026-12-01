@@ -5,6 +5,7 @@ use super::controls::{
     tooltips::TooltipResponse,
 };
 use crate::app::SannyGitApp;
+use crate::git::diagnostics::recovery::{self, Recovery};
 use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Ui};
 
 /// Show errors above every other dialog in the active viewport.
@@ -19,7 +20,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .map_or((error.as_str(), None), |(summary, details)| {
             (summary, Some(details.trim_end()))
         });
-    let dubious_directory = crate::git::diagnostics::dubious_ownership_directory(&error);
+    let recovery = recovery::for_error(&error);
     let busy = app.busy();
     let mut dismiss = false;
     let mut trust = None;
@@ -39,6 +40,19 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     .show(ui, |ui| {
                         ui.add(Label::new(summary).wrap().selectable(true));
                     });
+                if let Some(recovery) = recovery.as_ref() {
+                    ui.add_space(12.0);
+                    let advice = match recovery {
+                        Recovery::IndexLocked => "Let the other Git operation finish, then refresh and try again. If the lock persists, check which Git process is using the repository.",
+                        Recovery::IndexPermissionDenied => "Check that your account can write to the Git directory shown below, then try again.",
+                        Recovery::IndexDiskFull => "Free space on the drive containing the Git directory, then try again.",
+                        Recovery::TrustRepository(_) => "If you trust this repository, Try fix adds the directory below to Git's global safe.directory list and opens it.",
+                    };
+                    ui.add(Label::new(crate::i18n::tr_msg(advice)).wrap());
+                    if let Recovery::TrustRepository(directory) = recovery {
+                        ui.add(Label::new(directory).truncate().selectable(true));
+                    }
+                }
                 if let Some(details) = details {
                     ui.add_space(12.0);
                     ui.label(crate::i18n::tr_msg("Git details"));
@@ -62,11 +76,11 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             });
             dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
                 dialog_style::button_row(ui, |ui| {
-                    if let Some(directory) = dubious_directory.as_ref() {
+                    if let Some(Recovery::TrustRepository(directory)) = recovery.as_ref() {
                         if ui
                             .add_enabled(
                                 !busy,
-                                dialog_style::primary("Trust Repository", palette),
+                                dialog_style::primary("Try fix", palette),
                             )
                             .help_text(crate::i18n::tr_msg(
                                 "Add this directory to Git's global safe.directory list and open it.",

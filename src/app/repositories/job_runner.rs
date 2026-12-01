@@ -3,7 +3,7 @@ use std::{
     sync::{atomic::AtomicBool, Arc},
 };
 
-use super::{Job, ResultMessage};
+use super::{CloneProgressSlot, Job, ResultMessage};
 use crate::{
     external_tools,
     git::{self, GitContext},
@@ -18,6 +18,7 @@ pub(super) struct JobContext {
     pub(super) merge_tool: crate::preferences::ExternalTool,
     pub(super) repaint: Option<eframe::egui::Context>,
     pub(super) cancel: Arc<AtomicBool>,
+    pub(super) clone_progress: Option<CloneProgressSlot>,
 }
 
 pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> ResultMessage {
@@ -28,6 +29,7 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
         merge_tool,
         repaint,
         cancel,
+        clone_progress,
     } = ctx;
     match job {
         Job::NewWindow => ResultMessage::Window(repository::new_window()),
@@ -47,15 +49,33 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
         }
         Job::Clone {
             source,
+            parent,
             destination,
             options,
-        } => ResultMessage::Open(repository::clone_with_options(
-            git,
-            &source,
-            &PathBuf::from(destination),
-            &options,
-            &cancel,
-        )),
+        } => {
+            let on_progress = clone_progress.map(|slot| {
+                let repaint = repaint.clone();
+                Arc::new(move |progress: repository::CloneProgress| {
+                    *slot
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(progress);
+                    if let Some(ctx) = &repaint {
+                        ctx.request_repaint();
+                    }
+                }) as Arc<dyn Fn(repository::CloneProgress) + Send + Sync>
+            });
+            ResultMessage::Cloned {
+                parent,
+                result: repository::clone_with_options_and_progress(
+                    git,
+                    &source,
+                    &PathBuf::from(destination),
+                    &options,
+                    &cancel,
+                    on_progress,
+                ),
+            }
+        }
         Job::Search { root, depth } => ResultMessage::Search(repository::search(
             git,
             &PathBuf::from(root),

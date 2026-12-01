@@ -681,13 +681,17 @@ fn error_dialog_does_not_move_panels_and_can_be_dismissed() {
                 );
                 app.dismiss_error();
                 render(&mut app, vec![]);
-                app.workspace.error = Some(
+                let directory = if cfg!(windows) {
+                    "D:/Work/Example"
+                } else {
+                    "/work/example"
+                };
+                app.workspace.error = Some(format!(
                     "Git rev-parse failed.\nGit rev-parse exit code: 128.\n\nGit diagnostic:\n\
-                     fatal: detected dubious ownership in repository at 'D:/Work/Example'\n\
+                     fatal: detected dubious ownership in repository at '{directory}'\n\
                      To add an exception for this directory, call:\n\n\
-                     git config --global --add safe.directory D:/Work/Example"
-                        .into(),
-                );
+                     git config --global --add safe.directory {directory}"
+                ));
                 for _ in 0..3 {
                     render(&mut app, vec![]);
                 }
@@ -701,8 +705,8 @@ fn error_dialog_does_not_move_panels_and_can_be_dismissed() {
                     })
                     .collect();
                 assert!(
-                    buttons.contains(&"Trust Repository") && buttons.contains(&"Cancel"),
-                    "Missing Trust Repository / Cancel buttons in {theme:?} {style:?}"
+                    buttons.contains(&"Try fix") && buttons.contains(&"Cancel"),
+                    "Missing Try fix / Cancel buttons in {theme:?} {style:?}"
                 );
                 assert!(!buttons.contains(&"OK"));
                 app.dismiss_error();

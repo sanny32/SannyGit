@@ -22,9 +22,11 @@ use crate::{
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{atomic::AtomicBool, Arc},
+    sync::{atomic::AtomicBool, Arc, Mutex},
     time::{Duration, Instant},
 };
+
+pub(crate) type CloneProgressSlot = Arc<Mutex<Option<repository::CloneProgress>>>;
 
 struct HostingUpdate {
     path: String,
@@ -178,6 +180,7 @@ pub struct RepositoryManager {
     pub gitflow_finish_tag_name: String,
     pub settings: Option<Settings>,
     pub cancel: Option<Arc<AtomicBool>>,
+    pub(crate) clone_progress: Option<CloneProgressSlot>,
 }
 
 impl Default for RepositoryManager {
@@ -261,6 +264,7 @@ impl Default for RepositoryManager {
             gitflow_finish_tag_name: String::new(),
             settings: None,
             cancel: None,
+            clone_progress: None,
         }
     }
 }
@@ -278,6 +282,7 @@ pub enum Job {
     InspectClone(String),
     Clone {
         source: String,
+        parent: String,
         destination: String,
         options: repository::CloneOptions,
     },
@@ -344,6 +349,10 @@ pub enum ResultMessage {
     },
     Window(Result<(), String>),
     Open(Result<git::Snapshot, String>),
+    Cloned {
+        parent: String,
+        result: Result<git::Snapshot, String>,
+    },
     Search(Result<SearchResult, String>),
     Worktrees {
         result: Result<Vec<Worktree>, String>,

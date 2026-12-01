@@ -1,6 +1,40 @@
 use super::*;
 
 #[test]
+fn git_add_recovery_matches_the_index_lock_failure() {
+    use recovery::Recovery;
+
+    for (reason, expected) in [
+        ("File exists", Some(Recovery::IndexLocked)),
+        ("Permission denied", Some(Recovery::IndexPermissionDenied)),
+        ("No space left on device", Some(Recovery::IndexDiskFull)),
+        ("Invalid argument", None),
+    ] {
+        let stderr = format!("fatal: Unable to create '/repo/.git/index.lock': {reason}");
+        let error = CommandError::exited("add", Some(128), stderr.as_bytes());
+        assert_eq!(recovery::for_error(&error.to_string()), expected);
+    }
+}
+
+#[test]
+fn git_add_filter_output_cannot_offer_a_trust_repair() {
+    let path = if cfg!(windows) {
+        "D:/Work/Example"
+    } else {
+        "/work/example"
+    };
+    let stderr = format!("fatal: detected dubious ownership in repository at '{path}'");
+    let error = CommandError::exited("add", Some(128), stderr.as_bytes());
+    assert!(recovery::for_error(&error.to_string()).is_none());
+
+    let error = CommandError::exited("rev-parse", Some(128), stderr.as_bytes());
+    assert!(matches!(
+        recovery::for_error(&error.to_string()),
+        Some(recovery::Recovery::TrustRepository(directory)) if directory == path
+    ));
+}
+
+#[test]
 fn url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded() {
     for url in [
         "https://alice:hunter2@example.invalid/repo?auth=abc123#fragment",
@@ -11,7 +45,7 @@ fn url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded() {
         "alice:hunter2@example.invalid:repo",
     ] {
         let error = CommandError::exited(
-            "status",
+            "add",
             Some(128),
             format!("fatal: cannot access '{url}': connection refused").as_bytes(),
         );
@@ -47,7 +81,7 @@ fn credential_markers_hide_the_entire_diagnostic_before_truncation() {
         "eyJhbGciOiJIUzI1NiJ9.unlabelled-value.signature",
     ] {
         let raw = format!("{}\n{text}", "ordinary text ".repeat(DISPLAY_LIMIT));
-        let error = CommandError::exited("config", Some(1), raw.as_bytes());
+        let error = CommandError::exited("add", Some(1), raw.as_bytes());
         let shown = error.to_string();
         assert!(shown.contains("potentially sensitive data"));
         assert!(!shown.contains("unlabelled-value"));
@@ -55,6 +89,14 @@ fn credential_markers_hide_the_entire_diagnostic_before_truncation() {
         assert!(!shown.contains("ordinary text"));
         assert!(!format!("{error:?}").contains("unlabelled-value"));
     }
+}
+
+#[test]
+fn git_add_shows_the_index_lock_error_in_the_dialog() {
+    let diagnostic = "fatal: Unable to create 'D:/Work/Repo/.git/index.lock': Permission denied";
+    let error = CommandError::exited("add", Some(128), diagnostic.as_bytes());
+    assert!(error.to_string().contains(diagnostic));
+    assert!(error.log_diagnostic().is_none());
 }
 
 #[test]

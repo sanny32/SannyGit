@@ -151,6 +151,7 @@ pub struct Preferences {
     pub diff_side_by_side: bool,
     pub diff_ignore_whitespace: bool,
     pub show_commit_token_usage: bool,
+    pub clone_parent_directory: String,
     pub shortcuts: crate::shortcuts::ShortcutBindings,
 }
 
@@ -177,6 +178,7 @@ impl Default for Preferences {
             diff_side_by_side: false,
             diff_ignore_whitespace: false,
             show_commit_token_usage: true,
+            clone_parent_directory: String::new(),
             shortcuts: ShortcutBindings::default(),
         }
     }

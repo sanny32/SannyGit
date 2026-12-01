@@ -17,7 +17,12 @@ const BODY_HEIGHT: f32 = {
 };
 
 pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) -> egui::Response {
+    choose_folder_picked(ui, value).0
+}
+
+fn choose_folder_picked(ui: &mut Ui, value: &mut String) -> (egui::Response, bool) {
     let response = icons::button(ui, Icon::Folder, "Open directory chooser");
+    let mut picked = false;
     if response.clicked() {
         let mut picker = rfd::FileDialog::new()
             .set_title("Choose directory")
@@ -28,9 +33,10 @@ pub(super) fn choose_folder(ui: &mut Ui, value: &mut String) -> egui::Response {
         }
         if let Some(path) = picker.pick_folder() {
             *value = path.to_string_lossy().into_owned();
+            picked = true;
         }
     }
-    response
+    (response, picked)
 }
 
 pub(super) fn url_repository_row(
@@ -269,16 +275,16 @@ fn show_progress(ui: &mut Ui, app: &SannyGitApp) {
     if !app.busy() {
         return;
     }
-    let status = crate::i18n::tr_msg(&app.workspace.status);
+    let status = app.status_bar_message();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         ui.add(egui::Spinner::new().size(16.0));
         ui.add(
-            egui::Label::new(status)
+            egui::Label::new(status.clone())
                 .truncate()
                 .show_tooltip_when_elided(false),
         )
-        .help_text(crate::i18n::tr_msg(&app.workspace.status));
+        .help_text(&status);
     });
 }
 
@@ -336,7 +342,10 @@ fn directory_page(ui: &mut Ui, app: &mut SannyGitApp) {
                     [388.0, crate::theme::CONTROL_HEIGHT],
                     crate::ui::controls::singleline(&mut app.manager.clone_parent),
                 );
-                choose_folder(ui, &mut app.manager.clone_parent);
+                if choose_folder_picked(ui, &mut app.manager.clone_parent).1 {
+                    let picked = app.manager.clone_parent.clone();
+                    app.remember_clone_parent(&picked);
+                }
             });
             ui.end_row();
             ui.label(crate::i18n::tr_msg("Directory Name:"));

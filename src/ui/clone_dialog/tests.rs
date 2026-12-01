@@ -511,3 +511,77 @@ fn clone_wizard_outer_size_stays_fixed_across_steps() {
         }
     }
 }
+
+#[test]
+fn status_bar_renders_live_clone_progress_with_stable_cancel_geometry() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = test_context();
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.workspace.background_progress_only = true;
+        app.workspace.status = "Cloning repository…".into();
+        app.manager.cancel = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+            false,
+        )));
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+        app.manager.clone_progress = Some(std::sync::Arc::clone(&slot));
+
+        let phases = [
+            None,
+            Some(repository::CloneProgress::EnumeratingObjects { count: 140 }),
+            Some(repository::CloneProgress::ReceivingObjects {
+                percent: 64,
+                done: 90,
+                total: 140,
+                transfer: Some("3.40 MiB | 5.20 MiB/s".into()),
+            }),
+            Some(repository::CloneProgress::ResolvingDeltas {
+                percent: 100,
+                done: 45,
+                total: 45,
+            }),
+            Some(repository::CloneProgress::OpeningRepository),
+        ];
+
+        let mut prev_cancel_rect: Option<egui::Rect> = None;
+        for phase in phases {
+            *slot.lock().unwrap() = phase.clone();
+            let expected_text = app.status_bar_message();
+            let mut output = egui::FullOutput::default();
+            for _ in 0..2 {
+                output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1100.0, 700.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| crate::ui::status_bar::show(ui, &mut app),
+                );
+                output.textures_delta.clear();
+            }
+            let cancel_rect = ctx
+                .data(|data| {
+                    data.get_temp::<egui::Rect>(crate::ui::status_bar::operation_cancel_id())
+                })
+                .expect("cancel button rect must exist during clone");
+            if let Some(prev) = prev_cancel_rect {
+                assert!(
+                    (cancel_rect.top() - prev.top()).abs() < 0.5
+                        && (cancel_rect.height() - prev.height()).abs() < 0.5,
+                    "status bar cancel button shifted vertically in {theme:?}: {prev:?} -> {cancel_rect:?}"
+                );
+            }
+            prev_cancel_rect = Some(cancel_rect);
+            let saw_progress = output.shapes.iter().any(|shape| match &shape.shape {
+                egui::Shape::Text(text) => text.galley.job.text == expected_text,
+                _ => false,
+            });
+            assert!(
+                saw_progress,
+                "expected status bar text `{expected_text}` in {theme:?}"
+            );
+        }
+    }
+}

@@ -97,7 +97,9 @@ impl SannyGitApp {
                     .preferences
                     .skip_sync_confirmation = false;
             }
+            let clone_parent_directory = self.settings.preferences.clone_parent_directory.clone();
             self.settings.preferences = self.settings.settings_window.preferences.clone();
+            self.settings.preferences.clone_parent_directory = clone_parent_directory;
             crate::i18n::activate(self.settings.preferences.language);
             self.settings.interface_style = self.settings.settings_window.interface_style;
             self.settings.skip_push_confirmation =

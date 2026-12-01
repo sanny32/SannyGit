@@ -124,6 +124,9 @@ impl SannyGitApp {
         }
         .into();
         let cancel = Arc::new(AtomicBool::new(false));
+        let clone_progress =
+            matches!(job, Job::Clone { .. }).then(|| Arc::new(std::sync::Mutex::new(None)));
+        self.manager.clone_progress = clone_progress.clone();
         self.manager.cancel = matches!(
             job,
             Job::InspectClone(_)
@@ -165,11 +168,13 @@ impl SannyGitApp {
             merge_tool,
             repaint,
             cancel,
+            clone_progress,
         };
         if !self.start_worker(move |git| {
             WorkerResult::RepositoryTask(Box::new(execute_job(git, job, ctx)))
         }) {
             self.manager.cancel = None;
+            self.manager.clone_progress = None;
         } else if close_on_start {
             self.workspace.background_progress_only = true;
         }
@@ -178,6 +183,7 @@ impl SannyGitApp {
     pub fn cancel_repository_job(&mut self) {
         if let Some(cancel) = &self.manager.cancel {
             git::signal_cancel(cancel);
+            self.manager.clone_progress = None;
             self.workspace.status = "Cancelling operation…".into();
         }
     }

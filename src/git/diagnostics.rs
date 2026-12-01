@@ -2,6 +2,8 @@
 //! never enter an error; hook-capable operations also withhold their stderr.
 use std::fmt;
 
+pub(crate) mod recovery;
+
 const DISPLAY_LIMIT: usize = 4_096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +50,7 @@ impl CommandError {
         } else if !matches!(
             operation,
             "cat-file"
+                | "add"
                 | "check-ref-format"
                 | "config"
                 | "diff"
@@ -78,7 +81,9 @@ impl CommandError {
         }
     }
     pub(crate) fn log_diagnostic(&self) -> Option<String> {
-        if self.diagnostic.is_empty() {
+        // Git add may relay stderr from external clean filters. Keep its
+        // diagnostic available in the dialog without persisting it in logs.
+        if self.operation == "add" || self.diagnostic.is_empty() {
             None
         } else {
             Some(single_line_bounded(&self.diagnostic))
