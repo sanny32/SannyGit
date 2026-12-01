@@ -149,16 +149,11 @@ pub fn modal(ctx: &egui::Context, palette: Palette, id: &'static str) -> Modal {
     let id = Id::unique(id);
     let offset_id = id.with("header_offset");
     let drag_origin_id = id.with("header_drag_origin");
-    let drag_delta = if ctx.is_being_dragged(id.with("header_drag")) {
-        ctx.input(|input| {
-            input
-                .pointer
-                .total_drag_delta()
-                .filter(|_| input.pointer.primary_down())
-        })
-    } else {
-        None
-    };
+    let drag_id = id.with("header_drag");
+    let dragging = ctx.is_being_dragged(drag_id) && ctx.input(|input| input.pointer.primary_down());
+    let drag_delta = dragging
+        .then(|| ctx.input(|input| input.pointer.total_drag_delta()))
+        .flatten();
     let area = ctx.memory(|memory| memory.area_rect(id));
     let bounds = ctx.content_rect();
     let offset = ctx.data_mut(|data| {
@@ -171,7 +166,9 @@ pub fn modal(ctx: &egui::Context, palette: Palette, id: &'static str) -> Modal {
             data.insert_temp(offset_id, offset);
             offset
         } else {
-            data.remove::<egui::Vec2>(drag_origin_id);
+            if !dragging {
+                data.remove::<egui::Vec2>(drag_origin_id);
+            }
             offset
         }
     });
@@ -296,8 +293,12 @@ pub fn header_with_icon(
         .rect;
     let layer = ui.layer_id();
     if ui.ctx().memory(|memory| memory.top_modal_layer()) == Some(layer) {
-        ui.interact(rect, layer.id.with("header_drag"), egui::Sense::drag())
-            .on_hover_and_drag_cursor(egui::CursorIcon::Default);
+        let drag = ui.interact(rect, layer.id.with("header_drag"), egui::Sense::drag());
+        if drag.dragged_by(egui::PointerButton::Primary) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
+        } else if drag.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
+        }
     }
     rect
 }

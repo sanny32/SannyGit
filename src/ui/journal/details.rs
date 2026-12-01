@@ -136,6 +136,10 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     ctx.show_viewport_immediate(history_viewport(), builder, |ui, _class| {
         if ui.input(|input| input.viewport().close_requested()) {
+            // The backend clears this viewport after the callback. Paint the
+            // theme color, but leave the window up so the owner is not uncovered
+            // before its own frame is presented.
+            crate::theme::paint_native_background(ui, app.palette());
             #[cfg(target_os = "windows")]
             crate::native_window::cancel_first_presentation(ui.ctx());
             app.close_history_window();

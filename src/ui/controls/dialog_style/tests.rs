@@ -270,16 +270,46 @@ fn dragging_header_text_moves_the_modal() {
             },
         );
         output.textures_delta.clear();
-        assert_eq!(
-            output.platform_output.cursor_icon,
-            egui::CursorIcon::Default
-        );
-        header_rect
+        (header_rect, output.platform_output.cursor_icon)
     };
-    render(vec![]);
-    let initial = render(vec![]);
+    let (_, cursor) = render(vec![]);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+    let (initial, cursor) = render(vec![]);
+    assert_eq!(cursor, egui::CursorIcon::Default);
     let start = initial.min + egui::vec2(32.0, 24.0);
-    render(vec![
+
+    // Hovering without press keeps the default cursor.
+    let (hovered, cursor) = render(vec![egui::Event::PointerMoved(start)]);
+    assert_eq!(hovered, initial);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+
+    // Secondary button press neither moves the modal nor switches to the move cursor.
+    let (secondary, cursor) = render(vec![egui::Event::PointerButton {
+        pos: start,
+        button: egui::PointerButton::Secondary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert_eq!(secondary, initial);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+    let (secondary_moved, cursor) = render(vec![egui::Event::PointerMoved(
+        start + egui::vec2(12.0, 8.0),
+    )]);
+    assert_eq!(secondary_moved, initial);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+    let (_, cursor) = render(vec![
+        egui::Event::PointerButton {
+            pos: start + egui::vec2(12.0, 8.0),
+            button: egui::PointerButton::Secondary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        },
+        egui::Event::PointerMoved(start),
+    ]);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+
+    // Primary press and drag show the omnidirectional move cursor and move the modal.
+    let (_, cursor) = render(vec![
         egui::Event::PointerMoved(start),
         egui::Event::PointerButton {
             pos: start,
@@ -288,12 +318,113 @@ fn dragging_header_text_moves_the_modal() {
             modifiers: egui::Modifiers::NONE,
         },
     ]);
+    assert_eq!(cursor, egui::CursorIcon::Move);
+
+    let mut last_pos = start;
     for step in 1..=24 {
         let delta = egui::vec2(0.375, 0.25) * step as f32;
-        let moved = render(vec![egui::Event::PointerMoved(start + delta)]);
+        last_pos = start + delta;
+        let (moved, cursor) = render(vec![egui::Event::PointerMoved(last_pos)]);
+        assert_eq!(cursor, egui::CursorIcon::Move);
         assert!((moved.min - initial.min - delta).length() < 1.0);
         assert_eq!(moved.size(), initial.size());
     }
+
+    // Leaving and re-entering the viewport mid-drag keeps the drag origin intact.
+    let (while_gone, _) = render(vec![egui::Event::PointerGone]);
+    assert!((while_gone.min - initial.min - (last_pos - start)).length() < 1.0);
+    let resume_delta = egui::vec2(30.0, 18.0);
+    last_pos = start + resume_delta;
+    let (resumed, cursor) = render(vec![egui::Event::PointerMoved(last_pos)]);
+    assert_eq!(cursor, egui::CursorIcon::Move);
+    assert!((resumed.min - initial.min - resume_delta).length() < 1.0);
+
+    // Releasing the primary button restores the default cursor.
+    let (_, cursor) = render(vec![egui::Event::PointerButton {
+        pos: last_pos,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+}
+
+#[test]
+fn only_top_modal_header_shows_move_cursor_when_dragged() {
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    let palette = ThemeChoice::Light.palette();
+    let render = |events| {
+        let mut headers = [egui::Rect::NOTHING; 2];
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1100.0, 700.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                modal(ui.ctx(), palette, "drag.bottom").show(ui.ctx(), |ui| {
+                    ui.set_width(700.0);
+                    headers[0] = header(ui, palette, "Bottom modal", "Underlying dialog.");
+                });
+                modal(ui.ctx(), palette, "drag.top").show(ui.ctx(), |ui| {
+                    ui.set_width(360.0);
+                    headers[1] = header(ui, palette, "Top modal", "Active dialog.");
+                });
+            },
+        );
+        output.textures_delta.clear();
+        (headers, output.platform_output.cursor_icon)
+    };
+    render(vec![]);
+    let ([bottom_header, top_header], cursor) = render(vec![]);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+
+    // A point inside the wider bottom header that lies outside the top modal.
+    let bottom_only = egui::pos2(bottom_header.left() + 16.0, bottom_header.center().y);
+    assert!(bottom_header.contains(bottom_only));
+    assert!(!top_header.contains(bottom_only));
+
+    let ([after_bottom_press, _], cursor) = render(vec![
+        egui::Event::PointerMoved(bottom_only),
+        egui::Event::PointerButton {
+            pos: bottom_only,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ]);
+    assert_eq!(cursor, egui::CursorIcon::Default);
+    assert_eq!(after_bottom_press, bottom_header);
+    render(vec![egui::Event::PointerButton {
+        pos: bottom_only,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+
+    // Dragging the top modal's header shows Move and restores Default on release.
+    let top_point = top_header.center();
+    let (_, cursor) = render(vec![
+        egui::Event::PointerMoved(top_point),
+        egui::Event::PointerButton {
+            pos: top_point,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ]);
+    assert_eq!(cursor, egui::CursorIcon::Move);
+    let (_, cursor) = render(vec![egui::Event::PointerButton {
+        pos: top_point,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert_eq!(cursor, egui::CursorIcon::Default);
 }
 
 #[test]

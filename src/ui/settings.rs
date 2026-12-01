@@ -104,6 +104,10 @@ fn settings_viewport(
         #[cfg(target_os = "macos")]
         ui.input_mut(|input| input.events.append(&mut app.pending_native_edit_events));
         if escape_pressed(ui.ctx(), app) || ui.input(|input| input.viewport().close_requested()) {
+            // The backend clears this viewport after the callback. Paint the
+            // theme color, but leave the window up so the owner is not uncovered
+            // before its own frame is presented.
+            crate::theme::paint_native_background(ui, app.palette());
             close_without_saving(ui.ctx(), app);
             return;
         }
@@ -114,6 +118,7 @@ fn settings_viewport(
                 app.workspace.error = Some(format!(
                     "Cannot attach settings to the main window: {error}"
                 ));
+                crate::theme::paint_native_background(ui, app.palette());
                 close_without_saving(ui.ctx(), app);
                 return;
             }

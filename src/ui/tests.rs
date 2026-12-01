@@ -741,3 +741,212 @@ fn branch_panel_can_be_resized_by_dragging_divider() {
         }
     }
 }
+
+#[test]
+fn closing_native_child_paints_theme_background_without_uncovering_the_owner() {
+    use std::{cell::RefCell, rc::Rc};
+
+    use crate::{app::conflict::Dialog, conflict::Action, theme::InterfaceStyle};
+    use eframe::egui::{Color32, FullOutput, Shape, ViewportCommand, ViewportId, ViewportInfo};
+
+    struct RestoreRenderer;
+    impl Drop for RestoreRenderer {
+        fn drop(&mut self) {
+            // Later tests keep viewports embedded. Leave a renderer that still
+            // runs the callback if one of them opts out.
+            Context::set_immediate_viewport_renderer(|ctx, mut viewport| {
+                let input = RawInput {
+                    viewport_id: viewport.ids.this,
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+                output.textures_delta.clear();
+            });
+        }
+    }
+    let _restore = RestoreRenderer;
+
+    let child_size = vec2(800.0, 600.0);
+    let run_close = |theme: ThemeChoice,
+                     prepare: &mut dyn FnMut(&mut SannyGitApp),
+                     check: &mut dyn FnMut(&SannyGitApp)|
+     -> (FullOutput, FullOutput) {
+        let captured = Rc::new(RefCell::new(None));
+        let slot = Rc::clone(&captured);
+        Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+            let mut input = RawInput {
+                viewport_id: viewport.ids.this,
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), child_size)),
+                focused: true,
+                ..Default::default()
+            };
+            input.viewports.insert(
+                viewport.ids.this,
+                ViewportInfo {
+                    parent: Some(ViewportId::ROOT),
+                    events: vec![eframe::egui::ViewportEvent::Close],
+                    inner_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), child_size)),
+                    focused: Some(true),
+                    ..Default::default()
+                },
+            );
+            let mut output = ctx.run_ui(input, |ui| (viewport.viewport_ui_cb)(ui));
+            output.textures_delta.clear();
+            *slot.borrow_mut() = Some(output);
+        });
+        let ctx = Context::default();
+        ctx.set_embed_viewports(false);
+        crate::theme::install_fonts(&ctx);
+        theme.apply(&ctx);
+        // About attaches on its first frame. Seed a position so this pass takes
+        // the close path instead of the missing-window failure path.
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                eframe::egui::Id::unique("sannygit.about.presentation"),
+                Some(pos2(40.0, 40.0)),
+            );
+        });
+        let mut app = SannyGitApp::with_theme(theme);
+        prepare(&mut app);
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 800.0))),
+                ..Default::default()
+            },
+            |ui| show(ui, &mut app),
+        );
+        output.textures_delta.clear();
+        let hides_root = output.viewport_output[&ViewportId::ROOT]
+            .commands
+            .iter()
+            .any(|command| matches!(command, ViewportCommand::Visible(false)));
+        assert!(!hides_root, "close hid the main window ({theme:?})");
+        check(&app);
+        let child = captured
+            .borrow_mut()
+            .take()
+            .expect("native child viewport did not render");
+        // Child commands are reported with the outermost pass, not the nested one.
+        (output, child)
+    };
+    let background_of = |theme| InterfaceStyle::default().palette(theme).background;
+    let covers_background = |output: &FullOutput, color: Color32| {
+        output.shapes.iter().any(|shape| {
+            matches!(
+                &shape.shape,
+                Shape::Rect(rect)
+                    if rect.fill == color
+                        && rect.rect.width() >= child_size.x - 1.0
+                        && rect.rect.height() >= child_size.y - 1.0
+            )
+        })
+    };
+    let hides_child = |output: &FullOutput| {
+        output.viewport_output.iter().any(|(id, viewport)| {
+            *id != ViewportId::ROOT
+                && viewport
+                    .commands
+                    .iter()
+                    .any(|command| matches!(command, ViewportCommand::Visible(false)))
+        })
+    };
+
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let color = background_of(theme);
+        let (about_parent, about) = run_close(
+            theme,
+            &mut |app| app.dialogs.about_dialog = true,
+            &mut |app| assert!(!app.dialogs.about_dialog, "About stayed open"),
+        );
+        assert!(
+            covers_background(&about, color),
+            "About close left the clear color uncovered ({theme:?})"
+        );
+        assert!(
+            !hides_child(&about_parent),
+            "About close uncovered the main window before it was presented"
+        );
+        let (settings_parent, settings) = run_close(
+            theme,
+            &mut |app| app.settings.settings_window.open = true,
+            &mut |app| assert!(!app.settings.settings_window.open, "Settings stayed open"),
+        );
+        assert!(
+            covers_background(&settings, color),
+            "Settings close left the clear color uncovered ({theme:?})"
+        );
+        assert!(
+            !hides_child(&settings_parent),
+            "Settings close uncovered the main window before it was presented"
+        );
+        let (solver_parent, solver) = run_close(
+            theme,
+            &mut |app| {
+                app.dialogs.conflict_dialog = Some(Dialog::new(
+                    std::path::PathBuf::new(),
+                    "conflict.txt".into(),
+                    Action::Edit,
+                ));
+            },
+            &mut |app| assert!(app.dialogs.conflict_dialog.is_none(), "solver stayed open"),
+        );
+        assert!(
+            covers_background(&solver, color),
+            "Conflict Solver close left the clear color uncovered ({theme:?})"
+        );
+        assert!(
+            !hides_child(&solver_parent),
+            "Conflict Solver close uncovered the main window before it was presented"
+        );
+        let (history_parent, history) = run_close(
+            theme,
+            &mut |app| {
+                app.workspace.history.commit_details_open = true;
+                app.workspace.history.selected_commit = Some("abc".into());
+            },
+            &mut |app| {
+                assert!(
+                    !app.history_window().commit_details_open,
+                    "History window stayed open"
+                );
+            },
+        );
+        assert!(
+            covers_background(&history, color),
+            "History close left the clear color uncovered ({theme:?})"
+        );
+        assert!(
+            !hides_child(&history_parent),
+            "History close uncovered the main window before it was presented"
+        );
+        let (confirm_parent, confirm) = run_close(
+            theme,
+            &mut |app| {
+                let mut dialog = Dialog::new(
+                    std::path::PathBuf::new(),
+                    "conflict.txt".into(),
+                    Action::Edit,
+                );
+                dialog.edits.push(Some("unsaved".into()));
+                app.dialogs.conflict_dialog = Some(dialog);
+            },
+            &mut |app| {
+                let dialog = app
+                    .dialogs
+                    .conflict_dialog
+                    .as_ref()
+                    .expect("unsaved solver closed");
+                assert!(dialog.confirm_close, "missing discard confirmation");
+            },
+        );
+        assert!(
+            covers_background(&confirm, color),
+            "Unsaved Conflict Solver close left the clear color uncovered ({theme:?})"
+        );
+        assert!(
+            !hides_child(&confirm_parent),
+            "Unsaved close confirm hid Conflict Solver"
+        );
+    }
+}

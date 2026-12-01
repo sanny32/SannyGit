@@ -95,53 +95,6 @@ in `src/llm` or repository instructions, `src/ui/settings.rs` (AI pages).
 
 **Status:** Not started
 
-## UI — Native child windows (OS modals)
-
-### No black flash when closing Settings / About / Conflict Solver
-
-**Problem:** Native OS child windows (Preferences, About, text Conflict Solver)
-are shown with `show_viewport_immediate`, `begin_modal` / `end_modal`, and
-`paint_native_background`. When the user closes the window (X or OK), the client
-area can flash **solid black** for a frame or longer before the viewport
-disappears, especially on Windows with mixed-DPI and deferred
-`prepare_child_presentation` / `finish_first_presentation`.
-
-**Goal:** Closing any modal child viewport must not show a black fill: match
-`palette.background` (light/dark) through teardown, or hide/destroy the surface
-before the last paint. Verify on Windows, Linux, and macOS for Settings, About,
-and Conflict Solver close paths (`Cancel`, **OK**, unsaved close confirm).
-
-**Likely touch points:** `src/theme.rs` (`paint_native_background`, `native_viewport`
-`with_visible(false)`), `src/native_window.rs` and platform `begin_modal` /
-`end_modal`, `src/ui/settings.rs`, `src/ui/about.rs`, `src/ui/conflict.rs`
-(close / `ViewportCommand::Close`), `src/app.rs`
-(`finish_first_presentation` hook).
-
-**Status:** Not started
-
-## UI — Modal dialogs (in-app header drag)
-
-### Move cursor while dragging dialog by title header
-
-**Problem:** In-app modal dialogs use a draggable title header
-(`header_with_icon` + `header_drag` in `dialog_style.rs`). The drag affordance
-uses `on_hover_and_drag_cursor(CursorIcon::Default)`, so the pointer stays the
-normal arrow while pressing and moving the header — not the expected “move in all
-directions” icon. This applies to shared `dialog_style` modals, not the OS title
-bar.
-
-**Goal:** When the user presses the left button on the dialog header drag region,
-show a move cursor (egui `CursorIcon::Grab` while dragging, or `Move` if that
-matches SmartGit). On hover without press, keep the default arrow (or a subtle
-hint if desired). Restore the previous cursor on mouse release. Scope: top modal
-layer header drag only; do not change native window chrome.
-
-**Likely touch points:** `src/ui/controls/dialog_style.rs` (`header_with_icon`,
-`Modal` drag offset logic), `src/ui/controls/dialog_style/tests.rs`
-(`dragging_header_text_moves_the_modal` — extend with cursor checks if feasible).
-
-**Status:** Not started
-
 ## UI — Clone wizard
 
 ### Prefill repository URL/path from clipboard on open

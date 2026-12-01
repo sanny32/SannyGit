@@ -51,6 +51,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         builder,
         |ui, class| {
             if ui.input(|input| input.viewport().close_requested()) {
+                crate::theme::paint_native_background(ui, app.palette());
                 close(ui.ctx(), app);
                 return;
             }
@@ -59,6 +60,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 if let Err(error) = crate::native_window::begin_modal(ui.ctx(), &title) {
                     app.workspace.error =
                         Some(format!("Cannot attach About to the main window: {error}"));
+                    crate::theme::paint_native_background(ui, app.palette());
                     close(ui.ctx(), app);
                     return;
                 }
