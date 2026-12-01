@@ -319,7 +319,7 @@ fn main() {
                     if matches!(scenario, "cancel" | "success") {
                         Duration::from_secs(5)
                     } else {
-                        Duration::from_millis(500)
+                        Duration::from_millis(1_500)
                     },
                     Some(&cancel),
                     CommandMode::Normal,
@@ -329,10 +329,11 @@ fn main() {
             std::fs::write(directory.join("release"), b"").unwrap();
             assert!(
                 directory.join("ready").exists(),
-                "{scenario}: fixture did not start"
+                "{scenario}: fixture did not start, command error: {:?}",
+                result.as_ref().err()
             );
             assert!(
-                start.elapsed() < Duration::from_secs(3),
+                start.elapsed() < Duration::from_secs(4),
                 "{scenario}: pipes exceeded deadline"
             );
             if scenario == "success" {

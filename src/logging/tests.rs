@@ -1,11 +1,13 @@
 use super::*;
 
 fn log_path() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     std::env::temp_dir()
         .join(format!(
-            "sannygit-log-test-{}-{}",
+            "sannygit-log-test-{}-{}-{}",
             std::process::id(),
-            Utc::now().timestamp_nanos_opt().unwrap()
+            Utc::now().timestamp_nanos_opt().unwrap(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
         ))
         .join("sannygit.log")
 }

@@ -216,16 +216,33 @@ fn rewritten_push_credentials_are_rejected_without_echoing_secrets() {
 #[cfg(unix)]
 #[test]
 fn partial_url_updates_are_reported_and_are_not_rolled_back() {
-    std::thread::spawn(|| {
-        use std::os::unix::fs::PermissionsExt;
-        let repo = TempRepo::new(); repo.git(&["remote", "add", "origin", "https://example.test/old.git"]);
-        let snapshot = load(&SYSTEM_GIT, &repo.0).unwrap();
-        let wrapper = repo.0.join(".git/failing-config-git");
-        std::fs::write(&wrapper, "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = remote.origin.pushurl ]; then exit 1; fi\ndone\nexec git \"$@\"\n").unwrap();
-        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let git = &GitContext::new(wrapper.to_string_lossy().into_owned());
-        let error = change(git, &repo.0, &snapshot, &Change::Update { name: "origin".into(), url: "https://example.test/new.git".into(), push_url: "https://example.test/push.git".into() }).unwrap_err();
-        assert!(error.contains("Fetch URL updated") && error.contains("push URL update failed"));
-        assert_eq!(load(git, &repo.0).unwrap().entries[0].fetch_display, "https://example.test/new.git");
-    }).join().unwrap();
+    let repo = TempRepo::new();
+    repo.git(&["remote", "add", "origin", "https://example.test/old.git"]);
+    let snapshot = load(&SYSTEM_GIT, &repo.0).unwrap();
+    let git = GitContext::new(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/git-fail-push-url.sh"
+        )
+        .into(),
+    );
+    let error = change(
+        &git,
+        &repo.0,
+        &snapshot,
+        &Change::Update {
+            name: "origin".into(),
+            url: "https://example.test/new.git".into(),
+            push_url: "https://example.test/push.git".into(),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("Fetch URL updated") && error.contains("push URL update failed"),
+        "{error}"
+    );
+    assert_eq!(
+        load(&SYSTEM_GIT, &repo.0).unwrap().entries[0].fetch_display,
+        "https://example.test/new.git"
+    );
 }

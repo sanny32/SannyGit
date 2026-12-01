@@ -4,6 +4,7 @@ on:
   push:
     paths: &test_paths
       - 'src/**'
+      - 'tests/fixtures/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'build.rs'
