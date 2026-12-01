@@ -100,6 +100,43 @@ impl Form {
         self.inputs.entry(self.provider).or_default()
     }
 
+    pub fn active_input_empty(&self) -> bool {
+        self.inputs
+            .get(&self.provider)
+            .map_or("", String::as_str)
+            .trim()
+            .is_empty()
+    }
+
+    pub fn prefill_from_clipboard(&mut self, raw: &str) -> bool {
+        if !self.active_input_empty() {
+            return false;
+        }
+        let Some((provider, source)) = parse_clipboard_source(raw) else {
+            return false;
+        };
+        if !self
+            .inputs
+            .get(&provider)
+            .map_or("", String::as_str)
+            .trim()
+            .is_empty()
+        {
+            return false;
+        }
+        let mut preview = Self {
+            provider,
+            ..Default::default()
+        };
+        *preview.input() = source.clone();
+        if preview.resolve().is_err() {
+            return false;
+        }
+        self.provider = provider;
+        *self.input() = source;
+        true
+    }
+
     pub fn server(&mut self) -> &mut String {
         self.servers.entry(self.provider).or_default()
     }
@@ -113,7 +150,11 @@ impl Form {
         if input.is_empty() {
             return Err("Enter a repository URL or path.".into());
         }
-        if self.provider == Provider::Url || input.contains("://") || input.starts_with("git@") {
+        if self.provider == Provider::Url
+            || input.contains("://")
+            || input.starts_with("git@")
+            || is_scp_address(input)
+        {
             return Ok(input.into());
         }
         let parts: Vec<_> = input.split('/').collect();
@@ -177,146 +218,142 @@ impl Form {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn detects_hosting_from_https_and_ssh_without_guessing_from_paths() {
-        for (remote, expected) in [
-            ("https://github.com/owner/repo.git", Some(Provider::GitHub)),
-            ("git@GitHub.com:owner/repo.git", Some(Provider::GitHub)),
-            (
-                "ssh://git@gitlab.com:2222/group/repo.git",
-                Some(Provider::GitLab),
-            ),
-            ("git@bitbucket.org:team/repo.git", Some(Provider::Bitbucket)),
-            (
-                "https://dev.azure.com/org/project/_git/repo",
-                Some(Provider::Azure),
-            ),
-            (
-                "git@ssh.dev.azure.com:v3/org/project/repo",
-                Some(Provider::Azure),
-            ),
-            (
-                "https://org.visualstudio.com/project/_git/repo",
-                Some(Provider::Azure),
-            ),
-            ("https://github.com.example.org/repo", None),
-            ("https://github.com@other.example/repo", None),
-            ("https://example.org/github.com/repo", None),
-            ("/tmp/github.com:repo", None),
-            (r"C:\github.com\repo", None),
-            ("file://github.com/repo", None),
-            ("git@gitlab.internal:group/repo", None),
-        ] {
-            assert_eq!(Provider::from_remote_url(remote), expected, "{remote}");
-        }
+pub fn parse_clipboard_source(raw: &str) -> Option<(Provider, String)> {
+    let candidate = raw.trim();
+    if candidate.is_empty() || candidate.starts_with('-') || candidate.chars().any(char::is_control)
+    {
+        return None;
     }
-
-    #[test]
-    fn resolves_every_provider_and_keeps_each_form() {
-        let mut form = Form::default();
-        for (provider, input, server, expected) in [
-            (Provider::Url, " ~/repo ", "", "~/repo"),
-            (
-                Provider::GitHub,
-                "owner/repo",
-                "",
-                "https://github.com/owner/repo.git",
-            ),
-            (
-                Provider::GitHubEnterprise,
-                "owner/repo.git",
-                "https://github.example/",
-                "https://github.example/owner/repo.git",
-            ),
-            (
-                Provider::Bitbucket,
-                "team/repo",
-                "",
-                "https://bitbucket.org/team/repo.git",
-            ),
-            (
-                Provider::BitbucketServer,
-                "PROJ/repo",
-                "https://bitbucket.example:8443/context",
-                "https://bitbucket.example:8443/context/scm/PROJ/repo.git",
-            ),
-            (
-                Provider::GitLab,
-                "group/subgroup/repo",
-                "",
-                "https://gitlab.com/group/subgroup/repo.git",
-            ),
-            (
-                Provider::GitLabSelfHosted,
-                "group/repo",
-                "https://gitlab.example",
-                "https://gitlab.example/group/repo.git",
-            ),
-            (
-                Provider::Azure,
-                "org/project/repo",
-                "",
-                "https://dev.azure.com/org/project/_git/repo",
-            ),
-            (
-                Provider::AzureServer,
-                "project/repo",
-                "http://azure.example/tfs/collection",
-                "http://azure.example/tfs/collection/project/_git/repo",
-            ),
-        ] {
-            form.provider = provider;
-            *form.input() = input.into();
-            *form.server() = server.into();
-            assert_eq!(form.resolve().unwrap(), expected);
-        }
-        form.provider = Provider::GitHub;
-        assert_eq!(form.input(), "owner/repo");
-        for provider in Provider::ALL {
-            form.provider = provider;
-            *form.input() = "ssh://git@host:2222/context/repo.git".into();
-            assert_eq!(
-                form.resolve().unwrap(),
-                "ssh://git@host:2222/context/repo.git"
-            );
-        }
+    if candidate.split_once("::").is_some_and(|(prefix, _)| {
+        !prefix.is_empty()
+            && prefix
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    }) {
+        return None;
     }
+    if let Some((raw_scheme, _)) = candidate.split_once("://") {
+        if !matches!(raw_scheme, "https" | "http" | "ssh" | "git" | "file")
+            || candidate.chars().any(char::is_whitespace)
+        {
+            return None;
+        }
+        let url = reqwest::Url::parse(candidate).ok()?;
+        let scheme = url.scheme();
+        if url.query().is_some() || url.fragment().is_some() {
+            return None;
+        }
+        if url.password().is_some()
+            || (matches!(scheme, "http" | "https") && !url.username().is_empty())
+        {
+            return None;
+        }
+        if scheme == "file" {
+            return (!url.path().trim_matches('/').is_empty())
+                .then(|| (Provider::Url, candidate.to_owned()));
+        }
+        if url.host_str().is_none_or(str::is_empty) {
+            return None;
+        }
+        let segments: Vec<_> = url.path().split('/').filter(|s| !s.is_empty()).collect();
+        if segments.is_empty() {
+            return None;
+        }
+        let provider = Provider::from_remote_url(candidate).unwrap_or(Provider::Url);
+        return matches_provider_path(provider, &segments)
+            .then(|| (provider, candidate.to_owned()));
+    }
+    if is_scp_address(candidate) {
+        let (_, path) = candidate.split_once(':')?;
+        let segments: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
+        if segments.is_empty() {
+            return None;
+        }
+        let provider = Provider::from_remote_url(candidate).unwrap_or(Provider::Url);
+        return matches_provider_path(provider, &segments)
+            .then(|| (provider, candidate.to_owned()));
+    }
+    is_local_path_candidate(candidate).then(|| (Provider::Url, candidate.to_owned()))
+}
 
-    #[test]
-    fn rejects_incomplete_paths_and_invalid_server_addresses() {
-        let mut form = Form {
-            provider: Provider::GitHub,
-            ..Default::default()
-        };
-        for input in [
-            "",
-            "repo",
-            "owner/",
-            "../repo",
-            "owner/repo?x",
-            "owner/re\npo",
-            "owner//repo",
-            "owner/repo name",
-        ] {
-            *form.input() = input.into();
-            assert!(form.resolve().is_err(), "{input:?}");
+fn is_scp_address(input: &str) -> bool {
+    if input.is_empty()
+        || input.starts_with('-')
+        || input.contains("://")
+        || input.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return false;
+    }
+    let Some((authority, path)) = input.split_once(':') else {
+        return false;
+    };
+    let Some((user, host)) = authority.split_once('@') else {
+        return false;
+    };
+    if user.is_empty()
+        || host.is_empty()
+        || host.contains('@')
+        || user.contains(['/', '\\'])
+        || host.contains(['/', '\\'])
+    {
+        return false;
+    }
+    let valid_host = !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-'])
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
+    let valid_path = !path.is_empty() && !path.starts_with(':') && !path.contains(['?', '#']);
+    valid_host && valid_path
+}
+
+fn matches_provider_path(provider: Provider, segments: &[&str]) -> bool {
+    match provider {
+        Provider::GitHub | Provider::Bitbucket => segments.len() == 2,
+        Provider::GitLab => segments.len() >= 2 && !segments.contains(&"-"),
+        Provider::Azure => {
+            (segments.len() >= 2 && segments.contains(&"_git") && segments.last() != Some(&"_git"))
+                || (segments.len() >= 4 && segments.first() == Some(&"v3"))
         }
-        form.provider = Provider::GitLabSelfHosted;
-        *form.input() = "group/repo".into();
-        for server in [
-            "",
-            "host",
-            "file:///tmp",
-            "https://user:secret@host",
-            "https://host?query",
-            "https://host#fragment",
-        ] {
-            *form.server() = server.into();
-            assert!(form.resolve().is_err(), "{server:?}");
-        }
+        _ => !segments.is_empty(),
     }
 }
+
+fn is_local_path_candidate(candidate: &str) -> bool {
+    let has_non_ws_rest =
+        |rest: &str| !rest.is_empty() && !rest.chars().next().is_some_and(char::is_whitespace);
+    if let Some(rest) = candidate.strip_prefix('/') {
+        return !rest.starts_with('/') && !rest.starts_with('*') && has_non_ws_rest(rest);
+    }
+    if let Some(rest) = candidate
+        .strip_prefix("~/")
+        .or_else(|| candidate.strip_prefix("~\\"))
+        .or_else(|| candidate.strip_prefix("./"))
+        .or_else(|| candidate.strip_prefix(".\\"))
+        .or_else(|| candidate.strip_prefix("../"))
+        .or_else(|| candidate.strip_prefix("..\\"))
+    {
+        return has_non_ws_rest(rest);
+    }
+    if let Some(rest) = candidate.strip_prefix("\\\\") {
+        let Some((server, tail)) = rest.split_once('\\') else {
+            return false;
+        };
+        let share = tail.split('\\').next().unwrap_or("");
+        let valid_part =
+            |part: &str| !part.is_empty() && !part.chars().any(|c| c.is_whitespace() || c == '/');
+        return valid_part(server) && valid_part(share);
+    }
+    let bytes = candidate.as_bytes();
+    if bytes.len() > 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/')
+    {
+        return has_non_ws_rest(&candidate[3..]);
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests;

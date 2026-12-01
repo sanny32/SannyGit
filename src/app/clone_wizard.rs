@@ -8,10 +8,34 @@ pub(crate) enum CloneWizardAction {
 }
 
 impl SannyGitApp {
-    pub(crate) fn prepare_clone_wizard(&mut self) {
+    pub(crate) fn open_clone_wizard(&mut self, ctx: &eframe::egui::Context) {
+        self.manager.clone_step = 0;
+        self.manager.dialog = Some(super::RepositoryDialog::Clone);
+        self.manager.clone_clipboard_checked = false;
+        ctx.request_repaint();
+    }
+
+    pub(crate) fn prepare_clone_wizard(&mut self, ctx: &eframe::egui::Context) {
         if self.manager.clone_step > 2 {
             self.manager.clone_step = 0;
         }
+        if !self.manager.clone_clipboard_checked {
+            self.manager.clone_clipboard_checked = true;
+            if self.manager.clone_step == 0 && self.manager.clone_form.active_input_empty() {
+                self.manager.clone_clipboard_read.request(ctx);
+            }
+        }
+        if let Some(text) = self.manager.clone_clipboard_read.poll(ctx) {
+            if self.manager.clone_step == 0 && self.manager.clone_form.prefill_from_clipboard(&text)
+            {
+                self.workspace.error = None;
+            }
+        }
+    }
+
+    pub(crate) fn reset_clone_clipboard_prefill(&mut self, ctx: &eframe::egui::Context) {
+        self.manager.clone_clipboard_checked = false;
+        self.manager.clone_clipboard_read.discard(ctx);
     }
 
     pub(crate) fn clone_wizard_can_continue(&self) -> bool {
@@ -40,6 +64,7 @@ impl SannyGitApp {
                     self.cancel_repository_job();
                 } else {
                     self.manager.dialog = None;
+                    self.manager.clone_clipboard_checked = false;
                 }
             }
             CloneWizardAction::Back if !self.busy() => {

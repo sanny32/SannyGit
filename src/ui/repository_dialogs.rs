@@ -16,6 +16,9 @@ use crate::app::{RepositoryDialog as Dialog, RepositoryJob as Job, SannyGitApp};
 use eframe::egui::{self, Button, ComboBox, ScrollArea, Ui, Window};
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
+    if app.manager.dialog != Some(Dialog::Clone) {
+        app.reset_clone_clipboard_prefill(ui.ctx());
+    }
     if app.manager.dialog == Some(Dialog::AddWorktree) {
         add_worktree_dialog(ui.ctx(), app);
         return;

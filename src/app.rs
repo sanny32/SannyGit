@@ -1,4 +1,5 @@
 mod branches;
+pub(crate) mod clipboard;
 pub(crate) mod clone_wizard;
 mod commit;
 pub(crate) mod commit_actions;

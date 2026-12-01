@@ -159,10 +159,7 @@ impl SannyGitApp {
                 context.send_viewport_cmd(eframe::egui::ViewportCommand::Fullscreen(!fullscreen));
             }
             MenuAction::AddGroup => self.manager.dialog = Some(RepositoryDialog::Group),
-            MenuAction::Clone => {
-                self.manager.clone_step = 0;
-                self.manager.dialog = Some(RepositoryDialog::Clone);
-            }
+            MenuAction::Clone => self.open_clone_wizard(context),
             MenuAction::SearchRepositories => self.manager.dialog = Some(RepositoryDialog::Search),
             MenuAction::CloseRepository => self.close_repository(false),
             MenuAction::AddWorktree => {
