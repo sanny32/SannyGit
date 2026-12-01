@@ -11,12 +11,9 @@ use std::sync::mpsc;
 
 pub const STORAGE_KEY: &str = "sannygit.llm_models";
 
-type ApiKeyLoader = fn(&mut Config, Option<&str>) -> Result<(), String>;
-
 enum ModelLoad {
     Startup,
     InMemory,
-    SavedKey(ApiKeyLoader),
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -73,12 +70,9 @@ impl ModelCatalog {
         repository: Option<&str>,
         context: &Context,
     ) {
-        self.start_load(
-            config,
-            repository,
-            context,
-            ModelLoad::SavedKey(crate::llm::load_api_key_if_needed),
-        );
+        if config.is_local() || !config.api_key.trim().is_empty() {
+            self.load(config, repository, context);
+        }
     }
 
     pub(super) fn load_at_startup(
@@ -105,8 +99,7 @@ impl ModelCatalog {
             || !config.store_api_key
             || !config.api_key.trim().is_empty();
         models.error = None;
-        let mut config = config.clone();
-        let repository = repository.map(str::to_owned);
+        let config = config.clone();
         let context = context.clone();
         match TaskHandle::spawn_channel(
             "llm-models",
@@ -114,12 +107,7 @@ impl ModelCatalog {
             None,
             false,
             move |sender, _cancel| {
-                let result = (|| {
-                    if let ModelLoad::SavedKey(read_key) = load {
-                        read_key(&mut config, repository.as_deref())?;
-                    }
-                    crate::llm::list_models(&config)
-                })();
+                let result = crate::llm::list_models(&config);
                 let _ = sender.send(result);
                 context.request_repaint();
             },
@@ -202,7 +190,18 @@ mod tests {
     }
 
     #[test]
-    fn dropdown_request_uses_the_saved_key_for_its_repository() {
+    fn dropdown_keeps_cached_models_without_unlocking_a_saved_cloud_key() {
+        let config = Config::default();
+        let mut catalog = ModelCatalog::default();
+        catalog.entry(&config, None).options = vec!["cached-model".into()];
+        catalog.load_from_dropdown(&config, None, &Context::default());
+        let models = catalog.entry(&config, None);
+        assert!(!models.loading());
+        assert_eq!(models.options, ["cached-model"]);
+    }
+
+    #[test]
+    fn dropdown_request_uses_the_unlocked_key_for_its_repository() {
         use std::{
             io::{BufRead, BufReader, Write},
             net::TcpListener,
@@ -212,21 +211,12 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let config = Config {
+            api_key: "unlocked-test-key".into(),
             endpoint: format!("http://{}/v1", listener.local_addr().unwrap()),
             ..Config::default()
         };
         let mut catalog = ModelCatalog::default();
-        catalog.start_load(
-            &config,
-            Some("/repo"),
-            &Context::default(),
-            ModelLoad::SavedKey(|config, repository| {
-                assert_eq!(repository, Some("/repo"));
-                assert!(config.api_key.is_empty());
-                config.api_key = "saved-test-key".into();
-                Ok(())
-            }),
-        );
+        catalog.load_from_dropdown(&config, Some("/repo"), &Context::default());
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut socket = loop {
             match listener.accept() {
@@ -247,7 +237,7 @@ mod tests {
         assert!(headers
             .map(Result::unwrap)
             .take_while(|line| !line.is_empty())
-            .any(|line| line == "authorization: Bearer saved-test-key"));
+            .any(|line| line == "authorization: Bearer unlocked-test-key"));
         let body = r#"{"data":[{"id":"saved-key-model"}]}"#;
         write!(
             socket,
@@ -263,7 +253,6 @@ mod tests {
             .recv_timeout(Duration::from_secs(5))
             .unwrap();
         assert_eq!(result.unwrap(), ["saved-key-model"]);
-        assert!(config.api_key.is_empty());
     }
 
     #[test]

@@ -1,6 +1,4 @@
-use super::{
-    http_error, save_secret, Access, TokenResponse, ACCESS, CALLBACK, ISSUER, PLAN_SCOPE, TOKEN_URL,
-};
+use super::{http_error, Access, TokenResponse, CALLBACK, ISSUER, PLAN_SCOPE, TOKEN_URL};
 use crate::llm::read_response_body;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::{Client, RequestBuilder, Url};
@@ -244,21 +242,10 @@ pub(super) async fn exchange(
 }
 
 impl TokenResponse {
-    pub(super) fn into_access(self, grant: String) -> Access {
+    pub(super) fn into_access(self) -> Access {
         Access {
-            grant,
             token: self.access_token,
             expires: chrono::Utc::now().timestamp() + i64::from(self.expires_in),
-        }
-    }
-}
-
-impl Access {
-    pub(super) fn cache(&self) {
-        // The renewable grant is stored separately so a platform credential
-        // size limit on this short-lived cache cannot discard a rotated grant.
-        if let Ok(data) = serde_json::to_string(self) {
-            let _ = save_secret(ACCESS, &data);
         }
     }
 }

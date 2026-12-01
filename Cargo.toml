@@ -28,6 +28,8 @@ rust-i18n = "4.2.4"
 eframe = { version = "0.37", default-features = false, features = ["wgpu_no_default_features"] }
 wgpu = { version = "30", default-features = false, features = ["metal"] }
 security-framework = { version = "3.7", features = ["OSX_10_15"] }
+core-foundation = "0.10"
+security-framework-sys = "2"
 block2 = "0.6"
 objc2 = "0.6"
 raw-window-handle = "0.6"

@@ -142,12 +142,7 @@ pub(super) fn llm_api_form(
                     )
                     .help_text(crate::i18n::tr_msg("Select a model from the server or enter a custom model name"));
                     if ui.is_enabled() && should_load && Popup::is_id_open(ui.ctx(), popup) {
-                        if draft.api_key_dirty {
-                            catalog.load(&draft.config, repository, ui.ctx());
-                        } else {
-                            catalog.load_from_dropdown(&draft.config, repository, ui.ctx());
-                        }
-                        ui.ctx().request_repaint();
+                        catalog.load_from_dropdown(&draft.config, repository, ui.ctx());
                     }
                     ui.end_row();
                     form_label(ui, &crate::i18n::tr_msg("API key:"));

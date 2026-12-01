@@ -37,11 +37,17 @@ const CONNECTION: &str = "chatgpt-oauth-session";
 const ACCESS: &str = "chatgpt-oauth-access";
 const CALLBACK: &str = "/auth/callback";
 
-static SESSION: Mutex<Option<Access>> = Mutex::new(None);
+static SESSION: Mutex<Session> = Mutex::new(Session {
+    connection: None,
+    access: None,
+});
 
-#[derive(Clone, Serialize, Deserialize)]
+struct Session {
+    connection: Option<Connection>,
+    access: Option<Access>,
+}
+
 struct Access {
-    grant: String,
     token: String,
     expires: i64,
 }
@@ -65,15 +71,6 @@ struct Connection {
     client_id: String,
     subject: String,
     refresh_token: String,
-}
-
-impl Connection {
-    fn grant(&self) -> String {
-        URL_SAFE_NO_PAD.encode(digest::digest(
-            &digest::SHA256,
-            self.refresh_token.as_bytes(),
-        ))
-    }
 }
 
 #[derive(Deserialize)]
@@ -140,6 +137,9 @@ fn load_connection() -> Result<Option<Connection>, String> {
 }
 
 pub fn has_saved_session() -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    return super::macos_credentials::has_entry(super::KEYRING_SERVICE, CONNECTION, false);
+    #[cfg(not(target_os = "macos"))]
     load_connection().map(|connection| connection.is_some())
 }
 
@@ -275,9 +275,8 @@ pub fn sign_in() -> Result<String, String> {
             refresh_token: tokens.refresh_token.clone(),
         };
         save_connection(&connection)?;
-        let access = tokens.into_access(connection.grant());
-        access.cache();
-        *session = Some(access);
+        session.connection = Some(connection);
+        session.access = Some(tokens.into_access());
         Ok("ChatGPT connected".into())
     })
 }
@@ -286,24 +285,17 @@ pub(super) fn access_token(runtime: &tokio::runtime::Runtime) -> Result<String, 
     let mut session = SESSION
         .lock()
         .map_err(|_| "Cannot access the ChatGPT session")?;
+    if let Some(token) = session.access.as_ref().and_then(Access::valid_token) {
+        return Ok(token.to_owned());
+    }
     let _lock = lock_session()?;
-    let mut connection =
-        load_connection()?.ok_or("Connect your ChatGPT account in AI settings first")?;
-    let grant = connection.grant();
-    let valid = |access: &Access| {
-        access.grant == grant && access.expires > chrono::Utc::now().timestamp() + 30
-    };
-    if let Some(cached) = session.as_ref().filter(|access| valid(access)) {
-        return Ok(cached.token.clone());
+    if session.connection.is_none() {
+        session.connection = load_connection()?;
     }
-    if let Some(cached) = load_secret(ACCESS)?
-        .and_then(|data| serde_json::from_str::<Access>(&data).ok())
-        .filter(valid)
-    {
-        let token = cached.token.clone();
-        *session = Some(cached);
-        return Ok(token);
-    }
+    let connection = session
+        .connection
+        .as_mut()
+        .ok_or("Connect your ChatGPT account in AI settings first")?;
     let tokens = runtime.block_on(async {
         exchange(
             &client()?,
@@ -318,14 +310,34 @@ pub(super) fn access_token(runtime: &tokio::runtime::Runtime) -> Result<String, 
         .await
     })?;
     if !tokens.refresh_token.is_empty() && tokens.refresh_token != connection.refresh_token {
-        connection.refresh_token.clone_from(&tokens.refresh_token);
-        save_connection(&connection)?;
+        let rotated = Connection {
+            client_id: connection.client_id.clone(),
+            subject: connection.subject.clone(),
+            refresh_token: tokens.refresh_token.clone(),
+        };
+        save_connection(&rotated)?;
+        *connection = rotated;
     }
-    let fresh = tokens.into_access(connection.grant());
-    fresh.cache();
+    let fresh = tokens.into_access();
     let token = fresh.token.clone();
-    *session = Some(fresh);
+    session.access = Some(fresh);
     Ok(token)
+}
+
+impl Access {
+    fn valid_token(&self) -> Option<&str> {
+        (self.expires > chrono::Utc::now().timestamp() + 30).then_some(self.token.as_str())
+    }
+}
+
+pub(crate) fn cached_access_token() -> Option<String> {
+    SESSION
+        .try_lock()
+        .ok()?
+        .access
+        .as_ref()?
+        .valid_token()
+        .map(str::to_owned)
 }
 
 pub fn sign_out() -> Result<String, String> {
@@ -333,7 +345,8 @@ pub fn sign_out() -> Result<String, String> {
         .lock()
         .map_err(|_| "Cannot access the ChatGPT session")?;
     let _lock = lock_session()?;
-    *session = None;
+    session.access = None;
+    session.connection = None;
     let Some(connection) = load_connection()? else {
         delete_secret(ACCESS)?;
         return Ok("ChatGPT disconnected".into());

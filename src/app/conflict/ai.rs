@@ -81,7 +81,7 @@ impl SannyGitApp {
                 AiConnectionStatus::Connected => None,
                 AiConnectionStatus::Unknown
                 | AiConnectionStatus::Checking
-                | AiConnectionStatus::ChangingSession => Some("Checking AI connection…"),
+                | AiConnectionStatus::ChangingSession { .. } => Some("Checking AI connection…"),
                 AiConnectionStatus::SignedOut | AiConnectionStatus::Failed => {
                     Some("Configure an AI provider in Settings → AI.")
                 }

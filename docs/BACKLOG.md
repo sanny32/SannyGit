@@ -335,38 +335,6 @@ show accurate help when hosting is unsupported.
 
 **Status:** Not started
 
-## UI — Settings (AI)
-
-### Keep Settings open during provider sign-in
-
-**Problem:** Signing in to a subscription provider from **Settings → AI** (ChatGPT
-or GitHub Copilot) closes the Preferences window immediately:
-`change_chatgpt_connection` and `change_copilot_connection` set
-`settings_window.open = false` and `resume_after_ai_action = true` while the
-browser OAuth flow runs (`src/app/llm_actions.rs`). The user loses context on the
-AI page and must reopen Settings to pick a model or confirm connection status.
-
-**Goal:** Do not close Settings when starting or completing provider login (sign-in
-and sign-out). Keep the **AI** page visible; show **ChangingSession** / success /
-error on the connection controls and status bar. OAuth may still open an external
-browser — the settings viewport stays open and refreshes when the worker finishes
-(`WorkerResult::AiConnection` / `CopilotConnection` in `src/app/worker.rs`).
-Revisit `resume_after_ai_action` and draft reload in `open_settings` if it exists
-only to survive the old close-and-reopen flow; avoid reloading the LLM draft and
-wiping in-progress edits when connection state changes. Disconnect can follow the
-same rule. On macOS child-window Settings, ensure modal/oauth does not force an
-unwanted viewport close.
-
-**Likely touch points:** `src/app/llm_actions.rs`,
-`src/app/settings_window.rs` (`resume_after_ai_action`, `open_settings`),
-`src/ui/settings/ai.rs` (`subscription_provider`, connection buttons),
-`src/ui/settings.rs` (`finish_close` — must not run on connect),
-`src/ui/settings/tests/settings_shell.rs` (`copilot_sign_in_controls`),
-`src/app/worker.rs` (post-login repaint), `src/ui/status_bar.rs` if status
-duplicates the AI panel.
-
-**Status:** Not started
-
 ## UI — Submodules dialog
 
 ### Submodule list as table; operation buttons on one row

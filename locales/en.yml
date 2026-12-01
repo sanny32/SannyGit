@@ -684,6 +684,8 @@ Show token counts after generation: Show token counts after generation
 Show welcome dialog if no repository is reopened: Show welcome dialog if no repository is reopened
 Side by Side: Side by Side
 Sign all commits: Sign all commits
+'Signing in…': 'Signing in…'
+'Signing out…': 'Signing out…'
 Sign in: Sign in
 Sign in with your AI Provider account: Sign in with your AI Provider account
 Sign out: Sign out

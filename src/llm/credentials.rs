@@ -69,6 +69,73 @@ pub(super) mod macos_credentials {
         options
     }
 
+    pub fn has_entry(service: &str, user: &str, protected: bool) -> Result<bool, String> {
+        use core_foundation::{
+            base::TCFType, boolean::CFBoolean, dictionary::CFDictionary, string::CFString,
+        };
+        use security_framework_sys::item::{
+            kSecAttrAccount, kSecAttrService, kSecClass, kSecClassGenericPassword,
+            kSecUseAuthenticationUI, kSecUseDataProtectionKeychain,
+        };
+
+        use security_framework_sys::keychain_item::SecItemCopyMatching;
+
+        #[link(name = "Security", kind = "framework")]
+        unsafe extern "C" {
+            static kSecUseAuthenticationUIFail: core_foundation::string::CFStringRef;
+        }
+
+        // Request only a match status. Fail non-interactively instead of
+        // skipping a protected match and reporting it as missing.
+        let status = unsafe {
+            let string = |value| CFString::wrap_under_get_rule(value);
+            let mut query = vec![
+                (
+                    string(kSecClass),
+                    string(kSecClassGenericPassword).into_CFType(),
+                ),
+                (
+                    string(kSecAttrService),
+                    CFString::new(service).into_CFType(),
+                ),
+                (string(kSecAttrAccount), CFString::new(user).into_CFType()),
+                (
+                    string(kSecUseAuthenticationUI),
+                    string(kSecUseAuthenticationUIFail).into_CFType(),
+                ),
+            ];
+            if protected {
+                query.push((
+                    string(kSecUseDataProtectionKeychain),
+                    CFBoolean::true_value().into_CFType(),
+                ));
+            }
+            let query = CFDictionary::from_CFType_pairs(&query);
+            SecItemCopyMatching(query.as_concrete_TypeRef(), std::ptr::null_mut())
+        };
+        entry_status(status)
+    }
+
+    fn entry_status(status: i32) -> Result<bool, String> {
+        const INTERACTION_NOT_ALLOWED: i32 = -25_308;
+
+        match status {
+            0 | INTERACTION_NOT_ALLOWED => Ok(true),
+            ITEM_NOT_FOUND | MISSING_ENTITLEMENT => Ok(false),
+            code => {
+                let error = security_framework::base::Error::from_code(code);
+                Err(format!(
+                    "Cannot check for saved AI credentials in Keychain: {error}"
+                ))
+            }
+        }
+    }
+
+    pub fn has_protected_or_login_entry(user: &str) -> Result<bool, String> {
+        Ok(has_entry(PROTECTED_KEYRING_SERVICE, user, true)?
+            || has_entry(KEYRING_SERVICE, user, false)?)
+    }
+
     pub fn load_unprotected(user: &str) -> Result<Option<String>, String> {
         match generic_password(PasswordOptions::new_generic_password(KEYRING_SERVICE, user)) {
             Ok(secret) => String::from_utf8(secret)
@@ -183,6 +250,14 @@ pub(super) mod macos_credentials {
         use super::*;
 
         #[test]
+        fn protected_match_requiring_interaction_is_still_a_saved_entry() {
+            assert!(entry_status(0).unwrap());
+            assert!(entry_status(-25_308).unwrap());
+            assert!(!entry_status(ITEM_NOT_FOUND).unwrap());
+            assert!(!entry_status(MISSING_ENTITLEMENT).unwrap());
+        }
+
+        #[test]
         #[ignore = "requires an unlocked macOS login keychain"]
         fn native_keychain_round_trip_uses_an_isolated_test_account() {
             let nonce = std::time::SystemTime::now()
@@ -201,6 +276,7 @@ pub(super) mod macos_credentials {
             let user = crate::llm::credential_user(&config.endpoint, None);
             let result = (|| -> Result<_, String> {
                 crate::llm::save_api_key(&config, None)?;
+                assert!(has_protected_or_login_entry(&user)?);
                 let mut restored = config.clone();
                 restored.api_key.clear();
                 restored.model.clear();

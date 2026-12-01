@@ -39,6 +39,8 @@ const MAX_LOGIN_TIME: Duration = Duration::from_secs(900);
 pub(super) const MODEL: &str = "gpt-4.1";
 /// Identity the Copilot chat endpoint accepts for an app OAuth token.
 const CLIENT_IDENTITY: &str = "copilot/1.0.114";
+static SESSION: tokio::sync::Mutex<Option<Credential>> = tokio::sync::Mutex::const_new(None);
+
 const SIGN_IN_AGAIN: &str = "Sign in to GitHub Copilot again in Settings → AI.";
 
 pub(super) async fn complete_prompt(
@@ -340,13 +342,17 @@ fn unix_time() -> Result<u64, String> {
 }
 
 async fn access_token() -> Result<String, String> {
-    let secret = load_secret(COPILOT_KEYRING_USER, false)?
-        .filter(|value| !value.is_empty())
-        .ok_or("Sign in to GitHub Copilot in Settings → AI.")?;
-    let credential = Credential::decode(secret)?;
+    let mut session = SESSION.lock().await;
+    if session.is_none() {
+        let secret = load_secret(COPILOT_KEYRING_USER, false)?
+            .filter(|value| !value.is_empty())
+            .ok_or("Sign in to GitHub Copilot in Settings → AI.")?;
+        *session = Some(Credential::decode(secret)?);
+    }
+    let credential = session.as_ref().ok_or(SIGN_IN_AGAIN)?;
     let now = unix_time()?;
     if !credential.needs_refresh(now) {
-        return Ok(credential.access_token);
+        return Ok(credential.access_token.clone());
     }
     let client_id = credential
         .client_id
@@ -358,13 +364,15 @@ async fn access_token() -> Result<String, String> {
         &github_client()?,
         OAUTH_TOKEN_URL,
         client_id,
-        &credential,
+        credential,
         now,
         secret.as_deref(),
     )
     .await?;
     rotated.save()?;
-    Ok(rotated.access_token)
+    let token = rotated.access_token.clone();
+    *session = Some(rotated);
+    Ok(token)
 }
 
 async fn refresh_token(
@@ -449,6 +457,9 @@ pub fn can_sign_in() -> bool {
 }
 
 pub fn has_saved_session() -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    return super::macos_credentials::has_protected_or_login_entry(COPILOT_KEYRING_USER);
+    #[cfg(not(target_os = "macos"))]
     Ok(load_secret(COPILOT_KEYRING_USER, false)?.is_some_and(|secret| !secret.is_empty()))
 }
 
@@ -458,11 +469,18 @@ pub fn sign_in() -> Result<String, String> {
         .enable_all()
         .build()
         .map_err(|_| "Cannot initialize GitHub sign-in.")?
-        .block_on(connect(&client_id))
+        .block_on(async {
+            let mut session = SESSION.lock().await;
+            let credential = connect(&client_id).await?;
+            *session = Some(credential);
+            Ok("GitHub Copilot connected".into())
+        })
 }
 
 pub fn sign_out() -> Result<String, String> {
+    let mut session = SESSION.blocking_lock();
     save_secret(COPILOT_KEYRING_USER, None)?;
+    *session = None;
     Ok("GitHub Copilot disconnected".into())
 }
 

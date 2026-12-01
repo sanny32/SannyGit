@@ -169,14 +169,16 @@ impl SannyGitApp {
                     logging::Outcome::WorkerError,
                     duration_ms,
                 ));
-                if self.settings.settings_window.chatgpt_status
-                    == AiConnectionStatus::ChangingSession
-                {
+                if matches!(
+                    self.settings.settings_window.chatgpt_status,
+                    AiConnectionStatus::ChangingSession { .. }
+                ) {
                     self.settings.settings_window.chatgpt_status = AiConnectionStatus::Unknown;
                 }
-                if self.settings.settings_window.copilot_status
-                    == AiConnectionStatus::ChangingSession
-                {
+                if matches!(
+                    self.settings.settings_window.copilot_status,
+                    AiConnectionStatus::ChangingSession { .. }
+                ) {
                     self.settings.settings_window.copilot_status = AiConnectionStatus::Unknown;
                 }
                 self.workspace.background_progress_only = false;
@@ -410,12 +412,12 @@ impl SannyGitApp {
             }
             WorkerResult::AiConnection { sign_in, result } => match result {
                 Ok(status) => {
+                    self.settings.settings_window.chatgpt_models.clear();
                     self.settings.settings_window.chatgpt_status = if sign_in {
                         AiConnectionStatus::Connected
                     } else {
                         AiConnectionStatus::SignedOut
                     };
-                    self.sync_global_ai_connection_from_draft();
                     self.workspace.status = status;
                 }
                 Err(error) => {
@@ -431,7 +433,6 @@ impl SannyGitApp {
                     } else {
                         AiConnectionStatus::SignedOut
                     };
-                    self.sync_global_ai_connection_from_draft();
                     self.workspace.status = status;
                 }
                 Err(error) => {

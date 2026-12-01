@@ -89,7 +89,7 @@ fn indicator_follows_the_saved_provider_for_the_open_repository() {
         AiConnectionStatus::Unknown,
         AiConnectionStatus::Checking,
         AiConnectionStatus::SignedOut,
-        AiConnectionStatus::ChangingSession,
+        AiConnectionStatus::ChangingSession { sign_in: true },
         AiConnectionStatus::Failed,
     ] {
         app.settings.settings_window.copilot_status = status;

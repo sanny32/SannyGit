@@ -278,41 +278,32 @@ impl SannyGitApp {
     }
 
     pub fn change_copilot_connection(&mut self, ctx: &eframe::egui::Context, sign_in: bool) {
-        if self.busy() {
-            return;
-        }
-        let ctx = ctx.clone();
-        if self.start_worker(move |_| {
-            let result = if sign_in {
-                crate::llm::copilot::sign_in()
-            } else {
-                crate::llm::copilot::sign_out()
-            };
-            ctx.request_repaint();
-            WorkerResult::CopilotConnection { sign_in, result }
-        }) {
-            self.sync_global_ai_connection_from_draft();
-            self.settings.settings_window.copilot_status_reader = None;
-            self.settings.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
-            self.settings.settings_window.open = false;
-            self.settings.settings_window.resume_after_ai_action = true;
-            self.workspace.status = if sign_in {
-                "Complete GitHub Copilot sign-in in your browser".into()
-            } else {
-                "Disconnecting GitHub Copilot…".into()
-            };
-        }
+        let job = if sign_in {
+            crate::llm::copilot::sign_in
+        } else {
+            crate::llm::copilot::sign_out
+        };
+        self.start_ai_connection(ctx, crate::llm::SubscriptionProvider::Copilot, sign_in, job);
     }
 
     pub fn change_chatgpt_connection(&mut self, ctx: &eframe::egui::Context, sign_in: bool) {
-        let (status, job): (_, fn() -> Result<String, String>) = if sign_in {
-            (
-                "Complete ChatGPT sign-in in your browser",
-                crate::llm::chatgpt::sign_in,
-            )
+        let job = if sign_in {
+            crate::llm::chatgpt::sign_in
         } else {
-            ("Disconnecting ChatGPT…", crate::llm::chatgpt::sign_out)
+            crate::llm::chatgpt::sign_out
         };
+        self.start_ai_connection(ctx, crate::llm::SubscriptionProvider::ChatGpt, sign_in, job);
+    }
+
+    pub(super) fn start_ai_connection(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        provider: crate::llm::SubscriptionProvider,
+        sign_in: bool,
+        job: impl FnOnce() -> Result<String, String> + Send + 'static,
+    ) {
+        use crate::llm::SubscriptionProvider::{ChatGpt, Copilot};
+
         if self.busy() {
             return;
         }
@@ -320,17 +311,32 @@ impl SannyGitApp {
         if self.start_worker(move |_| {
             let result = job();
             ctx.request_repaint();
-            WorkerResult::AiConnection { sign_in, result }
+            match provider {
+                ChatGpt => WorkerResult::AiConnection { sign_in, result },
+                Copilot => WorkerResult::CopilotConnection { sign_in, result },
+            }
         }) {
-            self.sync_global_ai_connection_from_draft();
-            self.settings.settings_window.chatgpt_status_reader = None;
-            self.settings.settings_window.chatgpt_models.clear();
-            self.settings.settings_window.chatgpt_models_reader = None;
-            self.settings.settings_window.chatgpt_models_attempted = false;
-            self.settings.settings_window.chatgpt_status = AiConnectionStatus::ChangingSession;
-            self.settings.settings_window.open = false;
-            self.settings.settings_window.resume_after_ai_action = true;
-            self.workspace.status = status.into();
+            let window = &mut self.settings.settings_window;
+            let changing = AiConnectionStatus::ChangingSession { sign_in };
+            match provider {
+                ChatGpt => {
+                    window.chatgpt_status_reader = None;
+                    window.chatgpt_models_reader = None;
+                    window.chatgpt_models_attempted = false;
+                    window.chatgpt_status = changing;
+                }
+                Copilot => {
+                    window.copilot_status_reader = None;
+                    window.copilot_status = changing;
+                }
+            }
+            self.workspace.status = match (provider, sign_in) {
+                (ChatGpt, true) => "Complete ChatGPT sign-in in your browser",
+                (ChatGpt, false) => "Disconnecting ChatGPT…",
+                (Copilot, true) => "Complete GitHub Copilot sign-in in your browser",
+                (Copilot, false) => "Disconnecting GitHub Copilot…",
+            }
+            .into();
         }
     }
 
@@ -419,8 +425,13 @@ impl SannyGitApp {
                 Err(error) => self.workspace.error = Some(error),
             }
         } else if !self.settings.settings_window.chatgpt_models_attempted {
+            let Some(token) = crate::llm::chatgpt::cached_access_token() else {
+                return;
+            };
             self.settings.settings_window.chatgpt_models_attempted = true;
-            match self.spawn_reader(Some(ctx.clone()), |_| crate::llm::chatgpt::list_models()) {
+            match self.spawn_reader(Some(ctx.clone()), move |_| {
+                crate::llm::chatgpt::list_models(&token)
+            }) {
                 Ok(reader) => self.settings.settings_window.chatgpt_models_reader = Some(reader),
                 Err(error) => self.workspace.error = Some(error),
             }

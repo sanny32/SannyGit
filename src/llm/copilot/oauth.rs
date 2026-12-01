@@ -42,7 +42,7 @@ pub(super) fn callback_url() -> String {
     format!("http://127.0.0.1:{CALLBACK_PORT}{CALLBACK}")
 }
 
-pub(super) async fn connect(client_id: &str) -> Result<String, String> {
+pub(super) async fn connect(client_id: &str) -> Result<Credential, String> {
     let secret = client_secret().ok_or(
         "GitHub Copilot sign-in needs the app client secret. Set SANNYGIT_GITHUB_CLIENT_SECRET and try again.",
     )?;
@@ -66,10 +66,13 @@ pub(super) async fn connect(client_id: &str) -> Result<String, String> {
         Some(&secret),
     )
     .await
-    .and_then(|credential| credential.save());
+    .and_then(|credential| {
+        credential.save()?;
+        Ok(credential)
+    });
     let connected = saved.is_ok();
     pending.finish(connected).await;
-    saved.map(|()| "GitHub Copilot connected".into())
+    saved
 }
 
 pub(super) fn authorize_url(

@@ -11,7 +11,7 @@ use crate::{
 use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Sense, StrokeKind, Ui, Vec2};
 
 /// Keeps both provider rows aligned with the Sign in / Sign out button.
-const AI_ACTION_BUTTON_MIN_WIDTH: f32 = 86.0;
+const AI_ACTION_BUTTON_MIN_WIDTH: f32 = 112.0;
 fn ensure_repository_model_draft(app: &mut SannyGitApp, path: &str) {
     if app
         .settings
@@ -124,7 +124,7 @@ pub(super) fn ai_page(
                 status,
                 AiConnectionStatus::Unknown
                     | AiConnectionStatus::Checking
-                    | AiConnectionStatus::ChangingSession
+                    | AiConnectionStatus::ChangingSession { .. }
             ) && (provider == SubscriptionProvider::ChatGpt
                 || connected
                 || crate::llm::copilot::can_sign_in());
@@ -134,7 +134,7 @@ pub(super) fn ai_page(
             app,
             palette,
             can_change_session,
-            connected,
+            status,
             &chatgpt_models,
         );
         app.settings.settings_window.chatgpt_models = chatgpt_models;
@@ -151,7 +151,9 @@ pub(super) fn ai_page(
         ui.add_space(section_gap);
         if matches!(
             status,
-            AiConnectionStatus::SignedOut | AiConnectionStatus::Failed
+            AiConnectionStatus::SignedOut
+                | AiConnectionStatus::Failed
+                | AiConnectionStatus::ChangingSession { sign_in: true }
         ) {
             let instructions = match app
                 .settings
@@ -218,7 +220,7 @@ pub(super) fn subscription_provider(
     app: &mut SannyGitApp,
     palette: Palette,
     enabled: bool,
-    connected: bool,
+    status: AiConnectionStatus,
     models: &[crate::llm::chatgpt::Model],
 ) -> bool {
     let mut clicked = false;
@@ -241,36 +243,30 @@ pub(super) fn subscription_provider(
             .spacing([8.0, 6.0])
             .show(ui, |ui| {
                 form_label(ui, &crate::i18n::tr_msg("Provider:"));
-                ai_provider_field_row(
-                    ui,
-                    palette,
-                    Some((enabled, connected)),
-                    &mut clicked,
-                    |ui| {
-                        egui::ComboBox::from_id_salt("preferences.ai.provider")
-                            .width(ui.available_width())
-                            .selected_text(label(config.subscription_provider))
-                            .show_ui(ui, |ui| {
-                                let providers: &[_] = if crate::llm::copilot::can_sign_in() {
-                                    &[ChatGpt, Copilot]
-                                } else {
-                                    &[ChatGpt]
-                                };
-                                for &provider in providers {
-                                    if ui
-                                        .selectable_value(
-                                            &mut config.subscription_provider,
-                                            provider,
-                                            label(provider),
-                                        )
-                                        .clicked()
-                                    {
-                                        ui.close();
-                                    }
+                ai_provider_field_row(ui, palette, Some((enabled, status)), &mut clicked, |ui| {
+                    egui::ComboBox::from_id_salt("preferences.ai.provider")
+                        .width(ui.available_width())
+                        .selected_text(label(config.subscription_provider))
+                        .show_ui(ui, |ui| {
+                            let providers: &[_] = if crate::llm::copilot::can_sign_in() {
+                                &[ChatGpt, Copilot]
+                            } else {
+                                &[ChatGpt]
+                            };
+                            for &provider in providers {
+                                if ui
+                                    .selectable_value(
+                                        &mut config.subscription_provider,
+                                        provider,
+                                        label(provider),
+                                    )
+                                    .clicked()
+                                {
+                                    ui.close();
                                 }
-                            });
-                    },
-                );
+                            }
+                        });
+                });
                 ui.end_row();
 
                 if config.subscription_provider != Copilot {
@@ -297,20 +293,26 @@ pub(super) fn subscription_provider(
 fn ai_provider_field_row(
     ui: &mut Ui,
     palette: Palette,
-    action: Option<(bool, bool)>,
+    action: Option<(bool, AiConnectionStatus)>,
     clicked: &mut bool,
     field: impl FnOnce(&mut Ui),
 ) {
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if let Some((enabled, connected)) = action {
-            let button = if connected {
-                egui::Button::new(crate::i18n::tr_msg("Sign out"))
-            } else {
-                egui::Button::image_and_text(
+        if let Some((enabled, status)) = action {
+            let button = match status {
+                AiConnectionStatus::ChangingSession { sign_in } => {
+                    egui::Button::new(crate::i18n::tr_msg(if sign_in {
+                        "Signing in…"
+                    } else {
+                        "Signing out…"
+                    }))
+                }
+                AiConnectionStatus::Connected => egui::Button::new(crate::i18n::tr_msg("Sign out")),
+                _ => egui::Button::image_and_text(
                     icons::image(Icon::ExternalLink, palette.text, 18.0),
                     crate::i18n::tr_msg("Sign in"),
                 )
-                .gap(6.0)
+                .gap(6.0),
             };
             *clicked |= ui
                 .add_enabled(

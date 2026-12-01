@@ -179,9 +179,21 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
         config.chatgpt_subscription = true;
         config.subscription_provider = crate::llm::SubscriptionProvider::Copilot;
         for size in [Vec2::new(680.0, 380.0), PREFERENCES_SIZE] {
-            for (status, action, hidden_action) in [
-                (AiConnectionStatus::SignedOut, "Sign in", "Sign out"),
-                (AiConnectionStatus::Connected, "Sign out", "Sign in"),
+            for (status, action, hidden_action, shows_banner) in [
+                (AiConnectionStatus::SignedOut, "Sign in", "Sign out", true),
+                (AiConnectionStatus::Connected, "Sign out", "Sign in", false),
+                (
+                    AiConnectionStatus::ChangingSession { sign_in: true },
+                    "Signing in…",
+                    "Sign in",
+                    true,
+                ),
+                (
+                    AiConnectionStatus::ChangingSession { sign_in: false },
+                    "Signing out…",
+                    "Sign out",
+                    false,
+                ),
             ] {
                 app.settings.settings_window.copilot_status = status;
                 let mut output = context.run_ui(
@@ -201,11 +213,7 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
                 assert!(visible_text(&output.shapes, "OK"));
                 let banner_count =
                     filled_rect_count(&output.shapes, app.palette().selection.gamma_multiply(0.4));
-                if status == AiConnectionStatus::SignedOut {
-                    assert!(banner_count > 0);
-                } else {
-                    assert_eq!(banner_count, 0);
-                }
+                assert_eq!(banner_count > 0, shows_banner);
             }
         }
     }

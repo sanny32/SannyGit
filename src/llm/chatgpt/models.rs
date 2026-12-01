@@ -1,5 +1,5 @@
 use super::{
-    access_token, client, http_error,
+    client, http_error,
     oauth::{read_json, send},
     runtime, RESOURCE,
 };
@@ -26,10 +26,9 @@ const EFFORT_COST_ORDER: &[&str] = &[
     "max",
 ];
 
-pub fn list_models() -> Result<Vec<Model>, String> {
+pub fn list_models(token: &str) -> Result<Vec<Model>, String> {
     let runtime = runtime()?;
-    let token = access_token(&runtime)?;
-    runtime.block_on(async { fetch_models(&client()?, &token).await })
+    runtime.block_on(async { fetch_models(&client()?, token).await })
 }
 
 async fn fetch_models(client: &Client, token: &str) -> Result<Vec<Model>, String> {

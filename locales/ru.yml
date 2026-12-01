@@ -684,6 +684,8 @@ Show token counts after generation: 'Показывать число токен�
 Show welcome dialog if no repository is reopened: 'Показывать приветствие, если репозиторий не открыт повторно'
 Side by Side: Рядом
 Sign all commits: 'Подписывать все коммиты'
+'Signing in…': 'Вход…'
+'Signing out…': 'Выход…'
 Sign in: 'Войти'
 Sign in with your AI Provider account: 'Войти с учётной записью провайдера ИИ'
 Sign out: 'Выйти'

@@ -60,7 +60,7 @@ pub enum AiConnectionStatus {
     Unknown,
     Checking,
     SignedOut,
-    ChangingSession,
+    ChangingSession { sign_in: bool },
     Connected,
     Failed,
 }
@@ -85,7 +85,6 @@ impl From<&crate::llm::Config> for GlobalAiConnectionSnapshot {
 
 pub struct SettingsWindow {
     pub open: bool,
-    pub(super) resume_after_ai_action: bool,
     pub(super) global_ai_connection_snapshot: Option<GlobalAiConnectionSnapshot>,
     pub initial_position_set: bool,
     pub initial_position: Option<eframe::egui::Pos2>,
@@ -128,7 +127,6 @@ impl SettingsWindow {
     pub(super) fn new(theme: ThemeChoice) -> Self {
         Self {
             open: false,
-            resume_after_ai_action: false,
             global_ai_connection_snapshot: None,
             initial_position_set: false,
             initial_position: None,
@@ -174,9 +172,7 @@ impl SannyGitApp {
         {
             self.settings.settings_window.chatgpt_models_attempted = false;
         }
-        if !std::mem::take(&mut self.settings.settings_window.resume_after_ai_action) {
-            self.load_settings_draft();
-        }
+        self.load_settings_draft();
         self.settings.settings_window.llm_repository = None;
         self.settings.settings_window.initial_position_set = false;
         self.settings.settings_window.initial_position = None;
@@ -335,7 +331,6 @@ impl SannyGitApp {
         else {
             return;
         };
-        self.settings.settings_window.resume_after_ai_action = false;
         self.open_settings();
         self.settings.settings_window.page = SettingsPage::Llm;
         self.settings.settings_window.llm_repository = Some(path);

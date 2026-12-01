@@ -296,7 +296,8 @@ fn readers_capture_the_git_executable_at_launch() {
 #[test]
 fn subscription_sign_in_and_sign_out_record_the_session_state() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.settings.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
+    app.settings.settings_window.copilot_status =
+        AiConnectionStatus::ChangingSession { sign_in: false };
     app.apply_worker_result(WorkerResult::CopilotConnection {
         sign_in: false,
         result: Ok("GitHub Copilot disconnected".into()),
@@ -307,7 +308,8 @@ fn subscription_sign_in_and_sign_out_record_the_session_state() {
     ));
     assert_eq!(app.workspace.status, "GitHub Copilot disconnected");
 
-    app.settings.settings_window.copilot_status = AiConnectionStatus::ChangingSession;
+    app.settings.settings_window.copilot_status =
+        AiConnectionStatus::ChangingSession { sign_in: true };
     app.apply_worker_result(WorkerResult::CopilotConnection {
         sign_in: true,
         result: Ok("GitHub Copilot connected".into()),
@@ -317,7 +319,8 @@ fn subscription_sign_in_and_sign_out_record_the_session_state() {
         AiConnectionStatus::Connected
     ));
 
-    app.settings.settings_window.chatgpt_status = AiConnectionStatus::ChangingSession;
+    app.settings.settings_window.chatgpt_status =
+        AiConnectionStatus::ChangingSession { sign_in: false };
     app.apply_worker_result(WorkerResult::AiConnection {
         sign_in: false,
         result: Ok("ChatGPT disconnected".into()),
@@ -331,6 +334,81 @@ fn subscription_sign_in_and_sign_out_record_the_session_state() {
         AiConnectionStatus::Connected
     ));
 }
+#[test]
+fn ai_connection_jobs_keep_preferences_and_drafts_open() {
+    use crate::llm::SubscriptionProvider::{ChatGpt, Copilot};
+
+    for provider in [ChatGpt, Copilot] {
+        for sign_in in [true, false] {
+            for result in [
+                Ok("Connection changed".to_owned()),
+                Err("OAuth failed".to_owned()),
+            ] {
+                let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+                app.open_settings();
+                let window = &mut app.settings.settings_window;
+                window.page = SettingsPage::Llm;
+                window.llm.config.model = "unsaved-model".into();
+                window.llm.config.instructions = "unsaved instructions".into();
+                window.needs_reveal = false;
+                let expected_status = if result.is_err() {
+                    AiConnectionStatus::Unknown
+                } else if sign_in {
+                    AiConnectionStatus::Connected
+                } else {
+                    AiConnectionStatus::SignedOut
+                };
+                let expected_error = result.as_ref().err().cloned();
+                app.start_ai_connection(&egui::Context::default(), provider, sign_in, move || {
+                    result
+                });
+                let status = |app: &SannyGitApp| match provider {
+                    ChatGpt => app.settings.settings_window.chatgpt_status,
+                    Copilot => app.settings.settings_window.copilot_status,
+                };
+                assert!(status(&app) == (AiConnectionStatus::ChangingSession { sign_in }));
+                assert!(app.settings.settings_window.open);
+                assert!(!app.settings.settings_window.needs_reveal);
+                let worker = app.tasks.worker.take().unwrap();
+                let result = worker
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+                deliver(&mut app, result);
+                let window = &app.settings.settings_window;
+                assert!(window.open);
+                assert!(!window.needs_reveal);
+                assert!(window.page == SettingsPage::Llm);
+                assert_eq!(window.llm.config.model, "unsaved-model");
+                assert_eq!(window.llm.config.instructions, "unsaved instructions");
+                assert!(status(&app) == expected_status);
+                assert_eq!(app.workspace.error, expected_error);
+            }
+        }
+    }
+}
+
+#[test]
+fn finishing_ai_connection_does_not_reapply_a_cancelled_settings_draft() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.open_settings();
+    app.settings.settings_window.llm.config.chatgpt_subscription = true;
+    app.sync_global_ai_connection_from_draft();
+    assert!(app.settings.llm_config.chatgpt_subscription);
+    app.discard_unsaved_global_ai_connection();
+    app.settings.settings_window.open = false;
+
+    deliver(
+        &mut app,
+        WorkerResult::AiConnection {
+            sign_in: true,
+            result: Ok("ChatGPT connected".into()),
+        },
+    );
+    assert!(!app.settings.settings_window.open);
+    assert!(!app.settings.llm_config.chatgpt_subscription);
+    assert!(app.settings.settings_window.chatgpt_status == AiConnectionStatus::Connected);
+}
+
 #[test]
 fn switching_to_branch_checked_out_in_another_worktree_offers_to_open_it() {
     let repo = crate::test_support::TempRepo::new();
