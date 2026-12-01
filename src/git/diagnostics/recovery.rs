@@ -15,7 +15,7 @@ pub(crate) fn for_error(error: &str) -> Option<Recovery> {
         return diagnostic.lines().find_map(|line| {
             let lock = line.strip_prefix("fatal: Unable to create '")?;
             let (_, reason) = lock.rsplit_once("/index.lock': ")?;
-            match reason {
+            match reason.strip_suffix('.').unwrap_or(reason) {
                 "File exists" => Some(Recovery::IndexLocked),
                 "Permission denied" => Some(Recovery::IndexPermissionDenied),
                 "No space left on device" => Some(Recovery::IndexDiskFull),

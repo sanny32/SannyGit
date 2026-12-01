@@ -5,8 +5,8 @@ fn git_add_recovery_matches_the_index_lock_failure() {
     use recovery::Recovery;
 
     for (reason, expected) in [
-        ("File exists", Some(Recovery::IndexLocked)),
-        ("Permission denied", Some(Recovery::IndexPermissionDenied)),
+        ("File exists.", Some(Recovery::IndexLocked)),
+        ("Permission denied.", Some(Recovery::IndexPermissionDenied)),
         ("No space left on device", Some(Recovery::IndexDiskFull)),
         ("Invalid argument", None),
     ] {
