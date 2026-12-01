@@ -32,6 +32,8 @@ mkdir -p "$ROOT"
 WORK="${ROOT}/working"
 REMOTE="${ROOT}/remote.git"
 WORKTREE="${ROOT}/feature-worktree"
+SUB_REMOTES="${ROOT}/submodule-remotes"
+BUILD="${ROOT}/_build"
 
 git_common() {
   git -c user.name="Playground User" \
@@ -39,7 +41,25 @@ git_common() {
     -c commit.gpgsign=false \
     -c core.hooksPath=disabled-test-hooks \
     -c init.defaultBranch=main \
+    -c protocol.file.allow=always \
     "$@"
+}
+
+git_in() {
+  local dir="$1"
+  shift
+  git -C "$dir" -c user.name="Playground User" \
+    -c user.email="playground@example.invalid" \
+    -c commit.gpgsign=false \
+    -c core.hooksPath=disabled-test-hooks \
+    -c init.defaultBranch=main \
+    -c protocol.file.allow=always \
+    "$@"
+}
+
+ignore_lfs_hook_dir() {
+  local repo="$1"
+  write_file "${repo}/.gitignore" "disabled-test-hooks/\n"
 }
 
 write_file() {
@@ -49,15 +69,124 @@ write_file() {
   printf '%s' "$content" >"$path"
 }
 
+file_remote_url() {
+  # file:///absolute/path for submodule and clone URLs
+  printf 'file://%s' "$1"
+}
+
+require_git_lfs() {
+  if ! command -v git-lfs >/dev/null 2>&1; then
+    echo "git-lfs is required. On macOS: brew install git-lfs && git lfs install" >&2
+    exit 1
+  fi
+  git lfs install >/dev/null 2>&1 || true
+}
+
+setup_submodule_remotes() {
+  require_git_lfs
+  mkdir -p "$SUB_REMOTES" "$BUILD"
+
+  local mini_bare="${SUB_REMOTES}/mini-tool.git"
+  local child_bare="${SUB_REMOTES}/child-lib.git"
+  local icons_bare="${SUB_REMOTES}/icons-pack.git"
+  local skin_bare="${SUB_REMOTES}/optional-skin.git"
+
+  for bare in "$mini_bare" "$child_bare" "$icons_bare" "$skin_bare"; do
+    git_common init --bare "$bare"
+    git -C "$bare" lfs install --local >/dev/null 2>&1 || true
+  done
+
+  # --- mini-tool (nested inside child-lib) ---
+  local mini="${BUILD}/mini-tool"
+  rm -rf "$mini"
+  git_common init "$mini"
+  git_in "$mini" lfs install --local
+  ignore_lfs_hook_dir "$mini"
+  write_file "${mini}/lib.rs" "pub fn mini() -> u32 { 1 }\n"
+  git_in "$mini" add -A
+  git_in "$mini" commit -m "mini-tool: initial"
+  write_file "${mini}/lib.rs" "pub fn mini() -> u32 { 2 }\n"
+  git_in "$mini" add lib.rs
+  git_in "$mini" commit -m "mini-tool: bump"
+  git_in "$mini" push "$(file_remote_url "$mini_bare")" main
+
+  # --- child-lib with nested submodule ---
+  local child="${BUILD}/child-lib"
+  rm -rf "$child"
+  git_common init "$child"
+  git_in "$child" lfs install --local
+  ignore_lfs_hook_dir "$child"
+  write_file "${child}/Cargo.toml" "[package]\nname = \"child-lib\"\nversion = \"0.1.0\"\n"
+  write_file "${child}/src/lib.rs" "pub fn child_fn() -> &'static str { \"child\" }\n"
+  git_in "$child" add -A
+  git_in "$child" commit -m "child-lib: initial"
+  git_in "$child" submodule add "$(file_remote_url "$mini_bare")" tools/mini-tool
+  git_in "$child" submodule update --init --recursive
+  git_in "$child" add .gitmodules tools/mini-tool
+  git_in "$child" commit -m "child-lib: add nested mini-tool submodule"
+  git_in "$child" push -u "$(file_remote_url "$child_bare")" main
+
+  # --- icons-pack with Git LFS ---
+  local icons="${BUILD}/icons-pack"
+  rm -rf "$icons"
+  git_common init "$icons"
+  git_in "$icons" lfs install --local
+  ignore_lfs_hook_dir "$icons"
+  git_in "$icons" lfs track "*.bin"
+  write_file "${icons}/README.md" "# Icons pack (LFS)\n"
+  mkdir -p "${icons}/icons"
+  # 512 KiB pseudo-binary tracked by LFS
+  dd if=/dev/urandom of="${icons}/icons/sprite-sheet.bin" bs=1024 count=512 status=none
+  git_in "$icons" add -A
+  git_in "$icons" commit -m "icons: add LFS sprite sheet"
+  git_in "$icons" push -u "$(file_remote_url "$icons_bare")" main
+
+  # --- optional skin (parent will deinit for uninitialized state) ---
+  local skin="${BUILD}/optional-skin"
+  rm -rf "$skin"
+  git_common init "$skin"
+  ignore_lfs_hook_dir "$skin"
+  write_file "${skin}/theme.css" "/* default */\n"
+  git_in "$skin" add -A
+  git_in "$skin" commit -m "skin: default theme"
+  git_in "$skin" push -u "$(file_remote_url "$skin_bare")" main
+}
+
+add_submodules_and_lfs_to_main() {
+  require_git_lfs
+  git_common lfs install --local
+  git_common lfs track "assets/lfs/*.bin"
+  mkdir -p "${WORK}/assets/lfs"
+  dd if=/dev/urandom of="${WORK}/assets/lfs/demo-model.bin" bs=1024 count=256 status=none
+  git_common add .gitattributes assets/lfs/demo-model.bin
+  git_common commit -m "assets: add Git LFS demo model"
+
+  local child_bare="${SUB_REMOTES}/child-lib.git"
+  local icons_bare="${SUB_REMOTES}/icons-pack.git"
+  local skin_bare="${SUB_REMOTES}/optional-skin.git"
+
+  git_common submodule add "$(file_remote_url "$child_bare")" deps/child-lib
+  git_common submodule add "$(file_remote_url "$icons_bare")" vendor/icons-pack
+  git_common submodule add "$(file_remote_url "$skin_bare")" skins/optional
+  git_common submodule update --init --recursive
+  git_common add .gitmodules deps/child-lib vendor/icons-pack skins/optional
+  git_common commit -m "deps: add submodules (nested + LFS pack + optional skin)"
+
+  git_common submodule deinit -f skins/optional
+}
+
 # --- Bare remote ---
 git_common init --bare "$REMOTE"
+git -C "$REMOTE" lfs install --local >/dev/null 2>&1 || true
+
+setup_submodule_remotes
 
 # --- Working copy ---
 git_common init "$WORK"
 cd "$WORK"
 git_common remote add origin "$REMOTE"
 
-write_file "${WORK}/.gitignore" $'tmp/\n*.log\n'
+write_file "${WORK}/.gitignore" $'tmp/\n*.log\ndisabled-test-hooks/\n'
 write_file "${WORK}/README.md" "# Playground\n\nOpen this folder in SannyGit.\n"
 write_file "${WORK}/src/app.rs" $'fn main() {\n    println!("hello v1");\n}\n'
 write_file "${WORK}/src/shared.rs" $'pub fn shared() -> &\'static str {\n    "base"\n}\n'
@@ -138,6 +267,16 @@ git_common commit -m "conflict: rewrite shared on branch"
 
 git_common checkout main
 
+add_submodules_and_lfs_to_main
+
+# Submodule dirt: new commit inside child-lib (parent still records old SHA)
+write_file "${WORK}/deps/child-lib/src/lib.rs" "pub fn child_fn() -> &'static str { \"child dirty\" }\n"
+git_in "${WORK}/deps/child-lib" add src/lib.rs
+git_in "${WORK}/deps/child-lib" commit -m "child-lib: dirty commit not recorded in parent"
+
+# Dirty working tree inside LFS submodule
+write_file "${WORK}/vendor/icons-pack/README.md" "# Icons pack (LFS)\n\nUncommitted README tweak.\n"
+
 # Working tree dirt for UI testing
 write_file "${WORK}/src/app.rs" $'fn main() {\n    println!("hello v1 — staged");\n}\n'
 git_common add src/app.rs
@@ -151,9 +290,13 @@ write_file "${WORK}/src/logging.rs" "// experimental tracing\n"
 git_common add src/logging.rs
 git_common stash push -m "wip: experimental logging" -- src/logging.rs
 
+# Unstaged change to parent LFS pointer payload
+dd if=/dev/urandom of="${WORK}/assets/lfs/demo-model.bin" bs=1024 count=260 status=none
+
 git_common worktree add "$WORKTREE" feature/widget
 
 git_common push -u origin main
+git_in "$WORK" lfs push --all origin main
 git_common push origin develop feature/widget hotfix/security experiment/diverged \
   release/1.0 conflict/demo old/merged-sidebar
 git_common push origin v0.9.0 v1.0.0
@@ -166,7 +309,9 @@ Playground ready.
   Bare remote:       ${REMOTE}
   Extra worktree:    ${WORKTREE}  (branch feature/widget)
 
-Branches include merged deletes, diverged history, tags, stash, and conflict/demo.
+Includes submodules (nested, LFS pack, deinitialized skin), Git LFS assets, branches,
+tags, stash, and conflict/demo.
+Submodule remotes: ${SUB_REMOTES}
 See tests/manual-playground/README.md in the SannyGit repo.
 
 EOF

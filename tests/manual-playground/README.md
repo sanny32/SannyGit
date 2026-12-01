@@ -22,6 +22,9 @@ Use `--force` to delete an existing playground and recreate it from scratch:
 | `~/SannyGit-playground/working` | Main working copy — open this in SannyGit |
 | `~/SannyGit-playground/remote.git` | Bare `origin` for fetch / push / pull |
 | `~/SannyGit-playground/feature-worktree` | Linked worktree on branch `feature/widget` |
+| `~/SannyGit-playground/submodule-remotes/` | Bare `file://` URLs for submodule tests |
+
+Requires **git-lfs** on `PATH` (`brew install git-lfs && git lfs install` on macOS). The script exits with a hint if LFS is missing.
 
 ### Working tree state (on `main`)
 
@@ -30,6 +33,18 @@ Use `--force` to delete an existing playground and recreate it from scratch:
 - **Untracked:** `scratch/local.txt`
 - **Ignored:** `tmp/cache.bin` (listed in `.gitignore`, file exists on disk)
 - **Stash:** one entry (`wip: experimental logging`)
+- **Git LFS:** `assets/lfs/demo-model.bin` committed via LFS; working copy has a newer unstaged blob (256 KiB → 260 KiB)
+
+### Submodules
+
+| Path | Role |
+| --- | --- |
+| `deps/child-lib` | Library repo; **+** new commit inside not recorded in parent |
+| `deps/child-lib/tools/mini-tool` | **Nested** submodule |
+| `vendor/icons-pack` | Submodule with **LFS** (`icons/sprite-sheet.bin`); dirty `README.md` |
+| `skins/optional` | Registered in `.gitmodules` but **deinitialized** (`-` in `git submodule status`) |
+
+After clone or reset, run `git submodule update --init --recursive` (except `skins/optional`, intentionally deinit).
 
 ### Branches
 
@@ -55,5 +70,7 @@ Use `--force` to delete an existing playground and recreate it from scratch:
 6. **Remotes:** `origin` → `../remote.git`; push `main` or `feature/widget`
 7. Check out `conflict/demo`, merge `main`, open conflict resolver
 8. **Worktrees:** `feature-worktree` shares the same repo
+9. **Submodules** dialog: init/update, nested `mini-tool`, deinit `skins/optional`
+10. **Git LFS:** track files, push to `origin`, LFS inside `vendor/icons-pack`
 
 Identity for all playground commits: `Playground User <playground@example.invalid>` (signing off, hooks disabled).
