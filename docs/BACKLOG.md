@@ -335,6 +335,67 @@ show accurate help when hosting is unsupported.
 
 **Status:** Not started
 
+## UI — Settings (AI)
+
+### Keep Settings open during provider sign-in
+
+**Problem:** Signing in to a subscription provider from **Settings → AI** (ChatGPT
+or GitHub Copilot) closes the Preferences window immediately:
+`change_chatgpt_connection` and `change_copilot_connection` set
+`settings_window.open = false` and `resume_after_ai_action = true` while the
+browser OAuth flow runs (`src/app/llm_actions.rs`). The user loses context on the
+AI page and must reopen Settings to pick a model or confirm connection status.
+
+**Goal:** Do not close Settings when starting or completing provider login (sign-in
+and sign-out). Keep the **AI** page visible; show **ChangingSession** / success /
+error on the connection controls and status bar. OAuth may still open an external
+browser — the settings viewport stays open and refreshes when the worker finishes
+(`WorkerResult::AiConnection` / `CopilotConnection` in `src/app/worker.rs`).
+Revisit `resume_after_ai_action` and draft reload in `open_settings` if it exists
+only to survive the old close-and-reopen flow; avoid reloading the LLM draft and
+wiping in-progress edits when connection state changes. Disconnect can follow the
+same rule. On macOS child-window Settings, ensure modal/oauth does not force an
+unwanted viewport close.
+
+**Likely touch points:** `src/app/llm_actions.rs`,
+`src/app/settings_window.rs` (`resume_after_ai_action`, `open_settings`),
+`src/ui/settings/ai.rs` (`subscription_provider`, connection buttons),
+`src/ui/settings.rs` (`finish_close` — must not run on connect),
+`src/ui/settings/tests/settings_shell.rs` (`copilot_sign_in_controls`),
+`src/app/worker.rs` (post-login repaint), `src/ui/status_bar.rs` if status
+duplicates the AI panel.
+
+**Status:** Not started
+
+## UI — Submodules dialog
+
+### Submodule list as table; operation buttons on one row
+
+**Problem:** The **Submodules** dialog (`submodules_dialog` in
+`src/ui/repository_dialogs/submodules.rs`) paints entries as plain
+`selectable_label` rows in a short `ScrollArea`, not a structured list/table with
+columns (path, status, commit, URL). Action buttons (**Open**, **Initialize…**,
+**Synchronize…**, …) sit in `ui.horizontal_wrapped`, so at the default dialog
+width they break into **two rows** (screenshot 2026-12-01). That looks uneven
+next to SmartGit-style submodule management and other SannyGit tables (changes,
+journal, shortcut settings).
+
+**Goal:** Show submodules in a **TableView**-style control (`egui_extras::TableBuilder`
+and shared `table_header_*` patterns from `src/ui/changes.rs` or
+`src/ui/journal/commit_files.rs`): selectable row, columns for path, status,
+describe/branch, short commit, and URL when present. Empty and loading states stay
+inside the table body. Lay out operations in a **single** horizontal row (wider
+dialog, smaller padding, overflow menu, or grouped primary/secondary actions) —
+no wrapped second row at 580 px. Keep enablement via `menu_action_enabled` and
+footer hint text; update layout tests in
+`src/ui/repository_dialogs/tests.rs` (`submodules_dialog_fits_in_both_themes`).
+
+**Likely touch points:** `src/ui/repository_dialogs/submodules.rs`,
+`src/submodules.rs` (`Submodule` fields), `src/ui/controls/mod.rs` (table helpers),
+`src/ui/repository_dialogs.rs` (dialog width), `src/app/repositories/submodule_workflow.rs`.
+
+**Status:** Not started
+
 ## UI — Branches panel (no repository)
 
 ### Empty branch list when no repository is open
