@@ -144,9 +144,11 @@ fn unlocked_generation_key_is_reused_after_success_and_network_failure_without_p
                 result: result.map(|message| crate::llm::GenerationResult {
                     message,
                     usage: None,
+                    model: None,
                 }),
                 config,
                 repository: None,
+                repository_path: None,
             },
         );
         let mut next = app.effective_llm_config("/repo").clone();
@@ -180,6 +182,7 @@ fn unlocked_repository_key_stays_in_its_original_scope_after_selection_changes()
             result: Err("Provider unavailable".into()),
             config,
             repository: Some("/first".into()),
+            repository_path: Some("/first".into()),
         },
     );
     assert_eq!(
@@ -233,9 +236,11 @@ fn late_unlock_does_not_restore_removed_or_changed_credentials() {
                 result: Ok(crate::llm::GenerationResult {
                     message: "Generated message".into(),
                     usage: None,
+                    model: None,
                 }),
                 config,
                 repository: Some("/repo".into()),
+                repository_path: Some("/repo".into()),
             },
         );
         assert_eq!(app.settings.repository_llm_configs, expected);

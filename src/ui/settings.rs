@@ -1,6 +1,7 @@
 mod ai;
 mod ai_forms;
 mod ai_generation;
+mod ai_usage;
 mod navigation;
 mod pages;
 mod shortcuts;
@@ -227,7 +228,9 @@ fn settings_page_panel(
             }
             if matches!(
                 page,
-                SettingsPage::CommitMessages | SettingsPage::KeyboardShortcuts
+                SettingsPage::CommitMessages
+                    | SettingsPage::KeyboardShortcuts
+                    | SettingsPage::AiUsage
             ) {
                 fixed_height_page(ui, content_height, |ui| draw(ui));
             } else {

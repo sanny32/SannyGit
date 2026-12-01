@@ -253,10 +253,12 @@ fn settings_pages_share_shell_geometry_and_background() {
                 (false, SettingsPage::Llm, "AI"),
                 (false, SettingsPage::CommitMessages, "Commit messages"),
                 (false, SettingsPage::CommitContext, "Context"),
+                (false, SettingsPage::AiUsage, "Token usage"),
                 (false, SettingsPage::KeyboardShortcuts, "Keyboard Shortcuts"),
                 (true, SettingsPage::Llm, "AI"),
                 (true, SettingsPage::CommitMessages, "Commit messages"),
                 (true, SettingsPage::CommitContext, "Context"),
+                (true, SettingsPage::AiUsage, "Token usage"),
             ] {
                 app.settings.settings_window.page = page;
                 let mut output = context.run_ui(
@@ -353,6 +355,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::Llm, "Endpoint:"),
             (SettingsPage::CommitMessages, "Generation instructions:"),
             (SettingsPage::CommitContext, "Patch size:"),
+            (SettingsPage::AiUsage, "Clear statistics"),
             (SettingsPage::KeyboardShortcuts, "Assign"),
         ] {
             app.settings.settings_window.page = page;

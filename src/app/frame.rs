@@ -220,6 +220,7 @@ impl SannyGitApp {
             repository_llm_configs: self.settings.repository_llm_configs.clone(),
             repository_llm_instructions: self.settings.repository_llm_instructions.clone(),
             llm_models: self.settings.llm_models.clone(),
+            llm_usage: self.settings.llm_usage.clone(),
             repository_paths: paths,
             repository_preferences: self.manager.preferences.clone(),
             active_repository: active,

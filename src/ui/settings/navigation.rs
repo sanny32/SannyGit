@@ -1,6 +1,7 @@
 use super::{
     ai::repository_ai_page,
     ai_forms::{commit_context_page, repository_llm_prompt_tab},
+    ai_usage::repository_ai_usage_page,
     close_after_save, close_without_saving, heading,
 };
 use crate::{
@@ -58,6 +59,12 @@ pub(super) fn repository_navigation(ui: &mut Ui, app: &mut SannyGitApp, palette:
                                         SettingsPage::CommitMessages,
                                         &crate::i18n::tr_msg("Commit messages"),
                                     );
+                                    entry(
+                                        ui,
+                                        app,
+                                        SettingsPage::AiUsage,
+                                        &crate::i18n::tr_msg("Token usage"),
+                                    );
                                 },
                             );
                         });
@@ -85,6 +92,7 @@ pub(super) fn repository_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palet
                 "repository.commit_context",
             );
         }
+        SettingsPage::AiUsage => repository_ai_usage_page(ui, app, palette, &path),
         _ => {}
     }
 }
@@ -275,6 +283,12 @@ pub(super) fn navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                                         SettingsPage::CommitMessages,
                                         &crate::i18n::tr_msg("Commit messages"),
                                     );
+                                    entry(
+                                        ui,
+                                        app,
+                                        SettingsPage::AiUsage,
+                                        &crate::i18n::tr_msg("Token usage"),
+                                    );
                                 },
                             );
                         });
@@ -303,6 +317,7 @@ fn nav_icon(page: SettingsPage) -> Icon {
         SettingsPage::ExternalTools => Icon::ExternalLink,
         SettingsPage::CommitMessages => Icon::TextFile,
         SettingsPage::CommitContext => Icon::Code,
+        SettingsPage::AiUsage => Icon::Info,
     }
 }
 

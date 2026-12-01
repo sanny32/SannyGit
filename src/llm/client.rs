@@ -1,35 +1,11 @@
 //! llm client implementation.
 use super::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TokenUsage {
-    pub input: u32,
-    pub output: u32,
-    pub total: u32,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GenerationResult {
     pub message: String,
     pub usage: Option<TokenUsage>,
-}
-
-pub fn format_token_count(tokens: u32) -> String {
-    if tokens < 1_000 {
-        return tokens.to_string();
-    }
-    if tokens < 1_000_000 {
-        let thousands = tokens as f64 / 1_000.0;
-        if tokens.is_multiple_of(1_000) {
-            format!("{}k", tokens / 1_000)
-        } else if thousands >= 100.0 {
-            format!("{:.0}k", thousands)
-        } else {
-            format!("{:.1}k", thousands)
-        }
-    } else {
-        format!("{:.1}M", tokens as f64 / 1_000_000.0)
-    }
+    pub model: Option<String>,
 }
 
 pub(crate) fn token_usage_from_json(usage: &Value) -> Option<TokenUsage> {
@@ -130,7 +106,14 @@ async fn generate_response(
         .send()
         .await
         .map_err(|error| format!("LLM request failed: {}", error.without_url()))?;
-    parse_chat_completion(&read_api_response(response).await?)
+    let mut result = parse_chat_completion(&read_api_response(response).await?)?;
+    if result.model.is_none() {
+        let configured = config.model.trim();
+        if !configured.is_empty() {
+            result.model = Some(configured.to_owned());
+        }
+    }
+    Ok(result)
 }
 
 /// Fetch the provider's OpenAI-compatible model catalogue without generating text.
@@ -261,8 +244,15 @@ pub(super) fn parse_chat_completion(value: &Value) -> Result<GenerationResult, S
         .filter(|message| !message.is_empty())
         .ok_or("LLM API response does not contain a commit message")?;
     let usage = value.get("usage").and_then(token_usage_from_json);
+    let model = value
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(str::to_owned);
     Ok(GenerationResult {
         message: validate_generated_message(message)?,
         usage,
+        model,
     })
 }

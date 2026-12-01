@@ -10,11 +10,11 @@ mod client;
 mod config;
 mod credentials;
 mod prompt;
+mod usage;
 
 #[cfg(test)]
 use client::api_error;
 use client::chat_completions_endpoint;
-pub use client::format_token_count;
 pub use client::generate;
 pub use client::list_models;
 pub use client::models_endpoint;
@@ -27,7 +27,6 @@ use client::read_response_body;
 pub use client::request_endpoint;
 pub(crate) use client::token_usage_from_json;
 pub use client::GenerationResult;
-pub use client::TokenUsage;
 pub use config::base_endpoint;
 pub use config::patch_byte_limit_label;
 use config::validated_endpoint;
@@ -65,6 +64,10 @@ pub use prompt::generation_user_content;
 pub use prompt::prepare_patch_for_llm;
 use prompt::request_body;
 pub(crate) use prompt::validate_generated_message;
+pub use usage::{
+    format_token_count, format_token_count_u64, model_usage_key, provider_usage_key,
+    provider_usage_label, SessionTokenUsage, TokenTotals, TokenUsage, TokenUsageStats,
+};
 
 pub mod chatgpt;
 

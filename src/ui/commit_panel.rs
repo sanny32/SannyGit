@@ -187,7 +187,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             ui,
                             editor.response.rect,
                             usage,
-                            app.workspace.commit.session_generation_tokens,
+                            app.session_generation_tokens(),
                             palette,
                         );
                     }
@@ -316,11 +316,7 @@ fn token_usage_tooltip(usage: crate::llm::TokenUsage, session_tokens: u64) -> St
 }
 
 fn format_session_tokens(tokens: u64) -> String {
-    if tokens <= u64::from(u32::MAX) {
-        crate::llm::format_token_count(tokens as u32)
-    } else {
-        format!("{:.1}M", tokens as f64 / 1_000_000.0)
-    }
+    crate::llm::format_token_count_u64(tokens)
 }
 
 fn draw_generation_animation(ui: &Ui, rect: Rect, time: f64, palette: Palette) {

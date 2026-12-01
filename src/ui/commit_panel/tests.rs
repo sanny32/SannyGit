@@ -33,7 +33,7 @@ fn token_counts_hide_without_moving_the_message() {
         let mut app = SannyGitApp::with_theme(theme);
         app.workspace.commit.message = "Keep this draft in place.".into();
         app.workspace.commit.last_generation_tokens = Some(usage);
-        app.workspace.commit.session_generation_tokens = 5_000;
+        app.settings.llm_session_usage.total.total = 5_000;
         let render = |app: &mut SannyGitApp| {
             let mut output = context.run_ui(
                 RawInput {
@@ -84,7 +84,7 @@ fn token_counts_hide_without_moving_the_message() {
             "hiding token counts moved the message in {theme:?}"
         );
         assert_eq!(app.workspace.commit.last_generation_tokens, Some(usage));
-        assert_eq!(app.workspace.commit.session_generation_tokens, 5_000);
+        assert_eq!(app.session_generation_tokens(), 5_000);
     }
 }
 

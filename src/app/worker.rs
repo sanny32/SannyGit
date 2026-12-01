@@ -93,6 +93,7 @@ pub(super) enum WorkerResult {
         result: Result<crate::llm::GenerationResult, String>,
         config: crate::llm::Config,
         repository: Option<String>,
+        repository_path: Option<String>,
     },
     AiConnection {
         sign_in: bool,
@@ -358,6 +359,7 @@ impl SannyGitApp {
                 result,
                 config,
                 repository,
+                repository_path,
             } => {
                 self.workspace.commit.generating_message = false;
                 self.workspace.commit.generation_cancel = None;
@@ -373,9 +375,9 @@ impl SannyGitApp {
                         && current.api_key.is_empty()
                         && !config.api_key.is_empty()
                     {
-                        current.api_key = config.api_key;
+                        current.api_key = config.api_key.clone();
                         if current.model.trim().is_empty() {
-                            current.model = config.model;
+                            current.model = config.model.clone();
                         }
                     }
                 }
@@ -393,12 +395,15 @@ impl SannyGitApp {
                         }
                         logging::emit(event);
                         if let Some(usage) = generation.usage {
-                            self.workspace.commit.last_generation_tokens = Some(usage);
-                            self.workspace.commit.session_generation_tokens = self
-                                .workspace
-                                .commit
-                                .session_generation_tokens
-                                .saturating_add(u64::from(usage.total));
+                            let usage_repo = repository_path
+                                .or(repository)
+                                .or_else(|| self.current_repo_path().map(str::to_owned));
+                            self.record_llm_token_usage(
+                                usage,
+                                &config,
+                                generation.model.as_deref(),
+                                usage_repo.as_deref(),
+                            );
                         }
                         self.workspace.commit.message = generation.message;
                         self.workspace.status = "Commit message generated".into();

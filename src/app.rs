@@ -188,6 +188,7 @@ impl SannyGitApp {
         app.settings.repository_llm_configs = saved.repository_llm_configs;
         app.settings.repository_llm_instructions = saved.repository_llm_instructions;
         app.settings.llm_models = saved.llm_models;
+        app.settings.llm_usage = saved.llm_usage;
         app.workspace.commit.commit_drafts = saved.commit_drafts;
         app.refresh_llm_models(&creation_context.egui_ctx);
         #[cfg(target_os = "macos")]

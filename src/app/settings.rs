@@ -62,6 +62,17 @@ impl SannyGitApp {
                     self.settings.repository_llm_instructions.remove(path);
                 }
             }
+            if self.settings.settings_window.clear_token_usage {
+                let path = path.clone();
+                self.clear_repository_token_usage(&path);
+                self.settings.settings_window.clear_token_usage = false;
+                logging::emit(
+                    Event::new(Level::Info, Category::Ui, "settings.token_usage_cleared")
+                        .context(&operation)
+                        .outcome(Outcome::Ok)
+                        .field("scope", "repository"),
+                );
+            }
         } else {
             self.settings
                 .settings_window
@@ -96,6 +107,16 @@ impl SannyGitApp {
             self.settings.llm_config = self.settings.settings_window.llm.config.clone();
             for config in self.settings.repository_llm_configs.values_mut() {
                 SannyGitApp::strip_repository_connection_mode(config, &self.settings.llm_config);
+            }
+            if self.settings.settings_window.clear_token_usage {
+                self.clear_all_token_usage();
+                self.settings.settings_window.clear_token_usage = false;
+                logging::emit(
+                    Event::new(Level::Info, Category::Ui, "settings.token_usage_cleared")
+                        .context(&operation)
+                        .outcome(Outcome::Ok)
+                        .field("scope", "application"),
+                );
             }
         }
         logging::emit(

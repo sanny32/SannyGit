@@ -159,6 +159,7 @@ pub(in crate::llm) async fn generate(
     let client = client()?;
     let models = fetch_models(&client, token).await?;
     let body = request_body(config, patch, branch, &models)?;
+    let requested_model = body["model"].as_str().map(str::to_owned);
     let mut response = send(
         client
             .post(format!("{RESOURCE}/responses"))
@@ -169,7 +170,11 @@ pub(in crate::llm) async fn generate(
     if !response.status().is_success() {
         return Err(http_error(response.status()));
     }
-    parse_response(&read_response_body(&mut response).await?)
+    let mut result = parse_response(&read_response_body(&mut response).await?)?;
+    if result.model.is_none() {
+        result.model = requested_model;
+    }
+    Ok(result)
 }
 
 pub(super) fn request_body(
@@ -233,9 +238,16 @@ pub(super) fn parse_response(body: &[u8]) -> Result<GenerationResult, String> {
                 let usage = event
                     .pointer("/response/usage")
                     .and_then(token_usage_from_json);
+                let model = event
+                    .pointer("/response/model")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|model| !model.is_empty())
+                    .map(str::to_owned);
                 return Ok(GenerationResult {
                     message: message.into(),
                     usage,
+                    model,
                 });
             }
             Some("response.failed" | "response.incomplete" | "error") => {

@@ -19,6 +19,7 @@ pub enum SettingsPage {
     Llm,
     CommitMessages,
     CommitContext,
+    AiUsage,
     KeyboardShortcuts,
 }
 
@@ -96,6 +97,7 @@ pub struct SettingsWindow {
     pub auto_fetch: bool,
     pub skip_push_confirmation: bool,
     pub restore_all_confirmations: bool,
+    pub clear_token_usage: bool,
     pub llm: LlmSettings,
     pub llm_repositories: BTreeMap<String, LlmSettings>,
     pub llm_instructions: BTreeMap<String, String>,
@@ -141,6 +143,7 @@ impl SettingsWindow {
             auto_fetch: true,
             skip_push_confirmation: false,
             restore_all_confirmations: false,
+            clear_token_usage: false,
             llm: LlmSettings::default(),
             llm_repositories: BTreeMap::new(),
             llm_instructions: BTreeMap::new(),
@@ -205,6 +208,7 @@ impl SannyGitApp {
         self.settings.settings_window.auto_fetch = self.tracking.auto_fetch;
         self.settings.settings_window.skip_push_confirmation = self.settings.skip_push_confirmation;
         self.settings.settings_window.restore_all_confirmations = false;
+        self.settings.settings_window.clear_token_usage = false;
         self.settings.settings_window.llm = LlmSettings {
             config: self.settings.llm_config.clone(),
             ..Default::default()

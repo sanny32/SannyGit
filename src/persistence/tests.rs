@@ -159,3 +159,37 @@ fn repositories_document_keeps_bookmarks() {
     assert_eq!(restored.bookmarks.groups[0].name, "Team");
     fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn llm_document_round_trips_token_usage_and_defaults_when_absent() {
+    let dir = temporary_dir("llm-usage");
+    let path = dir.join(LLM_FILE);
+    fs::write(&path, r#"{"global":{}}"#).unwrap();
+    let legacy = load_from_dirs(&dir, &dir).unwrap();
+    assert!(legacy.llm_usage.is_empty());
+
+    let mut usage = TokenUsageStats::default();
+    usage.record(
+        crate::llm::TokenUsage {
+            input: 2_400,
+            output: 60,
+            total: 2_460,
+        },
+        "OpenAI",
+        "gpt-5.4-mini",
+        Some("/work/demo"),
+    );
+    let document = LlmDocument {
+        usage: usage.clone(),
+        ..Default::default()
+    };
+    write_json(path, &document).unwrap();
+    let loaded = load_from_dirs(&dir, &dir).unwrap();
+    assert_eq!(loaded.llm_usage, usage);
+    assert_eq!(loaded.llm_usage.by_model["gpt-5.4-mini"].total, 2_460);
+    assert_eq!(
+        loaded.llm_usage.repository_models("/work/demo")["gpt-5.4-mini"].total,
+        2_460
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

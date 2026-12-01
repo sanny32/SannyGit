@@ -174,6 +174,8 @@ pub(crate) struct SettingsState {
     pub(crate) repository_llm_configs: BTreeMap<String, crate::llm::Config>,
     pub(crate) repository_llm_instructions: BTreeMap<String, String>,
     pub(crate) llm_models: super::ModelCatalog,
+    pub(crate) llm_usage: crate::llm::TokenUsageStats,
+    pub(crate) llm_session_usage: crate::llm::SessionTokenUsage,
     pub(crate) skip_push_confirmation: bool,
     pub(super) persistence_load_failed: bool,
 }
@@ -193,6 +195,8 @@ impl SettingsState {
             repository_llm_configs: BTreeMap::new(),
             repository_llm_instructions: BTreeMap::new(),
             llm_models: super::ModelCatalog::default(),
+            llm_usage: crate::llm::TokenUsageStats::default(),
+            llm_session_usage: crate::llm::SessionTokenUsage::default(),
             skip_push_confirmation: false,
             persistence_load_failed: false,
         }

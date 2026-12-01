@@ -1,6 +1,7 @@
 use super::{
     ai::ai_page,
     ai_forms::{commit_context_page, instructions_form},
+    ai_usage::ai_usage_page,
     form_label, group, heading,
     shortcuts::keyboard_shortcuts_page,
 };
@@ -380,6 +381,9 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 &mut app.settings.settings_window.llm.config,
                 "preferences.commit_context",
             );
+        }
+        SettingsPage::AiUsage => {
+            ai_usage_page(ui, app, palette);
         }
     }
 }

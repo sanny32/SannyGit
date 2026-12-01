@@ -218,9 +218,11 @@ fn commit_message_result(result: Result<String, String>) -> WorkerResult {
         result: result.map(|message| crate::llm::GenerationResult {
             message,
             usage: None,
+            model: None,
         }),
         config: crate::llm::Config::default(),
         repository: None,
+        repository_path: None,
     }
 }
 #[test]
@@ -556,4 +558,54 @@ fn empty_index_restores_all_changes_after_unstaging_last_file_when_enabled() {
             assert_eq!(app.workspace.commit.message, "Keep draft");
         }
     }
+}
+
+#[test]
+fn generation_records_session_and_persisted_token_usage_by_provider_and_repository() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    let usage = crate::llm::TokenUsage {
+        input: 1_500,
+        output: 40,
+        total: 1_540,
+    };
+    deliver(
+        &mut app,
+        WorkerResult::CommitMessage {
+            result: Ok(crate::llm::GenerationResult {
+                message: "feat: track token usage".into(),
+                usage: Some(usage),
+                model: Some("gpt-5.4-mini".into()),
+            }),
+            config: crate::llm::Config::default(),
+            repository: None,
+            repository_path: Some("/projects/alpha".into()),
+        },
+    );
+    assert_eq!(app.workspace.commit.last_generation_tokens, Some(usage));
+    assert_eq!(app.session_generation_tokens(), 1_540);
+    assert_eq!(app.settings.llm_session_usage.last, Some(usage));
+    assert_eq!(
+        app.settings.llm_session_usage.last_model.as_deref(),
+        Some("gpt-5.4-mini")
+    );
+    assert_eq!(app.settings.llm_session_usage.total.input, 1_500);
+    assert_eq!(app.settings.llm_session_usage.total.output, 40);
+    assert_eq!(app.settings.llm_usage.total.total, 1_540);
+    assert_eq!(app.settings.llm_usage.by_provider["OpenAI"].total, 1_540);
+    assert_eq!(app.settings.llm_usage.by_model["gpt-5.4-mini"].total, 1_540);
+    assert_eq!(
+        app.settings.llm_usage.repository("/projects/alpha").total,
+        1_540
+    );
+    assert_eq!(
+        app.settings.llm_usage.repository_models("/projects/alpha")["gpt-5.4-mini"].total,
+        1_540
+    );
+
+    // Committing clears the commit-box badge without discarding session or lifetime stats.
+    app.workspace.commit.finish_commit();
+    assert_eq!(app.workspace.commit.last_generation_tokens, None);
+    assert_eq!(app.settings.llm_session_usage.last, Some(usage));
+    assert_eq!(app.session_generation_tokens(), 1_540);
+    assert_eq!(app.settings.llm_usage.total.total, 1_540);
 }

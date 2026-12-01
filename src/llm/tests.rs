@@ -414,6 +414,131 @@ fn formats_token_counts_compactly() {
     assert_eq!(super::format_token_count(42), "42");
     assert_eq!(super::format_token_count(1_500), "1.5k");
     assert_eq!(super::format_token_count(12_000), "12k");
+    assert_eq!(super::format_token_count_u64(250_400), "250k");
+    assert_eq!(super::format_token_count_u64(1_250_000), "1.2M");
+    assert_eq!(
+        super::format_token_count_u64(u64::from(u32::MAX) + 1),
+        "4295.0M"
+    );
+}
+
+#[test]
+fn token_usage_stats_accumulate_and_clear_by_provider_and_repository() {
+    let mut stats = super::TokenUsageStats::default();
+    let mut session = super::SessionTokenUsage::default();
+    assert!(stats.is_empty());
+    assert!(session.is_empty());
+
+    let first = super::TokenUsage {
+        input: 1_200,
+        output: 45,
+        total: 1_245,
+    };
+    let second = super::TokenUsage {
+        input: 800,
+        output: 30,
+        total: 830,
+    };
+
+    let openai = Config::default();
+    assert_eq!(super::provider_usage_key(&openai), "OpenAI");
+    let chatgpt = Config {
+        chatgpt_subscription: true,
+        subscription_provider: SubscriptionProvider::ChatGpt,
+        ..Config::default()
+    };
+    assert_eq!(
+        super::provider_usage_label(&super::provider_usage_key(&chatgpt)),
+        "OpenAI (ChatGPT)"
+    );
+    let copilot = Config {
+        chatgpt_subscription: true,
+        subscription_provider: SubscriptionProvider::Copilot,
+        ..Config::default()
+    };
+    assert_eq!(
+        super::provider_usage_label(&super::provider_usage_key(&copilot)),
+        "GitHub Copilot"
+    );
+    let local = Config {
+        endpoint: "http://127.0.0.1:8080/v1".into(),
+        ..Config::default()
+    };
+    assert_eq!(super::provider_usage_key(&local), "local");
+    let custom = Config {
+        endpoint: "https://private.example.invalid/secret-path/v1".into(),
+        ..Config::default()
+    };
+    let custom_key = super::provider_usage_key(&custom);
+    assert_eq!(custom_key, "custom");
+    assert!(!custom_key.contains("private.example.invalid"));
+
+    assert_eq!(super::model_usage_key(&openai, None), openai.model);
+    assert_eq!(
+        super::model_usage_key(&openai, Some("gpt-5.4-mini-2026-03")),
+        "gpt-5.4-mini-2026-03"
+    );
+    assert_eq!(
+        super::model_usage_key(&copilot, None),
+        super::copilot::MODEL
+    );
+
+    stats.record(
+        first,
+        &super::provider_usage_key(&openai),
+        "gpt-5.4-mini",
+        Some("/repo/a"),
+    );
+    session.record(first, "gpt-5.4-mini", Some("/repo/a"));
+    stats.record(
+        second,
+        &super::provider_usage_key(&chatgpt),
+        "gpt-5.4",
+        Some("/repo/b"),
+    );
+    session.record(second, "gpt-5.4", Some("/repo/b"));
+
+    assert_eq!(stats.total.requests, 2);
+    assert_eq!(stats.total.input, 2_000);
+    assert_eq!(stats.total.output, 75);
+    assert_eq!(stats.total.total, 2_075);
+    assert_eq!(session.last, Some(second));
+    assert_eq!(session.last_model.as_deref(), Some("gpt-5.4"));
+    assert_eq!(session.total, stats.total);
+    assert_eq!(stats.by_model["gpt-5.4-mini"].total, 1_245);
+    assert_eq!(stats.by_model["gpt-5.4"].total, 830);
+    assert_eq!(stats.repository("/repo/a").total, 1_245);
+    assert_eq!(
+        stats.repository_models("/repo/a")["gpt-5.4-mini"].total,
+        1_245
+    );
+    assert_eq!(stats.repository_providers("/repo/a")["OpenAI"].total, 1_245);
+    assert_eq!(stats.repository("/repo/b").total, 830);
+    let chatgpt_key = super::provider_usage_key(&chatgpt);
+    assert_eq!(
+        stats.repository_providers("/repo/b")[chatgpt_key.as_str()].total,
+        830
+    );
+    assert_eq!(session.repository("/repo/a").total, 1_245);
+
+    stats.clear_repository("/repo/a");
+    session.clear_repository("/repo/a");
+    assert!(stats.repository("/repo/a").is_empty());
+    assert!(stats.repository_models("/repo/a").is_empty());
+    assert!(stats.repository_providers("/repo/a").is_empty());
+    assert!(session.repository("/repo/a").is_empty());
+    assert_eq!(stats.repository("/repo/b").total, 830);
+    assert_eq!(stats.repository_models("/repo/b")["gpt-5.4"].total, 830);
+    assert_eq!(
+        stats.repository_providers("/repo/b")[chatgpt_key.as_str()].total,
+        830
+    );
+    assert_eq!(stats.total.total, 2_075);
+
+    stats.clear();
+    session.clear();
+    assert!(stats.is_empty());
+    assert!(session.is_empty());
 }
 
 #[test]

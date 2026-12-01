@@ -1,6 +1,7 @@
 use super::*;
 use eframe::egui::{epaint::ClippedShape, pos2, Event, Modifiers, PointerButton, RawInput, Rect};
 
+mod ai_usage;
 mod preference_pages;
 mod repository_settings;
 mod settings_shell;

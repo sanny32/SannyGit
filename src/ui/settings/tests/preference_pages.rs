@@ -316,6 +316,7 @@ fn clicking_tree_labels_and_row_backgrounds_selects_the_page() {
                 (SettingsPage::Llm, "AI"),
                 (SettingsPage::CommitMessages, "Commit messages"),
                 (SettingsPage::CommitContext, "Context"),
+                (SettingsPage::AiUsage, "Token usage"),
             ] {
                 let mut output = render(&mut app, Vec::new());
                 let rect = output

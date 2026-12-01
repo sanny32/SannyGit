@@ -6,7 +6,7 @@
 use crate::{
     app::{ModelCatalog, PersistedCommitDraft, LLM_MODELS_STORAGE_KEY},
     branches::ResetStrategy,
-    llm::Config,
+    llm::{Config, TokenUsageStats},
     preferences::Preferences as AppPreferences,
     repository::BookmarkPreferences as RepositoryPreferences,
     theme::{InterfaceStyle, ThemeChoice, INTERFACE_STYLE_STORAGE_KEY, THEME_STORAGE_KEY},
@@ -53,6 +53,8 @@ pub struct LlmDocument {
     pub repository_llm_instructions: BTreeMap<String, String>,
     #[serde(default)]
     pub models: ModelCatalog,
+    #[serde(default)]
+    pub usage: TokenUsageStats,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -146,6 +148,7 @@ pub struct Loaded {
     pub repository_llm_configs: BTreeMap<String, Config>,
     pub repository_llm_instructions: BTreeMap<String, String>,
     pub llm_models: ModelCatalog,
+    pub llm_usage: TokenUsageStats,
     pub repository_paths: Vec<String>,
     pub repository_preferences: RepositoryPreferences,
     pub active_repository: Option<String>,
@@ -165,6 +168,7 @@ impl Default for Loaded {
             repository_llm_configs: BTreeMap::new(),
             repository_llm_instructions: BTreeMap::new(),
             llm_models: ModelCatalog::default(),
+            llm_usage: TokenUsageStats::default(),
             repository_paths: Vec::new(),
             repository_preferences: RepositoryPreferences::default(),
             active_repository: None,
@@ -200,6 +204,7 @@ fn strip_app_keys_from_frame_storage(storage: &mut dyn eframe::Storage) {
         THEME_STORAGE_KEY,
         INTERFACE_STYLE_STORAGE_KEY,
         LLM_MODELS_STORAGE_KEY,
+        "sannygit.llm_usage",
         "sannygit.commit_drafts",
         "sannygit.skip_push_confirmation",
         "sannygit.auto_fetch",
@@ -247,6 +252,7 @@ fn load_from_dirs(config: &Path, data: &Path) -> Result<Loaded, String> {
         repository_llm_configs: llm.repository_llm,
         repository_llm_instructions: llm.repository_llm_instructions,
         llm_models: llm.models,
+        llm_usage: llm.usage,
         repository_paths: repositories.paths,
         repository_preferences: repositories.bookmarks,
         active_repository: repositories.active,
@@ -287,6 +293,7 @@ fn save_loaded(loaded: &Loaded) -> Result<(), String> {
             repository_llm: loaded.repository_llm_configs.clone(),
             repository_llm_instructions: loaded.repository_llm_instructions.clone(),
             models: loaded.llm_models.clone(),
+            usage: loaded.llm_usage.clone(),
         },
     )?;
     write_json(
@@ -323,6 +330,7 @@ fn load_from_storage(storage: Option<&dyn eframe::Storage>) -> Loaded {
     loaded.repository_llm_instructions =
         get_value(storage, "sannygit.repository_llm_instructions").unwrap_or_default();
     loaded.llm_models = get_value(storage, LLM_MODELS_STORAGE_KEY).unwrap_or_default();
+    loaded.llm_usage = get_value(storage, "sannygit.llm_usage").unwrap_or_default();
     loaded.repository_paths = get_value(storage, "sannygit.repositories").unwrap_or_default();
     loaded.active_repository = get_value(storage, "sannygit.active_repository").unwrap_or(None);
     loaded.repository_preferences =
@@ -367,6 +375,7 @@ fn save_to_storage(app: &crate::app::SannyGitApp, storage: &mut dyn eframe::Stor
         &loaded.repository_llm_configs,
     );
     set_value(storage, LLM_MODELS_STORAGE_KEY, &loaded.llm_models);
+    set_value(storage, "sannygit.llm_usage", &loaded.llm_usage);
     set_value(storage, "sannygit.repositories", &loaded.repository_paths);
     set_value(
         storage,

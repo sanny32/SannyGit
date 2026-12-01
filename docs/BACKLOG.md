@@ -36,36 +36,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
-## UI — Settings (AI)
-
-### Token usage statistics in Settings
-
-**Problem:** AI commit-message generation records `TokenUsage` per request and
-keeps a running **session** total on `CommitState` (`session_generation_tokens`,
-`last_generation_tokens`). **Settings → AI** only offers a checkbox **Show token
-counts after generation** (badge on the commit field). There is no place in
-Settings to see how many tokens were used overall: no persisted totals, no split
-by input/output, no per-provider or per-repository breakdown.
-
-**Goal:** In Settings (application **AI** page and/or repository AI overrides),
-show readable **token usage statistics**, for example:
-
-- Last generation and current session (input / output / total), using
-  `format_token_count`.
-- Optional persisted counters (this app run vs stored lifetime — define scope in
-  implementation).
-- Reset or “clear statistics” without touching API keys.
-
-Keep the existing commit-panel badge preference; statistics in Settings are
-complementary, not a replacement.
-
-**Likely touch points:** `src/llm.rs` (`TokenUsage`, generation result handling in
-`src/app.rs`), `src/app/commit.rs`, `src/ui/settings.rs` (LLM / Commit messages
-pages), `src/preferences.rs` or separate persistence if totals survive restarts,
-`src/ui/commit_panel.rs` (single source of truth for incrementing totals).
-
-**Status:** Not started
-
 ## UI — Conflict Solver
 
 ### “AI Solver” button for LLM-assisted conflict resolution

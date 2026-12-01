@@ -35,7 +35,7 @@ const CALLBACK: &str = "/callback";
 const CALLBACK_PORT: u16 = 53617;
 const DEFAULT_CLIENT_ID: &str = "Ov23litfi6abHvriXjB1";
 const MAX_LOGIN_TIME: Duration = Duration::from_secs(900);
-const MODEL: &str = "gpt-4.1";
+pub(super) const MODEL: &str = "gpt-4.1";
 /// Identity the Copilot chat endpoint accepts for an app OAuth token.
 const CLIENT_IDENTITY: &str = "copilot/1.0.114";
 const SIGN_IN_AGAIN: &str = "Sign in to GitHub Copilot again in Settings → AI.";
@@ -201,9 +201,17 @@ fn parse_reply(value: &Value) -> Result<GenerationResult, String> {
         .map(str::trim)
         .filter(|message| !message.is_empty())
         .ok_or("GitHub Copilot returned no commit message.")?;
+    let model = value
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(str::to_owned)
+        .or_else(|| Some(MODEL.to_owned()));
     Ok(GenerationResult {
         message: validate_generated_message(message)?,
         usage: value.get("usage").and_then(token_usage_from_json),
+        model,
     })
 }
 

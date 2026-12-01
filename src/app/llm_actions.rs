@@ -177,6 +177,7 @@ impl SannyGitApp {
                         result,
                         config,
                         repository: repository_scope,
+                        repository_path: Some(path),
                     }
                 },
             )
@@ -206,6 +207,39 @@ impl SannyGitApp {
                 self.workspace.status = "Could not generate commit message".into();
             }
         }
+    }
+
+    pub(crate) fn session_generation_tokens(&self) -> u64 {
+        self.settings.llm_session_usage.total.total
+    }
+
+    pub(crate) fn record_llm_token_usage(
+        &mut self,
+        usage: crate::llm::TokenUsage,
+        config: &crate::llm::Config,
+        reported_model: Option<&str>,
+        repository_path: Option<&str>,
+    ) {
+        self.workspace.commit.last_generation_tokens = Some(usage);
+        let provider = crate::llm::provider_usage_key(config);
+        let model = crate::llm::model_usage_key(config, reported_model);
+        self.settings
+            .llm_session_usage
+            .record(usage, &model, repository_path);
+        self.settings
+            .llm_usage
+            .record(usage, &provider, &model, repository_path);
+    }
+
+    pub(crate) fn clear_all_token_usage(&mut self) {
+        self.workspace.commit.last_generation_tokens = None;
+        self.settings.llm_session_usage.clear();
+        self.settings.llm_usage.clear();
+    }
+
+    pub(crate) fn clear_repository_token_usage(&mut self, path: &str) {
+        self.settings.llm_session_usage.clear_repository(path);
+        self.settings.llm_usage.clear_repository(path);
     }
 
     pub fn change_copilot_connection(&mut self, ctx: &eframe::egui::Context, sign_in: bool) {
