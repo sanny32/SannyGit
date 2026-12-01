@@ -66,26 +66,6 @@ pages), `src/preferences.rs` or separate persistence if totals survive restarts,
 
 **Status:** Not started
 
-## UI — Git Flow
-
-### Remove “(None)” from the Remote combo in configuration
-
-**Problem:** In the Git Flow configuration dialog, the **Remote:** `ComboBox`
-offers **(None)** as the first entry (`remote_combo` in `gitflow_dialog.rs`).
-The screenshot (2026-11-30) shows **(None)** and **origin**; choosing “no remote”
-is confusing when Git Flow expects pushes to a configured remote.
-
-**Goal:** Drop the **(None)** selectable row. Default to the first configured
-remote (or the saved draft remote); if the repository has no remotes, disable the
-control and explain that remotes must be added under **Remote → Manage Remotes**.
-Do not leave an empty-string remote pretending to be a valid choice.
-
-**Likely touch points:** `src/ui/gitflow_dialog.rs` (`remote_combo`, Light/Full
-mode rows), Git Flow config persistence in `src/app/repositories.rs` or
-`src/gitflow.rs`, layout tests that mention **Remote:** in `gitflow_dialog.rs`.
-
-**Status:** Not started
-
 ## UI — Conflict Solver
 
 ### “AI Solver” button for LLM-assisted conflict resolution

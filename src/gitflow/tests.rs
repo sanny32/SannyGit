@@ -62,6 +62,24 @@ fn parses_local_gitflow_config_and_classifies_light_and_full_branches() {
 }
 
 #[test]
+fn inspect_uses_the_first_remote_unless_the_saved_remote_still_exists() {
+    let repo = TempRepo::new();
+    let root = &repo.0;
+    repo.git(&["config", KEY_ORIGIN, "origin"]);
+
+    assert!(inspect(&git(), root).unwrap().config.remote.is_empty());
+
+    repo.git(&["remote", "add", "origin", "https://example.com/origin.git"]);
+    repo.git(&["remote", "add", "backup", "https://example.com/backup.git"]);
+    let state = inspect(&git(), root).unwrap();
+    assert_eq!(state.default_remote, "backup");
+    assert_eq!(state.config.remote, "origin");
+
+    repo.git(&["config", KEY_ORIGIN, "missing"]);
+    assert_eq!(inspect(&git(), root).unwrap().config.remote, "backup");
+}
+
+#[test]
 fn configure_light_mode_supports_feature_integrate_and_finish_and_blocks_full_actions() {
     let repo = TempRepo::new();
     commit_file(&repo, "README.md", "init\n", "Initial commit");

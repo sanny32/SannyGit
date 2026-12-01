@@ -256,14 +256,9 @@ pub fn inspect(git: &GitContext, root: &Path) -> Result<GitFlowState, String> {
         "master".to_owned()
     };
 
-    let default_remote = if remotes.iter().any(|name| name == "origin") {
-        "origin".to_owned()
-    } else {
-        remotes.first().cloned().unwrap_or_default()
-    };
-
-    let configured_remote = non_empty_config(&local_config, KEY_ORIGIN)
-        .filter(|name| remotes.is_empty() || remotes.iter().any(|remote| remote == name));
+    let default_remote = remotes.first().cloned().unwrap_or_default();
+    let configured_remote =
+        non_empty_config(&local_config, KEY_ORIGIN).filter(|name| remotes.contains(name));
 
     let develop_default = if !initialized || mode == GitFlowMode::Light {
         default_master.clone()

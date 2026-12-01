@@ -150,24 +150,26 @@ fn configure_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                         ui.add_space(4.0);
 
                         let remote_combo = |ui: &mut Ui, remote: &mut String| {
-                            let selected_label = if remote.is_empty() {
-                                crate::i18n::tr_msg("(None)")
-                            } else {
-                                remote.clone()
-                            };
-                            ComboBox::from_id_salt("git_flow.configure.remote")
-                                .width(input_width)
-                                .selected_text(selected_label)
-                                .show_ui(ui, |ui| {
-                                    ui.selectable_value(
-                                        remote,
-                                        String::new(),
-                                        crate::i18n::tr_msg("(None)"),
-                                    );
-                                    for name in &remotes {
-                                        ui.selectable_value(remote, name.clone(), name);
-                                    }
-                                });
+                            ui.add_enabled_ui(!remotes.is_empty(), |ui| {
+                                let selected_label = if remotes.is_empty() {
+                                    crate::i18n::tr_msg("No configured remotes.")
+                                } else {
+                                    remote.clone()
+                                };
+                                ComboBox::from_id_salt("git_flow.configure.remote")
+                                    .width(input_width)
+                                    .selected_text(selected_label)
+                                    .show_ui(ui, |ui| {
+                                        for name in &remotes {
+                                            ui.selectable_value(remote, name.clone(), name);
+                                        }
+                                    })
+                                    .response
+                            })
+                            .inner
+                            .on_disabled_hover_text(crate::i18n::tr_msg(
+                                "No configured remotes. Add one through Remote → Manage Remotes, then reopen this dialog.",
+                            ));
                         };
 
                         match app.manager.gitflow_config_draft.mode {
