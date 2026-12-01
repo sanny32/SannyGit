@@ -77,6 +77,11 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         remote_dialog(ui, app);
         worktree_checkout_dialog(ui, app);
     }
+    let has_repository = app
+        .repository_list
+        .repositories
+        .get(app.repository_list.selected_repository)
+        .is_some();
     let palette = app.palette();
     let header = ui.allocate_ui_with_layout(
         Vec2::new(ui.available_width(), super::WORKSPACE_HEADER_HEIGHT),
@@ -84,24 +89,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         |ui| {
             ui.heading(RichText::new(crate::i18n::tr_msg("Branches")).color(palette.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_enabled_ui(!app.busy(), |ui| {
+                ui.add_enabled_ui(has_repository && !app.busy(), |ui| {
                     if icons::button(ui, Icon::Plus, "Create local branch from HEAD").clicked() {
                         app.branches.branch_dialog_open = true;
                     }
                 });
-                ui.add_enabled_ui(
-                    !app.blocks_reads()
-                        && app
-                            .repository_list
-                            .repositories
-                            .get(app.repository_list.selected_repository)
-                            .is_some(),
-                    |ui| {
-                        if icons::button(ui, Icon::Fetch, "Reload branches and tags").clicked() {
-                            app.reload_refs();
-                        }
-                    },
-                );
+                ui.add_enabled_ui(has_repository && !app.blocks_reads(), |ui| {
+                    if icons::button(ui, Icon::Fetch, "Reload branches and tags").clicked() {
+                        app.reload_refs();
+                    }
+                });
             });
         },
     );
@@ -116,8 +113,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .repository_list
         .repositories
         .get(app.repository_list.selected_repository)
-        .map(|repository| repository.path.clone())
-        .unwrap_or_default();
+        .map(|repository| &repository.path);
     let height = ui.available_height();
     ScrollArea::vertical()
         .id_salt("branches")
@@ -125,19 +121,14 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .min_scrolled_height(0.0)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            // An empty, not-yet-loaded snapshot must not look like a tree
-            // containing only tags. Keep existing rows on later refreshes.
-            if !app.branches.current
-                && app.branches.entries.is_empty()
-                && app
-                    .repository_list
-                    .repositories
-                    .get(app.repository_list.selected_repository)
-                    .is_some()
-            {
+            let Some(repository) = repository else {
+                return;
+            };
+            // Keep existing rows on later refreshes.
+            if !app.branches.current && app.branches.entries.is_empty() {
                 return;
             }
+            ui.spacing_mut().item_spacing.y = 0.0;
             // The open state is stored on the header id. This scope makes that
             // id include the repository path, so each repository keeps its own
             // expanded and collapsed groups across switches and restarts.
@@ -147,7 +138,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     .iter()
                     .filter(|entry| entry.kind == RefKind::Local),
             );
-            ui.push_id(&repository, |ui| {
+            ui.push_id(repository, |ui| {
                 local_folder_groups(
                     ui,
                     &local_tree,
@@ -183,23 +174,18 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 
 fn branch_requests(app: &SannyGitApp) -> BranchRequests {
     let refs_current = app.allows(crate::app::Action::RefsCurrent);
-    let tag_actions_allowed = refs_current
-        && app
-            .repository_list
-            .repositories
-            .get(app.repository_list.selected_repository)
-            .is_some();
+    let has_repository = app
+        .repository_list
+        .repositories
+        .get(app.repository_list.selected_repository)
+        .is_some();
+    let tag_actions_allowed = refs_current && has_repository;
     BranchRequests {
         rename_allowed: refs_current,
-        tag_add_allowed: !app.busy(),
+        tag_add_allowed: has_repository && !app.busy(),
         tag_actions_allowed,
         tag_merge_allowed: app.merge_allowed(),
-        tag_log_allowed: !app.blocks_reads()
-            && app
-                .repository_list
-                .repositories
-                .get(app.repository_list.selected_repository)
-                .is_some(),
+        tag_log_allowed: has_repository && !app.blocks_reads(),
         tag_patch_allowed: tag_actions_allowed && !app.tag_patch_pending(),
         ref_reset_allowed: app.ref_reset_allowed(),
         has_remote_refs: app

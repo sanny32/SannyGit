@@ -321,3 +321,33 @@ fn worktree_branch_row_marks_worktree_in_tooltip_menu_and_layout() {
         );
     }
 }
+
+#[test]
+fn branch_panel_keeps_only_the_header_without_a_selected_repository() {
+    for theme in [
+        crate::theme::ThemeChoice::Light,
+        crate::theme::ThemeChoice::Dark,
+    ] {
+        let mut panel = BranchPanel::new(theme);
+        panel
+            .app
+            .branches
+            .entries
+            .push(branch_ref("feature/login", RefKind::Local));
+        assert!(painted(&panel.settle(), "Features"));
+
+        panel.app.repository_list.selected_repository = usize::MAX;
+        let output = panel.settle();
+        assert!(painted(&output, "Branches"));
+        for group in ["Local Branches", "Remote Branches", "Tags", "Features"] {
+            assert!(!painted(&output, group), "painted {group} with stale refs");
+        }
+
+        panel.app.repository_list.repositories.clear();
+        panel.app.branches.entries.clear();
+        panel.app.branches.current = false;
+        let output = panel.settle();
+        assert!(painted(&output, "Branches"));
+        assert!(!painted(&output, "Tags"));
+    }
+}

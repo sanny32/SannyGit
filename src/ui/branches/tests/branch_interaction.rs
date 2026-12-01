@@ -65,6 +65,8 @@ fn background_ref_updates_do_not_move_branch_rows() {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.repository_list.selected_repository = 1;
             app.branches.entries = vec![BranchRef {
                 name: "feature".into(),
                 full_name: "refs/heads/feature".into(),
