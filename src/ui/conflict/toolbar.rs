@@ -20,6 +20,7 @@ pub(super) struct ToolbarStyle {
 pub(super) struct ToolbarAction {
     pub(super) save: bool,
     pub(super) external_merge: bool,
+    pub(super) ai_solve: bool,
 }
 
 pub(super) fn toolbar(
@@ -29,12 +30,13 @@ pub(super) fn toolbar(
     busy: bool,
     repository_active: bool,
     external_merge_configured: bool,
+    ai_solver_blocker: Option<&str>,
 ) -> ToolbarAction {
-    const BUTTONS: f32 = 15.0;
+    const BUTTONS: f32 = 16.0;
     const GAP: f32 = 2.0;
     const DIVIDER: f32 = 6.0;
     // Three dividers, the spacing within both groups and the gap before the right group.
-    let space = 3.0 * DIVIDER + 17.0 * GAP + 4.0;
+    let space = 3.0 * DIVIDER + 18.0 * GAP + 4.0;
     let available = ((ui.available_width() - space) / BUTTONS).floor().max(38.0);
     let font = egui::FontId::proportional(crate::theme::ui_font_size());
     const CAPTION_PADDING: f32 = 4.0;
@@ -56,6 +58,7 @@ pub(super) fn toolbar(
             "External Merge",
             "Take Left, Right",
             "Take Right, Left",
+            "AI Solver",
             "Prev. Conflict",
             "Next Conflict",
             "Merge + Right",
@@ -134,11 +137,27 @@ pub(super) fn toolbar(
                     change_navigation(ui, dialog, style, busy);
                     ui.add(egui::Separator::default().spacing(DIVIDER));
                     resolution_controls(ui, dialog, style, busy);
+                    let ai_solve = tool(
+                        ui,
+                        style,
+                        ToolIcon::AiSolver,
+                        if style.compact { "AI" } else { "AI Solver" },
+                        !busy && ai_solver_blocker.is_none(),
+                        false,
+                    )
+                    .on_hover_text(crate::i18n::tr_msg(
+                        "Propose a conflict resolution draft using the configured AI provider.",
+                    ))
+                    .on_disabled_hover_text(crate::i18n::tr_msg(
+                        ai_solver_blocker.unwrap_or("Wait for the current operation to finish."),
+                    ))
+                    .clicked();
                     ui.add(egui::Separator::default().spacing(DIVIDER));
                     layout_controls(ui, dialog, style, busy);
                     ToolbarAction {
                         save,
                         external_merge,
+                        ai_solve,
                     }
                 })
                 .inner

@@ -150,15 +150,18 @@ pub fn selected_model<'a>(models: &'a [Model], slug: &str) -> Option<&'a Model> 
     }
 }
 
-pub(in crate::llm) async fn generate(
+pub(in crate::llm) async fn complete_prompt(
     config: &Config,
-    patch: &str,
-    branch: Option<&str>,
+    instructions: &str,
+    user_content: &str,
     token: &str,
+    empty_error: &str,
+    failed_error: &str,
+    incomplete_error: &str,
 ) -> Result<GenerationResult, String> {
     let client = client()?;
     let models = fetch_models(&client, token).await?;
-    let body = request_body(config, patch, branch, &models)?;
+    let body = prompt_request_body(config, instructions, user_content, &models)?;
     let requested_model = body["model"].as_str().map(str::to_owned);
     let mut response = send(
         client
@@ -170,17 +173,33 @@ pub(in crate::llm) async fn generate(
     if !response.status().is_success() {
         return Err(http_error(response.status()));
     }
-    let mut result = parse_response(&read_response_body(&mut response).await?)?;
+    let mut result = parse_raw_response(
+        &read_response_body(&mut response).await?,
+        empty_error,
+        failed_error,
+        incomplete_error,
+    )?;
     if result.model.is_none() {
         result.model = requested_model;
     }
     Ok(result)
 }
 
+#[cfg(test)]
 pub(super) fn request_body(
     config: &Config,
     patch: &str,
     branch: Option<&str>,
+    models: &[Model],
+) -> Result<Value, String> {
+    let user_content = crate::llm::generation_user_content(config, patch, branch);
+    prompt_request_body(config, config.instructions.trim(), &user_content, models)
+}
+
+fn prompt_request_body(
+    config: &Config,
+    instructions: &str,
+    user_content: &str,
     models: &[Model],
 ) -> Result<Value, String> {
     let settings = config.subscription_models.get(PROVIDER_ID);
@@ -194,10 +213,10 @@ pub(super) fn request_body(
     };
     let mut body = json!({
         "model": model.slug,
-        "instructions": config.instructions.trim(),
+        "instructions": instructions,
         "input": [{
             "role": "user",
-            "content": crate::llm::generation_user_content(config, patch, branch)
+            "content": user_content
         }],
         "store": false,
         "stream": true
@@ -215,7 +234,24 @@ pub(super) fn request_body(
     Ok(body)
 }
 
+#[cfg(test)]
 pub(super) fn parse_response(body: &[u8]) -> Result<GenerationResult, String> {
+    let mut result = parse_raw_response(
+        body,
+        "ChatGPT did not return a commit message",
+        "ChatGPT could not complete the commit message.",
+        "The ChatGPT response ended before the commit message was complete",
+    )?;
+    result.message = crate::llm::validate_generated_message(&result.message)?;
+    Ok(result)
+}
+
+fn parse_raw_response(
+    body: &[u8],
+    empty_error: &str,
+    failed_error: &str,
+    incomplete_error: &str,
+) -> Result<GenerationResult, String> {
     let mut message = String::new();
     let body = std::str::from_utf8(body).map_err(|_| "ChatGPT returned invalid response text")?;
     for data in body.lines().filter_map(|line| line.strip_prefix("data:")) {
@@ -232,9 +268,8 @@ pub(super) fn parse_response(body: &[u8]) -> Result<GenerationResult, String> {
             Some("response.completed") => {
                 let message = message.trim();
                 if message.is_empty() {
-                    return Err("ChatGPT did not return a commit message".into());
+                    return Err(empty_error.into());
                 }
-                crate::git::validate_message(message)?;
                 let usage = event
                     .pointer("/response/usage")
                     .and_then(token_usage_from_json);
@@ -258,11 +293,11 @@ pub(super) fn parse_response(body: &[u8]) -> Result<GenerationResult, String> {
                 return Err(match code {
                     Some("subscription_sharing_usage_limit_exceeded" | "subscription_sharing_usage_unavailable") =>
                         "ChatGPT plan usage is unavailable or its limit was reached. Check ChatGPT Settings > Usage.",
-                    _ => "ChatGPT could not complete the commit message.",
+                    _ => failed_error,
                 }.into());
             }
             _ => {}
         }
     }
-    Err("The ChatGPT response ended before the commit message was complete".into())
+    Err(incomplete_error.into())
 }

@@ -38,6 +38,13 @@ pub(crate) fn token_usage_from_json(usage: &Value) -> Option<TokenUsage> {
     })
 }
 
+pub(super) struct PromptErrors {
+    pub(super) cancelled: &'static str,
+    pub(super) empty: &'static str,
+    pub(super) failed: &'static str,
+    pub(super) incomplete: &'static str,
+}
+
 pub fn generate(
     config: &Config,
     patch: &str,
@@ -52,14 +59,47 @@ pub fn generate(
         return Err("The staged diff is empty".into());
     }
     let patch = prepare_patch_for_llm(config, patch.to_owned())?;
+    let user_content = generation_user_content(config, &patch, branch);
+    let mut result = complete_prompt(
+        config,
+        config.instructions.trim(),
+        &user_content,
+        cancel,
+        PromptErrors {
+            cancelled: "Commit message generation cancelled",
+            empty: "LLM API response does not contain a commit message",
+            failed: "ChatGPT could not complete the commit message.",
+            incomplete: "The ChatGPT response ended before the commit message was complete",
+        },
+    )?;
+    result.message = validate_generated_message(&result.message)?;
+    Ok(result)
+}
 
+pub(super) fn complete_prompt(
+    config: &Config,
+    instructions: &str,
+    user_content: &str,
+    cancel: &AtomicBool,
+    errors: PromptErrors,
+) -> Result<GenerationResult, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(errors.cancelled.into());
+    }
+    config.validate_connection()?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| format!("Cannot initialize the LLM runtime: {error}"))?;
     if config.chatgpt_subscription && config.subscription_provider == SubscriptionProvider::Copilot
     {
-        return runtime.block_on(copilot::generate(config, &patch, branch, cancel));
+        return runtime.block_on(copilot::complete_prompt(
+            instructions,
+            user_content,
+            cancel,
+            errors.cancelled,
+            errors.empty,
+        ));
     }
     let token = if config.chatgpt_subscription {
         Some(chatgpt::access_token(&runtime)?)
@@ -69,15 +109,24 @@ pub fn generate(
     runtime.block_on(async {
         let request = async {
             if let Some(token) = token {
-                chatgpt::generate(config, &patch, branch, &token).await
+                chatgpt::complete_prompt(
+                    config,
+                    instructions,
+                    user_content,
+                    &token,
+                    errors.empty,
+                    errors.failed,
+                    errors.incomplete,
+                )
+                .await
             } else {
-                generate_response(config, &patch, branch).await
+                complete_chat_response(config, instructions, user_content, errors.empty).await
             }
         };
         let mut request = std::pin::pin!(request);
         loop {
             if cancel.load(Ordering::Relaxed) {
-                return Err("Commit message generation cancelled".into());
+                return Err(errors.cancelled.into());
             }
             // Dropping the future on cancellation closes the HTTP request,
             // including while waiting for headers or reading the response body.
@@ -89,12 +138,20 @@ pub fn generate(
     })
 }
 
-async fn generate_response(
+async fn complete_chat_response(
     config: &Config,
-    patch: &str,
-    branch: Option<&str>,
+    instructions: &str,
+    user_content: &str,
+    empty_error: &str,
 ) -> Result<GenerationResult, String> {
-    let request = request_body(config, patch, branch);
+    let request = json!({
+        "model": config.model.trim(),
+        "stream": false,
+        "messages": [
+            { "role": "system", "content": instructions },
+            { "role": "user", "content": user_content }
+        ]
+    });
     let client = api_client(config, if config.is_local() { 300 } else { 60 })?;
     let request = client.post(request_endpoint(config)?).json(&request);
     let request = if config.api_key.trim().is_empty() {
@@ -106,7 +163,7 @@ async fn generate_response(
         .send()
         .await
         .map_err(|error| format!("LLM request failed: {}", error.without_url()))?;
-    let mut result = parse_chat_completion(&read_api_response(response).await?)?;
+    let mut result = parse_raw_chat_completion(&read_api_response(response).await?, empty_error)?;
     if result.model.is_none() {
         let configured = config.model.trim();
         if !configured.is_empty() {
@@ -236,13 +293,21 @@ pub fn request_endpoint(config: &Config) -> Result<String, String> {
     Ok(url.into())
 }
 
+#[cfg(test)]
 pub(super) fn parse_chat_completion(value: &Value) -> Result<GenerationResult, String> {
+    let mut result =
+        parse_raw_chat_completion(value, "LLM API response does not contain a commit message")?;
+    result.message = validate_generated_message(&result.message)?;
+    Ok(result)
+}
+
+fn parse_raw_chat_completion(value: &Value, empty_error: &str) -> Result<GenerationResult, String> {
     let message = value
         .pointer("/choices/0/message/content")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|message| !message.is_empty())
-        .ok_or("LLM API response does not contain a commit message")?;
+        .ok_or(empty_error)?;
     let usage = value.get("usage").and_then(token_usage_from_json);
     let model = value
         .get("model")
@@ -251,7 +316,7 @@ pub(super) fn parse_chat_completion(value: &Value) -> Result<GenerationResult, S
         .filter(|model| !model.is_empty())
         .map(str::to_owned);
     Ok(GenerationResult {
-        message: validate_generated_message(message)?,
+        message: message.to_owned(),
         usage,
         model,
     })

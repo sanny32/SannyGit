@@ -36,35 +36,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
-## UI — Conflict Solver
-
-### “AI Solver” button for LLM-assisted conflict resolution
-
-**Problem:** The text **Conflict Solver** window (`src/ui/conflict.rs`) offers
-manual editing and block actions (Ours / Theirs / combined layouts) only. There
-is no way to propose a merged result using the configured AI service, unlike
-commit-message generation (`src/llm.rs`). `docs/ROADMAP.md` lists other AI helpers
-(explain diff, reword) as absent; conflict resolution with AI is not implemented.
-
-**Goal:** Add an **AI Solver** control on the conflict solver toolbar (next to
-existing layout and block actions). On use:
-
-- Send a bounded context for the current file (ours / base / theirs hunks, or the
-  selected conflict block) to the same OpenAI-compatible / subscription stack as
-  commit messages, respecting repository and global AI settings.
-- Apply the model output as a **draft** in the working-tree pane; user must still
-  review, edit, and save — no silent auto-stage.
-- Show progress in the status bar; errors in modals; disable while busy or when
-  AI is not configured.
-- Respect token limits and redact secrets from logs.
-
-**Likely touch points:** `src/ui/conflict.rs` (`toolbar`, `workspace`),
-`src/app/conflict.rs` (`Dialog`, save/dirty), `src/conflict/*`, `src/llm.rs` and
-`src/app.rs` (generation worker pattern from commit messages), optional new prompt
-in `src/llm` or repository instructions, `src/ui/settings.rs` (AI pages).
-
-**Status:** Not started
-
 ## UI — Menu bar
 
 ### Edit menu matches SmartGit (selection, copy, filter, toolbar)

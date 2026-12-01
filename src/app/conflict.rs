@@ -1,3 +1,4 @@
+mod ai;
 mod draft;
 use super::{SannyGitApp, WorkerResult};
 use crate::app::operation::OperationKind;
@@ -6,6 +7,7 @@ use crate::{
     git,
     models::ChangeKind,
 };
+pub(super) use ai::AiSolveMessage;
 use std::{ops::Range, path::PathBuf, sync::Arc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -62,6 +64,8 @@ pub struct Dialog {
     pub initial_window_geometry: Option<WindowGeometry>,
     pub revealed: bool,
     pub confirm_close: bool,
+    pub ai_solving: bool,
+    pub ai_status: Option<String>,
 }
 
 pub struct ConflictUndo {
@@ -109,6 +113,8 @@ impl Dialog {
             initial_window_geometry: None,
             revealed: false,
             confirm_close: false,
+            ai_solving: false,
+            ai_status: None,
         }
     }
 
@@ -180,6 +186,7 @@ impl Dialog {
         std::mem::swap(&mut self.comparison, &mut self.alternate_comparison);
         std::mem::swap(&mut self.scroll_y, &mut self.alternate_scroll);
         self.show_base = !self.show_base;
+        self.ai_status = None;
         self.cursor_position = Some((1, 1));
         self.pane_caret = None;
         self.change_row = None;
@@ -205,6 +212,7 @@ impl Dialog {
         }
         let previous = self.edits[index].replace(replacement);
         self.conflict_undo[index] = Some(ConflictUndo { side, previous });
+        self.ai_status = None;
         self.selected = Some(index);
         self.change_row = None;
         self.update_comparison();
@@ -216,6 +224,7 @@ impl Dialog {
     pub fn undo_conflict(&mut self, index: usize) {
         if let Some(undo) = self.conflict_undo.get_mut(index).and_then(Option::take) {
             self.edits[index] = undo.previous;
+            self.ai_status = None;
             self.selected = Some(index);
             self.change_row = None;
             self.update_comparison();
@@ -230,6 +239,7 @@ impl Dialog {
             .block_edits
             .partition_point(|other| other.original.start < edit.original.start);
         self.block_edits.insert(index, edit);
+        self.ai_status = None;
         self.change_row = None;
         self.update_comparison();
     }
@@ -248,9 +258,31 @@ impl Dialog {
     pub fn undo_block(&mut self, index: usize) {
         if index < self.block_edits.len() {
             self.block_edits.remove(index);
+            self.ai_status = None;
             self.change_row = None;
             self.update_comparison();
         }
+    }
+
+    pub fn has_resolvable_conflict(&self) -> bool {
+        let Some(review) = &self.review else {
+            return false;
+        };
+        if review.text.is_none() {
+            return false;
+        }
+        if self.draft.is_some() {
+            return !self.draft_ready
+                || (review.has_recovered_conflicts()
+                    && self.draft_recovered_spans.iter().any(Option::is_some));
+        }
+        self.edits.iter().any(Option::is_none)
+            || (review.has_recovered_conflicts() && !review.blocks().is_empty())
+            || (!self.dirty()
+                && review.versions[1]
+                    .as_deref()
+                    .zip(review.versions[2].as_deref())
+                    .is_some_and(|(ours, theirs)| ours != theirs))
     }
 
     pub fn ready(&self) -> bool {

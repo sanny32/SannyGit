@@ -221,6 +221,16 @@ impl SannyGitApp {
         repository_path: Option<&str>,
     ) {
         self.workspace.commit.last_generation_tokens = Some(usage);
+        self.record_llm_usage_totals(usage, config, reported_model, repository_path);
+    }
+
+    pub(super) fn record_llm_usage_totals(
+        &mut self,
+        usage: crate::llm::TokenUsage,
+        config: &crate::llm::Config,
+        reported_model: Option<&str>,
+        repository_path: Option<&str>,
+    ) {
         let provider = crate::llm::provider_usage_key(config);
         let model = crate::llm::model_usage_key(config, reported_model);
         self.settings
@@ -229,6 +239,31 @@ impl SannyGitApp {
         self.settings
             .llm_usage
             .record(usage, &provider, &model, repository_path);
+    }
+
+    pub(super) fn cache_unlocked_llm_key(
+        &mut self,
+        config: &crate::llm::Config,
+        repository: Option<&str>,
+    ) {
+        let current = match repository {
+            Some(path) => self.settings.repository_llm_configs.get_mut(path),
+            None => Some(&mut self.settings.llm_config),
+        };
+        if let Some(current) = current {
+            // Keep an unlocked key for this session, including after network
+            // errors. Never overwrite a newer key or a different endpoint.
+            if current.endpoint == config.endpoint
+                && current.store_api_key
+                && current.api_key.is_empty()
+                && !config.api_key.is_empty()
+            {
+                current.api_key = config.api_key.clone();
+                if current.model.trim().is_empty() {
+                    current.model = config.model.clone();
+                }
+            }
+        }
     }
 
     pub(crate) fn clear_all_token_usage(&mut self) {

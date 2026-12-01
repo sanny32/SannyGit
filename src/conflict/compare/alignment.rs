@@ -81,7 +81,7 @@ pub(super) fn line_end(text: &str, line: &CompareLine) -> usize {
         }
 }
 
-pub(super) fn numbered_lines(text: &str) -> Vec<CompareLine> {
+pub(in crate::conflict) fn numbered_lines(text: &str) -> Vec<CompareLine> {
     let mut offset = 0;
     text.split_inclusive('\n')
         .enumerate()
@@ -127,7 +127,7 @@ impl SideAlignment {
 
 // Unique lines anchor large regions. Small gaps also match repeated lines
 // through a bounded LCS, so isolated insertions do not shift later rows.
-pub(super) fn matching_lines(source: &[&str], result: &[&str]) -> Vec<(usize, usize)> {
+pub(in crate::conflict) fn matching_lines(source: &[&str], result: &[&str]) -> Vec<(usize, usize)> {
     use std::collections::HashMap;
     let mut positions = HashMap::new();
     for (index, &text) in source.iter().enumerate() {

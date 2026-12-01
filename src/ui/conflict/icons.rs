@@ -6,6 +6,7 @@ pub(super) enum ToolIcon {
     Base,
     Save,
     ExternalMerge,
+    AiSolver,
     Navigate { previous: bool, conflict: bool },
     Take { first: usize, both: bool },
     Panes(Layout),
@@ -128,6 +129,15 @@ fn paint_tool_icon(
                 vec![point(0.60, 0.14), point(0.86, 0.14), point(0.86, 0.40)],
                 (1.8, arrow),
             ));
+        }
+        ToolIcon::AiSolver => {
+            let tint = if enabled { palette.accent } else { color };
+            crate::ui::controls::icons::image(
+                crate::ui::controls::icons::Icon::Sparkles,
+                tint,
+                rect.width(),
+            )
+            .paint_at(ui, rect);
         }
         ToolIcon::Navigate { previous, conflict } => {
             let color = if enabled && conflict {

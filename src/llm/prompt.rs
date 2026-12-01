@@ -25,6 +25,7 @@ pub fn generation_user_content(config: &Config, patch: &str, branch: Option<&str
     text
 }
 
+#[cfg(test)]
 pub(super) fn request_body(config: &Config, patch: &str, branch: Option<&str>) -> Value {
     json!({
         "model": config.model.trim(),

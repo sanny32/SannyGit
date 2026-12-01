@@ -142,6 +142,7 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     let busy = app.busy();
     let palette = app.palette();
     let external_merge_configured = app.settings.preferences.external_merge_tool.is_configured();
+    let ai_solver_blocker = app.conflict_ai_solver_blocker();
     let repository = app
         .repository_list
         .repositories
@@ -157,6 +158,8 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     });
     let mut save = false;
     let mut external_merge = false;
+    let mut ai_solve = false;
+    let mut cancel_ai = false;
     let mut discard = false;
     let blocked = dialog.confirm_close
         || app.workspace.error.is_some()
@@ -183,11 +186,13 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
                     busy,
                     repository_active,
                     external_merge_configured,
+                    ai_solver_blocker,
                 );
                 save |= action.save;
                 external_merge |= action.external_merge;
+                ai_solve |= action.ai_solve;
             });
-        status_bar(ui, dialog, palette, busy);
+        cancel_ai = status_bar(ui, dialog, palette, busy);
         CentralPanel::default()
             .frame(
                 Frame::new()
@@ -222,16 +227,21 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
 
     if discard {
         close(ui.ctx(), app);
+    } else if cancel_ai {
+        app.cancel_conflict_ai_solver();
     } else if external_merge {
         let path = dialog.path.clone();
         close(ui.ctx(), app);
         app.open_external_merge(path);
+    } else if ai_solve {
+        app.solve_conflict_with_ai();
     } else if save {
         app.apply_conflict();
     }
 }
 
-fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) {
+fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) -> bool {
+    let mut cancel_ai = false;
     Panel::bottom("conflict.status")
         .exact_size(22.0)
         .frame(
@@ -244,16 +254,19 @@ fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) {
             ui.painter()
                 .hline(ui.clip_rect().x_range(), rect.top(), (1.0, palette.border));
             ui.horizontal_centered(|ui| {
-                let state = if busy {
+                let state = if dialog.ai_solving {
+                    crate::i18n::tr_msg("Resolving conflict with AI…")
+                } else if busy {
                     if dialog.review.is_some() {
                         crate::i18n::tr_msg("Saving...")
                     } else {
                         crate::i18n::tr_msg("Loading conflict...")
                     }
+                } else if let Some(status) = dialog.ai_status.as_deref() {
+                    crate::i18n::tr_msg(status)
                 } else {
                     crate::i18n::tr_msg("Ready")
                 };
-                ui.label(state);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.allocate_ui_with_layout(
                         egui::vec2(90.0, rect.height()),
@@ -266,7 +279,40 @@ fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) {
                         },
                     );
                     ui.separator();
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let cancel_size = egui::Vec2::splat(14.0);
+                        let reserve = if dialog.ai_solving {
+                            8.0 + cancel_size.x
+                        } else {
+                            0.0
+                        };
+                        let text_width = (ui.available_width() - reserve).max(0.0);
+                        ui.scope(|ui| {
+                            ui.set_max_width(text_width);
+                            ui.add(
+                                egui::Label::new(state.clone())
+                                    .truncate()
+                                    .show_tooltip_when_elided(false),
+                            )
+                            .on_hover_text(&state);
+                        });
+                        if dialog.ai_solving {
+                            ui.add_space(8.0);
+                            if super::controls::icons::circled_button(
+                                ui,
+                                super::controls::icons::Icon::Cancel,
+                                palette.muted,
+                                "Cancel AI conflict resolution",
+                                cancel_size,
+                            )
+                            .clicked()
+                            {
+                                cancel_ai = true;
+                            }
+                        }
+                    });
                 });
             });
         });
+    cancel_ai
 }

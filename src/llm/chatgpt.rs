@@ -1,7 +1,7 @@
 mod models;
 mod oauth;
 
-pub(super) use self::models::generate;
+pub(super) use self::models::complete_prompt;
 pub use self::models::{
     cheapest_effort, list_models, selected_model, Model, PROVIDER_ID, REASONING_EFFORT_XHIGH,
 };

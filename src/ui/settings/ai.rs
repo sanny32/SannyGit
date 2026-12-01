@@ -39,7 +39,7 @@ pub(super) fn repository_ai_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Pa
     heading(ui, &crate::i18n::tr_msg("AI"));
     ui.label(
         RichText::new(crate::i18n::tr_args(
-            "Model settings used to generate commit messages for %{name}. Matching Preferences uses the application defaults.",
+            "Model settings used to generate commit messages and resolve conflicts for %{name}. Matching Preferences uses the application defaults.",
             &[("name", name)],
         ))
         .small()
@@ -61,7 +61,7 @@ pub(super) fn ai_page(
         heading(ui, &crate::i18n::tr_msg("AI"));
         ui.label(
             RichText::new(crate::i18n::tr_msg(
-                "Connect a service to generate commit messages.",
+                "Connect a service to generate commit messages and resolve conflicts.",
             ))
             .small()
             .color(palette.muted),

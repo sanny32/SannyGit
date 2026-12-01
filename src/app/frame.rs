@@ -33,6 +33,7 @@ impl eframe::App for SannyGitApp {
             .select(ui.ctx(), self.settings.preferences.follow_system_theme);
         ui.set_style(ui.ctx().global_style());
         self.poll_worker();
+        self.poll_conflict_ai();
         self.refresh_visible_subscription_session(ui.ctx());
         self.poll_refs();
         self.poll_tag_message(ui.ctx());
@@ -157,6 +158,9 @@ impl eframe::App for SannyGitApp {
         self.close_tag_log();
         if let Some(cancel) = &self.workspace.commit.generation_cancel {
             cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(worker) = self.tasks.conflict_ai_worker.take() {
+            worker.cancel();
         }
         if let Some(cancel) = &self.workspace.history.history_session.cancel {
             crate::git::signal_cancel(cancel);

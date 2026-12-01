@@ -334,6 +334,7 @@ pub(super) fn parse(text: &str, size: usize) -> Result<Vec<Conflict>, String> {
                 conflicts.push(Conflict {
                     span: begin..end,
                     ours: ours..base_line.map_or(middle, |(offset, _)| offset),
+                    base: base_line.map(|(_, base_start)| base_start..middle),
                     theirs: theirs..offset,
                 });
                 start = None;

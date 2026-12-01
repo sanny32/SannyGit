@@ -4,10 +4,12 @@ use crate::{discard, git};
 use std::fs;
 use std::{ops::Range, path::Path};
 
+mod ai;
 mod apply;
 mod compare;
 mod parse;
 
+pub use ai::{apply_resolutions, build_request, AiMode, AiRequest, AiResolution};
 pub use apply::apply;
 use compare::project_conflicts;
 pub use compare::take_sides;
@@ -50,6 +52,7 @@ impl Action {
 pub struct Conflict {
     pub span: Range<usize>,
     pub ours: Range<usize>,
+    pub base: Option<Range<usize>>,
     pub theirs: Range<usize>,
 }
 

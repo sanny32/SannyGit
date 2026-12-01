@@ -296,7 +296,8 @@ impl SannyGitApp {
     }
 
     pub(crate) fn readiness(&self) -> state::Readiness {
-        let generating = self.workspace.commit.generating_message;
+        let generating =
+            self.workspace.commit.generating_message || self.tasks.conflict_ai_worker.is_some();
         let worker = self.tasks.worker.is_some();
         if self.view_is_current() {
             state::Readiness::Current { generating, worker }

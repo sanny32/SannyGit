@@ -59,6 +59,36 @@ impl Dialog {
         self.rebuild_draft_comparison();
     }
 
+    pub fn apply_ai_draft(&mut self, text: String) {
+        if self.draft.is_none() {
+            self.begin_draft(0);
+        }
+        self.draft_undo.clear();
+        self.draft_recovered_spans.clear();
+        self.draft_selection = None;
+        self.draft_navigation_offset = None;
+        self.manual_edit_start = None;
+        self.manual_cursor = None;
+        self.draft = Some(text);
+        self.rebuild_draft_comparison();
+        self.ai_solving = false;
+        self.ai_status = Some("AI draft applied. Review and save when ready.".into());
+        self.change_row = None;
+        self.conflict_navigation_row = None;
+        self.jump_to_row = self
+            .draft_comparison
+            .as_ref()
+            .and_then(|comparison| {
+                comparison
+                    .change_ranges
+                    .iter()
+                    .flatten()
+                    .map(|range| range.start)
+                    .min()
+            })
+            .or(Some(0));
+    }
+
     pub fn draft_text_changed(&mut self) {
         if let (Some(draft), Some(comparison)) = (&self.draft, &self.draft_comparison) {
             let old = &comparison.result;
@@ -80,6 +110,7 @@ impl Dialog {
                 .sum();
             self.rebase_draft_ranges(start..old.len() - suffix, draft.len() - suffix - start);
         }
+        self.ai_status = None;
         self.rebuild_draft_comparison();
     }
 
@@ -99,6 +130,7 @@ impl Dialog {
             side: edit.side,
             previous: previous.to_owned(),
         };
+        self.ai_status = None;
         self.replace_draft_range(edit.original, &edit.replacement);
         self.draft_undo.push(undo);
     }
@@ -106,6 +138,7 @@ impl Dialog {
     pub fn undo_draft_block(&mut self, index: usize) {
         if index < self.draft_undo.len() {
             let undo = self.draft_undo.remove(index);
+            self.ai_status = None;
             self.replace_draft_range(undo.span, &undo.previous);
         }
     }

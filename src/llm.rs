@@ -8,6 +8,7 @@ use std::{
 
 mod client;
 mod config;
+mod conflict;
 mod credentials;
 mod prompt;
 mod usage;
@@ -39,6 +40,7 @@ pub use config::DEFAULT_ENDPOINT;
 pub use config::DEFAULT_MAX_NEW_FILE_CONTENT_BYTES;
 pub use config::PATCH_BYTE_LIMITS;
 pub use config::PROVIDER_PRESETS;
+pub use conflict::{solve_conflict, ConflictSolveResult};
 #[cfg(not(target_os = "macos"))]
 use credentials::credential_entry;
 #[cfg(test)]
@@ -62,6 +64,7 @@ use credentials::with_keychain_fallback;
 use credentials::ProtectedKeychainError;
 pub use prompt::generation_user_content;
 pub use prompt::prepare_patch_for_llm;
+#[cfg(test)]
 use prompt::request_body;
 pub(crate) use prompt::validate_generated_message;
 pub use usage::{

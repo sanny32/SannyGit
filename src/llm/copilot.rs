@@ -21,9 +21,10 @@ use tokio::{
     time::Instant,
 };
 
+#[cfg(test)]
+use super::{generation_user_content, Config};
 use super::{
-    generation_user_content, load_secret, save_secret, token_usage_from_json,
-    validate_generated_message, Config, GenerationResult, COPILOT_KEYRING_USER,
+    load_secret, save_secret, token_usage_from_json, GenerationResult, COPILOT_KEYRING_USER,
 };
 
 const AUTHORIZE_URL: &str = "https://github.com/login/oauth/authorize";
@@ -40,40 +41,43 @@ pub(super) const MODEL: &str = "gpt-4.1";
 const CLIENT_IDENTITY: &str = "copilot/1.0.114";
 const SIGN_IN_AGAIN: &str = "Sign in to GitHub Copilot again in Settings → AI.";
 
-pub async fn generate(
-    config: &Config,
-    patch: &str,
-    branch: Option<&str>,
+pub(super) async fn complete_prompt(
+    instructions: &str,
+    user_content: &str,
     cancel: &AtomicBool,
+    cancelled_error: &str,
+    empty_error: &str,
 ) -> Result<GenerationResult, String> {
     let github_token = access_token().await?;
     if cancel.load(Ordering::Relaxed) {
-        return Err("Commit message generation cancelled".into());
+        return Err(cancelled_error.into());
     }
+    let body = prompt_request_body(instructions, user_content);
     let request = async {
         let session = copilot_session(&github_token).await?;
         if cancel.load(Ordering::Relaxed) {
-            return Err("Commit message generation cancelled".into());
+            return Err(cancelled_error.into());
         }
         let client = api_client()?;
         let response = client
             .post(&session.chat_url)
             .bearer_auth(&session.token)
             .headers(identity_headers(true))
-            .json(&request_body(config, patch, branch))
+            .json(&body)
             .send()
             .await
             .map_err(|error| format!("GitHub Copilot request failed: {}", error.without_url()))?;
-        parse_reply(
+        parse_raw_reply(
             &super::read_api_response(response)
                 .await
                 .map_err(copilot_api_error)?,
+            empty_error,
         )
     };
     let mut request = std::pin::pin!(tokio::time::timeout(Duration::from_secs(60), request));
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err("Commit message generation cancelled".into());
+            return Err(cancelled_error.into());
         }
         if let Ok(result) = tokio::time::timeout(Duration::from_millis(50), &mut request).await {
             return result.unwrap_or_else(|_| Err("GitHub Copilot timed out.".into()));
@@ -183,24 +187,32 @@ fn chat_url(api: Option<String>) -> Result<String, String> {
     Ok(url.into())
 }
 
+#[cfg(test)]
 fn request_body(config: &Config, patch: &str, branch: Option<&str>) -> Value {
+    prompt_request_body(
+        config.instructions.trim(),
+        &generation_user_content(config, patch, branch),
+    )
+}
+
+fn prompt_request_body(instructions: &str, user_content: &str) -> Value {
     json!({
         "model": MODEL,
         "stream": false,
         "messages": [
-            { "role": "system", "content": config.instructions.trim() },
-            { "role": "user", "content": generation_user_content(config, patch, branch) }
+            { "role": "system", "content": instructions },
+            { "role": "user", "content": user_content }
         ]
     })
 }
 
-fn parse_reply(value: &Value) -> Result<GenerationResult, String> {
+fn parse_raw_reply(value: &Value, empty_error: &str) -> Result<GenerationResult, String> {
     let message = value
         .pointer("/choices/0/message/content")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|message| !message.is_empty())
-        .ok_or("GitHub Copilot returned no commit message.")?;
+        .ok_or(empty_error)?;
     let model = value
         .get("model")
         .and_then(Value::as_str)
@@ -209,7 +221,7 @@ fn parse_reply(value: &Value) -> Result<GenerationResult, String> {
         .map(str::to_owned)
         .or_else(|| Some(MODEL.to_owned()));
     Ok(GenerationResult {
-        message: validate_generated_message(message)?,
+        message: message.to_owned(),
         usage: value.get("usage").and_then(token_usage_from_json),
         model,
     })

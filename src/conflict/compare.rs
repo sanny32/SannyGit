@@ -1,7 +1,8 @@
 //! conflict compare implementation.
 mod alignment;
 
-use self::alignment::{matching_lines, numbered_lines, SideAlignment};
+use self::alignment::SideAlignment;
+pub(super) use self::alignment::{matching_lines, numbered_lines};
 use super::*;
 impl Review {
     pub fn blocks(&self) -> &[Conflict] {
@@ -109,6 +110,7 @@ pub(super) fn project_conflicts(
             projected.push(Conflict {
                 span,
                 ours: conflict.ours.clone(),
+                base: conflict.base.clone(),
                 theirs: conflict.theirs.clone(),
             });
         }

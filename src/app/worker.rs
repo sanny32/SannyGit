@@ -363,24 +363,7 @@ impl SannyGitApp {
             } => {
                 self.workspace.commit.generating_message = false;
                 self.workspace.commit.generation_cancel = None;
-                let current = match repository.as_deref() {
-                    Some(path) => self.settings.repository_llm_configs.get_mut(path),
-                    None => Some(&mut self.settings.llm_config),
-                };
-                if let Some(current) = current {
-                    // Keep an unlocked key for this session, including after network
-                    // errors. Never overwrite a newer key or a different endpoint.
-                    if current.endpoint == config.endpoint
-                        && current.store_api_key
-                        && current.api_key.is_empty()
-                        && !config.api_key.is_empty()
-                    {
-                        current.api_key = config.api_key.clone();
-                        if current.model.trim().is_empty() {
-                            current.model = config.model.clone();
-                        }
-                    }
-                }
+                self.cache_unlocked_llm_key(&config, repository.as_deref());
                 match result {
                     Ok(generation) => {
                         let mut event = self.timed_event(
