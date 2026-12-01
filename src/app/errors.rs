@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 #[derive(Default)]
 pub struct ErrorDialogs {
     pub pending: VecDeque<String>,
+    pub(crate) switch_details_open: bool,
     observed: BTreeMap<String, String>,
 }
 
@@ -123,6 +124,7 @@ impl SannyGitApp {
 
     pub fn dismiss_error(&mut self) {
         if let Some(error) = self.workspace.error_dialogs.pending.pop_front() {
+            self.workspace.error_dialogs.switch_details_open = false;
             if self.workspace.error.as_ref() == Some(&error) {
                 self.workspace.error = None;
                 self.workspace.error_dialogs.observed.remove("application");

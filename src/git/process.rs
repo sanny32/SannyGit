@@ -358,7 +358,10 @@ pub(super) fn execute(
 }
 
 pub(super) fn command_error(operation: &str) -> String {
-    // Do not parse localized diagnostics or echo private URLs and hook output.
+    // Provide a generic summary for commands without a recognized failure.
+    if operation == "switch" {
+        return "Git switch failed. Open Git details for more information if available.".into();
+    }
     let reason = if operation == "commit" {
         "Check your Git identity, signing configuration and commit hooks. Refresh before retrying."
     } else if matches!(operation, "merge" | "cherry-pick" | "revert" | "rebase") {
@@ -377,8 +380,6 @@ pub(super) fn command_error(operation: &str) -> String {
         "Check Git config file permissions and configuration syntax."
     } else if operation == "apply" {
         "Check whether the selected patch still applies and whether the index or working-tree files changed. Refresh before retrying."
-    } else if operation == "switch" {
-        "Check for a branch used by another worktree, an in-progress Git operation, file conflicts or repository permissions. Refresh before retrying."
     } else if operation == "branch" {
         "Check the branch name, existing refs, ref locks and repository permissions. Refresh before retrying."
     } else if matches!(operation, "add" | "restore" | "update-index") {

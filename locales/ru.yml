@@ -300,6 +300,17 @@ Generation stops if the diff is larger. Each new file sends at most 64 KiB.: 'Г
 Git: Git
 'Git Email:': 'Email Git:'
 Git details: 'Сведения Git'
+"Copy details": "Копировать сведения"
+"Switching branches would overwrite local changes. Commit or stash them, then try again.": "Переключение перезапишет локальные изменения. Сделайте коммит или сохраните изменения в stash и повторите попытку."
+"Switching branches would overwrite untracked files. Move them out of the way, then try again.": "Переключение перезапишет неотслеживаемые файлы. Переместите их и повторите попытку."
+"This branch is checked out in another worktree. Open that worktree to use it.": "Эта ветка уже открыта в другом рабочем дереве. Откройте это дерево, чтобы работать с веткой."
+"A Git operation is in progress. Finish or abort it before switching branches.": "Выполняется операция Git. Завершите или отмените её перед переключением ветки."
+"Resolve the remaining conflicts before switching branches.": "Разрешите оставшиеся конфликты перед переключением ветки."
+"The selected reference no longer resolves. Refresh and select a branch or commit.": "Выбранная ссылка недоступна. Обновите репозиторий и выберите ветку или коммит."
+"The Git index is locked. Wait for the other Git operation to finish, then try again.": "Индекс Git заблокирован. Дождитесь завершения другой операции Git и повторите попытку."
+"Git cannot write to the index. Check permissions for the repository’s Git directory.": "Git не может записать индекс. Проверьте права доступа к каталогу Git этого репозитория."
+"Git cannot update the index because the drive is full. Free some space, then try again.": "Git не может обновить индекс: на диске нет места. Освободите место и повторите попытку."
+"Git switch failed. Open Git details for more information if available.": "Не удалось переключить ветку. Если доступны сведения Git, разверните их для диагностики."
 Git executable: 'Исполняемый файл Git'
 ? Git will attempt to restore the working tree and index to their state before the merge. Conflict resolutions and changes made during the merge may be lost.
 : 'Git попытается восстановить рабочую копию и индекс до состояния перед слиянием. Разрешения конфликтов и изменения, сделанные во время слияния, могут быть потеряны.'

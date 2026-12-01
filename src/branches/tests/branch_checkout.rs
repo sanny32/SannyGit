@@ -69,7 +69,11 @@ fn refuses_switch_that_would_overwrite_untracked_file() {
     switch(&SYSTEM_GIT, &repo.0, "refs/heads/main").unwrap();
 
     repo.write("collision", "untracked\n");
-    assert!(switch(&SYSTEM_GIT, &repo.0, "refs/heads/other").is_err());
+    let error = switch(&SYSTEM_GIT, &repo.0, "refs/heads/other").unwrap_err();
+    assert!(
+        error.starts_with("Switching branches would overwrite untracked files."),
+        "{error}"
+    );
     assert_eq!(git::load(&SYSTEM_GIT, &repo.0).unwrap().branch, "main");
     assert_eq!(
         std::fs::read_to_string(repo.0.join("collision")).unwrap(),

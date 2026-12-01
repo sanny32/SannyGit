@@ -1,8 +1,11 @@
 //! Bounded display diagnostics. Raw command arguments, stdin and failed stdout
-//! never enter an error; hook-capable operations also withhold their stderr.
+//! never enter an error; stderr is exposed only for selected operations.
 use std::fmt;
 
 pub(crate) mod recovery;
+mod switch;
+
+pub(crate) const SWITCH_DETAILS_SEPARATOR: &str = "\n\nGit switch diagnostic:\n";
 
 const DISPLAY_LIMIT: usize = 4_096;
 
@@ -43,6 +46,7 @@ impl CommandError {
     }
 
     pub fn exited(operation: &'static str, code: Option<i32>, stderr: &[u8]) -> Self {
+        let mut reason = None;
         let diagnostic = if stderr.is_empty() {
             String::new()
         } else if stderr.len() > super::OUTPUT_LIMIT {
@@ -63,12 +67,22 @@ impl CommandError {
                 | "rev-parse"
                 | "show"
                 | "status"
+                | "switch"
                 | "symbolic-ref"
         ) {
             HIDDEN_OPERATION_OUTPUT.into()
         } else {
             match decode_stderr(stderr) {
-                Some(text) => redact(&text),
+                Some(text) => {
+                    if operation == "switch" {
+                        reason = switch::reason(&text);
+                    }
+                    if reason.is_some() {
+                        String::new()
+                    } else {
+                        redact(&text)
+                    }
+                }
                 None => "[Non-UTF-8 Git diagnostic hidden]".into(),
             }
         };
@@ -76,14 +90,13 @@ impl CommandError {
             kind: FailureKind::Exit,
             exit_code: code,
             operation,
-            message: super::command_error(operation),
+            message: reason.map_or_else(|| super::command_error(operation), str::to_owned),
             diagnostic,
         }
     }
     pub(crate) fn log_diagnostic(&self) -> Option<String> {
-        // Git add may relay stderr from external clean filters. Keep its
-        // diagnostic available in the dialog without persisting it in logs.
-        if self.operation == "add" || self.diagnostic.is_empty() {
+        // These commands may relay stderr from external filters or hooks.
+        if matches!(self.operation, "add" | "switch") || self.diagnostic.is_empty() {
             None
         } else {
             Some(single_line_bounded(&self.diagnostic))
@@ -112,7 +125,12 @@ impl fmt::Display for CommandError {
             )?;
         }
         if !self.diagnostic.is_empty() {
-            write!(f, "\n\nGit diagnostic:\n{}", self.diagnostic)?;
+            let separator = if self.operation == "switch" {
+                SWITCH_DETAILS_SEPARATOR
+            } else {
+                "\n\nGit diagnostic:\n"
+            };
+            write!(f, "{separator}{}", self.diagnostic)?;
         }
         Ok(())
     }
@@ -266,6 +284,9 @@ const HIDDEN_OPERATION_OUTPUT: &str =
     "[Operation output hidden: it may contain hook output or credentials]";
 
 pub(crate) fn redact_for_log(text: &str) -> String {
+    let text = text
+        .split_once(SWITCH_DETAILS_SEPARATOR)
+        .map_or(text, |(summary, _)| summary);
     if text == HIDDEN_OPERATION_OUTPUT {
         return HIDDEN_OPERATION_OUTPUT.into();
     }
@@ -445,47 +466,6 @@ fn decode_windows_code_page(code_page: u32, bytes: &[u8]) -> Option<String> {
         .filter(|&n| n > 0 && n <= wide.len())?;
     wide.truncate(written_len);
     String::from_utf16(&wide).ok()
-}
-
-/// Extract the repository path from a Git `detected dubious ownership` error.
-pub(crate) fn dubious_ownership_directory(error: &str) -> Option<String> {
-    let details = error
-        .split_once("\n\nGit diagnostic:\n")
-        .map_or(error, |(_, details)| details);
-    let candidate = details
-        .lines()
-        .find_map(|line| {
-            let (_, rest) = line.split_once("detected dubious ownership in repository at '")?;
-            rest.strip_suffix('\'').map(str::to_owned)
-        })
-        .or_else(|| {
-            // The suggested `git config` command stays untranslated across Git locales.
-            details.lines().find_map(|line| {
-                let raw = line
-                    .trim()
-                    .strip_prefix("git config --global --add safe.directory ")?
-                    .trim();
-                Some(unquote_shell_path(raw))
-            })
-        })?;
-    if candidate.is_empty()
-        || candidate == "*"
-        || candidate.len() > 4096
-        || candidate.chars().any(char::is_control)
-    {
-        return None;
-    }
-    Some(candidate)
-}
-
-fn unquote_shell_path(raw: &str) -> String {
-    if let Some(inner) = raw.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
-        inner.replace("'\\''", "'")
-    } else if let Some(inner) = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
-        inner.to_owned()
-    } else {
-        raw.to_owned()
-    }
 }
 
 #[cfg(test)]

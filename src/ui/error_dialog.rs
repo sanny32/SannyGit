@@ -5,7 +5,10 @@ use super::controls::{
     tooltips::TooltipResponse,
 };
 use crate::app::SannyGitApp;
-use crate::git::diagnostics::recovery::{self, Recovery};
+use crate::git::diagnostics::{
+    recovery::{self, Recovery},
+    SWITCH_DETAILS_SEPARATOR,
+};
 use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Ui};
 
 /// Show errors above every other dialog in the active viewport.
@@ -15,13 +18,22 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let Some(error) = app.workspace.error_dialogs.pending.front().cloned() else {
         return;
     };
-    let (summary, details) = error
-        .split_once("\n\nGit diagnostic:\n")
+    let switch_details = error.split_once(SWITCH_DETAILS_SEPARATOR);
+    let (summary, details) = switch_details
+        .or_else(|| error.split_once("\n\nGit diagnostic:\n"))
         .map_or((error.as_str(), None), |(summary, details)| {
             (summary, Some(details.trim_end()))
         });
-    let recovery = recovery::for_error(&error);
+    let recovery = switch_details
+        .is_none()
+        .then(|| recovery::for_error(&error))
+        .flatten();
+    let summary = match summary.split_once('\n') {
+        Some((first, rest)) => format!("{}\n{rest}", crate::i18n::tr_msg(first)),
+        None => crate::i18n::tr_msg(summary),
+    };
     let busy = app.busy();
+    let details_open = &mut app.workspace.error_dialogs.switch_details_open;
     let mut dismiss = false;
     let mut trust = None;
     dialog_style::DialogScaffold::new("application.error", 460.0)
@@ -38,7 +50,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     .max_height(if details.is_some() { 110.0 } else { 240.0 })
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        ui.add(Label::new(summary).wrap().selectable(true));
+                        ui.add(Label::new(&summary).wrap().selectable(true));
                     });
                 if let Some(recovery) = recovery.as_ref() {
                     ui.add_space(12.0);
@@ -55,23 +67,44 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }
                 if let Some(details) = details {
                     ui.add_space(12.0);
-                    ui.label(crate::i18n::tr_msg("Git details"));
-                    ui.add_space(4.0);
-                    Frame::new()
-                        .fill(palette.header)
-                        .stroke((1.0, palette.border))
-                        .inner_margin(8)
-                        .show(ui, |ui| {
-                            ScrollArea::vertical()
-                                .id_salt("application.error.details")
-                                .min_scrolled_height(200.0)
-                                .max_height(200.0)
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| {
-                                    let text = RichText::new(details).monospace();
-                                    ui.add(Label::new(text).wrap().selectable(true));
-                                });
-                        });
+                    let title = crate::i18n::tr_msg("Git details");
+                    let show_details = |ui: &mut Ui| {
+                        ui.add_space(4.0);
+                        Frame::new()
+                            .fill(palette.header)
+                            .stroke((1.0, palette.border))
+                            .inner_margin(8)
+                            .show(ui, |ui| {
+                                ScrollArea::vertical()
+                                    .id_salt("application.error.details")
+                                    .min_scrolled_height(200.0)
+                                    .max_height(200.0)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        let text = RichText::new(details).monospace();
+                                        ui.add(Label::new(text).wrap().selectable(true));
+                                    });
+                            });
+                    };
+                    if switch_details.is_some() {
+                        let response = super::controls::section_header(title)
+                            .id_salt("application.error.switch_details")
+                            .open(Some(*details_open))
+                            .show(ui, |ui| {
+                                show_details(ui);
+                                ui.add_space(6.0);
+                                if ui.add(dialog_style::button("Copy details")).clicked() {
+                                    ui.ctx().copy_text(details.to_owned());
+                                }
+                            });
+                        if response.header_response.clicked() {
+                            *details_open = !*details_open;
+                            ui.ctx().request_repaint();
+                        }
+                    } else {
+                        ui.label(title);
+                        show_details(ui);
+                    }
                 }
             });
             dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
@@ -104,3 +137,6 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         app.dismiss_error();
     }
 }
+
+#[cfg(test)]
+mod tests;

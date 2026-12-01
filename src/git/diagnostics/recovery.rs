@@ -23,8 +23,49 @@ pub(crate) fn for_error(error: &str) -> Option<Recovery> {
             }
         });
     }
-    let directory = super::dubious_ownership_directory(error)?;
+    let directory = dubious_ownership_directory(error)?;
     // The global exception must name a single absolute directory.
     (Path::new(&directory).is_absolute() && !directory.contains('*'))
         .then_some(Recovery::TrustRepository(directory))
+}
+
+/// Extract the repository path from a Git `detected dubious ownership` error.
+pub(super) fn dubious_ownership_directory(error: &str) -> Option<String> {
+    let details = error
+        .split_once("\n\nGit diagnostic:\n")
+        .map_or(error, |(_, details)| details);
+    let candidate = details
+        .lines()
+        .find_map(|line| {
+            let (_, rest) = line.split_once("detected dubious ownership in repository at '")?;
+            rest.strip_suffix('\'').map(str::to_owned)
+        })
+        .or_else(|| {
+            // The suggested `git config` command stays untranslated across Git locales.
+            details.lines().find_map(|line| {
+                let raw = line
+                    .trim()
+                    .strip_prefix("git config --global --add safe.directory ")?
+                    .trim();
+                Some(unquote_shell_path(raw))
+            })
+        })?;
+    if candidate.is_empty()
+        || candidate == "*"
+        || candidate.len() > 4096
+        || candidate.chars().any(char::is_control)
+    {
+        return None;
+    }
+    Some(candidate)
+}
+
+fn unquote_shell_path(raw: &str) -> String {
+    if let Some(inner) = raw.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+        inner.replace("'\\''", "'")
+    } else if let Some(inner) = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        inner.to_owned()
+    } else {
+        raw.to_owned()
+    }
 }

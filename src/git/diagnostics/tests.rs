@@ -1,3 +1,4 @@
+use super::recovery::dubious_ownership_directory;
 use super::*;
 
 #[test]
@@ -104,7 +105,6 @@ fn hook_network_and_unknown_operations_never_display_unlabelled_output() {
     for operation in [
         "commit",
         "stash",
-        "switch",
         "checkout",
         "branch",
         "tag",
@@ -293,4 +293,47 @@ fn dubious_ownership_directory_extracts_paths_and_rejects_wildcards() {
         dubious_ownership_directory("fatal: not a git repository"),
         None
     );
+}
+
+#[test]
+fn switch_recognizes_common_failures_without_echoing_stderr() {
+    for (stderr, expected) in [
+        (
+            "error: Your local changes to the following files would be overwritten by checkout:\n\tnotes.md\nAborting",
+            "Switching branches would overwrite local changes.",
+        ),
+        (
+            "fatal: 'topic' is already used by worktree at '/other'",
+            "This branch is checked out in another worktree.",
+        ),
+        (
+            "fatal: cannot switch branch while rebasing",
+            "A Git operation is in progress.",
+        ),
+        (
+            "fatal: Unable to create '/repo/.git/index.lock': File exists.",
+            "The Git index is locked.",
+        ),
+    ] {
+        let error = CommandError::exited("switch", Some(1), stderr.as_bytes());
+        let shown = error.to_string();
+        assert!(shown.starts_with(expected), "{shown}");
+        assert!(!shown.contains(SWITCH_DETAILS_SEPARATOR));
+        assert!(error.log_diagnostic().is_none());
+    }
+}
+
+#[test]
+fn switch_fallback_is_sanitized_and_excluded_from_logs() {
+    let stderr = b"fatal: external helper failed at https://alice:hunter2@example.invalid";
+    let error = CommandError::exited("switch", Some(1), stderr);
+    let shown = error.to_string();
+    let (_, details) = shown.split_once(SWITCH_DETAILS_SEPARATOR).unwrap();
+    assert_eq!(details, "fatal: external helper failed at [URL hidden]");
+    assert!(error.log_diagnostic().is_none());
+    assert!(!redact_for_log(&shown).contains("external helper"));
+
+    let error = CommandError::exited("switch", Some(1), b"Authorization: Bearer private-value");
+    assert!(!error.to_string().contains("private-value"));
+    assert!(error.log_diagnostic().is_none());
 }

@@ -40,8 +40,8 @@ pub(super) fn execute_command(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if matches!(mode, CommandMode::SyncPush | CommandMode::Progress(_)) {
-        // Porcelain rejection summaries and progress counters must be stable across Git locales.
+    if operation == "switch" || matches!(mode, CommandMode::SyncPush | CommandMode::Progress(_)) {
+        // Keep parsed diagnostics and progress stable across Git locales.
         command.env("LC_ALL", "C");
     }
     if let CommandMode::AlternateIndex(index) = mode {
