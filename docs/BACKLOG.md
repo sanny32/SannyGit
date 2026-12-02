@@ -376,6 +376,42 @@ show accurate help when hosting is unsupported.
 
 **Status:** Not started
 
+## UI — Fonts and shortcut glyph rendering
+
+### Modifier and special-key Unicode symbols show as missing glyphs
+
+**Problem:** Shortcut labels use Apple-style modifier characters from egui
+(`format_shortcut`: **⌘**, **⌥**, **⌃**, **⇧**, **⌫**, and related code points).
+The bundled **Source Sans 3** stack in `theme::install_fonts` does not cover these
+glyphs on Windows (and some other viewers), so users see empty “tofu” boxes instead
+of readable shortcuts in the menu bar (`src/ui/toolbar/menu_bar.rs`), popup menus
+(`src/ui/controls/popup_menu.rs`), and **Settings → Keyboard Shortcuts**
+(`src/ui/settings/shortcuts.rs`). `format_shortcut_text` / `space_modifier_symbols`
+in `src/shortcuts.rs` assumes the symbols render. The same issue appears when
+reading `docs/BACKLOG.md` SmartGit parity tables in IDEs without a symbol font
+(screenshot 2026-12-02 — **⌘** / **⌥** missing while **⇧** may still display).
+
+**Goal:** Every shortcut string is legible on Windows, Linux, and macOS, in both
+themes:
+
+- Add an egui font fallback that includes modifier and special-key glyphs (symbol
+  font slice or platform UI font), **or** format shortcuts as plain text per OS
+  (**Ctrl+**, **Alt+**, **Cmd+**, **Del**, **Backspace**) when glyphs are absent.
+- Keep SmartGit-like spacing where symbols work; do not break
+  `parse_shortcut_text` / rebinding in Settings.
+- Verify menu bar, context/popup menus, settings shortcut table, and native menus
+  (macOS) after the change.
+- For **docs only** (optional): prefer **Cmd+** / **Alt+** spellings alongside
+  symbols in long tables so markdown previews stay readable.
+
+**Likely touch points:** `src/theme.rs` (`install_fonts`, `FontFamily` fallback
+order), `src/shortcuts.rs` (`format_shortcut_text`, `space_modifier_symbols`),
+`eframe`/`egui` `Context::format_shortcut`, `src/ui/toolbar/menu_bar.rs`,
+`src/ui/settings/shortcuts.rs`, `assets/fonts/`; visual tests or kittest snapshots
+for shortcut columns.
+
+**Status:** Not started
+
 ## UI — Multi-window (Windows shell)
 
 ### Distinct window titles in Task Manager when several main windows are open
