@@ -281,7 +281,6 @@ Filter loaded commits…: 'Фильтр загруженных коммитов�
 Finish: 'Готово'
 ? First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
 : 'Сначала локальные изменения будут отправлены, затем получены удалённые. Если отправка не удастся из-за удалённых изменений, они будут получены автоматически.'
-Focus a text field; Cut and Copy require selected text: 'Выберите текстовое поле; для вырезания и копирования нужно выделить текст'
 Force Push: 'Отправить принудительно'
 Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.: 'Принудительная отправка (--force-with-lease) перезапишет %{remote}/%{target} (%{oid}).'
 Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.: 'Принудительная отправка (--force-with-lease) перезапишет %{upstream} (%{oid}).'
@@ -844,12 +843,17 @@ branch:
   stop_tracking: Прекратить отслеживание…
   switch: Переключиться
 edit:
-  copy: Копировать
-  cut: Вырезать
-  paste: Вставить
-  redo: Повторить
-  select_all: Выделить всё
-  undo: Отменить
+  clear_output: Очистить вывод
+  configure_toolbar: Настроить панель инструментов…
+  copy_id: Копировать ID
+  copy_message: Копировать сообщение
+  copy_name: Копировать имя
+  copy_path: Копировать путь
+  copy_relative_path: Копировать относительный путь
+  filter_files: Фильтровать файлы
+  select_committable_files: Выбрать файлы для коммита
+  select_directory: Выбрать папку
+  select_repository_root: Выбрать корень репозитория
 help:
   about: О SannyGit
 local:
@@ -930,6 +934,7 @@ select a commit: 'выберите коммит'
 selected remote: 'выбранный удалённый репозиторий'
 shortcut_category:
   branch: Ветка
+  edit: Правка
   help: Справка
   local: Локальные операции
   query: Запрос
@@ -1301,3 +1306,5 @@ URL: URL
 'Branch / State: %{state}': 'Ветка / Состояние: %{state}'
 'Commit: %{commit}': 'Коммит: %{commit}'
 'URL: %{url}': 'URL: %{url}'
+'Filter files…': 'Фильтр файлов…'
+'Clear and close file filter (Esc)': 'Очистить и закрыть фильтр файлов (Esc)'

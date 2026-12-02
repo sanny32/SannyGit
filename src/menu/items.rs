@@ -1,0 +1,241 @@
+use super::{Menu, MenuAction, MenuItem};
+
+const fn action(label_key: &'static str, action: MenuAction) -> MenuItem {
+    MenuItem {
+        label_key,
+        action: Some(action),
+        children: &[],
+        separator: false,
+    }
+}
+
+const fn pending(label_key: &'static str) -> MenuItem {
+    MenuItem {
+        label_key,
+        action: None,
+        children: &[],
+        separator: false,
+    }
+}
+
+const fn separator() -> MenuItem {
+    MenuItem {
+        label_key: "",
+        action: None,
+        children: &[],
+        separator: true,
+    }
+}
+
+const fn submenu(label_key: &'static str, children: &'static [MenuItem]) -> MenuItem {
+    MenuItem {
+        label_key,
+        action: None,
+        children,
+        separator: false,
+    }
+}
+
+pub const MENUS: &[Menu] = &[
+    Menu {
+        title_key: "menu_title.repository",
+        items: &[
+            action("repository.new_window", MenuAction::NewWindow),
+            action("repository.add_or_create", MenuAction::Open),
+            action("repository.add_group", MenuAction::AddGroup),
+            action("repository.clone", MenuAction::Clone),
+            action("repository.search", MenuAction::SearchRepositories),
+            action("repository.close_repository", MenuAction::CloseRepository),
+            separator(),
+            action("repository.add_worktree", MenuAction::AddWorktree),
+            action("repository.remove_worktree", MenuAction::RemoveWorktree),
+            action("repository.prune_worktrees", MenuAction::PruneWorktrees),
+            separator(),
+            action("repository.settings", MenuAction::RepositorySettings),
+            submenu(
+                "menu.edit_git_config",
+                &[
+                    action("menu.repository_config", MenuAction::EditRepositoryConfig),
+                    action("menu.user_config", MenuAction::EditUserConfig),
+                ],
+            ),
+            separator(),
+            action("repository.close", MenuAction::Close),
+            action("repository.exit", MenuAction::Exit),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.edit",
+        items: &[
+            action("edit.filter_files", MenuAction::FilterFiles),
+            separator(),
+            action(
+                "edit.select_committable_files",
+                MenuAction::SelectCommittableFiles,
+            ),
+            action("edit.select_directory", MenuAction::SelectDirectory),
+            action(
+                "edit.select_repository_root",
+                MenuAction::SelectRepositoryRoot,
+            ),
+            separator(),
+            action("edit.copy_name", MenuAction::CopyName),
+            action("edit.copy_path", MenuAction::CopyPath),
+            action("edit.copy_relative_path", MenuAction::CopyRelativePath),
+            separator(),
+            action("edit.copy_message", MenuAction::CopyMessage),
+            action("edit.copy_id", MenuAction::CopyId),
+            separator(),
+            pending("edit.clear_output"),
+            pending("edit.configure_toolbar"),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.view",
+        items: &[action("view.refresh", MenuAction::Refresh)],
+    },
+    Menu {
+        title_key: "menu_title.remote",
+        items: &[
+            action("remote.fetch", MenuAction::Fetch),
+            action("remote.pull", MenuAction::Pull),
+            action("remote.push", MenuAction::Push),
+            action("remote.push_tag", MenuAction::PushTag),
+            separator(),
+            action("remote.manage", MenuAction::ManageRemotes),
+            submenu(
+                "menu.submodule",
+                &[
+                    action("menu.submodule_initialize", MenuAction::SubmoduleInitialize),
+                    action(
+                        "menu.submodule_synchronize",
+                        MenuAction::SubmoduleSynchronize,
+                    ),
+                    action("menu.submodule_reset", MenuAction::SubmoduleReset),
+                    separator(),
+                    action("menu.submodule_add", MenuAction::SubmoduleAdd),
+                    separator(),
+                    action("menu.submodule_deactivate", MenuAction::SubmoduleDeactivate),
+                    action("menu.submodule_deinit", MenuAction::SubmoduleDeinit),
+                    action("menu.submodule_unregister", MenuAction::SubmoduleUnregister),
+                    separator(),
+                    action("repository.submodules", MenuAction::Submodules),
+                ],
+            ),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.local",
+        items: &[
+            action("local.stage", MenuAction::Stage),
+            action("local.unstage", MenuAction::Unstage),
+            action("local.commit", MenuAction::Commit),
+            separator(),
+            submenu(
+                "menu.lfs",
+                &[
+                    action("menu.lfs_install", MenuAction::LfsInstall),
+                    action("menu.lfs_track", MenuAction::LfsTrack),
+                    separator(),
+                    action("menu.lfs_lock", MenuAction::LfsLock),
+                    action("menu.lfs_unlock", MenuAction::LfsUnlock),
+                    separator(),
+                    action("menu.lfs_prune", MenuAction::LfsPrune),
+                ],
+            ),
+            separator(),
+            action("local.discard", MenuAction::Discard),
+            action("local.stashes", MenuAction::Stashes),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.branch",
+        items: &[
+            submenu(
+                "menu.git_flow",
+                &[
+                    action("branch.git_flow", MenuAction::GitFlow),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_feature",
+                        MenuAction::GitFlowStartFeature,
+                    ),
+                    action(
+                        "branch.git_flow_integrate_develop",
+                        MenuAction::GitFlowIntegrateDevelop,
+                    ),
+                    action(
+                        "branch.git_flow_finish_feature",
+                        MenuAction::GitFlowFinishFeature,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_hotfix",
+                        MenuAction::GitFlowStartHotfix,
+                    ),
+                    action(
+                        "branch.git_flow_finish_hotfix",
+                        MenuAction::GitFlowFinishHotfix,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_release",
+                        MenuAction::GitFlowStartRelease,
+                    ),
+                    action(
+                        "branch.git_flow_finish_release",
+                        MenuAction::GitFlowFinishRelease,
+                    ),
+                    separator(),
+                    action(
+                        "branch.git_flow_start_support",
+                        MenuAction::GitFlowStartSupport,
+                    ),
+                    separator(),
+                    action("branch.git_flow_configure", MenuAction::GitFlowConfigure),
+                ],
+            ),
+            separator(),
+            action("branch.create", MenuAction::CreateBranch),
+            action("branch.switch", MenuAction::SwitchBranch),
+            action("branch.rename", MenuAction::RenameBranch),
+            action("branch.delete", MenuAction::DeleteBranch),
+            action("branch.merge_picker", MenuAction::Merge),
+            action("branch.rebase_picker", MenuAction::Rebase),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.query",
+        items: &[
+            action("query.reload_history", MenuAction::ReloadHistory),
+            pending("menu.blame"),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.tools",
+        items: &[
+            action("tools.preferences", MenuAction::Preferences),
+            separator(),
+            action("tools.light_theme", MenuAction::LightTheme),
+            action("tools.dark_theme", MenuAction::DarkTheme),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.review",
+        items: &[pending("menu.review")],
+    },
+    Menu {
+        title_key: "menu_title.window",
+        items: &[
+            action("repository.new_window", MenuAction::NewWindow),
+            separator(),
+            action("window.maximize", MenuAction::MaximizeWindow),
+            action("window.minimize", MenuAction::MinimizeWindow),
+            action("window.full_screen", MenuAction::FullScreen),
+        ],
+    },
+    Menu {
+        title_key: "menu_title.help",
+        items: &[action("help.about", MenuAction::About)],
+    },
+];

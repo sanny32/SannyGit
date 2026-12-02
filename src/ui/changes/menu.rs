@@ -238,45 +238,12 @@ pub(super) fn file_context_menu(
         ),
         E::Separator,
     ]);
-    let selected = app.selected_change_indices();
     for (label, text) in [
-        (
-            "Copy Name",
-            Some(
-                selected
-                    .iter()
-                    .map(|&index| {
-                        let path = &app.workspace.changes[index].path;
-                        path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned()
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ),
-        ),
-        (
-            "Copy Path",
-            repository.map(|repository| {
-                selected
-                    .iter()
-                    .map(|&index| {
-                        std::path::Path::new(&repository.path)
-                            .join(&app.workspace.changes[index].path)
-                            .to_string_lossy()
-                            .into_owned()
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }),
-        ),
+        ("Copy Name", app.selected_change_names_text()),
+        ("Copy Path", app.selected_change_paths_text()),
         (
             "Copy Relative Path",
-            Some(
-                selected
-                    .iter()
-                    .map(|&index| app.workspace.changes[index].path.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ),
+            app.selected_change_relative_paths_text(),
         ),
     ] {
         entries.push(E::item(
@@ -328,20 +295,8 @@ pub(super) fn apply_file_action(
         FileAction::LfsLock => app.lock_selected_lfs_files(),
         FileAction::LfsUnlock => app.unlock_selected_lfs_files(),
         FileAction::LfsPrune => app.open_lfs_prune_dialog(),
-        FileAction::SelectDirectory | FileAction::SelectRepository => {
-            let change = &app.workspace.changes[index];
-            let directory = Path::new(&change.path).parent();
-            app.workspace.selection.anchor = Some(change.path.clone());
-            app.workspace.selection.paths = visible
-                .iter()
-                .map(|&index| &app.workspace.changes[index].path)
-                .filter(|path| {
-                    matches!(action, FileAction::SelectRepository)
-                        || directory.is_some_and(|dir| Path::new(path).starts_with(dir))
-                })
-                .cloned()
-                .collect();
-        }
+        FileAction::SelectDirectory => app.select_directory_for(index, visible),
+        FileAction::SelectRepository => app.select_repository_root_in(Some(index), visible),
         FileAction::Copy(text) => ui.ctx().copy_text(text),
         FileAction::Stage => app.set_selected_staged(true),
         FileAction::Unstage => app.set_selected_staged(false),

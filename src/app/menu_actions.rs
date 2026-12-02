@@ -103,6 +103,26 @@ impl SannyGitApp {
             | MenuAction::Close
             | MenuAction::Exit
             | MenuAction::About => true,
+            MenuAction::FilterFiles => {
+                self.repository_list
+                    .repositories
+                    .get(self.repository_list.selected_repository)
+                    .is_some()
+                    || !self.workspace.changes.is_empty()
+            }
+            MenuAction::SelectCommittableFiles => {
+                !self.visible_committable_change_indices().is_empty()
+            }
+            MenuAction::SelectDirectory => self.can_select_directory(),
+            MenuAction::SelectRepositoryRoot => !self.visible_change_indices().is_empty(),
+            MenuAction::CopyName | MenuAction::CopyRelativePath => {
+                !self.selected_change_indices().is_empty()
+            }
+            MenuAction::CopyPath => self.selected_change_paths_text().is_some(),
+            MenuAction::CopyMessage => self.selected_history_commit().is_some(),
+            MenuAction::CopyId => self
+                .selected_history_commit()
+                .is_some_and(|commit| !commit.hash.is_empty()),
             MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),
             MenuAction::Unstage => self.selected_staging_allowed(false),
@@ -238,6 +258,61 @@ impl SannyGitApp {
                 self.run_repository_job(RepositoryJob::EditConfig { global: true })
             }
             MenuAction::Open => self.repository_list.open_dialog = true,
+            MenuAction::FilterFiles => {
+                self.workspace.file_filter_open = true;
+                let id = super::file_selection::changes_filter_id();
+                context.memory_mut(|memory| memory.request_focus(id));
+                let len = self.workspace.file_filter.chars().count();
+                if len > 0 {
+                    if let Some(mut state) =
+                        eframe::egui::text_edit::TextEditState::load(context, id)
+                    {
+                        state
+                            .cursor
+                            .set_char_range(Some(eframe::egui::text::CCursorRange::two(
+                                eframe::egui::text::CCursor::new(0),
+                                eframe::egui::text::CCursor::new(len),
+                            )));
+                        state.store(context, id);
+                    }
+                }
+            }
+            MenuAction::SelectCommittableFiles => self.select_committable_files(),
+            MenuAction::SelectDirectory => {
+                if let Some(index) = self.active_selected_change_index() {
+                    let visible = self.visible_change_indices();
+                    self.select_directory_for(index, &visible);
+                }
+            }
+            MenuAction::SelectRepositoryRoot => {
+                let visible = self.visible_change_indices();
+                self.select_repository_root_in(self.active_selected_change_index(), &visible);
+            }
+            MenuAction::CopyName => {
+                if let Some(text) = self.selected_change_names_text() {
+                    context.copy_text(text);
+                }
+            }
+            MenuAction::CopyPath => {
+                if let Some(text) = self.selected_change_paths_text() {
+                    context.copy_text(text);
+                }
+            }
+            MenuAction::CopyRelativePath => {
+                if let Some(text) = self.selected_change_relative_paths_text() {
+                    context.copy_text(text);
+                }
+            }
+            MenuAction::CopyMessage => {
+                if let Some(commit) = self.selected_history_commit() {
+                    super::copy_to_clipboard(context, commit.message.clone());
+                }
+            }
+            MenuAction::CopyId => {
+                if let Some(commit) = self.selected_history_commit() {
+                    context.copy_text(commit.hash.clone());
+                }
+            }
             MenuAction::Refresh => self.refresh(),
             MenuAction::Stage => self.set_selected_staged(true),
             MenuAction::Unstage => self.set_selected_staged(false),

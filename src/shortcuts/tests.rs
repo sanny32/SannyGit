@@ -100,6 +100,15 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         EditRepositoryConfig,
         EditUserConfig,
         Open,
+        FilterFiles,
+        SelectCommittableFiles,
+        SelectDirectory,
+        SelectRepositoryRoot,
+        CopyName,
+        CopyPath,
+        CopyRelativePath,
+        CopyMessage,
+        CopyId,
         Refresh,
         Fetch,
         Pull,
@@ -152,10 +161,77 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
     assert!(bindings.effective("repository.add_group").is_none());
     assert!(bindings.effective("local.discard").is_none());
     assert!(bindings.effective("branch.fast_forward").is_none());
+    assert!(bindings.effective("edit.select_directory").is_none());
+    assert!(bindings.effective("edit.copy_name").is_none());
     let mut bindings = bindings;
     let shortcut = KeyboardShortcut::new(Modifiers::CTRL, Key::J);
     bindings.assign("local.discard", Some(shortcut));
     assert_eq!(bindings.menu_action(Discard), Some(shortcut));
+}
+
+#[test]
+fn smartgit_defaults_match_edit_menu_actions_and_round_trip_insert() {
+    let bindings = ShortcutBindings::default();
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert_eq!(
+            bindings.menu_action(FilterFiles),
+            Some(KeyboardShortcut::new(Modifiers::CTRL, Key::F))
+        );
+        assert_eq!(
+            bindings.menu_action(SelectCommittableFiles),
+            Some(KeyboardShortcut::new(
+                Modifiers::CTRL.plus(Modifiers::SHIFT),
+                Key::A
+            ))
+        );
+        assert_eq!(
+            bindings.menu_action(CopyPath),
+            Some(KeyboardShortcut::new(Modifiers::ALT, Key::Insert))
+        );
+        assert_eq!(
+            bindings.menu_action(CopyRelativePath),
+            Some(KeyboardShortcut::new(
+                Modifiers::ALT.plus(Modifiers::SHIFT),
+                Key::Insert
+            ))
+        );
+    }
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!(
+            bindings.menu_action(FilterFiles),
+            Some(KeyboardShortcut::new(Modifiers::COMMAND, Key::F))
+        );
+        assert_eq!(
+            bindings.menu_action(SelectCommittableFiles),
+            Some(KeyboardShortcut::new(
+                Modifiers::ALT.plus(Modifiers::COMMAND),
+                Key::A
+            ))
+        );
+        assert_eq!(
+            bindings.menu_action(CopyPath),
+            Some(KeyboardShortcut::new(
+                Modifiers::CTRL.plus(Modifiers::COMMAND),
+                Key::C
+            ))
+        );
+        assert_eq!(
+            bindings.menu_action(CopyRelativePath),
+            Some(KeyboardShortcut::new(
+                Modifiers::SHIFT.plus(Modifiers::COMMAND),
+                Key::C
+            ))
+        );
+    }
+    for shortcut in [
+        KeyboardShortcut::new(Modifiers::ALT, Key::Insert),
+        KeyboardShortcut::new(Modifiers::CTRL, Key::Backspace),
+    ] {
+        let stored = StoredShortcut::from_egui(shortcut);
+        assert_eq!(stored.to_egui(), Some(shortcut));
+    }
 }
 
 #[test]

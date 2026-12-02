@@ -57,47 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### Edit menu matches SmartGit (selection, copy, filter, toolbar)
-
-**Problem:** The **Edit** menu is only standard text-editing commands (Undo, Redo,
-Cut, Copy, Paste, Select All) via `EditAction` in `src/menu.rs`. SmartGit’s
-**Edit** menu is repository-centric: filter and selection in the files list,
-path copy actions, journal copy when relevant, clear output, and **Configure
-Toolbar…**, with accelerators such as **Ctrl+F** / **⌘F**, **Ctrl+Shift+A** /
-**⌥⌘A**, **Alt+Ins** / **⌃⌘C** and **Alt+Shift+Ins** / **⇧⌘C** (copy path /
-relative path), **Ctrl+Backspace** / **⌘⌫** (clear output), and **Ctrl+,** /
-**⌘,** (preferences; SmartGit places this under **Edit**, not **Tools**). The same
-commands already exist partly in the
-changes list context menu (`src/ui/changes/menu.rs`) but are not in the menu bar,
-and items like **Filter Files**, **Select Committable Files**, **Clear Output**,
-and **Configure Toolbar** are missing.
-
-**Goal:** Replace or extend the top-level **Edit** menu to mirror SmartGit’s
-structure and grouping:
-
-1. **Filter Files** — focus/filter the working-tree file list (**Ctrl+F** / **⌘F**).
-2. **Select Committable Files**, **Select Directory**, **Select Repository Root**
-   — same behavior as the changes context menu; disable when nothing applies.
-3. **Copy Name**, **Copy Path**, **Copy Relative Path** — selection-based copy;
-   **Copy Message**, **Copy ID** when history/journal selection is active.
-4. **Clear Output** — clear the relevant output/console pane when present.
-5. **Configure Toolbar…** — open toolbar customization (or stub with “not yet” only
-   if the feature is separately backloged).
-
-Wire shortcuts through `src/shortcuts/catalog.rs`, enable/disable via
-`menu_action_enabled` (and native `update_enabled` on macOS). Keep standard
-**Undo/Cut/Copy/Paste** available where platform conventions require (e.g. macOS
-text fields / Services), without duplicating SmartGit’s Edit layout.
-
-**Likely touch points:** `src/menu.rs` (`menu_title.edit`, new `MenuAction`
-variants), `src/app/menu_actions.rs`, `src/ui/changes/menu.rs` (reuse
-`FileAction` / selection helpers), `src/ui/changes/header.rs` (filter focus),
-`src/native_menu.rs`, `src/ui/toolbar.rs` (`menu_items` on non-macOS),
-`src/shortcuts/catalog.rs`, `locales/*.yml`; menu parity tests like
-`src/ui/changes/tests.rs`.
-
-**Status:** Not started
-
 ### View menu matches SmartGit (navigation, toolbar, file visibility)
 
 **Problem:** The **View** menu has only **Refresh** (`MenuAction::Refresh`; **F5**

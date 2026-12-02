@@ -1,4 +1,6 @@
+mod edit;
 mod index;
+pub(crate) use self::edit::changes_filter_id;
 use super::{SannyGitApp, WorkerResult};
 use crate::app::operation::OperationKind;
 use crate::{git, models::ChangeKind};

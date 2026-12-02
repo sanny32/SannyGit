@@ -102,8 +102,6 @@ fn settings_viewport(
         None => builder,
     };
     ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
-        #[cfg(target_os = "macos")]
-        ui.input_mut(|input| input.events.append(&mut app.pending_native_edit_events));
         if escape_pressed(ui.ctx(), app) || ui.input(|input| input.viewport().close_requested()) {
             // The backend clears this viewport after the callback. Paint the
             // theme color, but leave the window up so the owner is not uncovered

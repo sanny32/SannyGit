@@ -13,8 +13,33 @@ pub fn catalog() -> &'static [ShortcutCommand] {
     const CTRL_SHIFT: Modifiers = Modifiers::CTRL.plus(Modifiers::SHIFT);
     const ALT_SHIFT: Modifiers = REMOTE_MODIFIERS.plus(Modifiers::SHIFT);
     const PRIMARY_SHIFT: Modifiers = PRIMARY_MODIFIERS.plus(Modifiers::SHIFT);
+    #[cfg(target_os = "macos")]
+    const EDIT_PRIMARY: Modifiers = Modifiers::COMMAND;
+    #[cfg(not(target_os = "macos"))]
+    const EDIT_PRIMARY: Modifiers = Modifiers::CTRL;
+    #[cfg(target_os = "macos")]
+    const SELECT_COMMITTABLE_MODS: Modifiers = Modifiers::ALT.plus(Modifiers::COMMAND);
+    #[cfg(not(target_os = "macos"))]
+    const SELECT_COMMITTABLE_MODS: Modifiers = CTRL_SHIFT;
+    #[cfg(target_os = "macos")]
+    const COPY_PATH_MODS: Modifiers = Modifiers::CTRL.plus(Modifiers::COMMAND);
+    #[cfg(not(target_os = "macos"))]
+    const COPY_PATH_MODS: Modifiers = Modifiers::ALT;
+    #[cfg(target_os = "macos")]
+    const COPY_PATH_KEY: Key = Key::C;
+    #[cfg(not(target_os = "macos"))]
+    const COPY_PATH_KEY: Key = Key::Insert;
+    #[cfg(target_os = "macos")]
+    const COPY_RELATIVE_PATH_MODS: Modifiers = Modifiers::SHIFT.plus(Modifiers::COMMAND);
+    #[cfg(not(target_os = "macos"))]
+    const COPY_RELATIVE_PATH_MODS: Modifiers = Modifiers::ALT.plus(Modifiers::SHIFT);
+    #[cfg(target_os = "macos")]
+    const COPY_RELATIVE_PATH_KEY: Key = Key::C;
+    #[cfg(not(target_os = "macos"))]
+    const COPY_RELATIVE_PATH_KEY: Key = Key::Insert;
 
     const REPO: &str = "shortcut_category.repository";
+    const EDIT: &str = "shortcut_category.edit";
     const TOOLS: &str = "shortcut_category.tools";
     const HELP: &str = "shortcut_category.help";
     const VIEW: &str = "shortcut_category.view";
@@ -108,6 +133,33 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu_key("repository.settings", REPO, RepositorySettings, ALT, Enter),
         menu_key("repository.close", REPO, Close, CTRL, F4),
         menu_key("repository.exit", REPO, Exit, ALT, X),
+        menu_key("edit.filter_files", EDIT, FilterFiles, EDIT_PRIMARY, F),
+        menu_key(
+            "edit.select_committable_files",
+            EDIT,
+            SelectCommittableFiles,
+            SELECT_COMMITTABLE_MODS,
+            A,
+        ),
+        menu("edit.select_directory", EDIT, SelectDirectory),
+        menu("edit.select_repository_root", EDIT, SelectRepositoryRoot),
+        menu("edit.copy_name", EDIT, CopyName),
+        menu_key(
+            "edit.copy_path",
+            EDIT,
+            CopyPath,
+            COPY_PATH_MODS,
+            COPY_PATH_KEY,
+        ),
+        menu_key(
+            "edit.copy_relative_path",
+            EDIT,
+            CopyRelativePath,
+            COPY_RELATIVE_PATH_MODS,
+            COPY_RELATIVE_PATH_KEY,
+        ),
+        menu("edit.copy_message", EDIT, CopyMessage),
+        menu("edit.copy_id", EDIT, CopyId),
         menu_key("tools.preferences", TOOLS, Preferences, CTRL, Comma),
         menu("tools.light_theme", TOOLS, LightTheme),
         menu("tools.dark_theme", TOOLS, DarkTheme),

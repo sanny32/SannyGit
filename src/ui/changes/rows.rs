@@ -1,4 +1,3 @@
-use super::header::filter_matches;
 use crate::{
     app::SannyGitApp,
     theme::{semibold_family, Palette},
@@ -72,58 +71,6 @@ pub(super) enum ChangeRow {
     File(usize),
 }
 
-pub(super) fn row_visible(app: &SannyGitApp, change: &crate::models::ChangeFile) -> bool {
-    filter_matches(app.workspace.change_filter, change.kind)
-        && scope_matches(app.settings.preferences.changes_scope, change)
-}
-
-fn scope_matches(
-    scope: crate::preferences::ChangesScope,
-    change: &crate::models::ChangeFile,
-) -> bool {
-    match scope {
-        crate::preferences::ChangesScope::All => true,
-        crate::preferences::ChangesScope::Staged => change.staged,
-        crate::preferences::ChangesScope::Unstaged => change.unstaged,
-    }
-}
-
-pub(super) fn sync_visible_selection(app: &mut SannyGitApp) {
-    let previous = app.workspace.selection.active;
-    let visible: Vec<String> = app
-        .workspace
-        .changes
-        .iter()
-        .filter(|change| row_visible(app, change))
-        .map(|change| change.path.clone())
-        .collect();
-    let active_ok = app
-        .workspace
-        .changes
-        .get(app.workspace.selection.active)
-        .is_some_and(|change| visible.iter().any(|path| path == &change.path));
-    app.workspace
-        .selection
-        .paths
-        .retain(|path| visible.iter().any(|item| item == path));
-    if !active_ok {
-        app.workspace.selection.active = app
-            .workspace
-            .changes
-            .iter()
-            .position(|change| {
-                visible.iter().any(|path| path == &change.path)
-                    && (app.workspace.selection.paths.is_empty()
-                        || app.workspace.selection.paths.contains(&change.path))
-            })
-            .unwrap_or(usize::MAX);
-    }
-    app.workspace.selection.anchor = None;
-    if app.workspace.selection.active != previous {
-        app.workspace.diff_line_selection.clear();
-    }
-}
-
 pub(super) fn directory_key(path: &str) -> String {
     match path.rfind('/') {
         Some(index) => path[..index].to_owned(),
@@ -141,7 +88,7 @@ pub(super) fn sync_display_order(ui: &mut Ui, app: &SannyGitApp) -> Vec<String> 
         .workspace
         .changes
         .iter()
-        .filter(|change| row_visible(app, change))
+        .filter(|change| app.change_matches_filter(change))
         .map(|change| change.path.clone())
         .collect();
     let stored: Vec<String> = ui.data_mut(|data| data.get_persisted(order_id).unwrap_or_default());

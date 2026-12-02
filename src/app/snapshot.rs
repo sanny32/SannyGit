@@ -167,6 +167,8 @@ impl SannyGitApp {
         self.workspace.history.commit_details_open = false;
         self.workspace.history.commit_preview_error = None;
         self.workspace.history.journal_filter.clear();
+        self.workspace.file_filter.clear();
+        self.workspace.file_filter_open = false;
     }
 
     pub(super) fn update_merge_message(

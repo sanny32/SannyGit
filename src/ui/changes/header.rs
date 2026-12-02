@@ -1,4 +1,3 @@
-use super::rows::sync_visible_selection;
 use crate::{
     app::{ChangeFilter, SannyGitApp},
     models::ChangeKind,
@@ -9,7 +8,7 @@ use crate::{
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Ui, Vec2};
+use eframe::egui::{Align, Align2, Color32, FontId, Key, Layout, Rect, RichText, Sense, Ui, Vec2};
 
 const FILTER_WIDTH: f32 = 366.0;
 pub(super) const MERGE_BANNER_HEIGHT: f32 = 36.0;
@@ -45,6 +44,60 @@ pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palett
     });
     if let Some(action) = view_action {
         apply_view_action(app, action);
+    }
+}
+
+const FILE_FILTER_BAR_HEIGHT: f32 = 36.0;
+const FILE_FILTER_INPUT_HEIGHT: f32 = 24.0;
+
+pub(super) fn file_filter_bar(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
+    if !app.workspace.file_filter_open && app.workspace.file_filter.is_empty() {
+        return;
+    }
+    let id = crate::app::file_selection::changes_filter_id();
+    let bar_palette = Palette {
+        panel_radius: 0,
+        ..palette
+    };
+    let mut close = false;
+    let mut changed = false;
+    crate::ui::header(ui, FILE_FILTER_BAR_HEIGHT, bar_palette, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().interact_size.y = FILE_FILTER_INPUT_HEIGHT;
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if icons::button(ui, Icon::Close, "Clear and close file filter (Esc)").clicked() {
+                close = true;
+            }
+            let width = ui.available_width().max(80.0);
+            let response = ui.add(
+                crate::ui::controls::singleline(&mut app.workspace.file_filter)
+                    .id(id)
+                    .min_size(Vec2::new(0.0, FILE_FILTER_INPUT_HEIGHT))
+                    .hint_text(crate::i18n::tr_msg("Filter files…"))
+                    .desired_width(width)
+                    .margin(Vec2::new(6.0, 3.0)),
+            );
+            if response.changed() {
+                changed = true;
+            }
+            if (response.has_focus() || response.lost_focus())
+                && ui.input_mut(|input| {
+                    input.consume_key(eframe::egui::Modifiers::NONE, Key::Escape)
+                })
+            {
+                close = true;
+                response.surrender_focus();
+            }
+        });
+    });
+    if close {
+        app.workspace.file_filter.clear();
+        app.workspace.file_filter_open = false;
+        changed = true;
+        ui.ctx().request_repaint();
+    }
+    if changed {
+        app.sync_visible_change_selection();
     }
 }
 
@@ -211,7 +264,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         }
         if response.clicked() {
             app.workspace.change_filter = filter;
-            sync_visible_selection(app);
+            app.sync_visible_change_selection();
         }
     }
 }
@@ -289,7 +342,7 @@ fn apply_view_action(app: &mut SannyGitApp, action: ViewAction) {
         }
         ViewAction::Scope(scope) => {
             app.settings.preferences.changes_scope = scope;
-            sync_visible_selection(app);
+            app.sync_visible_change_selection();
         }
         ViewAction::Ignored => {
             app.set_show_ignored_files(!app.settings.preferences.show_ignored_files)
@@ -324,15 +377,6 @@ fn filter_counts(changes: &[crate::models::ChangeFile]) -> [usize; 5] {
     counts
 }
 
-pub(super) fn filter_matches(filter: ChangeFilter, kind: ChangeKind) -> bool {
-    match filter {
-        ChangeFilter::All => true,
-        ChangeFilter::Modified => kind == ChangeKind::Modified,
-        ChangeFilter::Added => kind == ChangeKind::Added,
-        ChangeFilter::Deleted => kind == ChangeKind::Deleted,
-        ChangeFilter::Conflicted => kind == ChangeKind::Conflicted,
-    }
-}
 pub(super) fn status_color(kind: ChangeKind, palette: Palette) -> Color32 {
     match kind {
         ChangeKind::Added | ChangeKind::Untracked => palette.added_text,

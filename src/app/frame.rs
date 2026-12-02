@@ -93,16 +93,10 @@ impl eframe::App for SannyGitApp {
             .request_repaint_after(std::time::Duration::from_secs(1));
         #[cfg(target_os = "macos")]
         {
-            let (actions, edit_events) = self.native_menu.as_ref().map_or_else(
-                || (Vec::new(), Vec::new()),
-                |menu| (menu.take_actions(), menu.take_edit_events()),
-            );
-            // Settings viewports live outside the main egui viewport on macOS.
-            if self.settings.settings_window.open {
-                self.pending_native_edit_events.extend(edit_events);
-            } else {
-                ui.input_mut(|input| input.events.extend(edit_events));
-            }
+            let actions = self
+                .native_menu
+                .as_ref()
+                .map_or_else(Vec::new, |menu| menu.take_actions());
             for action in actions {
                 self.handle_menu_action(action, ui.ctx());
             }

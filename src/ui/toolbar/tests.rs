@@ -221,98 +221,43 @@ mod caption_tests {
 
 #[cfg(not(target_os = "macos"))]
 mod menu_tests {
-    use super::super::*;
-    use crate::{menu::EditAction, theme::ThemeChoice};
-    use eframe::egui::{self, Context, Event, Id, OutputCommand, RawInput};
-
     #[test]
-    fn edit_menu_preserves_target_selection_and_uses_text_edit_undo_history() {
-        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-            let context = Context::default();
-            theme.apply(&context);
-            let id = Id::unique("edit.menu.test.field");
-            let mut text = "Selected text".to_owned();
-            let mut frame = |action: Option<EditAction>, events: Vec<Event>| {
-                let mut output = context.run_ui(
-                    RawInput {
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        if action.is_none() {
-                            ui.memory_mut(|memory| memory.request_focus(id));
-                        }
-                        remember_edit_target(ui.ctx());
-                        if let Some(action) = action {
-                            // Opening a menu can move focus to its buttons.
-                            ui.memory_mut(|memory| memory.request_focus(Id::unique("menu.button")));
-                            perform_edit(ui.ctx(), action);
-                        }
-                        ui.add(crate::ui::controls::singleline(&mut text).id(id));
-                    },
-                );
-                output.textures_delta.clear();
-                (text.clone(), output)
-            };
-            frame(None, vec![]);
-            frame(Some(EditAction::SelectAll), vec![]);
-            let state = egui::text_edit::TextEditState::load(&context, id).unwrap();
-            assert_eq!(
-                state
-                    .cursor
-                    .char_range()
-                    .unwrap()
-                    .slice_str("Selected text"),
-                "Selected text"
-            );
-            let (value, output) = frame(Some(EditAction::Copy), vec![]);
-            assert_eq!(value, "Selected text");
-            assert!(output.platform_output.commands.iter().any(|command| {
-                matches!(command, OutputCommand::CopyText(text) if text == "Selected text")
-            }));
-            assert_eq!(frame(Some(EditAction::Cut), vec![]).0, "");
-            assert_eq!(frame(Some(EditAction::Undo), vec![]).0, "Selected text");
-            assert_eq!(frame(Some(EditAction::Redo), vec![]).0, "");
-            let (_, output) = frame(Some(EditAction::Paste), vec![]);
-            assert!(output.viewport_output.values().any(|viewport| {
-                viewport
-                    .commands
-                    .iter()
-                    .any(|command| matches!(command, egui::ViewportCommand::RequestPaste))
-            }));
-            assert_eq!(
-                frame(None, vec![Event::Paste("Pasted text".into())]).0,
-                "Pasted text"
-            );
-        }
-    }
+    fn edit_menu_matches_smartgit_structure() {
+        use crate::menu::{MenuAction, MENUS};
 
-    #[test]
-    fn edit_shortcuts_use_os_conventions_and_leave_unimplemented_items_alone() {
-        use egui::{Key, Modifiers};
-        for (key_id, key) in [
-            ("edit.undo", Key::Z),
-            ("edit.cut", Key::X),
-            ("edit.copy", Key::C),
-            ("edit.paste", Key::V),
-            ("edit.select_all", Key::A),
-        ] {
-            let shortcut = EditAction::from_label_key(key_id).unwrap().shortcut();
-            assert_eq!(shortcut.logical_key, key);
-            assert_eq!(shortcut.modifiers, Modifiers::CTRL);
-        }
-        let redo = EditAction::Redo.shortcut();
+        let edit_menu = MENUS
+            .iter()
+            .find(|menu| menu.title_key == "menu_title.edit")
+            .expect("Edit menu must exist");
+        let actions: Vec<_> = edit_menu
+            .items
+            .iter()
+            .filter_map(|item| item.action)
+            .collect();
         assert_eq!(
-            redo.logical_key,
-            if cfg!(windows) { Key::Y } else { Key::Z }
+            actions,
+            vec![
+                MenuAction::FilterFiles,
+                MenuAction::SelectCommittableFiles,
+                MenuAction::SelectDirectory,
+                MenuAction::SelectRepositoryRoot,
+                MenuAction::CopyName,
+                MenuAction::CopyPath,
+                MenuAction::CopyRelativePath,
+                MenuAction::CopyMessage,
+                MenuAction::CopyId,
+            ]
         );
-        assert_eq!(redo.modifiers.shift, !cfg!(windows));
-        assert!(EditAction::from_label_key("Merge…").is_none());
-        let context = Context::default();
-        for action in [EditAction::Cut, EditAction::Paste, EditAction::SelectAll] {
-            perform_edit(&context, action);
-            assert!(context.memory(|memory| memory.focused()).is_none());
-            assert!(context.input(|input| input.events.is_empty()));
-        }
+        let pending_keys: Vec<_> = edit_menu
+            .items
+            .iter()
+            .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
+            .map(|item| item.label_key)
+            .collect();
+        assert_eq!(
+            pending_keys,
+            vec!["edit.clear_output", "edit.configure_toolbar"]
+        );
+        assert!(edit_menu.items.iter().all(|item| item.children.is_empty()));
     }
 }

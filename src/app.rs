@@ -10,7 +10,7 @@ pub mod conflict;
 pub mod diff_actions;
 pub mod discard;
 mod errors;
-mod file_selection;
+pub(crate) mod file_selection;
 mod frame;
 mod history;
 mod llm_actions;
@@ -87,8 +87,6 @@ pub struct SannyGitApp {
     pub tracking: tracking::Monitor,
     #[cfg(target_os = "macos")]
     native_menu: Option<crate::native_menu::NativeMenu>,
-    #[cfg(target_os = "macos")]
-    pub(crate) pending_native_edit_events: Vec<eframe::egui::Event>,
     pub branches: ref_management::BranchState,
     pub(crate) workspace: state::WorkspaceState,
     pub(crate) dialogs: state::DialogsState,
@@ -263,8 +261,6 @@ impl SannyGitApp {
             tracking: tracking::Monitor::default(),
             #[cfg(target_os = "macos")]
             native_menu: None,
-            #[cfg(target_os = "macos")]
-            pending_native_edit_events: Vec::new(),
             branches: Default::default(),
             workspace: state::WorkspaceState::new(),
             dialogs: state::DialogsState::new(),

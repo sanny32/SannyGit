@@ -874,3 +874,217 @@ fn file_context_menu_exposes_external_diff_and_merge_tools() {
         Some(true)
     );
 }
+
+#[test]
+fn edit_filter_files_opens_focuses_filters_and_closes_on_escape() {
+    use crate::menu::MenuAction;
+    use eframe::egui::{Event, Key, Modifiers};
+
+    crate::i18n::activate_english();
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.repository_list.repositories = crate::mock_data::repositories();
+        app.repository_list.selected_repository = 0;
+        app.workspace.changes = crate::mock_data::changes();
+        app.workspace.selection.active = 0;
+
+        let render = |app: &mut SannyGitApp, events: Vec<Event>| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(720.0, 420.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| show(ui, app),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let has_text = |output: &eframe::egui::FullOutput, label: &str| {
+            output.shapes.iter().any(|shape| {
+                matches!(
+                    &shape.shape,
+                    eframe::egui::Shape::Text(text) if text.galley.job.text == label
+                )
+            })
+        };
+
+        let main_path = app.workspace.changes[0].path.clone();
+        let diff_path = app.workspace.changes[2].path.clone();
+
+        let before = render(&mut app, vec![]);
+        assert!(!app.workspace.file_filter_open);
+        assert!(has_text(&before, &main_path));
+        assert!(has_text(&before, &diff_path));
+
+        app.handle_menu_action(MenuAction::FilterFiles, &ctx);
+        assert!(app.workspace.file_filter_open);
+        let _ = render(&mut app, vec![]);
+        let filter_id = crate::app::file_selection::changes_filter_id();
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(filter_id));
+        let filter_rect = ctx
+            .read_response(filter_id)
+            .expect("filter input response must exist")
+            .rect;
+        assert!(
+            filter_rect.top() >= 34.0,
+            "filter input should have top padding below the 30px header, got top={}",
+            filter_rect.top()
+        );
+        assert!(
+            filter_rect.bottom() <= 62.0,
+            "filter input should have bottom padding inside the 36px bar, got bottom={}",
+            filter_rect.bottom()
+        );
+
+        let filtered = render(&mut app, vec![Event::Text("DIFF_VIEW".into())]);
+        assert_eq!(app.workspace.file_filter, "DIFF_VIEW");
+        assert!(has_text(&filtered, &diff_path));
+        assert!(!has_text(&filtered, &main_path));
+        assert_eq!(app.visible_change_indices().len(), 1);
+
+        let closed = render(
+            &mut app,
+            vec![Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        assert!(!app.workspace.file_filter_open);
+        assert!(app.workspace.file_filter.is_empty());
+        assert!(has_text(&closed, &main_path));
+        assert!(has_text(&closed, &diff_path));
+    }
+}
+
+#[test]
+fn edit_menu_selection_and_copy_actions_match_changes_and_journal_state() {
+    use crate::menu::MenuAction;
+    use eframe::egui::OutputCommand;
+
+    let ctx = Context::default();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    for action in [
+        MenuAction::FilterFiles,
+        MenuAction::SelectCommittableFiles,
+        MenuAction::SelectDirectory,
+        MenuAction::SelectRepositoryRoot,
+        MenuAction::CopyName,
+        MenuAction::CopyPath,
+        MenuAction::CopyRelativePath,
+        MenuAction::CopyMessage,
+        MenuAction::CopyId,
+    ] {
+        assert!(
+            !app.menu_action_enabled(action),
+            "{action:?} should be disabled with no repository or selection"
+        );
+    }
+
+    let make_change = |path: &str, kind: ChangeKind| crate::models::ChangeFile {
+        path: path.into(),
+        original_path: None,
+        kind,
+        conflict_status: None,
+        staged: false,
+        unstaged: true,
+        diff: String::new(),
+    };
+    app.workspace.changes = vec![
+        make_change("README.md", ChangeKind::Modified),
+        make_change("src/main.rs", ChangeKind::Modified),
+        make_change("src/ui/menu.rs", ChangeKind::Added),
+        make_change("src/conflict.rs", ChangeKind::Conflicted),
+        make_change("target/ignored.tmp", ChangeKind::Ignored),
+    ];
+    app.workspace.selection.active = 0;
+
+    assert!(app.menu_action_enabled(MenuAction::FilterFiles));
+    assert!(app.menu_action_enabled(MenuAction::SelectCommittableFiles));
+    assert!(!app.menu_action_enabled(MenuAction::SelectDirectory));
+    assert!(app.menu_action_enabled(MenuAction::SelectRepositoryRoot));
+    assert!(app.menu_action_enabled(MenuAction::CopyName));
+    assert!(!app.menu_action_enabled(MenuAction::CopyPath));
+    assert!(app.menu_action_enabled(MenuAction::CopyRelativePath));
+
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    assert!(app.menu_action_enabled(MenuAction::CopyPath));
+
+    app.handle_menu_action(MenuAction::SelectCommittableFiles, &ctx);
+    assert_eq!(app.selected_change_indices(), vec![0, 1, 2]);
+
+    app.workspace.selection.paths.clear();
+    app.workspace.selection.active = 1;
+    assert!(app.menu_action_enabled(MenuAction::SelectDirectory));
+    app.handle_menu_action(MenuAction::SelectDirectory, &ctx);
+    assert_eq!(app.selected_change_indices(), vec![1, 2, 3]);
+
+    app.handle_menu_action(MenuAction::SelectRepositoryRoot, &ctx);
+    assert_eq!(app.selected_change_indices(), vec![0, 1, 2, 3, 4]);
+
+    let run_copy = |app: &mut SannyGitApp, action: MenuAction| {
+        let mut copied = None;
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            app.handle_menu_action(action, ui.ctx());
+        });
+        output.textures_delta.clear();
+        for command in output.platform_output.commands {
+            if let OutputCommand::CopyText(text) = command {
+                copied = Some(text);
+            }
+        }
+        copied
+    };
+
+    app.workspace.selection.paths.clear();
+    app.workspace.selection.active = 2;
+    assert_eq!(
+        run_copy(&mut app, MenuAction::CopyName).as_deref(),
+        Some("menu.rs")
+    );
+    assert_eq!(
+        run_copy(&mut app, MenuAction::CopyRelativePath).as_deref(),
+        Some("src/ui/menu.rs")
+    );
+    let expected_full = std::path::Path::new(&app.repository_list.repositories[0].path)
+        .join("src/ui/menu.rs")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        run_copy(&mut app, MenuAction::CopyPath).as_deref(),
+        Some(expected_full.as_str())
+    );
+
+    assert!(!app.menu_action_enabled(MenuAction::CopyMessage));
+    assert!(!app.menu_action_enabled(MenuAction::CopyId));
+
+    let commit = crate::models::Commit::new(
+        "Implement Edit menu",
+        "Alice",
+        "alice@example.com",
+        "2026-12-02",
+        "0123456789abcdef0123456789abcdef01234567",
+        vec![],
+        0,
+    );
+    app.workspace.history.commits.push(commit);
+    app.workspace.history.selected_commit = Some("0123456789abcdef0123456789abcdef01234567".into());
+    assert!(app.menu_action_enabled(MenuAction::CopyMessage));
+    assert!(app.menu_action_enabled(MenuAction::CopyId));
+    assert_eq!(
+        run_copy(&mut app, MenuAction::CopyMessage).as_deref(),
+        Some("Implement Edit menu")
+    );
+    assert_eq!(
+        run_copy(&mut app, MenuAction::CopyId).as_deref(),
+        Some("0123456789abcdef0123456789abcdef01234567")
+    );
+}

@@ -3,8 +3,6 @@ mod menu_bar;
 
 #[cfg(not(target_os = "macos"))]
 use self::menu_bar::menu_bar;
-#[cfg(all(test, not(target_os = "macos")))]
-use self::menu_bar::{perform_edit, remember_edit_target};
 use super::controls::icons::{self, Icon};
 use super::controls::tooltips::TooltipResponse;
 use crate::{

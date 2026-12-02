@@ -281,7 +281,6 @@ Filter loaded commits…: Filter loaded commits…
 Finish: Finish
 ? First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
 : First, local changes will be pushed, then possible remote changes pulled. The advantage over a normal push is that if it fails because of remote changes, they will be pulled automatically.
-Focus a text field; Cut and Copy require selected text: Focus a text field; Cut and Copy require selected text
 Force Push: Force Push
 Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.: Force push (--force-with-lease) will overwrite %{remote}/%{target} at %{oid}.
 Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.: Force push (--force-with-lease) will overwrite %{upstream} at %{oid}.
@@ -844,12 +843,17 @@ branch:
   stop_tracking: Stop Tracking…
   switch: Switch
 edit:
-  copy: Copy
-  cut: Cut
-  paste: Paste
-  redo: Redo
-  select_all: Select All
-  undo: Undo
+  clear_output: Clear Output
+  configure_toolbar: Configure Toolbar…
+  copy_id: Copy ID
+  copy_message: Copy Message
+  copy_name: Copy Name
+  copy_path: Copy Path
+  copy_relative_path: Copy Relative Path
+  filter_files: Filter Files
+  select_committable_files: Select Committable Files
+  select_directory: Select Directory
+  select_repository_root: Select Repository Root
 help:
   about: About SannyGit
 local:
@@ -930,6 +934,7 @@ select a commit: select a commit
 selected remote: selected remote
 shortcut_category:
   branch: Branch
+  edit: Edit
   help: Help
   local: Local
   query: Query
@@ -1301,3 +1306,5 @@ URL: URL
 'Branch / State: %{state}': 'Branch / State: %{state}'
 'Commit: %{commit}': 'Commit: %{commit}'
 'URL: %{url}': 'URL: %{url}'
+'Filter files…': 'Filter files…'
+'Clear and close file filter (Esc)': 'Clear and close file filter (Esc)'

@@ -81,8 +81,6 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         ViewportId::from_hash_of("sannygit.conflict_solver"),
         builder,
         |ui, _| {
-            #[cfg(target_os = "macos")]
-            ui.input_mut(|input| input.events.append(&mut app.pending_native_edit_events));
             let palette = app.palette();
             crate::theme::paint_native_background(ui, palette);
             #[cfg(target_os = "windows")]

@@ -230,6 +230,8 @@ fn key_from_name(name: &str) -> Option<Key> {
         "comma" | "Comma" => Some(Key::Comma),
         "pageup" | "PageUp" => Some(Key::PageUp),
         "pagedown" | "PageDown" => Some(Key::PageDown),
+        "ins" | "insert" | "Insert" => Some(Key::Insert),
+        "backspace" | "Backspace" => Some(Key::Backspace),
         _ => catalog_keys().find(|key| key.name().eq_ignore_ascii_case(name)),
     }
 }
@@ -278,6 +280,8 @@ fn catalog_keys() -> impl Iterator<Item = Key> {
         Key::ArrowDown,
         Key::PageUp,
         Key::PageDown,
+        Key::Insert,
+        Key::Backspace,
     ]
     .into_iter()
 }

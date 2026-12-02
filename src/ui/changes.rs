@@ -5,11 +5,11 @@ mod rows;
 #[cfg(test)]
 use self::header::{changes_title, MERGE_BANNER_HEIGHT};
 use self::{
-    header::{changes_header, merge_banner, status_color},
+    header::{changes_header, file_filter_bar, merge_banner, status_color},
     menu::{apply_file_action, file_context_menu, FileAction},
     rows::{
-        change_rows, directory_key, keyboard_selection, paint_directory_header, row_visible,
-        sync_display_order, toggle_collapsed, ChangeRow,
+        change_rows, directory_key, keyboard_selection, paint_directory_header, sync_display_order,
+        toggle_collapsed, ChangeRow,
     },
 };
 use super::controls::{
@@ -31,6 +31,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
     changes_header(ui, app, palette);
+    file_filter_bar(ui, app, palette);
     merge_banner(ui, app, palette);
     let operations_enabled = app.allows(crate::app::Action::MutateOpen);
     let mut staging_request = None;
@@ -49,14 +50,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             .copied()
             .unwrap_or(usize::MAX)
     };
-    let mut visible = app
-        .workspace
-        .changes
-        .iter()
-        .enumerate()
-        .filter(|(_, change)| row_visible(app, change))
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
+    let mut visible = app.visible_change_indices();
     if let Some(ascending) = index_sort {
         visible.sort_by(|&left, &right| {
             let order = app.workspace.changes[left]

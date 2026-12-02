@@ -1,58 +1,6 @@
 use super::*;
 
 #[test]
-fn standard_edit_items_have_native_shortcuts() {
-    use crate::menu::EditAction as E;
-    for (edit, key, shift) in [
-        (E::Undo, "z", false),
-        (E::Redo, "z", true),
-        (E::Cut, "x", false),
-        (E::Copy, "c", false),
-        (E::Paste, "v", false),
-        (E::SelectAll, "a", false),
-    ] {
-        let item = standard_edit_item(edit);
-        assert_eq!((item.key, item.shift), (key, shift));
-    }
-    for action in [
-        NativeEditAction::Cut,
-        NativeEditAction::Copy,
-        NativeEditAction::Paste,
-        NativeEditAction::Undo,
-        NativeEditAction::Redo,
-        NativeEditAction::SelectAll,
-    ] {
-        assert_eq!(NativeEditAction::from_tag(action.tag()), Some(action));
-    }
-    assert_eq!(
-        standard_edit_item(crate::menu::EditAction::Paste).native_action,
-        Some(NativeEditAction::Paste)
-    );
-}
-
-#[test]
-fn native_edit_shortcuts_reach_egui() {
-    for (action, key, shift) in [
-        (NativeEditAction::Undo, egui::Key::Z, false),
-        (NativeEditAction::Redo, egui::Key::Z, true),
-        (NativeEditAction::SelectAll, egui::Key::A, false),
-    ] {
-        let Some(egui::Event::Key {
-            key: actual,
-            modifiers,
-            pressed,
-            ..
-        }) = action.event()
-        else {
-            panic!("Expected a text editing key event");
-        };
-        assert_eq!(actual, key);
-        assert!(pressed && modifiers.command && modifiers.mac_cmd);
-        assert_eq!(modifiers.shift, shift);
-    }
-}
-
-#[test]
 fn paste_event_is_delivered_to_the_focused_text_edit() {
     let context = egui::Context::default();
     let id = egui::Id::unique("paste.target");
@@ -84,7 +32,7 @@ fn assert_menu_tree_matches_language(root: &NSMenu, language: Language, app_menu
                 let child = item.submenu().expect("expected child submenu");
                 assert_eq!(child.title().to_string(), expected);
                 assert_items(&child, definition.children, language);
-            } else if definition.action.is_none() && definition.edit_action.is_none() {
+            } else if definition.action.is_none() {
                 assert!(!item.isEnabled());
                 assert_eq!(
                     item.toolTip().map(|tip| tip.to_string()).as_deref(),
