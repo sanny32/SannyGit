@@ -13,7 +13,7 @@ use self::{
 };
 use super::controls::dialog_style::DialogResponse;
 use crate::app::{RepositoryDialog as Dialog, RepositoryJob as Job, SannyGitApp};
-use eframe::egui::{self, Button, ComboBox, ScrollArea, Ui, Window};
+use eframe::egui::{self, Button, ComboBox, ScrollArea, Ui};
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if app.manager.dialog != Some(Dialog::Clone) {
@@ -66,25 +66,6 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if app.manager.dialog == Some(Dialog::Search) {
         search_dialog(ui.ctx(), app);
         return;
-    }
-    if app.busy() && app.manager.cancel.is_some() && !app.workspace.background_progress_only {
-        Window::new(crate::i18n::tr_msg("Repository operation"))
-            .anchor(
-                eframe::egui::Align2::CENTER_CENTER,
-                eframe::egui::Vec2::ZERO,
-            )
-            .id(egui::Id::unique("repository.progress"))
-            .collapsible(false)
-            .resizable(false)
-            .show(ui.ctx(), |ui| {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(crate::i18n::tr_msg(&app.workspace.status));
-                });
-                if ui.button(crate::i18n::tr_msg("Cancel operation")).clicked() {
-                    app.cancel_repository_job();
-                }
-            });
     }
     let Some(dialog) = app.manager.dialog else {
         return;

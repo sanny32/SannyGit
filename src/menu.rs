@@ -1,7 +1,7 @@
 //! Shared menu order and actions for native macOS and in-window desktop menus.
 mod items;
 
-pub use self::items::MENUS;
+pub use self::items::{MENUS, OPEN_IN_FILE_MANAGER_LABEL_KEY, REVEAL_LABEL_KEY};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuAction {
@@ -109,9 +109,21 @@ pub enum MenuAction {
     ShowChanges,
     QueryConflictSolver,
     ReloadHistory,
+    ToolsOpenFile,
+    OpenInFileManager,
+    OpenInTerminal,
+    RevealInFileManager,
+    ToolsEdit,
+    OpenInGitShell,
+    SetExecutableFlag,
+    UnsetExecutableFlag,
+    FormatPatch,
+    ApplyPatch,
+    VerifyDatabase,
+    GitVersion,
+    GitLfsVersion,
+    GitConfig,
     Preferences,
-    LightTheme,
-    DarkTheme,
     Close,
     Exit,
     About,

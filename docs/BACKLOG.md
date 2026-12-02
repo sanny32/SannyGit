@@ -57,38 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### Tools menu matches SmartGit (open, reveal, terminal, external edit)
-
-**Problem:** The **Tools** menu only has **Preferences…**, **Light Theme**, and
-**Dark Theme** (`src/menu.rs`). SmartGit’s **Tools** menu exposes external
-navigation and editing for the current file or repository path (screenshot from
-2026-12-01):
-
-- **Open File** (disabled without a suitable file selection)
-- **Reveal in Finder** (platform-specific “show in folder” label)
-- **Open in Terminal** (repository or selection context)
-- **Edit** (external editor / working-tree edit; disabled when not applicable)
-
-The same capabilities exist in the changes file context menu (`Open File`,
-**Reveal in Finder** / Explorer, etc.) and repository **Open** submenu
-(`OpenInTerminal` in `src/ui/repositories/menus.rs`), but not in the menu bar.
-Theme toggles and **Preferences** may need to move elsewhere to match SmartGit’s
-overall menu map (e.g. application menu or **Window**) when **Tools** is
-repurposed.
-
-**Goal:** Replace or extend `menu_title.tools` with SmartGit’s four commands;
-reuse `FileAction::Open` / `Reveal`, `RepositoryJob::OpenInTerminal`, and external
-edit entry points. Use platform-aware reveal labels. Enable/disable from selected
-file, repository root, `blocks_reads()`, and busy state. Relocate **Preferences**
-and theme actions only if required for parity without losing discoverability.
-
-**Likely touch points:** `src/menu.rs`, `src/app/menu_actions.rs`,
-`src/ui/changes/menu.rs`, `src/ui/repositories/menus.rs`,
-`src/repository/desktop.rs` (terminal commands), external tool prefs in
-`src/preferences.rs`, `src/native_menu.rs`, `locales/*.yml`.
-
-**Status:** Not started
-
 ### Review menu matches SmartGit (pull request, sync, configure)
 
 **Problem:** The **Review** menu has a single disabled placeholder **Review…**

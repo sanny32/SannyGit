@@ -1,5 +1,19 @@
 use super::{Menu, MenuAction, MenuItem};
 
+#[cfg(target_os = "macos")]
+pub const OPEN_IN_FILE_MANAGER_LABEL_KEY: &str = "tools.open_in_macos";
+#[cfg(target_os = "windows")]
+pub const OPEN_IN_FILE_MANAGER_LABEL_KEY: &str = "tools.open_in_windows";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const OPEN_IN_FILE_MANAGER_LABEL_KEY: &str = "tools.open_in_linux";
+
+#[cfg(target_os = "macos")]
+pub const REVEAL_LABEL_KEY: &str = "tools.reveal_macos";
+#[cfg(target_os = "windows")]
+pub const REVEAL_LABEL_KEY: &str = "tools.reveal_windows";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const REVEAL_LABEL_KEY: &str = "tools.reveal_linux";
+
 const fn action(label_key: &'static str, action: MenuAction) -> MenuItem {
     MenuItem {
         label_key,
@@ -88,6 +102,8 @@ pub const MENUS: &[Menu] = &[
             separator(),
             pending("edit.clear_output"),
             pending("edit.configure_toolbar"),
+            separator(),
+            action("edit.preferences", MenuAction::Preferences),
         ],
     },
     Menu {
@@ -332,10 +348,27 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.tools",
         items: &[
-            action("tools.preferences", MenuAction::Preferences),
-            separator(),
-            action("tools.light_theme", MenuAction::LightTheme),
-            action("tools.dark_theme", MenuAction::DarkTheme),
+            action("tools.open_file", MenuAction::ToolsOpenFile),
+            action(
+                OPEN_IN_FILE_MANAGER_LABEL_KEY,
+                MenuAction::OpenInFileManager,
+            ),
+            action("tools.open_in_terminal", MenuAction::OpenInTerminal),
+            action(REVEAL_LABEL_KEY, MenuAction::RevealInFileManager),
+            action("tools.edit", MenuAction::ToolsEdit),
+            action("tools.open_in_git_shell", MenuAction::OpenInGitShell),
+            action("tools.set_executable_flag", MenuAction::SetExecutableFlag),
+            action(
+                "tools.unset_executable_flag",
+                MenuAction::UnsetExecutableFlag,
+            ),
+            action("tools.format_patch", MenuAction::FormatPatch),
+            action("tools.apply_patch", MenuAction::ApplyPatch),
+            action("tools.verify_database", MenuAction::VerifyDatabase),
+            action("tools.fast_forward_merge", MenuAction::FastForwardMerge),
+            action("tools.git_version", MenuAction::GitVersion),
+            action("tools.git_lfs_version", MenuAction::GitLfsVersion),
+            action("tools.git_config", MenuAction::GitConfig),
         ],
     },
     Menu {

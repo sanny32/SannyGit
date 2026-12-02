@@ -31,6 +31,7 @@ pub mod stash;
 mod state;
 mod tag_actions;
 mod tasks;
+pub(crate) mod tools;
 mod tracking;
 mod worker;
 mod working_tree;
@@ -345,6 +346,7 @@ impl SannyGitApp {
         self.settings.settings_window.open
             || self.dialogs.welcome_open
             || self.dialogs.about_dialog
+            || self.dialogs.tool_output.is_some()
             || (!self.workspace.background_progress_only && self.operation_dialog_open())
             || self.workspace.error.is_some()
             || !self.workspace.error_dialogs.pending.is_empty()

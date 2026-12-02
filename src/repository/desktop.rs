@@ -22,17 +22,42 @@ pub fn edit_config(path: &Path) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     let path = path.canonicalize().map_err(|e| e.to_string())?;
+    run_desktop_command(
+        text_editor_command(),
+        &path,
+        "open the config file in a text editor",
+    )
+}
+
+fn text_editor_command() -> Command {
     #[cfg(target_os = "macos")]
-    let command = {
+    {
         let mut cmd = Command::new("open");
         cmd.arg("-t");
         cmd
-    };
+    }
     #[cfg(target_os = "windows")]
-    let command = Command::new("notepad.exe");
+    {
+        Command::new("notepad.exe")
+    }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let command = Command::new("xdg-open");
-    run_desktop_command(command, &path, "open the config file in a text editor")
+    {
+        Command::new("xdg-open")
+    }
+}
+
+pub fn edit_file(path: &Path) -> Result<(), String> {
+    let path = path
+        .canonicalize()
+        .map_err(|error| format!("Cannot edit file: {error}"))?;
+    if !path.is_file() {
+        return Err("The working-tree path is not a file".into());
+    }
+    run_desktop_command(
+        text_editor_command(),
+        &path,
+        "open the file in a text editor",
+    )
 }
 
 pub fn open_file(path: &Path) -> Result<(), String> {
@@ -249,7 +274,7 @@ pub(super) fn linux_terminal_commands(
     commands
 }
 
-fn spawn_terminal_command(candidate: &TerminalCommand) -> std::io::Result<()> {
+pub(super) fn spawn_terminal_command(candidate: &TerminalCommand) -> std::io::Result<()> {
     let mut command = Command::new(&candidate.program);
     command.args(&candidate.args);
     if let Some(dir) = &candidate.current_dir {

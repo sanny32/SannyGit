@@ -90,7 +90,6 @@ Cancel: Cancel
 Cancel commit message generation: Cancel commit message generation
 Cancel generation: Cancel generation
 Cancel history loading; keep existing rows, selection and scroll position.: Cancel history loading; keep existing rows, selection and scroll position.
-Cancel operation: Cancel operation
 Cancel removal: Cancel removal
 Cancel the background operation: Cancel the background operation
 Cancelled: Cancelled
@@ -584,7 +583,6 @@ Repository AI settings…: Repository AI settings…
 Repository history: Repository history
 Repository marked as a favorite: Repository marked as a favorite
 Repository opened: Repository opened
-Repository operation: Repository operation
 'Repository path or clone URL:': 'Repository path or clone URL:'
 Repository removed from the list: Repository removed from the list
 Repository renamed: Repository renamed
@@ -860,6 +858,7 @@ edit:
   copy_path: Copy Path
   copy_relative_path: Copy Relative Path
   filter_files: Filter Files
+  preferences: Preferences…
   select_committable_files: Select Committable Files
   select_directory: Select Directory
   select_repository_root: Select Repository Root
@@ -1006,9 +1005,43 @@ shortcut_category:
   view: View
   window: Window
 tools:
-  dark_theme: Dark Theme
-  light_theme: Light Theme
-  preferences: Preferences…
+  apply_patch: Apply Patch
+  edit: Edit
+  fast_forward_merge: Fast-Forward Merge
+  format_patch: Format Patch
+  git_config: Git Config
+  git_config_desc: Effective Git configuration entries from system, global, and repository files.
+  git_config_empty: No Git configuration entries were found.
+  git_lfs_version: Git-LFS Version
+  git_lfs_version_desc: Installed Git LFS version reported by the configured Git executable.
+  git_version: Git Version
+  git_version_desc: Installed Git version reported by the configured Git executable.
+  open_file: Open File
+  open_in_file_manager: Open in File Manager
+  open_in_git_shell: Open in Git-Shell
+  open_in_linux: Open in File Manager
+  open_in_macos: Open in Finder
+  open_in_terminal: Open in Terminal
+  open_in_windows: Open in Explorer
+  patch_files: Patch files
+  reveal: Reveal in File Manager
+  reveal_linux: Reveal in File Manager
+  reveal_macos: Reveal in Finder
+  reveal_windows: Reveal in Explorer
+  select_patch_file: Select Patch File
+  set_executable_flag: Set Executable Flag
+  status_cancelling: Cancelling…
+  status_checking_git_lfs_version: Checking Git-LFS version…
+  status_checking_git_version: Checking Git version…
+  status_executable_set: Executable flag set
+  status_executable_unset: Executable flag unset
+  status_loading_git_config: Loading Git configuration…
+  status_patch_applied: Patch applied
+  status_verifying_database: Verifying Git database…
+  unset_executable_flag: Unset Executable Flag
+  verify_database: Verify Database
+  verify_database_clean: Database verification passed with no issues.
+  verify_database_desc: Results of verifying repository object integrity with git fsck.
 toolbar:
   pull: Pull
   sync: Sync

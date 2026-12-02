@@ -90,7 +90,6 @@ Cancel: Отмена
 Cancel commit message generation: 'Отменить генерацию сообщения коммита'
 Cancel generation: 'Отменить генерацию'
 Cancel history loading; keep existing rows, selection and scroll position.: 'Отменить загрузку истории, сохранив строки, выделение и положение прокрутки.'
-Cancel operation: 'Отменить операцию'
 Cancel removal: 'Отменить удаление'
 Cancel the background operation: 'Отменить фоновую операцию'
 Cancelled: 'Отменено'
@@ -584,7 +583,6 @@ Repository AI settings…: 'Настройки ИИ репозитория…'
 Repository history: 'История репозитория'
 Repository marked as a favorite: 'Репозиторий добавлен в избранное'
 Repository opened: 'Репозиторий открыт'
-Repository operation: 'Операция с репозиторием'
 'Repository path or clone URL:': 'Путь репозитория или URL клонирования:'
 Repository removed from the list: 'Репозиторий удалён из списка'
 Repository renamed: 'Репозиторий переименован'
@@ -860,6 +858,7 @@ edit:
   copy_path: Копировать путь
   copy_relative_path: Копировать относительный путь
   filter_files: Фильтровать файлы
+  preferences: Настройки…
   select_committable_files: Выбрать файлы для коммита
   select_directory: Выбрать папку
   select_repository_root: Выбрать корень репозитория
@@ -1006,9 +1005,43 @@ shortcut_category:
   view: Вид
   window: Окно
 tools:
-  dark_theme: Тёмная тема
-  light_theme: Светлая тема
-  preferences: Настройки…
+  apply_patch: Применить патч
+  edit: Редактировать
+  fast_forward_merge: Слияние перемоткой
+  format_patch: Сформировать патч
+  git_config: Конфигурация Git
+  git_config_desc: Действующие параметры конфигурации Git из системных, глобальных и локальных файлов.
+  git_config_empty: Параметры конфигурации Git не найдены.
+  git_lfs_version: Версия Git-LFS
+  git_lfs_version_desc: Установленная версия Git LFS, возвращаемая настроенным исполняемым файлом Git.
+  git_version: Версия Git
+  git_version_desc: Установленная версия Git, возвращаемая настроенным исполняемым файлом Git.
+  open_file: Открыть файл
+  open_in_file_manager: Открыть в файловом менеджере
+  open_in_git_shell: Открыть в Git-Shell
+  open_in_linux: Открыть в файловом менеджере
+  open_in_macos: Открыть в Finder
+  open_in_terminal: Открыть в терминале
+  open_in_windows: Открыть в Проводнике
+  patch_files: Файлы патчей
+  reveal: Показать в файловом менеджере
+  reveal_linux: Показать в файловом менеджере
+  reveal_macos: Показать в Finder
+  reveal_windows: Показать в Проводнике
+  select_patch_file: Выбрать файл патча
+  set_executable_flag: Установить флаг исполняемости
+  status_cancelling: Отмена…
+  status_checking_git_lfs_version: Проверка версии Git-LFS…
+  status_checking_git_version: Проверка версии Git…
+  status_executable_set: Флаг исполняемости установлен
+  status_executable_unset: Флаг исполняемости снят
+  status_loading_git_config: Загрузка конфигурации Git…
+  status_patch_applied: Патч применён
+  status_verifying_database: Проверка базы данных Git…
+  unset_executable_flag: Снять флаг исполняемости
+  verify_database: Проверить базу данных
+  verify_database_clean: Проверка базы данных завершена без ошибок.
+  verify_database_desc: Результаты проверки целостности объектов репозитория командой git fsck.
 toolbar:
   pull: Получить
   sync: Обновить

@@ -16,6 +16,7 @@ mod clone_progress;
 mod desktop;
 mod discovery;
 mod git_config;
+mod tools;
 mod worktrees;
 
 pub use bookmarks::same_path;
@@ -26,6 +27,7 @@ pub use bookmarks::RepositoryIcon;
 pub use clone_progress::parse_clone_progress_line;
 pub use clone_progress::CloneProgress;
 pub use desktop::edit_config;
+pub use desktop::edit_file;
 #[cfg(test)]
 use desktop::flag_with_path;
 #[cfg(test)]
@@ -70,6 +72,17 @@ pub use git_config::save_settings;
 pub use git_config::settings;
 pub use git_config::user_config_path;
 pub use git_config::Settings;
+pub use tools::apply_patch;
+pub use tools::git_config_list;
+pub use tools::git_lfs_version;
+pub use tools::git_version;
+pub use tools::open_in_git_shell;
+#[cfg(test)]
+use tools::redact_config_output;
+pub use tools::set_executable_flag;
+pub use tools::verify_database;
+#[cfg(test)]
+use tools::windows_git_shell_commands;
 pub use worktrees::add_worktree;
 pub use worktrees::available_worktree_branches;
 #[cfg(test)]

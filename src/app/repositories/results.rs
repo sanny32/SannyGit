@@ -45,6 +45,49 @@ impl SannyGitApp {
                 }
             }),
             ResultMessage::Window(result) | ResultMessage::Editor(result) => result,
+            ResultMessage::ToolOutput {
+                title_key,
+                description_key,
+                empty_message,
+                cancelled,
+                result,
+            } => {
+                if cancelled {
+                    self.dialogs.tool_output = None;
+                    Ok(())
+                } else {
+                    match result {
+                        Ok(output) => {
+                            let output = if output.trim().is_empty() {
+                                empty_message.map(crate::i18n::tr_key).unwrap_or_default()
+                            } else {
+                                output
+                            };
+                            self.dialogs.tool_output =
+                                Some(crate::app::tools::ToolOutputDialog::finished(
+                                    title_key,
+                                    description_key,
+                                    output,
+                                ));
+                            Ok(())
+                        }
+                        Err(error) => {
+                            self.dialogs.tool_output = None;
+                            Err(error)
+                        }
+                    }
+                }
+            }
+            ResultMessage::ToolMutation {
+                status,
+                result,
+                snapshot,
+            } => {
+                self.apply_repository_snapshot(snapshot, false);
+                result.map(|()| {
+                    self.workspace.status = crate::i18n::tr_key(status);
+                })
+            }
             ResultMessage::ExternalMerge { repository, result } => result.map(|watch| {
                 self.tasks.external_merge_watchers.push((
                     repository,

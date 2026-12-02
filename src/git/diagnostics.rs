@@ -61,6 +61,7 @@ impl CommandError {
                 | "diff-tree"
                 | "for-each-ref"
                 | "format-patch"
+                | "fsck"
                 | "log"
                 | "ls-files"
                 | "rev-list"
@@ -160,6 +161,7 @@ pub(super) fn operation(mut args: &[&str]) -> &'static str {
         Some("fetch") => "fetch",
         Some("for-each-ref") => "for-each-ref",
         Some("format-patch") => "format-patch",
+        Some("fsck") => "fsck",
         Some("init") => "init",
         Some("hash-object") => "hash-object",
         Some("lfs") => "lfs",
@@ -185,6 +187,7 @@ pub(super) fn operation(mut args: &[&str]) -> &'static str {
         Some("tag") => "tag",
         Some("update-index") => "update-index",
         Some("update-ref") => "update-ref",
+        Some("--version") => "version",
         Some("worktree") => "worktree",
         _ => "command",
     }

@@ -727,3 +727,117 @@ fn add_safe_directory_writes_once_and_rejects_invalid_values() {
     let list: Vec<_> = entries.split('\0').filter(|s| !s.is_empty()).collect();
     assert_eq!(list, vec!["D:/Work/Example Repo", "D:/Work/Other"]);
 }
+
+#[test]
+fn tools_set_executable_flag_updates_git_index_mode() {
+    let repo = TempRepo::new();
+    let script = repo.0.join("run.sh");
+    fs::write(&script, "#!/bin/sh\necho hi\n").unwrap();
+    repo.git(&["add", "run.sh"]);
+    repo.git(&["commit", "-m", "Add script"]);
+
+    let paths = vec!["run.sh".to_string()];
+    super::set_executable_flag(&SYSTEM_GIT, &repo.0, &paths, true).unwrap();
+    let stage = crate::git::text(
+        crate::git::run(&SYSTEM_GIT, &repo.0, &["ls-files", "--stage", "run.sh"]).unwrap(),
+    )
+    .unwrap();
+    assert!(stage.starts_with("100755 "), "expected 100755, got {stage}");
+
+    super::set_executable_flag(&SYSTEM_GIT, &repo.0, &paths, false).unwrap();
+    let stage = crate::git::text(
+        crate::git::run(&SYSTEM_GIT, &repo.0, &["ls-files", "--stage", "run.sh"]).unwrap(),
+    )
+    .unwrap();
+    assert!(stage.starts_with("100644 "), "expected 100644, got {stage}");
+    assert!(super::set_executable_flag(&SYSTEM_GIT, &repo.0, &[], true).is_err());
+}
+
+#[test]
+fn tools_apply_patch_and_verify_database_work_in_temp_repo() {
+    let repo = TempRepo::new();
+    fs::write(repo.0.join("note.txt"), "hello\n").unwrap();
+    repo.git(&["add", "note.txt"]);
+    repo.git(&["commit", "-m", "Initial"]);
+
+    fs::write(repo.0.join("note.txt"), "hello\nworld\n").unwrap();
+    repo.git(&["add", "note.txt"]);
+    repo.git(&["commit", "-m", "Second"]);
+    let head =
+        crate::git::text(crate::git::run(&SYSTEM_GIT, &repo.0, &["rev-parse", "HEAD"]).unwrap())
+            .unwrap();
+    let patch_dir = repo.0.join("patches");
+    fs::create_dir(&patch_dir).unwrap();
+    let patch =
+        crate::branches::format_tag_patch(&SYSTEM_GIT, &repo.0, head.trim(), &patch_dir).unwrap();
+
+    repo.git(&["reset", "--hard", "HEAD~1"]);
+    assert_eq!(
+        fs::read_to_string(repo.0.join("note.txt")).unwrap(),
+        "hello\n"
+    );
+
+    super::apply_patch(&SYSTEM_GIT, &repo.0, &patch).unwrap();
+    assert_eq!(
+        fs::read_to_string(repo.0.join("note.txt")).unwrap(),
+        "hello\nworld\n"
+    );
+    assert!(super::apply_patch(&SYSTEM_GIT, &repo.0, &repo.0.join("missing.patch")).is_err());
+
+    let cancel = AtomicBool::new(false);
+    let fsck = super::verify_database(&SYSTEM_GIT, &repo.0, &cancel).unwrap();
+    assert!(fsck.is_empty() || fsck.contains("dangling"));
+}
+
+#[test]
+fn tools_git_version_config_and_redaction_behave_safely() {
+    let version = super::git_version(&SYSTEM_GIT).unwrap();
+    assert!(version.to_ascii_lowercase().contains("git version"));
+
+    let repo = TempRepo::new();
+    repo.git(&["config", "user.name", "Tool Tester"]);
+    let config = super::git_config_list(&SYSTEM_GIT, Some(&repo.0)).unwrap();
+    assert!(config.contains("user.name=Tool Tester"));
+
+    let redacted = super::redact_config_output(
+        "file:.git/config\tcredential.helper=manager\n\
+         file:.git/config\tremote.origin.url=https://alice:secret123@example.com/org/repo.git\n\
+         file:.git/config\thttp.extraheader=AUTHORIZATION: basic abcdef\n\
+         file:.git/config\tsome.token=ghp_12345\n\
+         file:.git/config\tuser.name=Alice",
+    );
+    assert!(redacted.contains("credential.helper=manager"));
+    assert!(redacted.contains("remote.origin.url=https://[redacted]@example.com/org/repo.git"));
+    assert!(redacted.contains("http.extraheader=[redacted]"));
+    assert!(redacted.contains("some.token=[redacted]"));
+    assert!(!redacted.contains("secret123"));
+    assert!(!redacted.contains("abcdef"));
+    assert!(!redacted.contains("ghp_12345"));
+    assert!(redacted.contains("user.name=Alice"));
+}
+
+#[test]
+fn windows_git_shell_commands_finds_git_bash_next_to_git_executable() {
+    let temp = TempRepo::new();
+    let git_root = temp.0.join("Git");
+    let cmd_dir = git_root.join("cmd");
+    let bin_dir = git_root.join("bin");
+    fs::create_dir_all(&cmd_dir).unwrap();
+    fs::create_dir_all(&bin_dir).unwrap();
+    let git_exe = cmd_dir.join("git.exe");
+    let git_bash = git_root.join("git-bash.exe");
+    let bash_exe = bin_dir.join("bash.exe");
+    fs::write(&git_exe, b"").unwrap();
+    fs::write(&git_bash, b"").unwrap();
+    fs::write(&bash_exe, b"").unwrap();
+
+    let commands =
+        super::windows_git_shell_commands(Path::new(r"\\?\D:\Work\Repo"), Some(&git_exe), &[]);
+    assert_eq!(commands[0].program, git_bash.as_os_str());
+    assert_eq!(
+        commands[0].args,
+        vec![std::ffi::OsString::from(r"--cd=D:\Work\Repo")]
+    );
+    assert_eq!(commands[1].program, bash_exe.as_os_str());
+    assert!(commands[1].new_console);
+}

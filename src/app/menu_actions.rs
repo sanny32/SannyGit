@@ -98,8 +98,6 @@ impl SannyGitApp {
             MenuAction::Open
             | MenuAction::ShowToolbar
             | MenuAction::Preferences
-            | MenuAction::LightTheme
-            | MenuAction::DarkTheme
             | MenuAction::MaximizeWindow
             | MenuAction::MinimizeWindow
             | MenuAction::FullScreen
@@ -148,7 +146,21 @@ impl SannyGitApp {
                         .get(self.repository_list.selected_repository)
                         .is_some()
             }
-            MenuAction::QueryOpen => self.can_query_open(),
+            MenuAction::QueryOpen | MenuAction::ToolsOpenFile => self.can_query_open(),
+            MenuAction::OpenInFileManager => self.can_open_in_file_manager(),
+            MenuAction::RevealInFileManager => self.can_reveal_in_file_manager(),
+            MenuAction::OpenInTerminal => self.can_open_in_terminal(),
+            MenuAction::OpenInGitShell => self.can_open_in_git_shell(),
+            MenuAction::ToolsEdit => self.can_tools_edit(),
+            MenuAction::SetExecutableFlag | MenuAction::UnsetExecutableFlag => {
+                self.can_set_executable_flag()
+            }
+            MenuAction::FormatPatch => self.can_format_patch(),
+            MenuAction::ApplyPatch => self.can_apply_patch(),
+            MenuAction::VerifyDatabase => self.can_verify_database(),
+            MenuAction::GitVersion | MenuAction::GitLfsVersion | MenuAction::GitConfig => {
+                self.can_run_git_info_tool()
+            }
             MenuAction::ShowChanges => self.can_show_changes(),
             MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),

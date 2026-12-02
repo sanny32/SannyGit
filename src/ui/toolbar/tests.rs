@@ -246,6 +246,7 @@ mod menu_tests {
                 MenuAction::CopyRelativePath,
                 MenuAction::CopyMessage,
                 MenuAction::CopyId,
+                MenuAction::Preferences,
             ]
         );
         let pending_keys: Vec<_> = edit_menu
@@ -1256,5 +1257,266 @@ mod menu_tests {
         assert!(!empty.menu_action_enabled(MenuAction::ShowChanges));
         assert!(!empty.menu_action_enabled(MenuAction::QueryConflictSolver));
         assert!(!empty.menu_action_enabled(MenuAction::ReloadHistory));
+    }
+
+    #[test]
+    fn tools_menu_matches_smartgit_structure_and_enables_actions_by_context() {
+        use crate::app::SannyGitApp;
+        use crate::menu::{MenuAction, MENUS, OPEN_IN_FILE_MANAGER_LABEL_KEY, REVEAL_LABEL_KEY};
+        use crate::models::{ChangeFile, ChangeKind, Commit, Repository};
+        use crate::theme::ThemeChoice;
+        use std::path::PathBuf;
+
+        let tools = MENUS
+            .iter()
+            .find(|menu| menu.title_key == "menu_title.tools")
+            .expect("Tools menu exists");
+        assert_eq!(
+            tools
+                .items
+                .iter()
+                .map(|item| (item.separator, item.label_key, item.action))
+                .collect::<Vec<_>>(),
+            vec![
+                (false, "tools.open_file", Some(MenuAction::ToolsOpenFile)),
+                (
+                    false,
+                    OPEN_IN_FILE_MANAGER_LABEL_KEY,
+                    Some(MenuAction::OpenInFileManager),
+                ),
+                (
+                    false,
+                    "tools.open_in_terminal",
+                    Some(MenuAction::OpenInTerminal),
+                ),
+                (
+                    false,
+                    REVEAL_LABEL_KEY,
+                    Some(MenuAction::RevealInFileManager),
+                ),
+                (false, "tools.edit", Some(MenuAction::ToolsEdit)),
+                (
+                    false,
+                    "tools.open_in_git_shell",
+                    Some(MenuAction::OpenInGitShell),
+                ),
+                (
+                    false,
+                    "tools.set_executable_flag",
+                    Some(MenuAction::SetExecutableFlag),
+                ),
+                (
+                    false,
+                    "tools.unset_executable_flag",
+                    Some(MenuAction::UnsetExecutableFlag),
+                ),
+                (false, "tools.format_patch", Some(MenuAction::FormatPatch)),
+                (false, "tools.apply_patch", Some(MenuAction::ApplyPatch)),
+                (
+                    false,
+                    "tools.verify_database",
+                    Some(MenuAction::VerifyDatabase),
+                ),
+                (
+                    false,
+                    "tools.fast_forward_merge",
+                    Some(MenuAction::FastForwardMerge),
+                ),
+                (false, "tools.git_version", Some(MenuAction::GitVersion)),
+                (
+                    false,
+                    "tools.git_lfs_version",
+                    Some(MenuAction::GitLfsVersion),
+                ),
+                (false, "tools.git_config", Some(MenuAction::GitConfig)),
+            ]
+        );
+        let open_in_shortcut = crate::shortcuts::catalog()
+            .iter()
+            .find(|command| command.id == "tools.open_in_file_manager")
+            .expect("tools.open_in_file_manager shortcut exists");
+        assert_eq!(
+            open_in_shortcut.label(),
+            crate::i18n::tr_key(OPEN_IN_FILE_MANAGER_LABEL_KEY)
+        );
+        let reveal_shortcut = crate::shortcuts::catalog()
+            .iter()
+            .find(|command| command.id == "tools.reveal")
+            .expect("tools.reveal shortcut exists");
+        assert_eq!(
+            reveal_shortcut.label(),
+            crate::i18n::tr_key(REVEAL_LABEL_KEY)
+        );
+
+        let root =
+            std::env::temp_dir().join(format!("sannygit-tools-menu-test-{}", std::process::id()));
+        let nested = root.join("src");
+        std::fs::create_dir_all(&nested).expect("create temp nested dir");
+        let file = nested.join("lib.rs");
+        std::fs::write(&file, "fn main() {}\n").expect("write temp file");
+        let root_str = root.to_string_lossy().into_owned();
+
+        let setup_app = || {
+            let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+            app.repository_list.repositories = vec![Repository {
+                name: "demo".into(),
+                path: root_str.clone(),
+            }];
+            app.repository_list.selected_repository = 0;
+            app.set_view_current(true);
+            app
+        };
+
+        // Clean repository without file or commit selection.
+        let app = setup_app();
+        assert!(!app.menu_action_enabled(MenuAction::ToolsOpenFile));
+        assert!(app.menu_action_enabled(MenuAction::OpenInFileManager));
+        assert!(app.menu_action_enabled(MenuAction::OpenInTerminal));
+        assert!(app.menu_action_enabled(MenuAction::OpenInGitShell));
+        assert!(!app.menu_action_enabled(MenuAction::RevealInFileManager));
+        assert!(!app.menu_action_enabled(MenuAction::ToolsEdit));
+        assert!(!app.menu_action_enabled(MenuAction::SetExecutableFlag));
+        assert!(!app.menu_action_enabled(MenuAction::UnsetExecutableFlag));
+        assert!(!app.menu_action_enabled(MenuAction::FormatPatch));
+        assert!(app.menu_action_enabled(MenuAction::ApplyPatch));
+        assert!(app.menu_action_enabled(MenuAction::VerifyDatabase));
+        assert!(app.menu_action_enabled(MenuAction::GitVersion));
+        assert!(app.menu_action_enabled(MenuAction::GitLfsVersion));
+        assert!(app.menu_action_enabled(MenuAction::GitConfig));
+        assert!(app.tools_reveal_file_path().is_none());
+        assert_eq!(
+            app.tools_terminal_directory().as_deref(),
+            Some(root_str.as_str())
+        );
+
+        // Modified tracked file and commit selected: file, chmod, and format-patch actions enabled.
+        let mut app = setup_app();
+        app.workspace.changes = vec![ChangeFile {
+            path: "src/lib.rs".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.workspace.selection.active = 0;
+        app.workspace.history.commits = vec![Commit::new(
+            "Initial commit",
+            "Dev",
+            "dev@example.com",
+            "today",
+            "0123456789abcdef0123456789abcdef01234567",
+            Vec::new(),
+            0,
+        )];
+        app.workspace.history.selected_commit =
+            Some("0123456789abcdef0123456789abcdef01234567".into());
+        assert!(app.menu_action_enabled(MenuAction::ToolsOpenFile));
+        assert!(app.menu_action_enabled(MenuAction::OpenInFileManager));
+        assert!(app.menu_action_enabled(MenuAction::OpenInTerminal));
+        assert!(app.menu_action_enabled(MenuAction::OpenInGitShell));
+        assert!(app.menu_action_enabled(MenuAction::RevealInFileManager));
+        assert!(app.menu_action_enabled(MenuAction::ToolsEdit));
+        assert!(app.menu_action_enabled(MenuAction::SetExecutableFlag));
+        assert!(app.menu_action_enabled(MenuAction::UnsetExecutableFlag));
+        assert!(app.menu_action_enabled(MenuAction::FormatPatch));
+        assert!(app.menu_action_enabled(MenuAction::ApplyPatch));
+        assert_eq!(
+            app.tools_reveal_file_path(),
+            Some(PathBuf::from(&root).join("src/lib.rs"))
+        );
+        assert_eq!(
+            app.tools_terminal_directory().map(PathBuf::from),
+            Some(nested.clone())
+        );
+        assert_eq!(
+            app.tools_edit_file_path(),
+            Some(PathBuf::from(&root).join("src/lib.rs"))
+        );
+
+        // During message generation (busy, not blocking reads): mutations disabled while read-only tools stay enabled.
+        app.workspace.commit.generating_message = true;
+        assert!(app.menu_action_enabled(MenuAction::ToolsOpenFile));
+        assert!(app.menu_action_enabled(MenuAction::OpenInFileManager));
+        assert!(app.menu_action_enabled(MenuAction::OpenInTerminal));
+        assert!(app.menu_action_enabled(MenuAction::OpenInGitShell));
+        assert!(app.menu_action_enabled(MenuAction::RevealInFileManager));
+        assert!(!app.menu_action_enabled(MenuAction::ToolsEdit));
+        assert!(!app.menu_action_enabled(MenuAction::SetExecutableFlag));
+        assert!(!app.menu_action_enabled(MenuAction::UnsetExecutableFlag));
+        assert!(app.menu_action_enabled(MenuAction::FormatPatch));
+        assert!(!app.menu_action_enabled(MenuAction::ApplyPatch));
+        assert!(app.menu_action_enabled(MenuAction::VerifyDatabase));
+        assert!(app.menu_action_enabled(MenuAction::GitVersion));
+        assert!(app.menu_action_enabled(MenuAction::GitLfsVersion));
+        assert!(app.menu_action_enabled(MenuAction::GitConfig));
+
+        // Untracked file cannot toggle executable flag in index, while Open File and Edit work.
+        let mut app = setup_app();
+        app.workspace.changes = vec![ChangeFile {
+            path: "src/lib.rs".into(),
+            original_path: None,
+            kind: ChangeKind::Untracked,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.workspace.selection.active = 0;
+        assert!(app.menu_action_enabled(MenuAction::ToolsOpenFile));
+        assert!(app.menu_action_enabled(MenuAction::ToolsEdit));
+        assert!(!app.menu_action_enabled(MenuAction::SetExecutableFlag));
+        assert!(!app.menu_action_enabled(MenuAction::UnsetExecutableFlag));
+
+        // Deleted file disables Open File, Edit, and executable flag toggles.
+        let mut app = setup_app();
+        app.workspace.changes = vec![ChangeFile {
+            path: "missing-dir/removed.rs".into(),
+            original_path: None,
+            kind: ChangeKind::Deleted,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.workspace.selection.active = 0;
+        assert!(!app.menu_action_enabled(MenuAction::ToolsOpenFile));
+        assert!(app.menu_action_enabled(MenuAction::OpenInFileManager));
+        assert!(app.menu_action_enabled(MenuAction::OpenInTerminal));
+        assert!(app.menu_action_enabled(MenuAction::OpenInGitShell));
+        assert!(app.menu_action_enabled(MenuAction::RevealInFileManager));
+        assert!(!app.menu_action_enabled(MenuAction::ToolsEdit));
+        assert!(!app.menu_action_enabled(MenuAction::SetExecutableFlag));
+        assert!(!app.menu_action_enabled(MenuAction::UnsetExecutableFlag));
+        assert_eq!(
+            app.tools_terminal_directory().as_deref(),
+            Some(root_str.as_str())
+        );
+
+        // No open repository disables repo-scoped tools while global Git info tools and Preferences stay enabled.
+        let empty = SannyGitApp::with_theme(ThemeChoice::Light);
+        assert!(!empty.menu_action_enabled(MenuAction::ToolsOpenFile));
+        assert!(!empty.menu_action_enabled(MenuAction::OpenInFileManager));
+        assert!(!empty.menu_action_enabled(MenuAction::OpenInTerminal));
+        assert!(!empty.menu_action_enabled(MenuAction::OpenInGitShell));
+        assert!(!empty.menu_action_enabled(MenuAction::RevealInFileManager));
+        assert!(!empty.menu_action_enabled(MenuAction::ToolsEdit));
+        assert!(!empty.menu_action_enabled(MenuAction::SetExecutableFlag));
+        assert!(!empty.menu_action_enabled(MenuAction::UnsetExecutableFlag));
+        assert!(!empty.menu_action_enabled(MenuAction::FormatPatch));
+        assert!(!empty.menu_action_enabled(MenuAction::ApplyPatch));
+        assert!(!empty.menu_action_enabled(MenuAction::VerifyDatabase));
+        assert!(empty.menu_action_enabled(MenuAction::GitVersion));
+        assert!(empty.menu_action_enabled(MenuAction::GitLfsVersion));
+        assert!(empty.menu_action_enabled(MenuAction::GitConfig));
+        assert!(empty.menu_action_enabled(MenuAction::Preferences));
+
+        let missing = root.join("missing.txt");
+        assert!(crate::repository::edit_file(&missing).is_err());
+        assert!(!missing.exists());
+        assert!(crate::repository::edit_file(&root).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

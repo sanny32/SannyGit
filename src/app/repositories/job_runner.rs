@@ -40,8 +40,33 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
         Job::OpenInTerminal(path) => {
             ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
         }
+        Job::OpenInGitShell(path) => {
+            ResultMessage::Editor(repository::open_in_git_shell(git, &PathBuf::from(path)))
+        }
         Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
+        Job::EditFile(path) => ResultMessage::Editor(repository::edit_file(&path)),
         Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
+        Job::GitVersion => ResultMessage::ToolOutput {
+            title_key: "tools.git_version",
+            description_key: "tools.git_version_desc",
+            empty_message: None,
+            cancelled: false,
+            result: repository::git_version(git),
+        },
+        Job::GitLfsVersion => ResultMessage::ToolOutput {
+            title_key: "tools.git_lfs_version",
+            description_key: "tools.git_lfs_version_desc",
+            empty_message: None,
+            cancelled: false,
+            result: repository::git_lfs_version(git),
+        },
+        Job::GitConfig => ResultMessage::ToolOutput {
+            title_key: "tools.git_config",
+            description_key: "tools.git_config_desc",
+            empty_message: Some("tools.git_config_empty"),
+            cancelled: false,
+            result: repository::git_config_list(git, root.as_deref()),
+        },
         Job::AddOrCreate(path) => ResultMessage::Open(repository::add_or_create(git, &path)),
         Job::InspectClone(source) => {
             let result = repository::clone_branches(git, &source, &cancel);
@@ -85,6 +110,36 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
         other => {
             let root = root.unwrap_or_default();
             match other {
+                Job::SetExecutableFlag { paths, executable } => {
+                    let result = repository::set_executable_flag(git, &root, &paths, executable);
+                    ResultMessage::ToolMutation {
+                        status: if executable {
+                            "tools.status_executable_set"
+                        } else {
+                            "tools.status_executable_unset"
+                        },
+                        result,
+                        snapshot: git::load(git, &root),
+                    }
+                }
+                Job::ApplyPatch(patch_path) => {
+                    let result = repository::apply_patch(git, &root, &patch_path);
+                    ResultMessage::ToolMutation {
+                        status: "tools.status_patch_applied",
+                        result,
+                        snapshot: git::load(git, &root),
+                    }
+                }
+                Job::VerifyDatabase => {
+                    let result = repository::verify_database(git, &root, &cancel);
+                    ResultMessage::ToolOutput {
+                        title_key: "tools.verify_database",
+                        description_key: "tools.verify_database_desc",
+                        empty_message: Some("tools.verify_database_clean"),
+                        cancelled: cancel.load(std::sync::atomic::Ordering::Relaxed),
+                        result,
+                    }
+                }
                 Job::ExternalDiff(target) => ResultMessage::Editor(external_tools::launch_diff(
                     git, &root, &target, &diff_tool,
                 )),

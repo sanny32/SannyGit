@@ -45,6 +45,9 @@ impl SannyGitApp {
             job,
             Job::ExternalDiff(_)
                 | Job::ExternalMerge(_)
+                | Job::SetExecutableFlag { .. }
+                | Job::ApplyPatch(_)
+                | Job::VerifyDatabase
                 | Job::ListWorktrees
                 | Job::PrepareAddWorktree
                 | Job::AddWorktree { .. }
@@ -89,8 +92,21 @@ impl SannyGitApp {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
             Job::OpenInTerminal(_) => "Opening terminal…",
+            Job::OpenInGitShell(_) => "Opening Git-Shell…",
             Job::OpenFile(_) => "Opening file…",
+            Job::EditFile(_) => "Opening file in editor…",
             Job::RevealFile(_) => "Opening containing folder…",
+            Job::SetExecutableFlag {
+                executable: true, ..
+            } => "Setting executable flag…",
+            Job::SetExecutableFlag {
+                executable: false, ..
+            } => "Unsetting executable flag…",
+            Job::ApplyPatch(_) => "Applying patch…",
+            Job::VerifyDatabase => "Verifying Git database…",
+            Job::GitVersion => "Checking Git version…",
+            Job::GitLfsVersion => "Checking Git-LFS version…",
+            Job::GitConfig => "Loading Git configuration…",
             Job::ExternalDiff(_) => "Opening external diff tool…",
             Job::ExternalMerge(_) => "Opening external merge tool…",
             Job::AddOrCreate(_) => "Opening repository…",
@@ -126,6 +142,7 @@ impl SannyGitApp {
         }
         .into();
         let cancel = Arc::new(AtomicBool::new(false));
+        let tool_dialog = tool_output_dialog_for_job(&job, &cancel);
         let clone_progress =
             matches!(job, Job::Clone { .. }).then(|| Arc::new(std::sync::Mutex::new(None)));
         self.manager.clone_progress = clone_progress.clone();
@@ -134,6 +151,7 @@ impl SannyGitApp {
             Job::InspectClone(_)
                 | Job::Clone { .. }
                 | Job::Search { .. }
+                | Job::VerifyDatabase
                 | Job::AddWorktree { .. }
                 | Job::SubmoduleWorkflow(_)
                 | Job::LockLfs(_)
@@ -177,8 +195,13 @@ impl SannyGitApp {
         }) {
             self.manager.cancel = None;
             self.manager.clone_progress = None;
-        } else if close_on_start {
-            self.workspace.background_progress_only = true;
+        } else {
+            if let Some(dialog) = tool_dialog {
+                self.dialogs.tool_output = Some(dialog);
+            }
+            if close_on_start {
+                self.workspace.background_progress_only = true;
+            }
         }
     }
 
@@ -199,8 +222,13 @@ impl SannyGitApp {
                     | Job::NewRepositoryWindow(_)
                     | Job::Reveal(_)
                     | Job::OpenInTerminal(_)
+                    | Job::OpenInGitShell(_)
                     | Job::OpenFile(_)
                     | Job::RevealFile(_)
+                    | Job::VerifyDatabase
+                    | Job::GitVersion
+                    | Job::GitLfsVersion
+                    | Job::GitConfig
                     | Job::ExternalDiff(_)
             )
     }
@@ -211,7 +239,7 @@ impl SannyGitApp {
             .repositories
             .get(self.repository_list.selected_repository)
             .map(|r| PathBuf::from(&r.path));
-        if matches!(job, Job::ExternalDiff(_)) && root.is_none() {
+        if matches!(job, Job::ExternalDiff(_) | Job::VerifyDatabase) && root.is_none() {
             return;
         }
         let diff_tool = self.settings.preferences.external_diff_tool.clone();
@@ -220,12 +248,20 @@ impl SannyGitApp {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
             Job::OpenInTerminal(_) => "Opening terminal…",
+            Job::OpenInGitShell(_) => "Opening Git-Shell…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
+            Job::VerifyDatabase => "Verifying Git database…",
+            Job::GitVersion => "Checking Git version…",
+            Job::GitLfsVersion => "Checking Git-LFS version…",
+            Job::GitConfig => "Loading Git configuration…",
             Job::ExternalDiff(_) => "Opening external diff tool…",
             _ => return,
         }
         .into();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let tool_dialog = tool_output_dialog_for_job(&job, &cancel);
+        let cancel_for_worker = cancel.clone();
         match self.spawn_reader(None, move |git| {
             let result = match job {
                 Job::NewWindow => ResultMessage::Window(repository::new_window()),
@@ -238,8 +274,46 @@ impl SannyGitApp {
                 Job::OpenInTerminal(path) => {
                     ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
                 }
+                Job::OpenInGitShell(path) => {
+                    ResultMessage::Editor(repository::open_in_git_shell(git, &PathBuf::from(path)))
+                }
                 Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
                 Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
+                Job::VerifyDatabase => {
+                    let result = repository::verify_database(
+                        git,
+                        &root.unwrap_or_default(),
+                        &cancel_for_worker,
+                    );
+                    ResultMessage::ToolOutput {
+                        title_key: "tools.verify_database",
+                        description_key: "tools.verify_database_desc",
+                        empty_message: Some("tools.verify_database_clean"),
+                        cancelled: cancel_for_worker.load(std::sync::atomic::Ordering::Relaxed),
+                        result,
+                    }
+                }
+                Job::GitVersion => ResultMessage::ToolOutput {
+                    title_key: "tools.git_version",
+                    description_key: "tools.git_version_desc",
+                    empty_message: None,
+                    cancelled: false,
+                    result: repository::git_version(git),
+                },
+                Job::GitLfsVersion => ResultMessage::ToolOutput {
+                    title_key: "tools.git_lfs_version",
+                    description_key: "tools.git_lfs_version_desc",
+                    empty_message: None,
+                    cancelled: false,
+                    result: repository::git_lfs_version(git),
+                },
+                Job::GitConfig => ResultMessage::ToolOutput {
+                    title_key: "tools.git_config",
+                    description_key: "tools.git_config_desc",
+                    empty_message: Some("tools.git_config_empty"),
+                    cancelled: false,
+                    result: repository::git_config_list(git, root.as_deref()),
+                },
                 Job::ExternalDiff(target) => ResultMessage::Editor(external_tools::launch_diff(
                     git,
                     &root.unwrap_or_default(),
@@ -250,7 +324,12 @@ impl SannyGitApp {
             };
             WorkerResult::RepositoryTask(Box::new(result))
         }) {
-            Ok(receiver) => self.tasks.external_reader = Some(receiver),
+            Ok(receiver) => {
+                if let Some(dialog) = tool_dialog {
+                    self.dialogs.tool_output = Some(dialog);
+                }
+                self.tasks.external_reader = Some(receiver);
+            }
             Err(error) => {
                 self.workspace.error = Some(error);
                 if self.workspace.commit.generating_message {
@@ -258,5 +337,39 @@ impl SannyGitApp {
                 }
             }
         }
+    }
+}
+
+fn tool_output_dialog_for_job(
+    job: &Job,
+    cancel: &Arc<AtomicBool>,
+) -> Option<crate::app::tools::ToolOutputDialog> {
+    use crate::app::tools::ToolOutputDialog;
+    match job {
+        Job::VerifyDatabase => Some(ToolOutputDialog::loading(
+            "tools.verify_database",
+            "tools.verify_database_desc",
+            "tools.status_verifying_database",
+            Some(cancel.clone()),
+        )),
+        Job::GitVersion => Some(ToolOutputDialog::loading(
+            "tools.git_version",
+            "tools.git_version_desc",
+            "tools.status_checking_git_version",
+            None,
+        )),
+        Job::GitLfsVersion => Some(ToolOutputDialog::loading(
+            "tools.git_lfs_version",
+            "tools.git_lfs_version_desc",
+            "tools.status_checking_git_lfs_version",
+            None,
+        )),
+        Job::GitConfig => Some(ToolOutputDialog::loading(
+            "tools.git_config",
+            "tools.git_config_desc",
+            "tools.status_loading_git_config",
+            None,
+        )),
+        _ => None,
     }
 }

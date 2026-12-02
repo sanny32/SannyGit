@@ -72,7 +72,12 @@ pub fn default_shortcut(id: &str) -> Option<KeyboardShortcut> {
 
 impl ShortcutCommand {
     pub fn label(&self) -> String {
-        crate::i18n::tr_key(self.id)
+        let key = match self.id {
+            "tools.open_in_file_manager" => crate::menu::OPEN_IN_FILE_MANAGER_LABEL_KEY,
+            "tools.reveal" => crate::menu::REVEAL_LABEL_KEY,
+            other => other,
+        };
+        crate::i18n::tr_key(key)
     }
 
     pub fn category(&self) -> String {

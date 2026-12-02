@@ -154,6 +154,10 @@ impl GitContext {
         self.operation = Some(operation);
         self
     }
+
+    pub(crate) fn executable(&self) -> &str {
+        &self.executable
+    }
 }
 
 pub(crate) fn text(bytes: Vec<u8>) -> Result<String, String> {

@@ -1,5 +1,4 @@
 use super::{repositories, RepositoryDialog, RepositoryJob, SannyGitApp};
-use crate::theme::ThemeChoice;
 
 impl SannyGitApp {
     pub fn handle_menu_action(
@@ -261,18 +260,23 @@ impl SannyGitApp {
                     self.open_push_up_to(hash);
                 }
             }
-            MenuAction::QueryOpen => self.open_selected_query_file(),
+            MenuAction::QueryOpen | MenuAction::ToolsOpenFile => self.open_selected_query_file(),
+            MenuAction::OpenInFileManager => self.open_selected_in_file_manager(),
+            MenuAction::RevealInFileManager => self.reveal_selected_in_file_manager(),
+            MenuAction::OpenInTerminal => self.open_selected_in_terminal(),
+            MenuAction::OpenInGitShell => self.open_selected_in_git_shell(),
+            MenuAction::ToolsEdit => self.edit_selected_tool_file(),
+            MenuAction::SetExecutableFlag => self.set_selected_executable_flag(true),
+            MenuAction::UnsetExecutableFlag => self.set_selected_executable_flag(false),
+            MenuAction::FormatPatch => self.open_tools_format_patch(),
+            MenuAction::ApplyPatch => self.open_tools_apply_patch(),
+            MenuAction::VerifyDatabase => self.run_verify_database(),
+            MenuAction::GitVersion => self.run_git_version(),
+            MenuAction::GitLfsVersion => self.run_git_lfs_version(),
+            MenuAction::GitConfig => self.run_git_config(),
             MenuAction::ShowChanges => self.show_selected_changes(context),
             MenuAction::ReloadHistory => self.open_query_log(context),
             MenuAction::Preferences => self.open_settings(),
-            MenuAction::LightTheme => {
-                self.settings.preferences.follow_system_theme = false;
-                self.settings.theme = ThemeChoice::Light;
-            }
-            MenuAction::DarkTheme => {
-                self.settings.preferences.follow_system_theme = false;
-                self.settings.theme = ThemeChoice::Dark;
-            }
             MenuAction::Close | MenuAction::Exit => {
                 context.send_viewport_cmd(eframe::egui::ViewportCommand::Close)
             }

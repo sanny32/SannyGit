@@ -266,9 +266,10 @@ fn append_items(
                     | MenuAction::Clone
                     | MenuAction::SearchRepositories
                     | MenuAction::EditUserConfig
+                    | MenuAction::GitVersion
+                    | MenuAction::GitLfsVersion
+                    | MenuAction::GitConfig
                     | MenuAction::Preferences
-                    | MenuAction::LightTheme
-                    | MenuAction::DarkTheme
                     | MenuAction::Close
                     | MenuAction::Exit
                     | MenuAction::About
@@ -305,6 +306,7 @@ fn menu_key_equivalent(
         MenuAction::SelectCommittableFiles => ("a", Some(Mod::Command | Mod::Option)),
         MenuAction::CopyPath => ("c", Some(Mod::Command | Mod::Control)),
         MenuAction::CopyRelativePath => ("c", Some(Mod::Command | Mod::Shift)),
+        MenuAction::Preferences => (",", None),
         MenuAction::PreviousChange => ("\u{f709}", Some(Mod::Shift)),
         MenuAction::NextChange => ("\u{f709}", Some(Mod::empty())),
         MenuAction::Refresh => ("\u{f708}", Some(Mod::empty())),

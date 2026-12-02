@@ -281,4 +281,86 @@ impl SannyGitApp {
             self.reload_history();
         }
     }
+
+    pub fn can_open_in_file_manager(&self) -> bool {
+        self.allows(super::Action::Refresh)
+    }
+
+    pub fn open_selected_in_file_manager(&mut self) {
+        if let Some(dir) = self.tools_terminal_directory() {
+            self.run_repository_job(super::RepositoryJob::Reveal(dir));
+        }
+    }
+
+    pub fn tools_reveal_file_path(&self) -> Option<PathBuf> {
+        if !self.allows(super::Action::Refresh) {
+            return None;
+        }
+        let repository = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)?;
+        let index = self.active_selected_change_index()?;
+        let change = self.workspace.changes.get(index)?;
+        Some(PathBuf::from(&repository.path).join(&change.path))
+    }
+
+    pub fn can_reveal_in_file_manager(&self) -> bool {
+        self.tools_reveal_file_path().is_some()
+    }
+
+    pub fn reveal_selected_in_file_manager(&mut self) {
+        if let Some(path) = self.tools_reveal_file_path() {
+            self.run_repository_job(super::RepositoryJob::RevealFile(path));
+        }
+    }
+
+    pub fn can_open_in_terminal(&self) -> bool {
+        self.allows(super::Action::Refresh)
+    }
+
+    pub fn tools_terminal_directory(&self) -> Option<String> {
+        if !self.can_open_in_terminal() {
+            return None;
+        }
+        let repository = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)?;
+        if let Some(index) = self.active_selected_change_index() {
+            if let Some(change) = self.workspace.changes.get(index) {
+                let candidate = PathBuf::from(&repository.path)
+                    .join(&change.path)
+                    .parent()
+                    .map(std::path::Path::to_path_buf);
+                if let Some(dir) = candidate.filter(|dir| dir.is_dir()) {
+                    return Some(dir.to_string_lossy().into_owned());
+                }
+            }
+        }
+        Some(repository.path.clone())
+    }
+
+    pub fn open_selected_in_terminal(&mut self) {
+        if let Some(dir) = self.tools_terminal_directory() {
+            self.run_repository_job(super::RepositoryJob::OpenInTerminal(dir));
+        }
+    }
+
+    pub fn tools_edit_file_path(&self) -> Option<PathBuf> {
+        if self.busy() {
+            return None;
+        }
+        self.query_open_file_path()
+    }
+
+    pub fn can_tools_edit(&self) -> bool {
+        self.tools_edit_file_path().is_some()
+    }
+
+    pub fn edit_selected_tool_file(&mut self) {
+        if let Some(path) = self.tools_edit_file_path() {
+            self.run_repository_job(super::RepositoryJob::EditFile(path));
+        }
+    }
 }
