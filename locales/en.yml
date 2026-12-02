@@ -960,7 +960,21 @@ toolbar:
   rebase: Rebase
   settings: Settings
 view:
+  enter_full_screen: Enter Full Screen
+  files_from_subdirectories: Files from Subdirectories
+  next_change: Next Change
+  previous_change: Previous Change
   refresh: Refresh
+  separate_wt_index: Separate Working Tree and Index
+  show_assume_unchanged: "Show 'Assume Unchanged' Files"
+  show_ignored: Show Ignored Files
+  show_only_staged: Show Only Staged Files
+  show_rename_source: Show Rename Source
+  show_skip_worktree: "Show 'Skip Worktree' Files"
+  show_submodule_files: Show Files From Submodules
+  show_toolbar: Show Toolbar
+  show_unchanged: Show Unchanged Files
+  show_unversioned: Show Unversioned Files
 window:
   full_screen: Full Screen
   maximize: Maximize

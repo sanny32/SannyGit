@@ -960,7 +960,21 @@ toolbar:
   rebase: Ребейз
   settings: Настройки
 view:
+  enter_full_screen: Полноэкранный режим
+  files_from_subdirectories: Файлы из подкаталогов
+  next_change: Следующее изменение
+  previous_change: Предыдущее изменение
   refresh: Обновить
+  separate_wt_index: Разделять рабочую копию и индекс
+  show_assume_unchanged: 'Показать файлы «Assume Unchanged»'
+  show_ignored: Показать игнорируемые файлы
+  show_only_staged: Показать только индексированные файлы
+  show_rename_source: Показать исходное имя при переименовании
+  show_skip_worktree: 'Показать файлы «Skip Worktree»'
+  show_submodule_files: Показать файлы из подмодулей
+  show_toolbar: Показать панель инструментов
+  show_unchanged: Показать неизменённые файлы
+  show_unversioned: Показать неотслеживаемые файлы
 window:
   full_screen: Полный экран
   maximize: Развернуть

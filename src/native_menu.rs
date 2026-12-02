@@ -159,6 +159,13 @@ impl NativeMenu {
             item.setEnabled(enabled(*action));
         }
     }
+    pub fn update_checked(&self, checked: impl Fn(MenuAction) -> Option<bool>) {
+        for (action, item) in &self.items {
+            if let Some(state) = checked(*action) {
+                item.setState(if state { 1 } else { 0 });
+            }
+        }
+    }
     pub fn take_actions(&self) -> Vec<MenuAction> {
         self.receiver.try_iter().collect()
     }
@@ -253,6 +260,8 @@ fn append_items(
                 action,
                 MenuAction::NewWindow
                     | MenuAction::Open
+                    | MenuAction::ShowToolbar
+                    | MenuAction::FullScreen
                     | MenuAction::AddGroup
                     | MenuAction::Clone
                     | MenuAction::SearchRepositories
@@ -296,7 +305,15 @@ fn menu_key_equivalent(
         MenuAction::SelectCommittableFiles => ("a", Some(Mod::Command | Mod::Option)),
         MenuAction::CopyPath => ("c", Some(Mod::Command | Mod::Control)),
         MenuAction::CopyRelativePath => ("c", Some(Mod::Command | Mod::Shift)),
+        MenuAction::PreviousChange => ("\u{f709}", Some(Mod::Shift)),
+        MenuAction::NextChange => ("\u{f709}", Some(Mod::empty())),
         MenuAction::Refresh => ("\u{f708}", Some(Mod::empty())),
+        MenuAction::ShowSubdirectoryFiles => ("0", None),
+        MenuAction::ShowUnversionedFiles => ("2", None),
+        MenuAction::ShowIgnoredFiles => ("3", None),
+        MenuAction::ShowOnlyStagedFiles => ("6", None),
+        MenuAction::ShowRenameSource => ("7", None),
+        MenuAction::FullScreen => ("f", Some(Mod::Command | Mod::Control)),
         MenuAction::Close => ("\u{f707}", Some(Mod::Control)),
         MenuAction::Exit => ("x", Some(Mod::Option)),
         MenuAction::RepositorySettings => ("\r", Some(Mod::Option)),

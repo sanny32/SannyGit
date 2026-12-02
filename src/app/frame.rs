@@ -126,6 +126,7 @@ impl eframe::App for SannyGitApp {
             }
             if let Some(menu) = &self.native_menu {
                 menu.update_enabled(|action| self.menu_action_enabled(action));
+                menu.update_checked(|action| self.menu_action_checked(action, ui.ctx()));
             }
         }
         if self.busy()

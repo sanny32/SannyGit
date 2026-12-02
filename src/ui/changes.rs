@@ -311,7 +311,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     ui.add_space(super::controls::TABLE_CELL_PADDING);
                     icons::paint(ui, Icon::for_file(&change.path), status_color(change.kind, palette), 16.0);
                     ui.add_space(4.0);
-                    let mut name = RichText::new(&change.path).color(palette.text);
+                    let display_path = if app.settings.preferences.show_rename_source {
+                        if let Some(source) = &change.original_path {
+                            format!("{source} → {}", change.path)
+                        } else {
+                            change.path.clone()
+                        }
+                    } else {
+                        change.path.clone()
+                    };
+                    let mut name = RichText::new(display_path).color(palette.text);
                     if change.kind == ChangeKind::Deleted {
                         name = name.strikethrough();
                     }

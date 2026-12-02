@@ -94,6 +94,7 @@ impl SannyGitApp {
                     )
             }
             MenuAction::Open
+            | MenuAction::ShowToolbar
             | MenuAction::Preferences
             | MenuAction::LightTheme
             | MenuAction::DarkTheme
@@ -123,6 +124,28 @@ impl SannyGitApp {
             MenuAction::CopyId => self
                 .selected_history_commit()
                 .is_some_and(|commit| !commit.hash.is_empty()),
+            MenuAction::PreviousChange => self.can_step_change(-1),
+            MenuAction::NextChange => self.can_step_change(1),
+            MenuAction::ShowSubdirectoryFiles
+            | MenuAction::ShowUnversionedFiles
+            | MenuAction::ShowOnlyStagedFiles
+            | MenuAction::ShowRenameSource => {
+                !self.busy()
+                    && (self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                        .is_some()
+                        || !self.workspace.changes.is_empty())
+            }
+            MenuAction::ShowIgnoredFiles => {
+                !self.busy()
+                    && self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                        .is_some()
+            }
             MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),
             MenuAction::Unstage => self.selected_staging_allowed(false),
@@ -142,6 +165,32 @@ impl SannyGitApp {
             MenuAction::Merge => self.merge_allowed(),
             MenuAction::Rebase => self.merge_allowed(),
             MenuAction::Fetch | MenuAction::Pull | MenuAction::Push => self.remote_allowed(),
+        }
+    }
+
+    pub fn menu_action_checked(
+        &self,
+        action: crate::menu::MenuAction,
+        context: &eframe::egui::Context,
+    ) -> Option<bool> {
+        use crate::menu::MenuAction;
+        match action {
+            MenuAction::ShowToolbar => Some(self.settings.preferences.show_toolbar),
+            MenuAction::ShowSubdirectoryFiles => {
+                Some(self.settings.preferences.show_subdirectory_files)
+            }
+            MenuAction::ShowUnversionedFiles => {
+                Some(self.settings.preferences.show_unversioned_files)
+            }
+            MenuAction::ShowIgnoredFiles => Some(self.settings.preferences.show_ignored_files),
+            MenuAction::ShowOnlyStagedFiles => Some(
+                self.settings.preferences.changes_scope == crate::preferences::ChangesScope::Staged,
+            ),
+            MenuAction::ShowRenameSource => Some(self.settings.preferences.show_rename_source),
+            MenuAction::FullScreen => {
+                Some(context.input(|input| input.viewport().fullscreen.unwrap_or(false)))
+            }
+            _ => None,
         }
     }
 
@@ -313,7 +362,39 @@ impl SannyGitApp {
                     context.copy_text(commit.hash.clone());
                 }
             }
+            MenuAction::PreviousChange => self.step_change(-1),
+            MenuAction::NextChange => self.step_change(1),
             MenuAction::Refresh => self.refresh(),
+            MenuAction::ShowToolbar => {
+                self.settings.preferences.show_toolbar = !self.settings.preferences.show_toolbar;
+            }
+            MenuAction::ShowSubdirectoryFiles => {
+                self.settings.preferences.show_subdirectory_files =
+                    !self.settings.preferences.show_subdirectory_files;
+                self.sync_visible_change_selection();
+            }
+            MenuAction::ShowUnversionedFiles => {
+                self.settings.preferences.show_unversioned_files =
+                    !self.settings.preferences.show_unversioned_files;
+                self.sync_visible_change_selection();
+            }
+            MenuAction::ShowIgnoredFiles => {
+                self.set_show_ignored_files(!self.settings.preferences.show_ignored_files);
+            }
+            MenuAction::ShowOnlyStagedFiles => {
+                use crate::preferences::ChangesScope;
+                self.settings.preferences.changes_scope =
+                    if self.settings.preferences.changes_scope == ChangesScope::Staged {
+                        ChangesScope::All
+                    } else {
+                        ChangesScope::Staged
+                    };
+                self.sync_visible_change_selection();
+            }
+            MenuAction::ShowRenameSource => {
+                self.settings.preferences.show_rename_source =
+                    !self.settings.preferences.show_rename_source;
+            }
             MenuAction::Stage => self.set_selected_staged(true),
             MenuAction::Unstage => self.set_selected_staged(false),
             MenuAction::Commit => self.create_commit(),

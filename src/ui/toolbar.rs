@@ -229,6 +229,9 @@ fn brand(ui: &mut Ui, palette: Palette) {
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     #[cfg(not(target_os = "macos"))]
     menu_bar(ui, app);
+    if !app.settings.preferences.show_toolbar {
+        return;
+    }
     let palette = app.palette();
     let modern = app.settings.interface_style == crate::theme::InterfaceStyle::Modern;
     let height = if modern { 68.0 } else { 56.0 };

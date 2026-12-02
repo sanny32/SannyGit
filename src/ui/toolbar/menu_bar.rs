@@ -61,6 +61,9 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
             let enabled = item
                 .action
                 .is_some_and(|action| app.menu_action_enabled(action));
+            let checked = item
+                .action
+                .and_then(|action| app.menu_action_checked(action, ui.ctx()));
             let mut button = Button::new(item.label());
             if let Some(shortcut) = item
                 .action
@@ -69,6 +72,23 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
                 button = button.shortcut_text(ui.ctx().format_shortcut(&shortcut));
             }
             let response = ui.add_enabled(enabled, button);
+            if checked == Some(true) {
+                let center =
+                    eframe::egui::pos2(response.rect.left() + 14.0, response.rect.center().y);
+                let color = if enabled {
+                    ui.visuals().text_color()
+                } else {
+                    ui.visuals().weak_text_color()
+                };
+                ui.painter().line(
+                    vec![
+                        eframe::egui::pos2(center.x - 4.0, center.y),
+                        eframe::egui::pos2(center.x - 1.2, center.y + 3.0),
+                        eframe::egui::pos2(center.x + 4.5, center.y - 3.2),
+                    ],
+                    eframe::egui::Stroke::new(1.5, color),
+                );
+            }
             if let Some(action) = item.action {
                 if response.clicked() {
                     app.handle_menu_action(action, ui.ctx());

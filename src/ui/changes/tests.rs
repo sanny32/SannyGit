@@ -1088,3 +1088,169 @@ fn edit_menu_selection_and_copy_actions_match_changes_and_journal_state() {
         Some("0123456789abcdef0123456789abcdef01234567")
     );
 }
+
+#[test]
+fn view_menu_navigation_and_visibility_toggles_update_changes_list() {
+    use crate::menu::MenuAction;
+
+    crate::i18n::activate_english();
+    let ctx = Context::default();
+    install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+
+    assert!(!app.menu_action_enabled(MenuAction::PreviousChange));
+    assert!(!app.menu_action_enabled(MenuAction::NextChange));
+    assert!(!app.menu_action_enabled(MenuAction::ShowIgnoredFiles));
+    assert!(!app.menu_action_enabled(MenuAction::ShowSubdirectoryFiles));
+    assert!(!app.menu_action_enabled(MenuAction::ShowUnversionedFiles));
+    assert!(!app.menu_action_enabled(MenuAction::ShowOnlyStagedFiles));
+    assert!(!app.menu_action_enabled(MenuAction::ShowRenameSource));
+    assert!(app.menu_action_enabled(MenuAction::ShowToolbar));
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowToolbar, &ctx),
+        Some(true)
+    );
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowSubdirectoryFiles, &ctx),
+        Some(true)
+    );
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowUnversionedFiles, &ctx),
+        Some(true)
+    );
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowIgnoredFiles, &ctx),
+        Some(false)
+    );
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowOnlyStagedFiles, &ctx),
+        Some(false)
+    );
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowRenameSource, &ctx),
+        Some(false)
+    );
+
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    assert!(app.menu_action_enabled(MenuAction::ShowIgnoredFiles));
+    assert!(app.menu_action_enabled(MenuAction::ShowSubdirectoryFiles));
+    assert!(app.menu_action_enabled(MenuAction::ShowUnversionedFiles));
+    assert!(app.menu_action_enabled(MenuAction::ShowOnlyStagedFiles));
+    assert!(app.menu_action_enabled(MenuAction::ShowRenameSource));
+
+    app.workspace.changes = vec![
+        crate::models::ChangeFile {
+            path: "README.md".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+            conflict_status: None,
+            staged: true,
+            unstaged: false,
+            diff: String::new(),
+        },
+        crate::models::ChangeFile {
+            path: "src/new_name.rs".into(),
+            original_path: Some("src/old_name.rs".into()),
+            kind: ChangeKind::Renamed,
+            conflict_status: None,
+            staged: true,
+            unstaged: false,
+            diff: String::new(),
+        },
+        crate::models::ChangeFile {
+            path: "notes.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Untracked,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        },
+    ];
+    app.workspace.selection.active = 0;
+
+    // Navigation boundary checks and stepping.
+    assert!(!app.menu_action_enabled(MenuAction::PreviousChange));
+    assert!(app.menu_action_enabled(MenuAction::NextChange));
+    app.handle_menu_action(MenuAction::NextChange, &ctx);
+    assert_eq!(app.workspace.selection.active, 1);
+    assert!(app.menu_action_enabled(MenuAction::PreviousChange));
+    assert!(app.menu_action_enabled(MenuAction::NextChange));
+    app.handle_menu_action(MenuAction::NextChange, &ctx);
+    assert_eq!(app.workspace.selection.active, 2);
+    assert!(app.menu_action_enabled(MenuAction::PreviousChange));
+    assert!(!app.menu_action_enabled(MenuAction::NextChange));
+    app.handle_menu_action(MenuAction::PreviousChange, &ctx);
+    assert_eq!(app.workspace.selection.active, 1);
+
+    // Show Rename Source toggles inline "old -> new" rendering in the Files column.
+    let render_texts = |app: &mut SannyGitApp| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(720.0, 420.0))),
+                ..Default::default()
+            },
+            |ui| show(ui, app),
+        );
+        output.textures_delta.clear();
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                eframe::egui::Shape::Text(text) => Some(text.galley.job.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let without_rename_source = render_texts(&mut app);
+    assert!(without_rename_source.iter().any(|t| t == "src/new_name.rs"));
+    assert!(without_rename_source
+        .iter()
+        .all(|t| !t.contains("src/old_name.rs")));
+
+    app.handle_menu_action(MenuAction::ShowRenameSource, &ctx);
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowRenameSource, &ctx),
+        Some(true)
+    );
+    let with_rename_source = render_texts(&mut app);
+    assert!(with_rename_source
+        .iter()
+        .any(|t| t == "src/old_name.rs → src/new_name.rs"));
+
+    // Show Only Staged Files filters to staged rows and checks the menu item.
+    app.handle_menu_action(MenuAction::ShowOnlyStagedFiles, &ctx);
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowOnlyStagedFiles, &ctx),
+        Some(true)
+    );
+    assert_eq!(app.visible_change_indices(), vec![0, 1]);
+    app.handle_menu_action(MenuAction::ShowOnlyStagedFiles, &ctx);
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowOnlyStagedFiles, &ctx),
+        Some(false)
+    );
+    assert_eq!(app.visible_change_indices(), vec![0, 1, 2]);
+
+    // Show Unversioned Files hides untracked rows.
+    app.handle_menu_action(MenuAction::ShowUnversionedFiles, &ctx);
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowUnversionedFiles, &ctx),
+        Some(false)
+    );
+    assert_eq!(app.visible_change_indices(), vec![0, 1]);
+
+    // Files from Subdirectories hides nested paths and re-syncs selection to a visible row.
+    app.workspace.selection.active = 1;
+    app.handle_menu_action(MenuAction::ShowSubdirectoryFiles, &ctx);
+    assert_eq!(
+        app.menu_action_checked(MenuAction::ShowSubdirectoryFiles, &ctx),
+        Some(false)
+    );
+    assert_eq!(app.visible_change_indices(), vec![0]);
+    assert_eq!(app.workspace.selection.active, 0);
+}

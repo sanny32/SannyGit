@@ -109,7 +109,15 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         CopyRelativePath,
         CopyMessage,
         CopyId,
+        PreviousChange,
+        NextChange,
         Refresh,
+        ShowToolbar,
+        ShowSubdirectoryFiles,
+        ShowUnversionedFiles,
+        ShowIgnoredFiles,
+        ShowOnlyStagedFiles,
+        ShowRenameSource,
         Fetch,
         Pull,
         Push,
@@ -272,4 +280,77 @@ fn parse_shortcut_text_accepts_common_labels() {
         parse_shortcut_text("Alt+PageDown"),
         Some(KeyboardShortcut::new(Modifiers::ALT, Key::PageDown))
     );
+}
+
+#[test]
+fn smartgit_defaults_match_view_menu_actions_and_round_trip_digits() {
+    let bindings = ShortcutBindings::default();
+    assert_eq!(
+        bindings.menu_action(PreviousChange),
+        Some(KeyboardShortcut::new(Modifiers::SHIFT, Key::F6))
+    );
+    assert_eq!(
+        bindings.menu_action(NextChange),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::F6))
+    );
+    assert!(bindings.menu_action(ShowToolbar).is_none());
+    assert_eq!(
+        shortcut_from_input(Key::F6, Modifiers::NONE),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::F6))
+    );
+    #[cfg(not(target_os = "macos"))]
+    {
+        for (action, key) in [
+            (ShowSubdirectoryFiles, Key::Num0),
+            (ShowUnversionedFiles, Key::Num2),
+            (ShowIgnoredFiles, Key::Num3),
+            (ShowOnlyStagedFiles, Key::Num6),
+            (ShowRenameSource, Key::Num7),
+        ] {
+            assert_eq!(
+                bindings.menu_action(action),
+                Some(KeyboardShortcut::new(Modifiers::CTRL, key)),
+                "{action:?}"
+            );
+        }
+        assert_eq!(
+            bindings.menu_action(FullScreen),
+            Some(KeyboardShortcut::new(Modifiers::NONE, Key::F11))
+        );
+    }
+    #[cfg(target_os = "macos")]
+    {
+        for (action, key) in [
+            (ShowSubdirectoryFiles, Key::Num0),
+            (ShowUnversionedFiles, Key::Num2),
+            (ShowIgnoredFiles, Key::Num3),
+            (ShowOnlyStagedFiles, Key::Num6),
+            (ShowRenameSource, Key::Num7),
+        ] {
+            assert_eq!(
+                bindings.menu_action(action),
+                Some(KeyboardShortcut::new(Modifiers::COMMAND, key)),
+                "{action:?}"
+            );
+        }
+        assert_eq!(
+            bindings.menu_action(FullScreen),
+            Some(KeyboardShortcut::new(
+                Modifiers::CTRL.plus(Modifiers::COMMAND),
+                Key::F
+            ))
+        );
+    }
+    for shortcut in [
+        KeyboardShortcut::new(Modifiers::SHIFT, Key::F6),
+        KeyboardShortcut::new(Modifiers::NONE, Key::F6),
+        KeyboardShortcut::new(Modifiers::CTRL, Key::Num0),
+        KeyboardShortcut::new(Modifiers::CTRL, Key::Num2),
+        KeyboardShortcut::new(Modifiers::CTRL, Key::Num3),
+        KeyboardShortcut::new(Modifiers::CTRL, Key::Num6),
+        KeyboardShortcut::new(Modifiers::CTRL, Key::Num7),
+    ] {
+        let stored = StoredShortcut::from_egui(shortcut);
+        assert_eq!(stored.to_egui(), Some(shortcut));
+    }
 }

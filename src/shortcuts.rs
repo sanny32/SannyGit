@@ -264,6 +264,16 @@ fn catalog_keys() -> impl Iterator<Item = Key> {
         Key::X,
         Key::Y,
         Key::Z,
+        Key::Num0,
+        Key::Num1,
+        Key::Num2,
+        Key::Num3,
+        Key::Num4,
+        Key::Num5,
+        Key::Num6,
+        Key::Num7,
+        Key::Num8,
+        Key::Num9,
         Key::F1,
         Key::F2,
         Key::F3,
@@ -309,7 +319,9 @@ pub fn shortcut_from_input(key: Key, modifiers: Modifiers) -> Option<KeyboardSho
         return None;
     }
     let shortcut = KeyboardShortcut::new(modifiers, key);
-    if modifiers == Modifiers::NONE && !matches!(key, Key::F2 | Key::F7 | Key::F5 | Key::F11) {
+    if modifiers == Modifiers::NONE
+        && !matches!(key, Key::F2 | Key::F5 | Key::F6 | Key::F7 | Key::F11)
+    {
         return None;
     }
     Some(shortcut)

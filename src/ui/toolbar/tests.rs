@@ -260,4 +260,91 @@ mod menu_tests {
         );
         assert!(edit_menu.items.iter().all(|item| item.children.is_empty()));
     }
+
+    #[test]
+    fn view_menu_matches_smartgit_structure_and_toggles_toolbar() {
+        use crate::{
+            app::SannyGitApp,
+            menu::{MenuAction, MENUS},
+            theme::ThemeChoice,
+        };
+        use eframe::egui::{Context, RawInput, Rect};
+
+        let view_menu = MENUS
+            .iter()
+            .find(|menu| menu.title_key == "menu_title.view")
+            .expect("View menu must exist");
+        let actions: Vec<_> = view_menu
+            .items
+            .iter()
+            .filter_map(|item| item.action)
+            .collect();
+        assert_eq!(
+            actions,
+            vec![
+                MenuAction::PreviousChange,
+                MenuAction::NextChange,
+                MenuAction::Refresh,
+                MenuAction::ShowToolbar,
+                MenuAction::ShowSubdirectoryFiles,
+                MenuAction::ShowUnversionedFiles,
+                MenuAction::ShowIgnoredFiles,
+                MenuAction::ShowOnlyStagedFiles,
+                MenuAction::ShowRenameSource,
+                MenuAction::FullScreen,
+            ]
+        );
+        let pending_keys: Vec<_> = view_menu
+            .items
+            .iter()
+            .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
+            .map(|item| item.label_key)
+            .collect();
+        assert_eq!(
+            pending_keys,
+            vec![
+                "view.separate_wt_index",
+                "view.show_unchanged",
+                "view.show_assume_unchanged",
+                "view.show_skip_worktree",
+                "view.show_submodule_files",
+            ]
+        );
+
+        let ctx = Context::default();
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        assert_eq!(
+            app.menu_action_checked(MenuAction::ShowToolbar, &ctx),
+            Some(true)
+        );
+        let run = |app: &mut SannyGitApp| {
+            let mut central_top = 0.0;
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        eframe::egui::Pos2::ZERO,
+                        eframe::egui::vec2(1100.0, 700.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    super::super::show(ui, app);
+                    central_top = ui.available_rect_before_wrap().top();
+                },
+            );
+            output.textures_delta.clear();
+            central_top
+        };
+        let top_with_toolbar = run(&mut app);
+        app.handle_menu_action(MenuAction::ShowToolbar, &ctx);
+        assert_eq!(
+            app.menu_action_checked(MenuAction::ShowToolbar, &ctx),
+            Some(false)
+        );
+        let top_without_toolbar = run(&mut app);
+        assert!(
+            top_without_toolbar < top_with_toolbar - 40.0,
+            "hiding toolbar should reclaim toolbar height: with={top_with_toolbar}, without={top_without_toolbar}"
+        );
+    }
 }

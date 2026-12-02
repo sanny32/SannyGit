@@ -8,6 +8,13 @@ pub(crate) fn changes_filter_id() -> eframe::egui::Id {
 
 impl SannyGitApp {
     pub fn change_matches_filter(&self, change: &ChangeFile) -> bool {
+        if !self.settings.preferences.show_subdirectory_files && change.path.contains(['/', '\\']) {
+            return false;
+        }
+        if !self.settings.preferences.show_unversioned_files && change.kind == ChangeKind::Untracked
+        {
+            return false;
+        }
         let kind_ok = match self.workspace.change_filter {
             ChangeFilter::All => true,
             ChangeFilter::Modified => change.kind == ChangeKind::Modified,
@@ -253,5 +260,40 @@ impl SannyGitApp {
         };
         let hash = view.selected_commit.as_deref()?;
         view.commits.iter().find(|commit| commit.hash == hash)
+    }
+
+    fn step_change_target(&self, visible: &[usize], delta: isize) -> Option<usize> {
+        if visible.is_empty() || delta == 0 {
+            return None;
+        }
+        let position = visible
+            .iter()
+            .position(|&index| index == self.workspace.selection.active);
+        let next = if delta < 0 {
+            match position {
+                Some(0) => return None,
+                Some(index) => index - 1,
+                None => visible.len() - 1,
+            }
+        } else {
+            match position {
+                Some(index) if index + 1 >= visible.len() => return None,
+                Some(index) => index + 1,
+                None => 0,
+            }
+        };
+        visible.get(next).copied()
+    }
+
+    pub fn can_step_change(&self, delta: isize) -> bool {
+        let visible = self.visible_change_indices();
+        self.step_change_target(&visible, delta).is_some()
+    }
+
+    pub fn step_change(&mut self, delta: isize) {
+        let visible = self.visible_change_indices();
+        if let Some(target) = self.step_change_target(&visible, delta) {
+            self.select_change(target, false, false, &visible);
+        }
     }
 }

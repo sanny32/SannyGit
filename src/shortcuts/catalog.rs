@@ -38,6 +38,15 @@ pub fn catalog() -> &'static [ShortcutCommand] {
     #[cfg(not(target_os = "macos"))]
     const COPY_RELATIVE_PATH_KEY: Key = Key::Insert;
 
+    #[cfg(target_os = "macos")]
+    const FULL_SCREEN_MODS: Modifiers = Modifiers::CTRL.plus(Modifiers::COMMAND);
+    #[cfg(not(target_os = "macos"))]
+    const FULL_SCREEN_MODS: Modifiers = Modifiers::NONE;
+    #[cfg(target_os = "macos")]
+    const FULL_SCREEN_KEY: Key = Key::F;
+    #[cfg(not(target_os = "macos"))]
+    const FULL_SCREEN_KEY: Key = Key::F11;
+
     const REPO: &str = "shortcut_category.repository";
     const EDIT: &str = "shortcut_category.edit";
     const TOOLS: &str = "shortcut_category.tools";
@@ -164,10 +173,60 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu("tools.light_theme", TOOLS, LightTheme),
         menu("tools.dark_theme", TOOLS, DarkTheme),
         menu("help.about", HELP, About),
+        menu_key(
+            "view.previous_change",
+            VIEW,
+            PreviousChange,
+            Modifiers::SHIFT,
+            F6,
+        ),
+        menu_key("view.next_change", VIEW, NextChange, NONE, F6),
         menu_key("view.refresh", VIEW, Refresh, NONE, F5),
+        menu("view.show_toolbar", VIEW, ShowToolbar),
+        menu_key(
+            "view.files_from_subdirectories",
+            VIEW,
+            ShowSubdirectoryFiles,
+            EDIT_PRIMARY,
+            Num0,
+        ),
+        menu_key(
+            "view.show_unversioned",
+            VIEW,
+            ShowUnversionedFiles,
+            EDIT_PRIMARY,
+            Num2,
+        ),
+        menu_key(
+            "view.show_ignored",
+            VIEW,
+            ShowIgnoredFiles,
+            EDIT_PRIMARY,
+            Num3,
+        ),
+        menu_key(
+            "view.show_only_staged",
+            VIEW,
+            ShowOnlyStagedFiles,
+            EDIT_PRIMARY,
+            Num6,
+        ),
+        menu_key(
+            "view.show_rename_source",
+            VIEW,
+            ShowRenameSource,
+            EDIT_PRIMARY,
+            Num7,
+        ),
         menu("window.maximize", WINDOW, MaximizeWindow),
         menu("window.minimize", WINDOW, MinimizeWindow),
-        menu_key("window.full_screen", WINDOW, FullScreen, NONE, F11),
+        menu_key(
+            "window.full_screen",
+            WINDOW,
+            FullScreen,
+            FULL_SCREEN_MODS,
+            FULL_SCREEN_KEY,
+        ),
         menu_key("remote.fetch", REMOTE, Fetch, ALT_SHIFT, PageDown),
         menu_key("remote.pull", REMOTE, Pull, REMOTE_MODIFIERS, PageDown),
         menu_key("remote.push", REMOTE, Push, REMOTE_MODIFIERS, PageUp),

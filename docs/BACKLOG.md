@@ -57,49 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### View menu matches SmartGit (navigation, toolbar, file visibility)
-
-**Problem:** The **View** menu has only **Refresh** (`MenuAction::Refresh`; **F5**
-is already in `shortcuts/catalog.rs`). SmartGit’s **View** menu groups file
-navigation, layout toggles, and many checkable **status** visibility options with
-shortcuts (screenshot from 2026-12-01), for example:
-
-- **Previous Change** / **Next Change** (**Shift+F6** / **F6** — same on both)
-- **Refresh** (**F5**), **Show Toolbar** (checked)
-- **Separate Working Tree and Index**, **Files from Subdirectories** (**Ctrl+0** /
-  **⌘0**)
-- **Show Unchanged Files** (**Ctrl+1** / **⌘1**) through **Show Files From
-  Submodules** (**Ctrl+8** / **⌘8**; rename-source visibility **Ctrl+7** / **⌘7**),
-  several checked by default (e.g. unversioned, submodule files)
-- **Enter Full Screen** (**F11** Windows; **⌃⌘F** in older SmartGit mac menus—confirm
-  in app when wiring)
-
-Some overlap exists elsewhere: **Refresh** and **Full Screen** live under
-**Window** / shortcuts; **Show Ignored Files** and scope toggles appear in the
-changes **View** popup (`src/ui/changes/header.rs`), not in the menu bar. Most
-SmartGit visibility flags and **Show Toolbar** are not implemented.
-
-**Goal:** Expand `menu_title.view` to SmartGit’s structure and separators;
-reflect checked state on toggles; wire **Ctrl+0**–**Ctrl+8** / **⌘0**–**⌘8** (and
-related) shortcuts per platform.
-Reuse or extend `preferences` / status loading (`show_ignored_files`,
-`changes_scope`, `changes_group_directories`, git status flags) where they exist;
-add missing flags (unchanged, unversioned, assume-unchanged, skipped, rename
-source, submodule files, separate WT/index, subdirectories, toolbar visibility).
-**Previous/Next Change** should move selection in the working-tree/diff view.
-Move or duplicate **Enter Full Screen** under **View** with SmartGit’s shortcut
-if **Window** keeps a copy for parity. Menu items disable when no repository or
-while busy, matching SmartGit.
-
-**Likely touch points:** `src/menu.rs` (`menu_title.view`, new `MenuAction`s),
-`src/app/menu_actions.rs`, `src/ui/changes/header.rs` (`view_menu` — share logic
-with menu bar), `src/app/working_tree.rs` / `git` status loading,
-`src/preferences.rs`, `src/shortcuts/catalog.rs`, `src/ui/toolbar.rs` (toolbar
-show/hide), `src/native_menu.rs` (checked items if supported), navigation in
-`src/ui/changes/*` or diff panel; `locales/*.yml`.
-
-**Status:** Not started
-
 ### Remote menu matches SmartGit (fetch/pull/sync/push and remote CRUD)
 
 **Problem:** The **Remote** menu lists **Fetch**, **Pull**, **Push**, **Push Tag**,
