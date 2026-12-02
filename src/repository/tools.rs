@@ -4,7 +4,9 @@ use super::*;
 #[cfg(target_os = "windows")]
 use super::desktop::spawn_terminal_command;
 #[cfg(any(target_os = "windows", test))]
-use super::desktop::{strip_windows_verbatim, try_spawn_terminal_candidates};
+use super::desktop::strip_windows_verbatim;
+#[cfg(target_os = "windows")]
+use super::desktop::try_spawn_terminal_candidates;
 
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(120);
 

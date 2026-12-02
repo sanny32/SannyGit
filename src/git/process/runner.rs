@@ -18,7 +18,7 @@ pub(super) fn execute_command(
     if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         return Err(fail(FailureKind::Cancelled, "Operation cancelled".into()));
     }
-    let executable = &git.executable;
+    let executable = git.executable();
     let mut command = Command::new(executable);
     command
         .current_dir(path)
