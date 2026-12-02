@@ -1295,3 +1295,9 @@ Stashes: Stashes
 'Saved Stashes…': 'Saved Stashes…'
 'Object: %{object}': 'Object: %{object}'
 'Double-click to preview and manage': 'Double-click to preview and manage'
+'Branch / State': 'Branch / State'
+URL: URL
+'Status: %{status}': 'Status: %{status}'
+'Branch / State: %{state}': 'Branch / State: %{state}'
+'Commit: %{commit}': 'Commit: %{commit}'
+'URL: %{url}': 'URL: %{url}'

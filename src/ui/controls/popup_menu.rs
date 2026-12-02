@@ -1,15 +1,16 @@
-#[cfg(any(not(target_os = "macos"), test))]
-use super::icons::{self, Icon};
+use super::{
+    icons::{self, Icon},
+    tooltips::TooltipResponse,
+};
 #[cfg(any(not(target_os = "macos"), test))]
 use crate::theme::ui_font_size;
 use crate::theme::Palette;
-use eframe::egui::Response;
 #[cfg(any(not(target_os = "macos"), test))]
 use eframe::egui::{
-    containers::menu::{self, MenuConfig, SubMenuButton},
-    Atom, Button, CornerRadius, FontId, Popup, Separator, Stroke, Style, TextWrapMode, Ui, UiKind,
-    UiStackInfo, Vec2,
+    containers::menu::{self, MenuButton, MenuConfig, SubMenuButton},
+    CornerRadius, FontId, Popup, Separator, Stroke, Style, TextWrapMode, UiKind, UiStackInfo,
 };
+use eframe::egui::{Atom, Button, Response, Ui, Vec2};
 
 #[cfg(any(not(target_os = "macos"), test))]
 pub(crate) fn config(palette: Palette) -> MenuConfig {
@@ -220,6 +221,56 @@ pub(crate) fn button<T: Clone>(
         super::icons::menu(ui, icon, label, |ui| {
             selected = show_entries(ui, &entries());
         });
+        selected
+    }
+}
+
+/// Labeled popup menu button with a downward chevron; uses native menus on macOS.
+pub(crate) fn labeled_button<T: Clone>(
+    ui: &mut Ui,
+    palette: Palette,
+    label: &str,
+    enabled: bool,
+    min_size: Vec2,
+    disabled_help: Option<&str>,
+    entries: impl FnOnce() -> Vec<Entry<T>>,
+) -> Option<T> {
+    let arrow_size = Vec2::splat(10.0);
+    let arrow = Atom::paint(arrow_size, move |ui, args| {
+        icons::image(Icon::Chevron, args.fallback_text_color, arrow_size.x).paint_at(ui, args.rect);
+    });
+    let button = Button::new(crate::i18n::tr_msg(label))
+        .right_text(arrow)
+        .min_size(min_size);
+    #[cfg(all(target_os = "macos", not(test)))]
+    {
+        let _ = palette;
+        let mut response = ui.add_enabled(enabled, button);
+        if let Some(help) = disabled_help {
+            response = response.disabled_help_text(crate::i18n::tr_msg(help));
+        }
+        if response.clicked() {
+            crate::native_menu::popup(&entries())
+        } else {
+            None
+        }
+    }
+    #[cfg(any(not(target_os = "macos"), test))]
+    {
+        let mut selected = None;
+        let response = ui
+            .add_enabled_ui(enabled, |ui| {
+                MenuButton::from_button(button)
+                    .config(config(palette))
+                    .ui(ui, |ui| {
+                        selected = show_entries(ui, &entries());
+                    })
+                    .0
+            })
+            .inner;
+        if let Some(help) = disabled_help {
+            response.disabled_help_text(crate::i18n::tr_msg(help));
+        }
         selected
     }
 }
