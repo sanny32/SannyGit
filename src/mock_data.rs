@@ -468,6 +468,14 @@ pub fn ref_dialog(
         }
         RefDialogFixture::Remotes => {
             repo.git(&["remote", "add", "origin", "https://dummy-user:dummy-password@example.test/repo?private-query#private-fragment"]);
+            repo.git(&["remote", "add", "publish", "https://fetch.test/x"]);
+            repo.git(&[
+                "remote",
+                "set-url",
+                "--push",
+                "publish",
+                "ssh://push.test/x",
+            ]);
             let mut editor = RemoteEditor {
                 snapshot: Some(crate::remote_config::load(git, &repo.0).unwrap()),
                 current: true,

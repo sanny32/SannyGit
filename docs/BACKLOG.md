@@ -93,40 +93,6 @@ for shortcut columns.
 
 **Status:** Not started
 
-## UI — Dialogs
-
-### Manage Remotes: show configured remotes in a table
-
-**Problem:** **Remote → Manage Remotes…** (`src/ui/ref_management.rs`,
-`RemoteEditor` in `src/ui/ref_management/remote_editor.rs`) lists remotes as a
-fixed-height (**58 px**) vertical strip of selectable buttons with a single
-truncated label (`{name}   {fetch url}`). Full fetch/push URLs are only in
-tooltips. With one or many remotes this is hard to scan compared with a tabular
-layout; push URL and per-remote notes are not visible at a glance (screenshot
-2026-12-02).
-
-**Goal:** Replace the button strip with a **TableView**-style control
-(`egui_extras::TableBuilder`, shared `table_header_*` helpers used in
-`src/ui/changes.rs` / `src/ui/journal/commit_files.rs`):
-
-- Columns at minimum **Name**, **Fetch URL**, **Push URL** (show “same as fetch”
-  when push is empty); optional **Note** column when `entry.note` is non-empty.
-- Single-row selection highlights the active remote and keeps the existing detail
-  grid (**Name** / **Fetch URL** / **Push URL**) and **Add Remote** / **Save URLs** /
-  **Remove Remote** / confirm-checkbox behavior.
-- Sensible default height for several rows; horizontal scroll or truncation with
-  full URL in tooltip for long URLs.
-- Empty and loading states inside the table body; **New Remote** stays above or in
-  the table header row like SmartGit.
-- Update layout tests in `src/ui/ref_management/tests.rs` (remote manager dialog).
-
-**Likely touch points:** `src/ui/ref_management/remote_editor.rs`,
-`src/app/ref_management/mod.rs` (`RemoteEditor`, snapshot entries),
-`src/ui/ref_management.rs` (dialog width 620 px may need tuning),
-`src/ui/controls/mod.rs`, `src/remote_config.rs` (display helpers), `locales/*.yml`.
-
-**Status:** Not started
-
 ## UI — Settings
 
 ### External Tools: align Command and Arguments inputs

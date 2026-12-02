@@ -275,13 +275,17 @@ impl SannyGitApp {
         let Some(snapshot) = editor.snapshot.clone() else {
             return;
         };
-        let name = editor.selected.as_ref().unwrap_or(&editor.name).clone();
+        let selected = editor
+            .selected
+            .as_ref()
+            .filter(|_| editor.form != Some(super::RemoteForm::Add));
+        let name = selected.unwrap_or(&editor.name).clone();
         let change = if remove {
             if editor.selected.is_none() {
                 return;
             }
             remote_config::Change::Remove { name }
-        } else if editor.selected.is_some() {
+        } else if selected.is_some() {
             remote_config::Change::Update {
                 name,
                 url: editor.url.clone(),

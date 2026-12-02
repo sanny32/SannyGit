@@ -389,7 +389,7 @@ impl SannyGitApp {
                 Kind::Remotes(editor) => {
                     editor.current = false;
                     editor.confirm_remove = false;
-                    editor.keep_draft = false;
+                    editor.keep_draft = editor.form.is_some();
                 }
             }
         }

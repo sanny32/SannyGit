@@ -11,8 +11,16 @@ use crate::app::tasks::TaskHandle;
 use crate::git;
 use crate::{branches, remote_config, remotes};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RemoteForm {
+    Add,
+    Edit,
+    Remove,
+}
+
 #[derive(Default)]
 pub struct RemoteEditor {
+    pub(crate) form: Option<RemoteForm>,
     pub snapshot: Option<remote_config::Snapshot>,
     pub current: bool,
     pub selected: Option<String>,

@@ -4,7 +4,7 @@ mod tag_reset;
 
 use self::{
     branch_action::show_branch_action,
-    remote_editor::remote_editor,
+    remote_editor::{remote_editor, remote_form},
     tag_reset::{show_advanced_reset, show_tag_delete, show_tag_reset},
 };
 use super::controls::{
@@ -51,12 +51,21 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let Some(dialog) = app.branches.ref_dialog.as_mut() else {
         return;
     };
+    if let Kind::Remotes(editor) = &mut dialog.kind {
+        if let Some(form) = editor.form {
+            match remote_form(ctx, editor, form, !busy, current, palette) {
+                dialog_style::DialogOutcome::Submitted(remove) => app.change_remote(remove),
+                dialog_style::DialogOutcome::Reload => app.reload_ref_dialog(),
+                dialog_style::DialogOutcome::Open | dialog_style::DialogOutcome::Closed => {}
+            }
+            return;
+        }
+    }
     let mut cancel_job = false;
     let mut close = false;
     let mut reload = false;
     let mut submit = false;
     let mut add_remote = false;
-    let mut config_change = None;
     let needs_remote = matches!(dialog.kind, Kind::AddTagRemote);
     dialog_style::DialogScaffold::new(id, width)
         .header(title, description, icon)
@@ -217,34 +226,21 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                         );
                     }
                     Kind::Remotes(editor) => {
-                        config_change = remote_editor(ui, editor, busy, current);
+                        remote_editor(ui, editor, busy, current, palette);
                     }
                     Kind::AddTagRemote
                     | Kind::Reset { .. }
                     | Kind::DeleteTag { .. }
                     | Kind::Branch { .. } => {}
                 }
-                let message = if dialog.running {
-                    app.workspace.status.as_str()
-                } else if dialog.status.is_empty() {
-                    if let Kind::Remotes(editor) = &dialog.kind {
-                        editor
-                            .snapshot
-                            .as_ref()
-                            .and_then(|snapshot| {
-                                snapshot
-                                    .entries
-                                    .iter()
-                                    .find(|entry| Some(&entry.name) == editor.selected.as_ref())
-                            })
-                            .map_or("", |entry| entry.note.as_str())
+                if !matches!(dialog.kind, Kind::Remotes(_)) {
+                    let message = if dialog.running {
+                        app.workspace.status.as_str()
                     } else {
-                        ""
-                    }
-                } else {
-                    dialog.status.as_str()
-                };
-                line(ui, message.into(), palette.muted);
+                        dialog.status.as_str()
+                    };
+                    line(ui, message.into(), palette.muted);
+                }
             });
             dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
                 dialog_style::button_row(ui, |ui| {
@@ -314,9 +310,6 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
     if submit {
         app.run_ref_action();
-    }
-    if let Some(remove) = config_change {
-        app.change_remote(remove);
     }
 }
 

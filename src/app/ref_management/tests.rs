@@ -267,9 +267,12 @@ fn branch_deletion_needs_confirmation_and_errors_reset_it_without_losing_drafts(
 #[test]
 fn remote_editor_adds_updates_and_requires_removal_confirmation_while_preserving_failed_input() {
     let (repo, mut app) = opened();
+    repo.git(&["remote", "add", "upstream", "https://example.test/upstream"]);
     app.open_remote_manager();
     wait(&mut app);
     if let Kind::Remotes(editor) = &mut app.branches.ref_dialog.as_mut().unwrap().kind {
+        editor.select(Some("upstream".into()));
+        editor.form = Some(super::RemoteForm::Add);
         editor.name = "origin".into();
         editor.url = "https://example.test/repo.git".into();
     }
@@ -282,6 +285,7 @@ fn remote_editor_adds_updates_and_requires_removal_confirmation_while_preserving
     wait(&mut app);
     if let Kind::Remotes(editor) = &mut app.branches.ref_dialog.as_mut().unwrap().kind {
         editor.select(Some("origin".into()));
+        editor.form = Some(super::RemoteForm::Edit);
         editor.url = "https://dummy-token@example.test/repo".into();
     }
     app.change_remote(false);
@@ -311,7 +315,11 @@ fn remote_editor_adds_updates_and_requires_removal_confirmation_while_preserving
     wait(&mut app);
     assert!(app.workspace.error.is_none());
     assert!(app.branches.ref_dialog.is_none());
-    assert!(repo.git(&["remote"]).is_empty());
+    assert_eq!(repo.git(&["remote"]).trim(), "upstream");
+    assert_eq!(
+        repo.git(&["remote", "get-url", "upstream"]).trim(),
+        "https://example.test/upstream"
+    );
     assert_eq!(app.workspace.commit.message, "Keep commit draft");
 }
 

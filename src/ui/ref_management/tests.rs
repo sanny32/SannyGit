@@ -299,7 +299,11 @@ fn ref_dialogs_keep_geometry_across_states_and_never_render_credentials() {
                     app.branches.ref_dialog = Some(dialog);
                     let mut baseline = None;
                     let mut buttons = None;
-                    for stage in 0..6 {
+                    for stage in 0..if matches!(fixture, RefDialogFixture::Remotes) {
+                        7
+                    } else {
+                        6
+                    } {
                         let dialog = app.branches.ref_dialog.as_mut().unwrap();
                         dialog.running = stage == 3;
                         dialog.confirmed = stage >= 2;
@@ -336,6 +340,9 @@ fn ref_dialogs_keep_geometry_across_states_and_never_render_credentials() {
                                 } else {
                                     saved_config.clone()
                                 };
+                                if stage == 6 {
+                                    editor.snapshot.as_mut().unwrap().entries.clear();
+                                }
                                 editor.current = stage > 0;
                                 editor.confirm_remove = stage == 2;
                                 if stage == 5 {
@@ -370,7 +377,7 @@ fn ref_dialogs_keep_geometry_across_states_and_never_render_credentials() {
                             assert!(rect.height() < 610.0);
                             if matches!(fixture, RefDialogFixture::Remotes) {
                                 assert!(
-                                    rect.width() <= 624.0 && rect.height() < 470.0,
+                                    rect.width() <= 624.0 && rect.height() < 530.0,
                                     "Remote manager is oversized: {rect:?}"
                                 );
                             }
@@ -390,22 +397,65 @@ fn ref_dialogs_keep_geometry_across_states_and_never_render_credentials() {
                                     }
                                 })
                                 .collect::<Vec<_>>();
-                            if matches!(fixture, RefDialogFixture::Remotes) && stage == 1 {
-                                for label in ["Name:", "Fetch URL:", "Push URL:"] {
-                                    let text = texts
-                                        .iter()
-                                        .find(|text| text.galley.job.text == label)
-                                        .unwrap();
-                                    let center_y = text.pos.y + text.galley.size().y / 2.0;
+                            if matches!(fixture, RefDialogFixture::Remotes) {
+                                let expected: &[&str] = match stage {
+                                    0 => &["Name", "Fetch URL", "Push URL", "Loading remotes…"],
+                                    1 => &[
+                                        "Name",
+                                        "Fetch URL",
+                                        "Push URL",
+                                        "Note",
+                                        "origin",
+                                        "publish",
+                                        "Same as fetch",
+                                        "ssh://push.test/x",
+                                    ],
+                                    6 => {
+                                        &["Name", "Fetch URL", "Push URL", "No configured remotes"]
+                                    }
+                                    _ => &[],
+                                };
+                                for label in expected {
+                                    let label = crate::i18n::tr_msg(label);
                                     assert!(
-                                        output.shapes.iter().any(|shape| matches!(&shape.shape,
-                                            egui::Shape::Rect(frame) if frame.rect.width() >= 400.0
-                                                && frame.rect.height() <= 32.0
-                                                && (frame.rect.center().y - center_y).abs() < 8.0
-                                                && frame.rect.left() > text.pos.x
-                                        )),
-                                        "Narrow remote field: {label}"
+                                        texts.iter().any(|text| text.galley.job.text == label),
+                                        "Missing table text: {label}"
                                     );
+                                }
+                            }
+                            if matches!(fixture, RefDialogFixture::Remotes) && stage == 1 {
+                                let header = texts
+                                    .iter()
+                                    .find(|text| text.galley.job.text == "Fetch URL")
+                                    .unwrap()
+                                    .visual_bounding_rect();
+                                let new_remote = texts
+                                    .iter()
+                                    .find(|text| text.galley.job.text == "New Remote")
+                                    .unwrap()
+                                    .visual_bounding_rect();
+                                assert!(new_remote.top() - header.bottom() >= 102.0);
+                                assert_eq!(
+                                    output
+                                        .shapes
+                                        .iter()
+                                        .filter(|shape| matches!(
+                                            &shape.shape,
+                                            egui::Shape::LineSegment { points: [top, bottom], .. }
+                                                if top.x == bottom.x
+                                                    && (bottom.y - top.y - 18.0).abs() < 0.1
+                                                    && top.y < header.center().y
+                                                    && bottom.y > header.center().y
+                                                    && shape.clip_rect.contains(*top)
+                                        ))
+                                        .count(),
+                                    3,
+                                    "Expected three visible column dividers"
+                                );
+                                for label in ["Name:", "Fetch URL:", "Push URL:"] {
+                                    assert!(!texts
+                                        .iter()
+                                        .any(|text| text.galley.job.text == label));
                                 }
                             }
                             for secret in [
@@ -527,4 +577,99 @@ fn cancelling_confirmed_branch_or_tag_dialog_does_not_run_a_write() {
         assert_eq!(repo.git(&["show-ref"]), refs);
         assert_eq!(repo.git(&["config", "--local", "--list"]), config);
     }
+}
+
+#[test]
+fn remote_actions_open_separate_forms_for_the_selected_row() {
+    let (_repo, dialog) = mock_data::ref_dialog(&SYSTEM_GIT, RefDialogFixture::Remotes);
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.set_view_current(true);
+    app.branches.ref_dialog = Some(dialog);
+    let render = |app: &mut SannyGitApp, events| {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1100.0, 700.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| show(ui.ctx(), app),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    for _ in 0..3 {
+        render(&mut app, vec![]);
+    }
+    let click = |app: &mut SannyGitApp, label: &str| {
+        let output = render(app, vec![]);
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        render(app, vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            render(
+                app,
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+        for _ in 0..3 {
+            render(app, vec![]);
+        }
+    };
+    click(&mut app, "ssh://push.test/x");
+    click(&mut app, "Edit URLs…");
+    let editor = |app: &mut SannyGitApp| {
+        let Kind::Remotes(editor) = &app.branches.ref_dialog.as_ref().unwrap().kind else {
+            panic!("Expected an active remote dialog");
+        };
+        (
+            editor.form,
+            editor.selected.clone(),
+            editor.url.clone(),
+            editor.push_url.clone(),
+        )
+    };
+    use crate::app::ref_management::RemoteForm;
+    assert!(
+        editor(&mut app)
+            == (
+                Some(RemoteForm::Edit),
+                Some("publish".into()),
+                "https://fetch.test/x".into(),
+                "ssh://push.test/x".into(),
+            )
+    );
+    click(&mut app, "Cancel");
+    assert!(editor(&mut app).0.is_none());
+    click(&mut app, "New Remote");
+    assert!(
+        editor(&mut app)
+            == (
+                Some(RemoteForm::Add),
+                Some("publish".into()),
+                String::new(),
+                String::new()
+            )
+    );
+    click(&mut app, "Cancel");
+    assert_eq!(editor(&mut app).1.as_deref(), Some("publish"));
 }

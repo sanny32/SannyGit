@@ -416,6 +416,18 @@ Move the file inside this repository. The destination directory must already exi
 Name: Name
 'Name:': 'Name:'
 New Branch…: New Branch…
+'Fetch URL': 'Fetch URL'
+'Push URL': 'Push URL'
+'Note': 'Note'
+'Same as fetch': 'Same as fetch'
+'Remote uses inherited, included or worktree-specific settings; edit its source file.': 'Remote uses inherited, included or worktree-specific settings; edit its source file.'
+'Multiple or missing URLs: edit the Git configuration to simplify them before using this editor.': 'Multiple or missing URLs: edit the Git configuration to simplify them before using this editor.'
+'Existing URL has credentials or unsupported syntax; enter new credential-free URLs to replace it.': 'Existing URL has credentials or unsupported syntax; enter new credential-free URLs to replace it.'
+'Custom fetch destinations: removal is disabled to protect other refs.': 'Custom fetch destinations: removal is disabled to protect other refs.'
+'Empty push URL uses the fetch URL. Removal also removes cached remote-tracking refs and local upstream settings.': 'Empty push URL uses the fetch URL. Removal also removes cached remote-tracking refs and local upstream settings.'
+'Edit URLs…': 'Edit URLs…'
+'Specify a name and URLs for the remote.': 'Specify a name and URLs for the remote.'
+'Confirm removal of the selected remote.': 'Confirm removal of the selected remote.'
 New Remote: New Remote
 New branch name: New branch name
 No changed files: No changed files
