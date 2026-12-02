@@ -363,3 +363,32 @@ footer hint text; update layout tests in
 `src/ui/repository_dialogs.rs` (dialog width), `src/app/repositories/submodule_workflow.rs`.
 
 **Status:** Not started
+
+## UI — Branches panel
+
+### Stashes section in the ref tree (SmartGit-style)
+
+**Problem:** The **Branches** panel lists **Local Branches**, **Remote Branches**,
+and **Tags** only (`for kind in [RefKind::Local, RefKind::Remote, RefKind::Tag]` in
+`src/ui/branches.rs`). Saved stashes appear only in the **Saved Stashes** modal
+(`src/ui/stash.rs`, menu **Local → Stashes** / toolbar). SmartGit adds a collapsible
+**Stashes (N)** group under the same tree with one row per stash — relative date,
+time, and message (e.g. *Yesterday 19:49: On main: wip: experin…*) (screenshot from
+2026-12-02).
+
+**Goal:** After **Tags**, show **Stashes (count)** using the same `branch_group` /
+`CollapsingHeader` pattern and chevron spacing as other sections. Load entries from
+`stash::list` / existing stash worker (`load_pending_stashes`, `backend::Entry`);
+format labels with `preferences` date/time (`commit_date` or verbose rules). Row
+select opens preview or focuses stash actions (apply/pop/drop/rename) via context
+menu or double-click, reusing `src/app/stash.rs` where possible without duplicating
+the full dialog logic. Show **Stashes (0)** or hide the section when empty — match
+SmartGit default. Persist expand/collapse per repository like other groups; refresh
+after stash save/drop and on ref reload.
+
+**Likely touch points:** `src/ui/branches.rs` (`show`, new stash group builder),
+`src/ui/branches/tree.rs`, `src/stash.rs` (`Entry`, list), `src/app/stash.rs`,
+`src/preferences.rs` (date formatting), optional `RefKind` extension or parallel
+model, context menu module, tests under `src/ui/branches/`.
+
+**Status:** Not started
