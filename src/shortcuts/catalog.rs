@@ -17,6 +17,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
     const EDIT_PRIMARY: Modifiers = Modifiers::COMMAND;
     #[cfg(not(target_os = "macos"))]
     const EDIT_PRIMARY: Modifiers = Modifiers::CTRL;
+    const EDIT_PRIMARY_SHIFT: Modifiers = EDIT_PRIMARY.plus(Modifiers::SHIFT);
     #[cfg(target_os = "macos")]
     const SELECT_COMMITTABLE_MODS: Modifiers = Modifiers::ALT.plus(Modifiers::COMMAND);
     #[cfg(not(target_os = "macos"))]
@@ -237,16 +238,49 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu("remote.add", REMOTE, AddRemote),
         menu("remote.delete", REMOTE, DeleteRemote),
         menu("remote.properties", REMOTE, ManageRemotes),
-        menu_key("local.stage", LOCAL, Stage, CTRL, T),
-        menu_key("local.unstage", LOCAL, Unstage, CTRL_SHIFT, T),
-        menu_key("local.commit", LOCAL, Commit, CTRL, K),
+        menu_key("local.stage", LOCAL, Stage, EDIT_PRIMARY, T),
+        menu_key("local.unstage", LOCAL, Unstage, EDIT_PRIMARY_SHIFT, T),
+        menu_key("local.ignore", LOCAL, Ignore, EDIT_PRIMARY, I),
+        menu("local.edit_ignore_file", LOCAL, EditIgnoreFile),
+        menu_key("local.move_or_rename", LOCAL, MoveOrRename, NONE, F2),
+        menu_key(
+            "local.resolve_conflict",
+            LOCAL,
+            ResolveConflict,
+            EDIT_PRIMARY_SHIFT,
+            V,
+        ),
+        menu("local.resolve_ours", LOCAL, ResolveOurs),
+        menu("local.resolve_theirs", LOCAL, ResolveTheirs),
+        menu("local.resolve_recreate", LOCAL, ResolveRecreate),
+        menu_key("local.commit", LOCAL, Commit, EDIT_PRIMARY, K),
+        menu_key("local.reset", LOCAL, Reset, EDIT_PRIMARY, R),
+        menu_key(
+            "local.reset_advanced",
+            LOCAL,
+            ResetAdvanced,
+            EDIT_PRIMARY_SHIFT,
+            R,
+        ),
         menu("local.lfs_install", LOCAL, LfsInstall),
         menu("local.lfs_track", LOCAL, LfsTrack),
         menu("local.lfs_lock", LOCAL, LfsLock),
         menu("local.lfs_unlock", LOCAL, LfsUnlock),
         menu("local.lfs_prune", LOCAL, LfsPrune),
-        menu("local.discard", LOCAL, Discard),
-        menu_key("local.stashes", LOCAL, Stashes, CTRL, S),
+        menu_key("local.discard", LOCAL, Discard, EDIT_PRIMARY, Z),
+        menu_key("local.remove", LOCAL, Remove, EDIT_PRIMARY, Minus),
+        menu_key("local.delete", LOCAL, DeleteFile, NONE, Delete),
+        menu_key("local.stash_all", LOCAL, StashAll, EDIT_PRIMARY, S),
+        menu("local.stash_selection", LOCAL, StashSelection),
+        menu_key(
+            "local.apply_stash",
+            LOCAL,
+            ApplyStash,
+            EDIT_PRIMARY_SHIFT,
+            S,
+        ),
+        menu_key("local.rename_stash", LOCAL, RenameStash, NONE, F2),
+        menu("local.drop_stash", LOCAL, DropStash),
         menu_key("branch.create", BRANCH, CreateBranch, NONE, F7),
         menu("branch.switch", BRANCH, SwitchBranch),
         menu("branch.delete", BRANCH, DeleteBranch),

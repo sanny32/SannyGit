@@ -205,14 +205,35 @@ impl SannyGitApp {
             }
             MenuAction::Stage => self.set_selected_staged(true),
             MenuAction::Unstage => self.set_selected_staged(false),
+            MenuAction::Ignore => self.open_ignore_dialog(),
+            MenuAction::EditIgnoreFile => self.run_repository_job(RepositoryJob::EditIgnoreFile),
+            MenuAction::MoveOrRename => self.open_rename_dialog(),
+            MenuAction::ResolveConflict => {
+                self.open_selected_conflict(crate::conflict::Action::Edit)
+            }
+            MenuAction::ResolveOurs => self.open_selected_conflict(crate::conflict::Action::Ours),
+            MenuAction::ResolveTheirs => {
+                self.open_selected_conflict(crate::conflict::Action::Theirs)
+            }
+            MenuAction::ResolveRecreate => {
+                self.open_selected_conflict(crate::conflict::Action::Recreate)
+            }
             MenuAction::Commit => self.create_commit(),
+            MenuAction::Reset => self.open_local_reset(false),
+            MenuAction::ResetAdvanced => self.open_local_reset(true),
             MenuAction::DeleteBranch => self.open_delete_branch(),
             MenuAction::AddRemote => self.open_remote_manager(),
             MenuAction::DeleteRemote | MenuAction::ManageRemotes => {
                 self.open_remote_manager_selected()
             }
             MenuAction::Discard => self.open_discard(),
-            MenuAction::Stashes => self.open_stashes(),
+            MenuAction::Remove => self.open_remove(),
+            MenuAction::DeleteFile => self.open_delete_file(),
+            MenuAction::StashAll => self.open_save_stash(),
+            MenuAction::StashSelection => self.open_stash_selection(),
+            MenuAction::ApplyStash => self.open_apply_stash(),
+            MenuAction::RenameStash => self.open_rename_stash(),
+            MenuAction::DropStash => self.open_drop_stash(),
             MenuAction::Merge => self.open_merge(),
             MenuAction::Rebase => self.open_rebase(),
             MenuAction::CreateBranch => self.branches.branch_dialog_open = true,

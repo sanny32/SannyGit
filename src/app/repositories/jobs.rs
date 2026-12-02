@@ -70,6 +70,7 @@ impl SannyGitApp {
                 | Job::LoadSettings
                 | Job::SaveSettings(_)
                 | Job::EditConfig { global: false }
+                | Job::EditIgnoreFile
         );
         if needs_root && root.is_none() {
             return;
@@ -121,6 +122,7 @@ impl SannyGitApp {
             Job::LoadSettings => "Loading repository settings…",
             Job::SaveSettings(_) => "Saving repository settings…",
             Job::EditConfig { .. } => "Opening Git config…",
+            Job::EditIgnoreFile => "Opening .gitignore…",
         }
         .into();
         let cancel = Arc::new(AtomicBool::new(false));

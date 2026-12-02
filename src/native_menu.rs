@@ -318,6 +318,18 @@ fn menu_key_equivalent(
         MenuAction::Synchronize => ("y", None),
         MenuAction::Push => ("\u{f72c}", None),
         MenuAction::PushTo => ("\u{f72c}", Some(Mod::Command | Mod::Shift)),
+        MenuAction::Stage => ("t", None),
+        MenuAction::Unstage => ("t", Some(Mod::Command | Mod::Shift)),
+        MenuAction::Ignore => ("i", None),
+        MenuAction::ResolveConflict => ("v", Some(Mod::Command | Mod::Shift)),
+        MenuAction::Commit => ("k", None),
+        MenuAction::Reset => ("r", None),
+        MenuAction::ResetAdvanced => ("r", Some(Mod::Command | Mod::Shift)),
+        MenuAction::Remove => ("-", None),
+        MenuAction::StashAll => ("s", None),
+        MenuAction::ApplyStash => ("s", Some(Mod::Command | Mod::Shift)),
+        // Discard (⌘Z), Delete (Del), and F2 renames omit AppKit key equivalents so
+        // focused egui text fields keep standard Undo/Delete behavior on macOS.
         MenuAction::FullScreen => ("f", Some(Mod::Command | Mod::Control)),
         MenuAction::Close => ("\u{f707}", Some(Mod::Control)),
         MenuAction::Exit => ("x", Some(Mod::Option)),

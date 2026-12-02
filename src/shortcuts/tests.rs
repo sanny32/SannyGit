@@ -21,7 +21,7 @@ fn smartgit_defaults_match_key_repository_and_local_actions() {
         Some(KeyboardShortcut::new(Modifiers::NONE, Key::F7))
     );
     assert_eq!(
-        bindings.menu_action(Stashes),
+        bindings.menu_action(StashAll),
         Some(KeyboardShortcut::new(Modifiers::CTRL, Key::S))
     );
     #[cfg(not(target_os = "macos"))]
@@ -129,13 +129,29 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         DeleteRemote,
         Stage,
         Unstage,
+        Ignore,
+        EditIgnoreFile,
+        MoveOrRename,
+        ResolveConflict,
+        ResolveOurs,
+        ResolveTheirs,
+        ResolveRecreate,
         Commit,
+        Reset,
+        ResetAdvanced,
         LfsInstall,
         LfsTrack,
         LfsLock,
         LfsUnlock,
         LfsPrune,
-        Stashes,
+        Discard,
+        Remove,
+        DeleteFile,
+        StashAll,
+        StashSelection,
+        ApplyStash,
+        RenameStash,
+        DropStash,
         Merge,
         Rebase,
         GitFlow,
@@ -148,7 +164,6 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         GitFlowFinishRelease,
         GitFlowStartSupport,
         GitFlowConfigure,
-        Discard,
         DeleteBranch,
         ManageRemotes,
         CreateBranch,
@@ -172,7 +187,7 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
     }
     let bindings = ShortcutBindings::default();
     assert!(bindings.effective("repository.add_group").is_none());
-    assert!(bindings.effective("local.discard").is_none());
+    assert!(bindings.effective("local.stash_selection").is_none());
     assert!(bindings.effective("branch.fast_forward").is_none());
     assert!(bindings.effective("edit.select_directory").is_none());
     assert!(bindings.effective("edit.copy_name").is_none());
@@ -430,4 +445,61 @@ fn smartgit_defaults_match_remote_menu_actions() {
     assert!(bindings
         .conflicts_for("remote.push_to", push_to)
         .contains(&"branch.push_to"));
+}
+
+#[test]
+fn smartgit_defaults_match_local_menu_actions() {
+    let bindings = ShortcutBindings::default();
+    assert_eq!(
+        bindings.menu_action(MoveOrRename),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::F2))
+    );
+    assert_eq!(
+        bindings.menu_action(RenameStash),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::F2))
+    );
+    assert_eq!(
+        bindings.menu_action(DeleteFile),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::Delete))
+    );
+    assert!(bindings.menu_action(EditIgnoreFile).is_none());
+    assert!(bindings.menu_action(StashSelection).is_none());
+    assert!(bindings.menu_action(DropStash).is_none());
+
+    #[cfg(not(target_os = "macos"))]
+    let primary = Modifiers::CTRL;
+    #[cfg(target_os = "macos")]
+    let primary = Modifiers::COMMAND;
+    let primary_shift = primary.plus(Modifiers::SHIFT);
+
+    for (action, expected) in [
+        (Stage, KeyboardShortcut::new(primary, Key::T)),
+        (Unstage, KeyboardShortcut::new(primary_shift, Key::T)),
+        (Ignore, KeyboardShortcut::new(primary, Key::I)),
+        (
+            ResolveConflict,
+            KeyboardShortcut::new(primary_shift, Key::V),
+        ),
+        (Commit, KeyboardShortcut::new(primary, Key::K)),
+        (Reset, KeyboardShortcut::new(primary, Key::R)),
+        (ResetAdvanced, KeyboardShortcut::new(primary_shift, Key::R)),
+        (Discard, KeyboardShortcut::new(primary, Key::Z)),
+        (Remove, KeyboardShortcut::new(primary, Key::Minus)),
+        (StashAll, KeyboardShortcut::new(primary, Key::S)),
+        (ApplyStash, KeyboardShortcut::new(primary_shift, Key::S)),
+    ] {
+        assert_eq!(bindings.menu_action(action), Some(expected), "{action:?}");
+    }
+
+    assert_eq!(
+        shortcut_from_input(Key::Delete, Modifiers::NONE),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::Delete))
+    );
+    for shortcut in [
+        KeyboardShortcut::new(primary, Key::Minus),
+        KeyboardShortcut::new(Modifiers::NONE, Key::Delete),
+    ] {
+        let stored = StoredShortcut::from_egui(shortcut);
+        assert_eq!(stored.to_egui(), Some(shortcut));
+    }
 }

@@ -25,6 +25,18 @@ impl SannyGitApp {
         self.file_action_blocker(true)
     }
 
+    pub fn delete_file_blocker(&self) -> Option<&'static str> {
+        self.discard_blocker().or_else(|| {
+            let all_untracked = self.selected_change_indices().into_iter().all(|index| {
+                matches!(
+                    self.workspace.changes[index].kind,
+                    ChangeKind::Untracked | ChangeKind::Ignored
+                )
+            });
+            (!all_untracked).then_some("Select untracked or ignored files to delete")
+        })
+    }
+
     fn file_action_blocker(&self, remove: bool) -> Option<&'static str> {
         if self.busy() {
             Some("Wait for the current operation to finish")
@@ -71,6 +83,13 @@ impl SannyGitApp {
 
     pub fn open_remove(&mut self) {
         self.open_file_action(true);
+    }
+
+    pub fn open_delete_file(&mut self) {
+        if self.delete_file_blocker().is_some() {
+            return;
+        }
+        self.open_file_action(false);
     }
 
     fn open_file_action(&mut self, remove: bool) {

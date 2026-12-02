@@ -339,6 +339,7 @@ pub enum Job {
     EditConfig {
         global: bool,
     },
+    EditIgnoreFile,
 }
 
 pub enum ResultMessage {

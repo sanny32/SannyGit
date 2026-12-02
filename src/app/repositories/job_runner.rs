@@ -316,6 +316,9 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
                     })
                     .and_then(|path| repository::edit_config(&path)),
                 ),
+                Job::EditIgnoreFile => {
+                    ResultMessage::Editor(repository::edit_config(&root.join(".gitignore")))
+                }
                 _ => ResultMessage::Editor(Err("This repository action is not available.".into())),
             }
         }

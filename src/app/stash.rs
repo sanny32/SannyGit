@@ -70,6 +70,51 @@ impl SannyGitApp {
         self.open_stash_dialog(false);
     }
 
+    pub fn can_apply_stash(&self) -> bool {
+        self.stash_allowed() && (!self.branches.current || !self.branches.stashes.is_empty())
+    }
+
+    pub fn can_manage_selected_stash(&self) -> bool {
+        self.stash_allowed()
+            && self
+                .branches
+                .selected_stash
+                .is_some_and(|index| index < self.branches.stashes.len())
+    }
+
+    pub fn open_apply_stash(&mut self) {
+        if !self.can_apply_stash() {
+            return;
+        }
+        if let Some(index) = self
+            .branches
+            .selected_stash
+            .filter(|&index| index < self.branches.stashes.len())
+        {
+            self.open_stash_entry(index, false);
+        } else {
+            self.open_stashes();
+        }
+    }
+
+    pub fn open_rename_stash(&mut self) {
+        if !self.can_manage_selected_stash() {
+            return;
+        }
+        if let Some(index) = self.branches.selected_stash {
+            self.open_stash_entry(index, true);
+        }
+    }
+
+    pub fn open_drop_stash(&mut self) {
+        if !self.can_manage_selected_stash() {
+            return;
+        }
+        if let Some(index) = self.branches.selected_stash {
+            self.open_stash_entry(index, false);
+        }
+    }
+
     pub fn open_stash_entry(&mut self, index: usize, focus_rename: bool) {
         if !self.stash_allowed() {
             return;

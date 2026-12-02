@@ -139,3 +139,79 @@ fn commit_shortcut_works_from_message_editor_without_repeating() {
         "Commit using keyboard"
     );
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn local_discard_respects_text_focus_and_f2_disambiguates_enabled_action() {
+    use egui::{Key, Modifiers};
+
+    let repo = crate::test_support::TempRepo::new();
+    repo.write("file", "modified content\n");
+    let load_app = || {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
+        app
+    };
+
+    // Ctrl+Z must stay inside a focused text editor, and open Discard when unfocused.
+    let mut app = load_app();
+    app.select_change(0, false, false, &[0]);
+
+    let focused_ctx = egui::Context::default();
+    let mut text = String::new();
+    let id = egui::Id::unique("discard.text");
+    let mut output = focused_ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.memory_mut(|memory| memory.request_focus(id));
+        ui.add(egui::TextEdit::singleline(&mut text).id(id));
+    });
+    output.textures_delta.clear();
+    assert!(focused_ctx.text_edit_focused());
+    shortcut_frame(&mut app, &focused_ctx, Key::Z, Modifiers::CTRL, false);
+    assert!(app.dialogs.discard_dialog.is_none());
+
+    shortcut_frame(
+        &mut app,
+        &egui::Context::default(),
+        Key::Z,
+        Modifiers::CTRL,
+        false,
+    );
+    assert!(app.dialogs.discard_dialog.is_some());
+
+    // F2 picks RenameStash when a stash is selected and MoveOrRename is disabled.
+    let mut app = load_app();
+    app.workspace.changes.clear();
+    app.branches.stashes.push(crate::stash::Entry {
+        oid: "0123456789abcdef0123456789abcdef01234567".into(),
+        message: "WIP".into(),
+        date: String::new(),
+    });
+    app.branches.selected_stash = Some(0);
+    shortcut_frame(
+        &mut app,
+        &egui::Context::default(),
+        Key::F2,
+        Modifiers::NONE,
+        false,
+    );
+    assert!(app
+        .dialogs
+        .stash_dialog
+        .as_ref()
+        .is_some_and(|dialog| dialog.managing
+            && dialog.selected == Some(0)
+            && dialog.focus_rename));
+
+    // F2 picks MoveOrRename when a renameable file is selected and no branch intercepts.
+    let mut app = load_app();
+    app.branches.selected_branch.clear();
+    app.select_change(0, false, false, &[0]);
+    shortcut_frame(
+        &mut app,
+        &egui::Context::default(),
+        Key::F2,
+        Modifiers::NONE,
+        false,
+    );
+    assert!(app.dialogs.rename_dialog.is_some());
+}

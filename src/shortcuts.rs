@@ -228,6 +228,8 @@ fn key_from_name(name: &str) -> Option<Key> {
     match name {
         "enter" | "Enter" => Some(Key::Enter),
         "comma" | "Comma" => Some(Key::Comma),
+        "-" | "minus" | "Minus" => Some(Key::Minus),
+        "del" | "delete" | "Delete" => Some(Key::Delete),
         "pageup" | "PageUp" => Some(Key::PageUp),
         "pagedown" | "PageDown" => Some(Key::PageDown),
         "ins" | "insert" | "Insert" => Some(Key::Insert),
@@ -286,6 +288,8 @@ fn catalog_keys() -> impl Iterator<Item = Key> {
         Key::F10,
         Key::F11,
         Key::F12,
+        Key::Minus,
+        Key::Delete,
         Key::ArrowUp,
         Key::ArrowDown,
         Key::PageUp,
@@ -320,7 +324,10 @@ pub fn shortcut_from_input(key: Key, modifiers: Modifiers) -> Option<KeyboardSho
     }
     let shortcut = KeyboardShortcut::new(modifiers, key);
     if modifiers == Modifiers::NONE
-        && !matches!(key, Key::F2 | Key::F5 | Key::F6 | Key::F7 | Key::F11)
+        && !matches!(
+            key,
+            Key::Delete | Key::F2 | Key::F5 | Key::F6 | Key::F7 | Key::F11
+        )
     {
         return None;
     }

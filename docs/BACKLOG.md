@@ -57,52 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### Local menu matches SmartGit (working tree, index, stash, maintenance)
-
-**Problem:** The **Local** menu has **Stage**, **Unstage**, **Commit**, an **LFS**
-submenu, **Discard**, and **Stashes** (`src/menu.rs`). SmartGit’s **Local** menu
-is much larger, grouped by separators, with context-sensitive enablement and
-shortcuts (screenshot from 2026-12-01), including:
-
-1. **Fix Line-Endings…**, **Stage** (**Ctrl+T** / **⌘T**), **Unstage** (**Ctrl+Shift+T** /
-   **⇧⌘T**), **Index Editor** (**Ctrl+Alt+T** / **⌥⌘T**)
-2. **Ignore…** (**Ctrl+I** / **⌘I**), **Edit Ignore File…**, **Move or Rename…** (**F2**),
-   **Resolve** (submenu; **Ctrl+Shift+V** / **⇧⌘V**)
-3. **Toggle ‘Assume Unchanged’**, **Toggle ‘Skip Worktree’**, **Fix Case-Change…**
-4. **Commit…** (**Ctrl+K** / **⌘K**; **Ctrl+Shift+K** / **⇧⌘K** = use message for
-   commit where SmartGit shows it)
-5. **Reset…** (**Ctrl+R** / **⌘R**), **Reset Advanced…** (**Ctrl+Shift+R** /
-   **⇧⌘R**), **Undo Last Commit…** (**Ctrl+Alt+R** / **⌥⌘R**)
-6. **LFS** (submenu)
-7. **Discard…** (**Ctrl+Z** / **⌘Z**), **Remove…** (**Ctrl+-** / **⌘-**),
-   **Delete…** (**Del**), **Clean Working Tree…**
-8. **Stash All…** (**Ctrl+S** / **⌘S**), **Stash Selection…**, **Apply Stash…**
-   (**Ctrl+Shift+S** / **⇧⌘S**), **Rename Stash…** (**F2**), **Drop Stash…**
-9. **Run Garbage Collector…**
-
-Many commands exist in the changes context menu, journal/branch menus, stash UI, or
-are listed in `docs/ROADMAP.md` as partial/absent (index editor depth, assume
-unchanged, skip worktree, clean working tree, undo last commit, stash rename, gc).
-They are not exposed in the menu bar with SmartGit’s layout.
-
-**Goal:** Restructure `menu_title.local` to SmartGit’s sections and labels
-(ellipsis on dialogs). Wire each item to existing handlers where possible
-(`open_discard`, ignore/rename/resolve from `changes/menu.rs`, reset from journal
-or branches, LFS `MenuAction`s, stash flows). Add missing features per ROADMAP
-phases or disable with accurate help text until implemented. Align shortcuts on both platforms (**Ctrl+T** / **⌘T**, **⇧⌘T**, **⌥⌘T**, **⌘I**,
-**⌘R**, **⇧⌘R**, **⌥⌘R**, **⌘Z**, **⌘S**, **⇧⌘S**, **Del**, etc.) in
-`shortcuts/catalog.rs`; on macOS note **⌘Z** (discard) vs text-field Undo.
-Enable/disable from selection, file kind, stash state, and busy flags like
-SmartGit.
-
-**Likely touch points:** `src/menu.rs`, `src/app/menu_actions.rs`,
-`src/ui/changes/menu.rs`, `src/ui/stash.rs`, `src/app/stash.rs`,
-`src/ui/ref_management/*`, `src/ui/ignore.rs`, `src/ui/lfs_dialogs.rs`,
-`docs/ROADMAP.md` (parity table), `src/native_menu.rs`, `src/shortcuts/catalog.rs`,
-`locales/*.yml`.
-
-**Status:** Not started
-
 ### Branch menu matches SmartGit (checkout, history ops, refs, tracking)
 
 **Problem:** The **Branch** menu leads with a flat **Git-Flow** submenu, then

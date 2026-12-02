@@ -353,6 +353,17 @@ impl SannyGitApp {
             })
     }
 
+    pub fn can_open_selected_conflict(&self, action: Action) -> bool {
+        self.active_selected_change_index()
+            .is_some_and(|index| self.can_open_conflict(index, action))
+    }
+
+    pub fn open_selected_conflict(&mut self, action: Action) {
+        if let Some(index) = self.active_selected_change_index() {
+            self.open_conflict(index, action);
+        }
+    }
+
     pub fn open_conflict(&mut self, index: usize, action: Action) {
         if !self.can_open_conflict(index, action) {
             return;

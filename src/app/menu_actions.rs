@@ -27,7 +27,8 @@ impl SannyGitApp {
             | MenuAction::GitFlow
             | MenuAction::GitFlowConfigure
             | MenuAction::RepositorySettings
-            | MenuAction::EditRepositoryConfig => {
+            | MenuAction::EditRepositoryConfig
+            | MenuAction::EditIgnoreFile => {
                 !self.busy()
                     && self
                         .repository_list
@@ -150,7 +151,22 @@ impl SannyGitApp {
             MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),
             MenuAction::Unstage => self.selected_staging_allowed(false),
+            MenuAction::Ignore => self.can_ignore_selected_changes(),
+            MenuAction::MoveOrRename => self.rename_path_allowed(),
+            MenuAction::ResolveConflict => {
+                self.can_open_selected_conflict(crate::conflict::Action::Edit)
+            }
+            MenuAction::ResolveOurs => {
+                self.can_open_selected_conflict(crate::conflict::Action::Ours)
+            }
+            MenuAction::ResolveTheirs => {
+                self.can_open_selected_conflict(crate::conflict::Action::Theirs)
+            }
+            MenuAction::ResolveRecreate => {
+                self.can_open_selected_conflict(crate::conflict::Action::Recreate)
+            }
             MenuAction::Commit => self.commit_blocker().is_none(),
+            MenuAction::Reset | MenuAction::ResetAdvanced => self.can_reset_local(),
             MenuAction::CreateBranch => {
                 self.allows(Action::RefsCurrent) && self.branches.branch_head_exists
             }
@@ -165,7 +181,12 @@ impl SannyGitApp {
                 self.remote_allowed()
             }
             MenuAction::Discard => self.discard_blocker().is_none(),
-            MenuAction::Stashes => self.stash_allowed(),
+            MenuAction::Remove => self.remove_blocker().is_none(),
+            MenuAction::DeleteFile => self.delete_file_blocker().is_none(),
+            MenuAction::StashAll => self.stash_allowed(),
+            MenuAction::StashSelection => self.stash_selection_allowed(),
+            MenuAction::ApplyStash => self.can_apply_stash(),
+            MenuAction::RenameStash | MenuAction::DropStash => self.can_manage_selected_stash(),
             MenuAction::Merge => self.merge_allowed(),
             MenuAction::Rebase => self.merge_allowed(),
             MenuAction::Fetch
@@ -235,21 +256,29 @@ impl SannyGitApp {
                 if !editing && crate::ui::branch_shortcut_handles(self, *key, *modifiers) {
                     return true;
                 }
-                let Some(action) = ShortcutBindings::menu_actions_with_shortcuts().find(|action| {
-                    bindings.menu_action(*action).is_some_and(|shortcut| {
-                        shortcut.logical_key == *key && modifiers.matches_exact(shortcut.modifiers)
+                let matching: Vec<_> = ShortcutBindings::menu_actions_with_shortcuts()
+                    .filter(|action| {
+                        bindings.menu_action(*action).is_some_and(|shortcut| {
+                            shortcut.logical_key == *key
+                                && modifiers.matches_exact(shortcut.modifiers)
+                        })
                     })
-                }) else {
-                    return true;
-                };
-                if editing
-                    && action != MenuAction::FullScreen
-                    && !(action == MenuAction::Commit && commit_editor)
-                {
+                    .collect();
+                if matching.is_empty() {
                     return true;
                 }
-                if !repeat && selected.is_none() && self.menu_action_enabled(action) {
-                    selected = Some(action);
+                let allowed_while_editing = |action: MenuAction| {
+                    action == MenuAction::FullScreen
+                        || (action == MenuAction::Commit && commit_editor)
+                };
+                if editing && !matching.iter().any(|&action| allowed_while_editing(action)) {
+                    return true;
+                }
+                if !repeat && selected.is_none() {
+                    selected = matching.into_iter().find(|&action| {
+                        (!editing || allowed_while_editing(action))
+                            && self.menu_action_enabled(action)
+                    });
                 }
                 false
             });

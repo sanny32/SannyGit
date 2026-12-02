@@ -342,6 +342,46 @@ impl SannyGitApp {
             None => {}
         }
     }
+
+    fn local_reset_target(&self) -> Option<(bool, String)> {
+        if !self.ref_reset_allowed() {
+            return None;
+        }
+        if let Some(commit) = self.selected_history_commit() {
+            if branches::is_commit_id(&commit.hash) {
+                return Some((false, commit.hash.clone()));
+            }
+        }
+        if self.branches.selected_ref_group.is_none()
+            && !self.branches.selected_stashes_group
+            && self.branches.selected_stash.is_none()
+        {
+            if let Some(entry) = self
+                .branches
+                .entries
+                .iter()
+                .find(|entry| entry.full_name == self.branches.selected_branch)
+            {
+                return Some((true, entry.full_name.clone()));
+            }
+        }
+        branches::is_commit_id(&self.branches.head_commit)
+            .then(|| (false, self.branches.head_commit.clone()))
+    }
+
+    pub fn can_reset_local(&self) -> bool {
+        self.local_reset_target().is_some()
+    }
+
+    pub fn open_local_reset(&mut self, advanced: bool) {
+        match (self.local_reset_target(), advanced) {
+            (Some((true, target)), false) => self.open_ref_reset(target),
+            (Some((true, target)), true) => self.open_advanced_ref_reset(target),
+            (Some((false, target)), false) => self.open_commit_reset(target),
+            (Some((false, target)), true) => self.open_advanced_commit_reset(target),
+            (None, _) => {}
+        }
+    }
 }
 
 #[cfg(test)]
