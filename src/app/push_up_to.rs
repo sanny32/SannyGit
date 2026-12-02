@@ -15,6 +15,20 @@ pub struct Dialog {
 }
 
 impl SannyGitApp {
+    pub fn push_up_to_commit(&self) -> Option<String> {
+        if self.busy() || !self.view_is_current() || !self.branches.current {
+            return None;
+        }
+        self.repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)?;
+        self.branches.entries.iter().find(|entry| {
+            entry.kind == RefKind::Local && entry.current && entry.upstream.is_some()
+        })?;
+        let commit = self.selected_history_commit()?;
+        branches::is_commit_id(&commit.hash).then(|| commit.hash.clone())
+    }
+
     pub fn open_push_up_to(&mut self, commit: String) {
         if self.busy()
             || !self.view_is_current()

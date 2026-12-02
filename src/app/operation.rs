@@ -359,15 +359,27 @@ impl super::SannyGitApp {
         ) {
             self.manager.cancel = None;
             if outcome.is_ok() {
-                let checked_upstream = self.dialogs.network_dialog.as_ref().is_some_and(|dialog| {
-                    dialog.set_upstream
-                        || self.tracking.status.as_ref().is_some_and(|status| {
-                            status.remote.as_deref() == Some(dialog.remote.as_str())
-                                && (success == OperationKind::Fetch
-                                    || status.remote_ref.as_deref()
-                                        == Some(format!("refs/heads/{}", dialog.branch).as_str()))
-                        })
-                });
+                let checked_upstream = self.dialogs.network_dialog.as_ref().map_or_else(
+                    || {
+                        success == OperationKind::Fetch
+                            && self
+                                .tracking
+                                .status
+                                .as_ref()
+                                .is_some_and(|status| status.remote.is_some())
+                    },
+                    |dialog| {
+                        dialog.set_upstream
+                            || self.tracking.status.as_ref().is_some_and(|status| {
+                                status.remote.as_deref() == Some(dialog.remote.as_str())
+                                    && (success == OperationKind::Fetch
+                                        || status.remote_ref.as_deref()
+                                            == Some(
+                                                format!("refs/heads/{}", dialog.branch).as_str(),
+                                            ))
+                            })
+                    },
+                );
                 if checked_upstream {
                     self.tracking.checked = true;
                     self.tracking.error = None;

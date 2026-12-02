@@ -71,7 +71,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 (crate::i18n::tr_msg(view.status), palette.muted)
             } else if state.remotes.is_empty() {
                 (
-                    crate::i18n::tr_msg("No configured remotes. Add one through Remote → Manage Remotes, then reopen this dialog."),
+                    crate::i18n::tr_msg("No configured remotes. Add one through Remote → Add…, then reopen this dialog."),
                     palette.muted,
                 )
             } else {

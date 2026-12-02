@@ -119,8 +119,14 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         ShowOnlyStagedFiles,
         ShowRenameSource,
         Fetch,
+        FetchAll,
         Pull,
+        Synchronize,
         Push,
+        PushTo,
+        PushUpTo,
+        AddRemote,
+        DeleteRemote,
         Stage,
         Unstage,
         Commit,
@@ -144,7 +150,6 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         GitFlowConfigure,
         Discard,
         DeleteBranch,
-        PushTag,
         ManageRemotes,
         CreateBranch,
         SwitchBranch,
@@ -353,4 +358,76 @@ fn smartgit_defaults_match_view_menu_actions_and_round_trip_digits() {
         let stored = StoredShortcut::from_egui(shortcut);
         assert_eq!(stored.to_egui(), Some(shortcut));
     }
+}
+
+#[test]
+fn smartgit_defaults_match_remote_menu_actions() {
+    let bindings = ShortcutBindings::default();
+    assert!(bindings.menu_action(FetchAll).is_none());
+    assert!(bindings.menu_action(PushUpTo).is_none());
+    assert!(bindings.menu_action(AddRemote).is_none());
+    assert!(bindings.menu_action(DeleteRemote).is_none());
+    assert!(bindings.menu_action(ManageRemotes).is_none());
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert_eq!(
+            bindings.menu_action(Pull),
+            Some(KeyboardShortcut::new(Modifiers::ALT, Key::PageDown))
+        );
+        assert_eq!(
+            bindings.menu_action(Fetch),
+            Some(KeyboardShortcut::new(
+                Modifiers::ALT.plus(Modifiers::SHIFT),
+                Key::PageDown
+            ))
+        );
+        assert_eq!(
+            bindings.menu_action(Synchronize),
+            Some(KeyboardShortcut::new(Modifiers::CTRL, Key::Y))
+        );
+        assert_eq!(
+            bindings.menu_action(Push),
+            Some(KeyboardShortcut::new(Modifiers::ALT, Key::PageUp))
+        );
+        assert_eq!(
+            bindings.menu_action(PushTo),
+            Some(KeyboardShortcut::new(
+                Modifiers::ALT.plus(Modifiers::SHIFT),
+                Key::PageUp
+            ))
+        );
+    }
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!(
+            bindings.menu_action(Pull),
+            Some(KeyboardShortcut::new(Modifiers::COMMAND, Key::PageDown))
+        );
+        assert_eq!(
+            bindings.menu_action(Fetch),
+            Some(KeyboardShortcut::new(
+                Modifiers::COMMAND.plus(Modifiers::SHIFT),
+                Key::PageDown
+            ))
+        );
+        assert_eq!(
+            bindings.menu_action(Synchronize),
+            Some(KeyboardShortcut::new(Modifiers::COMMAND, Key::Y))
+        );
+        assert_eq!(
+            bindings.menu_action(Push),
+            Some(KeyboardShortcut::new(Modifiers::COMMAND, Key::PageUp))
+        );
+        assert_eq!(
+            bindings.menu_action(PushTo),
+            Some(KeyboardShortcut::new(
+                Modifiers::COMMAND.plus(Modifiers::SHIFT),
+                Key::PageUp
+            ))
+        );
+    }
+    let push_to = bindings.menu_action(PushTo).unwrap();
+    assert!(bindings
+        .conflicts_for("remote.push_to", push_to)
+        .contains(&"branch.push_to"));
 }

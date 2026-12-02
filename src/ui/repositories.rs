@@ -144,7 +144,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         MenuAction::ReloadHistory,
         MenuAction::Pull,
         MenuAction::Push,
-        MenuAction::Fetch,
+        MenuAction::Synchronize,
         MenuAction::Refresh,
         MenuAction::RepositorySettings,
     ]

@@ -347,4 +347,191 @@ mod menu_tests {
             "hiding toolbar should reclaim toolbar height: with={top_with_toolbar}, without={top_without_toolbar}"
         );
     }
+
+    #[test]
+    fn remote_menu_matches_smartgit_structure_and_enables_actions_by_context() {
+        use crate::{
+            app::{ref_management::Kind, SannyGitApp},
+            menu::{MenuAction, MENUS},
+            models::{BranchRef, Commit, RefKind},
+            remotes::Operation,
+            theme::ThemeChoice,
+        };
+        use eframe::egui::Context;
+
+        let remote_menu = MENUS
+            .iter()
+            .find(|menu| menu.title_key == "menu_title.remote")
+            .expect("Remote menu must exist");
+        let top_actions: Vec<_> = remote_menu
+            .items
+            .iter()
+            .filter_map(|item| item.action)
+            .collect();
+        assert_eq!(
+            top_actions,
+            vec![
+                MenuAction::Pull,
+                MenuAction::Fetch,
+                MenuAction::FetchAll,
+                MenuAction::Synchronize,
+                MenuAction::Push,
+                MenuAction::PushTo,
+                MenuAction::PushUpTo,
+                MenuAction::AddRemote,
+                MenuAction::DeleteRemote,
+                MenuAction::ManageRemotes,
+            ]
+        );
+        let submenus: Vec<_> = remote_menu
+            .items
+            .iter()
+            .filter(|item| !item.children.is_empty())
+            .map(|item| item.label_key)
+            .collect();
+        assert_eq!(submenus, vec!["menu.submodule", "menu.subtree"]);
+        let pending_keys: Vec<_> = remote_menu
+            .items
+            .iter()
+            .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
+            .map(|item| item.label_key)
+            .collect();
+        assert_eq!(
+            pending_keys,
+            vec!["remote.fetch_more", "remote.rename", "remote.set_depth"]
+        );
+
+        let ctx = Context::default();
+        let app = SannyGitApp::with_theme(ThemeChoice::Light);
+        for action in [
+            MenuAction::Pull,
+            MenuAction::Fetch,
+            MenuAction::FetchAll,
+            MenuAction::Synchronize,
+            MenuAction::Push,
+            MenuAction::PushTo,
+            MenuAction::PushUpTo,
+            MenuAction::AddRemote,
+            MenuAction::DeleteRemote,
+            MenuAction::ManageRemotes,
+        ] {
+            assert!(
+                !app.menu_action_enabled(action),
+                "{action:?} must be disabled with no open repository"
+            );
+        }
+
+        let setup_app = || {
+            let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.repository_list.selected_repository = 0;
+            app.set_view_current(true);
+            app.branches.current = true;
+            app.branches.entries = vec![
+                BranchRef {
+                    name: "main".into(),
+                    full_name: "refs/heads/main".into(),
+                    hash: "0123456789abcdef0123456789abcdef01234567".into(),
+                    upstream: Some("origin/main".into()),
+                    upstream_remote: Some("origin".into()),
+                    upstream_delta: Some((0, 0)),
+                    upstream_gone: false,
+                    worktree_path: None,
+                    tag_subject: None,
+                    current: true,
+                    kind: RefKind::Local,
+                },
+                BranchRef {
+                    name: "v1.0".into(),
+                    full_name: "refs/tags/v1.0".into(),
+                    hash: "0123456789abcdef0123456789abcdef01234567".into(),
+                    upstream: None,
+                    upstream_remote: None,
+                    upstream_delta: None,
+                    upstream_gone: false,
+                    worktree_path: None,
+                    tag_subject: Some("Release".into()),
+                    current: false,
+                    kind: RefKind::Tag,
+                },
+            ];
+            app
+        };
+
+        let mut app = setup_app();
+        for action in [
+            MenuAction::Pull,
+            MenuAction::Fetch,
+            MenuAction::FetchAll,
+            MenuAction::Synchronize,
+            MenuAction::Push,
+            MenuAction::PushTo,
+            MenuAction::AddRemote,
+            MenuAction::DeleteRemote,
+            MenuAction::ManageRemotes,
+        ] {
+            assert!(
+                app.menu_action_enabled(action),
+                "{action:?} must be enabled with an open current repository"
+            );
+        }
+        // Push Up To stays disabled until a commit is selected in history.
+        assert!(!app.menu_action_enabled(MenuAction::PushUpTo));
+
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        app.workspace.history.commits.push(Commit::new(
+            "Initial",
+            "Alice",
+            "alice@example.com",
+            "2026-12-02",
+            hash,
+            vec![],
+            0,
+        ));
+        app.workspace.history.selected_commit = Some(hash.into());
+        assert!(app.menu_action_enabled(MenuAction::PushUpTo));
+
+        // Synchronize opens the Sync remote dialog.
+        app.handle_menu_action(MenuAction::Synchronize, &ctx);
+        assert_eq!(
+            app.dialogs.network_dialog.as_ref().map(|d| d.operation),
+            Some(Operation::Sync)
+        );
+
+        // Push To opens destination-choosing PushLocal for the current local branch.
+        let mut app = setup_app();
+        app.handle_menu_action(MenuAction::PushTo, &ctx);
+        assert!(matches!(
+            app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+            Some(Kind::Branch {
+                source,
+                action: crate::app::ref_management::BranchAction::PushLocal {
+                    choose_destination: true,
+                    ..
+                },
+                ..
+            }) if source == "refs/heads/main"
+        ));
+
+        // Add Remote opens RemoteEditor in add mode (select_first == false).
+        let mut app = setup_app();
+        app.handle_menu_action(MenuAction::AddRemote, &ctx);
+        assert!(matches!(
+            app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+            Some(Kind::Remotes(editor)) if !editor.select_first && editor.selected.is_none()
+        ));
+
+        // Properties and Delete open RemoteEditor with select_first == true.
+        for action in [MenuAction::ManageRemotes, MenuAction::DeleteRemote] {
+            let mut app = setup_app();
+            app.handle_menu_action(action, &ctx);
+            assert!(
+                matches!(
+                    app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+                    Some(Kind::Remotes(editor)) if editor.select_first
+                ),
+                "{action:?} should auto-select the primary remote"
+            );
+        }
+    }
 }

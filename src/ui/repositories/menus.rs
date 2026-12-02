@@ -114,7 +114,7 @@ pub(super) fn repository_menu_entries(
         ("Log", MenuAction::ReloadHistory),
         ("Pull…", MenuAction::Pull),
         ("Push", MenuAction::Push),
-        ("Synchronize…", MenuAction::Fetch),
+        ("Synchronize…", MenuAction::Synchronize),
     ] {
         entries.push(item(
             label,

@@ -120,12 +120,21 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.remote",
         items: &[
-            action("remote.fetch", MenuAction::Fetch),
             action("remote.pull", MenuAction::Pull),
-            action("remote.push", MenuAction::Push),
-            action("remote.push_tag", MenuAction::PushTag),
+            action("remote.fetch", MenuAction::Fetch),
+            action("remote.fetch_all", MenuAction::FetchAll),
+            pending("remote.fetch_more"),
             separator(),
-            action("remote.manage", MenuAction::ManageRemotes),
+            action("remote.synchronize", MenuAction::Synchronize),
+            separator(),
+            action("remote.push", MenuAction::Push),
+            action("remote.push_to", MenuAction::PushTo),
+            action("remote.push_up_to", MenuAction::PushUpTo),
+            separator(),
+            action("remote.add", MenuAction::AddRemote),
+            pending("remote.rename"),
+            action("remote.delete", MenuAction::DeleteRemote),
+            separator(),
             submenu(
                 "menu.submodule",
                 &[
@@ -145,6 +154,19 @@ pub const MENUS: &[Menu] = &[
                     action("repository.submodules", MenuAction::Submodules),
                 ],
             ),
+            submenu(
+                "menu.subtree",
+                &[
+                    pending("menu.subtree_add"),
+                    pending("menu.subtree_merge"),
+                    pending("menu.subtree_push"),
+                    pending("menu.subtree_reset"),
+                    pending("menu.subtree_split"),
+                ],
+            ),
+            separator(),
+            pending("remote.set_depth"),
+            action("remote.properties", MenuAction::ManageRemotes),
         ],
     },
     Menu {

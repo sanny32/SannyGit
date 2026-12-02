@@ -17,6 +17,7 @@ pub use branch_actions::push_up_to;
 pub use branch_actions::update_branch_tracking;
 pub use branch_actions::BranchPreview;
 pub use branch_actions::PushUpToPreview;
+pub use network::fetch_all;
 use network::push_tip;
 #[cfg(test)]
 pub use network::run;

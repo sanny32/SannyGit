@@ -2,13 +2,11 @@ mod actions;
 mod dialogs;
 mod results;
 
-#[cfg(test)]
-use super::SannyGitApp;
-use super::WorkerResult;
+use super::{SannyGitApp, WorkerResult};
 use crate::app::tasks::TaskHandle;
 #[cfg(test)]
 use crate::git;
-use crate::{branches, remote_config, remotes};
+use crate::{branches, models::RefKind, remote_config, remotes};
 
 #[derive(Default)]
 pub struct RemoteEditor {
@@ -20,6 +18,7 @@ pub struct RemoteEditor {
     pub push_url: String,
     pub confirm_remove: bool,
     pub keep_draft: bool,
+    pub select_first: bool,
 }
 
 impl RemoteEditor {
@@ -286,6 +285,61 @@ impl BranchState {
                 self.current = false;
                 self.error = Some(error);
             }
+        }
+    }
+}
+
+impl SannyGitApp {
+    fn push_to_target(&self) -> Option<(RefKind, String)> {
+        if self.branch_base_blocker().is_some() {
+            return None;
+        }
+        if self.branches.selected_ref_group.is_none()
+            && !self.branches.selected_stashes_group
+            && self.branches.selected_stash.is_none()
+        {
+            if let Some(entry) = self
+                .branches
+                .entries
+                .iter()
+                .find(|entry| entry.full_name == self.branches.selected_branch)
+            {
+                return Some((entry.kind, entry.full_name.clone()));
+            }
+        }
+        self.branches
+            .entries
+            .iter()
+            .find(|entry| entry.kind == RefKind::Local && entry.current)
+            .map(|entry| (entry.kind, entry.full_name.clone()))
+    }
+
+    pub fn can_push_to(&self) -> bool {
+        self.push_to_target().is_some()
+    }
+
+    pub fn open_push_to(&mut self) {
+        match self.push_to_target() {
+            Some((RefKind::Local, target)) => self.open_branch_action(
+                target,
+                BranchAction::PushLocal {
+                    remote: String::new(),
+                    custom: false,
+                    destination: String::new(),
+                    choose_destination: true,
+                    force_with_lease: false,
+                },
+            ),
+            Some((RefKind::Remote, target)) => self.open_branch_action(
+                target,
+                BranchAction::Push {
+                    custom: false,
+                    destination: String::new(),
+                    force_with_lease: false,
+                },
+            ),
+            Some((RefKind::Tag, _)) => self.open_push_tag(),
+            None => {}
         }
     }
 }

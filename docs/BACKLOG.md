@@ -57,47 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### Remote menu matches SmartGit (fetch/pull/sync/push and remote CRUD)
-
-**Problem:** The **Remote** menu lists **Fetch**, **Pull**, **Push**, **Push Tag**,
-then **Manage Remotes** and a **Submodule** submenu (`src/menu.rs`). SmartGit’s
-**Remote** menu uses a different order, labels with ellipses on dialogs, extra
-commands, and shortcuts (screenshot from 2026-12-01):
-
-1. **Pull…** (**Alt+Page Down** / **⌘Page Down**), **Fetch** (**Alt+Shift+Page
-   Down** / **⇧⌘Page Down**), **Fetch All**, **Fetch More…**
-2. **Synchronize…** (**Ctrl+Y** / **⌘Y**)
-3. **Push** (**Alt+Page Up** / **⌘Page Up**), **Push To…** (**Alt+Shift+Page Up** /
-   **⇧⌘Page Up**), **Push Up To…** (disabled when N/A)
-4. **Add…**, **Rename…** (**F2**), **Delete…**
-5. **Submodule** and **Subtree** submenus
-6. **Set Depth…**, **Properties…**
-
-Several pieces exist outside the menu bar (toolbar **Sync**, branch **Push To…**,
-`push_up_to` dialog, remote manager, submodule actions) but are not grouped like
-SmartGit. **Fetch All**, **Fetch More**, **Subtree**, **Set Depth**, and
-per-remote **Add/Rename/Delete** are missing or only partially covered.
-**Push Tag** is not in SmartGit’s Remote menu (may belong under **Branch** or
-elsewhere).
-
-**Goal:** Restructure `menu_title.remote` to SmartGit’s sections and separators;
-hook actions to existing flows (`open_remote`, `remotes::Operation`,
-`remote_dialog`, `push_up_to`, submodule `MenuAction`s, manage remotes). Add
-missing commands or gate as **Not implemented** only where ROADMAP defers them.
-Align shortcuts with SmartGit on both platforms (**Alt+Page Down** / **⌘Page Down**,
-**Alt+Shift+Page Down** / **⇧⌘Page Down**, **Ctrl+Y** / **⌘Y**, **Alt+Page Up** /
-**⌘Page Up**, **Alt+Shift+Page Up** / **⇧⌘Page Up**, **F2**). Wire via
-`src/shortcuts/catalog.rs` (`REMOTE_MODIFIERS`: **Alt** on Windows, **⌘** on macOS).
-Resolve overlap with page-scroll or list navigation. Enable/disable per repository,
-busy state, and selection like other menus.
-
-**Likely touch points:** `src/menu.rs`, `src/app/menu_actions.rs`,
-`src/app/remotes.rs`, `src/ui/remote_dialog.rs`, `src/ui/push_up_to.rs`,
-`src/remotes.rs`, `src/ui/repositories/menus.rs` (reference patterns),
-`src/native_menu.rs`, `src/shortcuts/catalog.rs`, `locales/*.yml`.
-
-**Status:** Not started
-
 ### Local menu matches SmartGit (working tree, index, stash, maintenance)
 
 **Problem:** The **Local** menu has **Stage**, **Unstage**, **Commit**, an **LFS**

@@ -458,3 +458,18 @@ pub fn set_upstream(
     )
     .map(|_| ())
 }
+
+pub fn fetch_all(git: &GitContext, root: &Path, cancel: &AtomicBool) -> Result<(), String> {
+    let state = load(git, root)?;
+    if state.remotes.is_empty() {
+        return Err("No configured remotes.".into());
+    }
+    git::run_controlled(
+        git,
+        root,
+        &["fetch", "--all", "--no-recurse-submodules"],
+        Duration::from_secs(600),
+        Some(cancel),
+    )?;
+    Ok(())
+}

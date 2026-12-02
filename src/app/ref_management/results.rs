@@ -110,7 +110,7 @@ impl SannyGitApp {
                     Ok(details) => {
                         *prepared = details;
                         dialog.status = if remote.is_empty() {
-                            "No configured remotes. Add one in Remote → Manage Remotes."
+                            "No configured remotes. Add one in Remote → Add…."
                         } else {
                             "Only this tag object will be pushed. Existing remote tags are not replaced."
                         }
@@ -121,13 +121,23 @@ impl SannyGitApp {
             }
             (Kind::Remotes(editor), ResultMessage::Remotes(result)) => match result {
                 Ok(snapshot) => {
-                    let selected = editor.selected.clone();
+                    let selected = editor.selected.clone().or_else(|| {
+                        editor.select_first.then(|| {
+                            snapshot
+                                .entries
+                                .iter()
+                                .find(|entry| entry.name == "origin")
+                                .or_else(|| snapshot.entries.first())
+                                .map(|entry| entry.name.clone())
+                        })?
+                    });
                     editor.snapshot = Some(snapshot);
                     editor.current = true;
                     if !editor.keep_draft {
                         editor.select(selected);
                     }
                     editor.keep_draft = false;
+                    editor.select_first = false;
                     dialog.status.clear();
                 }
                 Err(error) => {

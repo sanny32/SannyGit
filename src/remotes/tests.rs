@@ -74,3 +74,70 @@ fn fixture() -> (TempRepo, PathBuf, PathBuf) {
     identity(&other);
     (temp, source, other)
 }
+
+#[test]
+fn fetch_all_fetches_every_configured_remote_and_rejects_empty_config() {
+    let empty = TempRepo::new();
+    command(&empty.0, &["init", "--initial-branch=main"]);
+    let err = fetch_all(&SYSTEM_GIT, &empty.0, &AtomicBool::new(false)).unwrap_err();
+    assert_eq!(err, "No configured remotes.");
+
+    let (temp, source, other) = fixture();
+    let mirror = temp.0.join("mirror.git");
+    command(
+        &temp.0,
+        &[
+            "init",
+            "--bare",
+            "--initial-branch=main",
+            mirror.to_str().unwrap(),
+        ],
+    );
+    command(
+        &source,
+        &["remote", "add", "mirror", mirror.to_str().unwrap()],
+    );
+    command(
+        &other,
+        &["remote", "add", "mirror", mirror.to_str().unwrap()],
+    );
+
+    // Advance `origin` from `source` on `main`.
+    commit(&source, "from-origin\n");
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    // Advance `mirror` from `source` on a separate branch `topic`.
+    command(&source, &["checkout", "-b", "topic"]);
+    commit(&source, "from-mirror\n");
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "mirror",
+        "topic",
+        Some("topic"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    // `fetch_all` in `other` updates refs from both `origin` and `mirror`.
+    fetch_all(&SYSTEM_GIT, &other, &AtomicBool::new(false)).unwrap();
+    let refs = branches::load(&SYSTEM_GIT, &other).unwrap();
+    assert!(refs
+        .refs
+        .iter()
+        .any(|r| r.full_name == "refs/remotes/origin/main"));
+    assert!(refs
+        .refs
+        .iter()
+        .any(|r| r.full_name == "refs/remotes/mirror/topic"));
+}

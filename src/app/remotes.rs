@@ -289,6 +289,31 @@ impl SannyGitApp {
             }
         }
     }
+
+    pub fn run_fetch_all(&mut self) {
+        if !self.remote_allowed() {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let Some(launch) = self.begin_operation(
+            crate::i18n::tr_args(
+                "%{operation} in progress…",
+                &[("operation", &crate::i18n::tr_msg("Fetch All"))],
+            ),
+            true,
+        ) else {
+            return;
+        };
+        let root = launch.root.clone();
+        self.manager.cancel = Some(cancel.clone());
+        let started = self.start_background_operation(move |git| WorkerResult::Operation {
+            committed: false,
+            kind: Operation::Fetch.into(),
+            outcome: remotes::fetch_all(git, &root, &cancel),
+            snapshot: crate::git::load(git, &root),
+        });
+        self.finish_operation_launch(launch, started);
+    }
 }
 
 #[cfg(test)]

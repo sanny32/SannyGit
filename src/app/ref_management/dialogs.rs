@@ -235,18 +235,20 @@ impl SannyGitApp {
     }
 
     pub fn open_remote_manager(&mut self) {
+        self.open_remote_manager_with_selection(false);
+    }
+
+    pub fn open_remote_manager_selected(&mut self) {
+        self.open_remote_manager_with_selection(true);
+    }
+
+    fn open_remote_manager_with_selection(&mut self, select_first: bool) {
         if !self.remote_allowed() {
             return;
         }
         self.open_ref_dialog(Kind::Remotes(RemoteEditor {
-            snapshot: None,
-            current: false,
-            selected: None,
-            name: String::new(),
-            url: String::new(),
-            push_url: String::new(),
-            confirm_remove: false,
-            keep_draft: false,
+            select_first,
+            ..RemoteEditor::default()
         }));
     }
 

@@ -554,3 +554,41 @@ fn reset_opens_for_a_commit_id_and_ignores_other_text() {
         app.branches.head_commit
     );
 }
+
+#[test]
+fn open_remote_manager_selected_auto_selects_origin() {
+    let (repo, mut app) = opened();
+    let alpha = repo.0.join("alpha.git");
+    let origin = repo.0.join("origin.git");
+    repo.git(&["init", "--bare", alpha.to_str().unwrap()]);
+    repo.git(&["init", "--bare", origin.to_str().unwrap()]);
+    repo.git(&["remote", "add", "alpha", alpha.to_str().unwrap()]);
+    repo.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
+
+    app.open_remote_manager_selected();
+    wait(&mut app);
+    let Kind::Remotes(editor) = &app.branches.ref_dialog.as_ref().unwrap().kind else {
+        panic!("Expected Remotes dialog");
+    };
+    assert_eq!(editor.selected.as_deref(), Some("origin"));
+    assert_eq!(editor.name, "origin");
+    assert!(!editor.select_first);
+}
+
+#[test]
+fn open_push_to_routes_selected_tag_to_tag_push() {
+    let (repo, mut app) = opened();
+    let origin = repo.0.join("origin.git");
+    repo.git(&["init", "--bare", origin.to_str().unwrap()]);
+    repo.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
+    app.branches.selected_branch = "refs/tags/chosen".into();
+
+    assert!(app.can_push_to());
+    app.open_push_to();
+    wait(&mut app);
+    assert!(matches!(
+        app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+        Some(Kind::Tag { source, remote, .. })
+            if source == "refs/tags/chosen" && remote == "origin"
+    ));
+}
