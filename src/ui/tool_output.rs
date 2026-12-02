@@ -45,15 +45,19 @@ pub(super) fn pick_pending_apply_patch(ctx: &egui::Context, app: &mut SannyGitAp
 const OUTPUT_HEIGHT: f32 = 220.0;
 
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    let Some(dialog) = app.dialogs.tool_output.clone() else {
-        return;
-    };
+    let _ = render(ctx, app);
+}
+
+fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
+    let dialog = app.dialogs.tool_output.clone()?;
     let palette = app.palette();
     let title = crate::i18n::tr_key(dialog.title_key);
     let description = crate::i18n::tr_key(dialog.description_key);
     let mut dismiss = false;
     let mut copy_output = false;
     let mut cancel_operation = false;
+    let mut scroll_offset = None;
+    let mut scroll_id = None;
     dialog_style::DialogScaffold::new("tools.output", 540.0)
         .header(&title, &description, Icon::Command)
         .show(ctx, palette, |ui| {
@@ -87,8 +91,8 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                 },
                             );
                         } else {
-                            ScrollArea::both()
-                                .id_salt("tools.output.scroll")
+                            let output = ScrollArea::both()
+                                .id_salt(("tools.output.scroll", dialog.session_id))
                                 .min_scrolled_height(OUTPUT_HEIGHT)
                                 .max_height(OUTPUT_HEIGHT)
                                 .auto_shrink([false, false])
@@ -96,6 +100,8 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                     let text = RichText::new(&dialog.output).monospace();
                                     ui.add(Label::new(text).selectable(true));
                                 });
+                            scroll_id = Some(output.id);
+                            scroll_offset = Some(output.state.clamped_offset());
                         }
                     });
             });
@@ -140,8 +146,12 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         ctx.copy_text(dialog.output);
     }
     if dismiss {
+        if let Some(id) = scroll_id {
+            ctx.data_mut(|data| data.remove::<egui::scroll_area::State>(id));
+        }
         app.dialogs.tool_output = None;
     }
+    scroll_offset
 }
 
 #[cfg(test)]
@@ -159,7 +169,8 @@ mod tests {
         ctx: &egui::Context,
         app: &mut SannyGitApp,
         events: Vec<egui::Event>,
-    ) -> Option<egui::Rect> {
+    ) -> (Option<egui::Rect>, Option<egui::Vec2>) {
+        let mut scroll_offset = None;
         let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -169,10 +180,13 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |ui| show(ui.ctx(), app),
+            |ui| {
+                scroll_offset = render(ui.ctx(), app);
+            },
         );
         output.textures_delta.clear();
-        ctx.memory(|memory| memory.area_rect(egui::Id::unique("tools.output")))
+        let rect = ctx.memory(|memory| memory.area_rect(egui::Id::unique("tools.output")));
+        (rect, scroll_offset)
     }
 
     fn escape_events() -> Vec<egui::Event> {
@@ -208,7 +222,7 @@ mod tests {
             for _ in 0..3 {
                 let _ = run_frame(&ctx, &mut app, Vec::new());
             }
-            let loading_rect = run_frame(&ctx, &mut app, Vec::new()).unwrap();
+            let loading_rect = run_frame(&ctx, &mut app, Vec::new()).0.unwrap();
             assert!(loading_rect.height() > OUTPUT_HEIGHT);
 
             let _ = run_frame(&ctx, &mut app, escape_events());
@@ -227,12 +241,99 @@ mod tests {
             for _ in 0..3 {
                 let _ = run_frame(&ctx, &mut app, Vec::new());
             }
-            let finished_rect = run_frame(&ctx, &mut app, Vec::new()).unwrap();
+            let finished_rect = run_frame(&ctx, &mut app, Vec::new()).0.unwrap();
             assert_eq!(loading_rect, finished_rect);
 
             let _ = run_frame(&ctx, &mut app, escape_events());
             assert!(app.dialogs.tool_output.is_none());
             assert!(!app.modal_dialog_open());
         }
+    }
+
+    #[test]
+    fn tool_output_dialog_resets_scroll_to_zero_when_reopened() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        ThemeChoice::Light.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        let long_output = (0..60)
+            .map(|index| format!("dangling commit {index:040x}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        app.dialogs.tool_output = Some(ToolOutputDialog::finished(
+            "tools.verify_database",
+            "tools.verify_database_desc",
+            long_output.clone(),
+        ));
+        let mut time = 0.0_f64;
+        let step = |ctx: &egui::Context,
+                    app: &mut SannyGitApp,
+                    time: &mut f64,
+                    events: Vec<egui::Event>| {
+            *time += 0.1;
+            let mut scroll_offset = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(*time),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1100.0, 700.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    scroll_offset = render(ui.ctx(), app);
+                },
+            );
+            output.textures_delta.clear();
+            let rect = ctx.memory(|memory| memory.area_rect(egui::Id::unique("tools.output")));
+            (rect, scroll_offset)
+        };
+
+        let (rect, initial_offset) = step(&ctx, &mut app, &mut time, Vec::new());
+        let rect = rect.unwrap();
+        assert_eq!(initial_offset, Some(egui::Vec2::ZERO));
+
+        let _ = step(
+            &ctx,
+            &mut app,
+            &mut time,
+            vec![
+                egui::Event::PointerMoved(rect.center()),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -180.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                    source: egui::MouseWheelSource::Wheel,
+                },
+            ],
+        );
+        let mut scrolled = egui::Vec2::ZERO;
+        for _ in 0..10 {
+            if let (_, Some(offset)) = step(&ctx, &mut app, &mut time, Vec::new()) {
+                scrolled = offset;
+            }
+        }
+        assert!(
+            scrolled.y > 0.0,
+            "expected scroll offset > 0, got {scrolled:?}"
+        );
+
+        let _ = step(&ctx, &mut app, &mut time, escape_events());
+        assert!(app.dialogs.tool_output.is_none());
+
+        app.dialogs.tool_output = Some(ToolOutputDialog::finished(
+            "tools.verify_database",
+            "tools.verify_database_desc",
+            long_output,
+        ));
+        let (_, reset_first) = step(&ctx, &mut app, &mut time, Vec::new());
+        let (_, reset_next) = step(&ctx, &mut app, &mut time, Vec::new());
+        assert_eq!(reset_first, Some(egui::Vec2::ZERO));
+        assert_eq!(reset_next, Some(egui::Vec2::ZERO));
     }
 }

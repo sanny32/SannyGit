@@ -1,13 +1,23 @@
 //! Tools menu readiness, dispatch, and output dialog state.
 use std::{
     path::PathBuf,
-    sync::{atomic::AtomicBool, Arc},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc,
+    },
 };
 
 use super::{Action, RepositoryJob, SannyGitApp};
 
+static NEXT_TOOL_OUTPUT_SESSION: AtomicU64 = AtomicU64::new(1);
+
+fn next_tool_output_session() -> u64 {
+    NEXT_TOOL_OUTPUT_SESSION.fetch_add(1, Ordering::Relaxed)
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct ToolOutputDialog {
+    pub(crate) session_id: u64,
     pub(crate) title_key: &'static str,
     pub(crate) description_key: &'static str,
     pub(crate) status_key: &'static str,
@@ -25,6 +35,7 @@ impl ToolOutputDialog {
         cancel: Option<Arc<AtomicBool>>,
     ) -> Self {
         Self {
+            session_id: next_tool_output_session(),
             title_key,
             description_key,
             status_key,
@@ -41,6 +52,7 @@ impl ToolOutputDialog {
         output: String,
     ) -> Self {
         Self {
+            session_id: next_tool_output_session(),
             title_key,
             description_key,
             status_key: "",
