@@ -221,7 +221,7 @@ impl SannyGitApp {
             MenuAction::Commit => self.create_commit(),
             MenuAction::Reset => self.open_local_reset(false),
             MenuAction::ResetAdvanced => self.open_local_reset(true),
-            MenuAction::DeleteBranch => self.open_delete_branch(),
+            MenuAction::DeleteBranch => self.open_delete_branch_menu(),
             MenuAction::AddRemote => self.open_remote_manager(),
             MenuAction::DeleteRemote | MenuAction::ManageRemotes => {
                 self.open_remote_manager_selected()
@@ -235,10 +235,21 @@ impl SannyGitApp {
             MenuAction::RenameStash => self.open_rename_stash(),
             MenuAction::DropStash => self.open_drop_stash(),
             MenuAction::Merge => self.open_merge(),
+            MenuAction::CherryPick => self.cherry_pick_selected(),
+            MenuAction::Revert => self.revert_selected(),
             MenuAction::Rebase => self.open_rebase(),
+            MenuAction::FastForwardMerge => self.open_fast_forward_branch(),
+            MenuAction::ContinueSequence => self.continue_sequence(),
+            MenuAction::AbortSequence => self.open_abort_merge(),
             MenuAction::CreateBranch => self.branches.branch_dialog_open = true,
-            MenuAction::SwitchBranch => self.switch_branch(),
+            MenuAction::AddTag => {
+                self.branches.tag_dialog_open = true;
+                self.workspace.error = None;
+            }
+            MenuAction::SwitchBranch => self.open_checkout_branch_menu(),
             MenuAction::RenameBranch => self.open_rename_branch(),
+            MenuAction::SetTrackedBranch => self.open_set_tracked_branch(),
+            MenuAction::StopTracking => self.open_stop_tracking(),
             MenuAction::Fetch => self.open_remote(crate::remotes::Operation::Fetch),
             MenuAction::FetchAll => self.run_fetch_all(),
             MenuAction::Pull => self.open_remote(crate::remotes::Operation::Pull),

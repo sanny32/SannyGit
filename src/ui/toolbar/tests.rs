@@ -789,4 +789,296 @@ mod menu_tests {
             .as_ref()
             .is_some_and(|d| d.managing && d.selected == Some(0) && d.focus_rename));
     }
+
+    #[test]
+    fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
+        use crate::app::{
+            ref_management::{BranchAction, Kind},
+            SannyGitApp,
+        };
+        use crate::git::Sequencing;
+        use crate::menu::{MenuAction, MENUS};
+        use crate::models::{BranchRef, ChangeFile, ChangeKind, Commit, RefKind};
+        use crate::theme::ThemeChoice;
+        use eframe::egui::Context;
+
+        let branch_menu = MENUS
+            .iter()
+            .find(|menu| menu.title_key == "menu_title.branch")
+            .expect("Branch menu");
+        let top_actions: Vec<_> = branch_menu
+            .items
+            .iter()
+            .filter_map(|item| item.action)
+            .collect();
+        assert_eq!(
+            top_actions,
+            vec![
+                MenuAction::SwitchBranch,
+                MenuAction::Merge,
+                MenuAction::CherryPick,
+                MenuAction::Revert,
+                MenuAction::FastForwardMerge,
+                MenuAction::ContinueSequence,
+                MenuAction::AbortSequence,
+                MenuAction::CreateBranch,
+                MenuAction::AddTag,
+                MenuAction::RenameBranch,
+                MenuAction::DeleteBranch,
+                MenuAction::SetTrackedBranch,
+                MenuAction::StopTracking,
+            ]
+        );
+        let submenus: Vec<_> = branch_menu
+            .items
+            .iter()
+            .filter(|item| !item.children.is_empty())
+            .map(|item| item.label_key)
+            .collect();
+        assert_eq!(
+            submenus,
+            vec!["menu.git_flow", "menu.rebase", "menu.bisect"]
+        );
+        let rebase_menu = branch_menu
+            .items
+            .iter()
+            .find(|item| item.label_key == "menu.rebase")
+            .expect("Rebase submenu");
+        assert_eq!(
+            rebase_menu
+                .children
+                .iter()
+                .filter_map(|item| item.action)
+                .collect::<Vec<_>>(),
+            vec![MenuAction::Rebase]
+        );
+        let pending_keys: Vec<_> = branch_menu
+            .items
+            .iter()
+            .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
+            .map(|item| item.label_key)
+            .collect();
+        assert_eq!(
+            pending_keys,
+            vec![
+                "branch.modify_commit",
+                "branch.split_commit",
+                "branch.squash_commits",
+                "branch.edit_commit_message",
+                "branch.edit_commit_author",
+                "branch.rebase_interactive_from",
+            ]
+        );
+
+        let empty = SannyGitApp::with_theme(ThemeChoice::Light);
+        for action in [
+            MenuAction::SwitchBranch,
+            MenuAction::Merge,
+            MenuAction::CherryPick,
+            MenuAction::Revert,
+            MenuAction::Rebase,
+            MenuAction::FastForwardMerge,
+            MenuAction::ContinueSequence,
+            MenuAction::AbortSequence,
+            MenuAction::CreateBranch,
+            MenuAction::AddTag,
+            MenuAction::RenameBranch,
+            MenuAction::DeleteBranch,
+            MenuAction::SetTrackedBranch,
+            MenuAction::StopTracking,
+        ] {
+            assert!(
+                !empty.menu_action_enabled(action),
+                "{action:?} must be disabled with no open repository"
+            );
+        }
+
+        let head = "0123456789abcdef0123456789abcdef01234567";
+        let other = "fedcba9876543210fedcba9876543210fedcba98";
+        let setup_app = || {
+            let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.repository_list.selected_repository = 0;
+            app.set_view_current(true);
+            app.branches.current = true;
+            app.branches.branch_head_exists = true;
+            app.branches.head_commit = head.into();
+            app.branches.current_branch = "main".into();
+            app.branches.entries = vec![
+                BranchRef {
+                    name: "main".into(),
+                    full_name: "refs/heads/main".into(),
+                    hash: head.into(),
+                    upstream: Some("origin/main".into()),
+                    upstream_remote: Some("origin".into()),
+                    upstream_delta: None,
+                    upstream_gone: false,
+                    kind: RefKind::Local,
+                    current: true,
+                    worktree_path: None,
+                    tag_subject: None,
+                },
+                BranchRef {
+                    name: "feature".into(),
+                    full_name: "refs/heads/feature".into(),
+                    hash: other.into(),
+                    upstream: None,
+                    upstream_remote: None,
+                    upstream_delta: None,
+                    upstream_gone: false,
+                    kind: RefKind::Local,
+                    current: false,
+                    worktree_path: None,
+                    tag_subject: None,
+                },
+                BranchRef {
+                    name: "origin/main".into(),
+                    full_name: "refs/remotes/origin/main".into(),
+                    hash: head.into(),
+                    upstream: None,
+                    upstream_remote: None,
+                    upstream_delta: None,
+                    upstream_gone: false,
+                    kind: RefKind::Remote,
+                    current: false,
+                    worktree_path: None,
+                    tag_subject: None,
+                },
+                BranchRef {
+                    name: "v1.0".into(),
+                    full_name: "refs/tags/v1.0".into(),
+                    hash: other.into(),
+                    upstream: None,
+                    upstream_remote: None,
+                    upstream_delta: None,
+                    upstream_gone: false,
+                    kind: RefKind::Tag,
+                    current: false,
+                    worktree_path: None,
+                    tag_subject: None,
+                },
+            ];
+            app.branches.selected_branch = "refs/heads/main".into();
+            app
+        };
+        let ctx = Context::default();
+
+        // Current tracked branch selected: Merge/Rebase/AddBranch/AddTag/Rename/Tracking enabled;
+        // Check Out, Fast-Forward, Delete, Cherry-Pick, Revert, Continue, Abort disabled.
+        let mut app = setup_app();
+        assert!(!app.menu_action_enabled(MenuAction::SwitchBranch));
+        assert!(app.menu_action_enabled(MenuAction::Merge));
+        assert!(app.menu_action_enabled(MenuAction::Rebase));
+        assert!(!app.menu_action_enabled(MenuAction::CherryPick));
+        assert!(!app.menu_action_enabled(MenuAction::Revert));
+        assert!(!app.menu_action_enabled(MenuAction::FastForwardMerge));
+        assert!(!app.menu_action_enabled(MenuAction::ContinueSequence));
+        assert!(!app.menu_action_enabled(MenuAction::AbortSequence));
+        assert!(app.menu_action_enabled(MenuAction::CreateBranch));
+        assert!(app.menu_action_enabled(MenuAction::AddTag));
+        assert!(app.menu_action_enabled(MenuAction::RenameBranch));
+        assert!(!app.menu_action_enabled(MenuAction::DeleteBranch));
+        assert!(app.menu_action_enabled(MenuAction::SetTrackedBranch));
+        assert!(app.menu_action_enabled(MenuAction::StopTracking));
+
+        app.handle_menu_action(MenuAction::AddTag, &ctx);
+        assert!(app.branches.tag_dialog_open);
+
+        // Tracking dialogs open for tracked local branch.
+        let mut app = setup_app();
+        app.handle_menu_action(MenuAction::SetTrackedBranch, &ctx);
+        assert!(matches!(
+            app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+            Some(Kind::Branch {
+                action: BranchAction::SetTracking { .. },
+                ..
+            })
+        ));
+        let mut app = setup_app();
+        app.handle_menu_action(MenuAction::StopTracking, &ctx);
+        assert!(matches!(
+            app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+            Some(Kind::Branch {
+                action: BranchAction::StopTracking,
+                ..
+            })
+        ));
+
+        // Non-current untracked local branch selected: Check Out, Fast-Forward, Delete enabled; StopTracking disabled.
+        let mut app = setup_app();
+        app.branches.selected_branch = "refs/heads/feature".into();
+        assert!(app.menu_action_enabled(MenuAction::SwitchBranch));
+        assert!(app.menu_action_enabled(MenuAction::FastForwardMerge));
+        assert!(app.menu_action_enabled(MenuAction::DeleteBranch));
+        assert!(app.menu_action_enabled(MenuAction::SetTrackedBranch));
+        assert!(!app.menu_action_enabled(MenuAction::StopTracking));
+        app.handle_menu_action(MenuAction::FastForwardMerge, &ctx);
+        assert!(
+            app.dialogs.merge_dialog.as_ref().is_some_and(
+                |d| d.fast_forward_only && d.tag.as_deref() == Some("refs/heads/feature")
+            )
+        );
+
+        // Remote branch & tag deletion route through Branch -> Delete...
+        let mut app = setup_app();
+        app.branches.selected_branch = "refs/remotes/origin/main".into();
+        assert!(app.menu_action_enabled(MenuAction::DeleteBranch));
+        assert!(!app.menu_action_enabled(MenuAction::RenameBranch));
+        assert!(!app.menu_action_enabled(MenuAction::SetTrackedBranch));
+        app.handle_menu_action(MenuAction::DeleteBranch, &ctx);
+        assert!(matches!(
+            app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+            Some(Kind::Branch {
+                action: BranchAction::Delete { .. },
+                ..
+            })
+        ));
+
+        let mut app = setup_app();
+        app.branches.selected_branch = "refs/tags/v1.0".into();
+        assert!(app.menu_action_enabled(MenuAction::DeleteBranch));
+        app.handle_menu_action(MenuAction::DeleteBranch, &ctx);
+        assert!(matches!(
+            app.branches.ref_dialog.as_ref().map(|d| &d.kind),
+            Some(Kind::DeleteTag { .. })
+        ));
+
+        // Selected non-HEAD history commit enables Cherry-Pick, Revert, and Check Out.
+        let mut app = setup_app();
+        app.workspace.history.commits.push(Commit::new(
+            "Other commit",
+            "Alice",
+            "alice@example.com",
+            "2026-12-02",
+            other,
+            vec![],
+            0,
+        ));
+        app.workspace.history.selected_commit = Some(other.into());
+        assert!(app.menu_action_enabled(MenuAction::CherryPick));
+        assert!(app.menu_action_enabled(MenuAction::Revert));
+        assert!(app.menu_action_enabled(MenuAction::SwitchBranch));
+
+        // Sequencing state disables Merge/Rebase/CherryPick/Revert and enables Continue/Abort.
+        let mut app = setup_app();
+        app.workspace.merging = true;
+        app.workspace.sequencing = Sequencing::Rebase;
+        assert!(!app.menu_action_enabled(MenuAction::Merge));
+        assert!(!app.menu_action_enabled(MenuAction::Rebase));
+        assert!(app.menu_action_enabled(MenuAction::ContinueSequence));
+        assert!(app.menu_action_enabled(MenuAction::AbortSequence));
+        app.workspace.changes.push(ChangeFile {
+            path: "conflict.rs".into(),
+            original_path: None,
+            kind: ChangeKind::Conflicted,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        });
+        assert!(!app.menu_action_enabled(MenuAction::ContinueSequence));
+        assert!(app.menu_action_enabled(MenuAction::AbortSequence));
+        app.handle_menu_action(MenuAction::AbortSequence, &ctx);
+        assert!(app.dialogs.abort_merge_dialog.is_some());
+    }
 }

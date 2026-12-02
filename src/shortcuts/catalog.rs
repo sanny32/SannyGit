@@ -18,6 +18,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
     #[cfg(not(target_os = "macos"))]
     const EDIT_PRIMARY: Modifiers = Modifiers::CTRL;
     const EDIT_PRIMARY_SHIFT: Modifiers = EDIT_PRIMARY.plus(Modifiers::SHIFT);
+    const EDIT_PRIMARY_ALT: Modifiers = EDIT_PRIMARY.plus(Modifiers::ALT);
     #[cfg(target_os = "macos")]
     const SELECT_COMMITTABLE_MODS: Modifiers = Modifiers::ALT.plus(Modifiers::COMMAND);
     #[cfg(not(target_os = "macos"))]
@@ -110,6 +111,36 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             category_key: BRANCH,
             menu_action: None,
             branch: Some(action),
+            default: Some(KeyboardShortcut::new(modifiers, key)),
+        }
+    }
+
+    const fn menu_branch(
+        id: &'static str,
+        menu_action: MenuAction,
+        branch: BranchShortcut,
+    ) -> ShortcutCommand {
+        ShortcutCommand {
+            id,
+            category_key: BRANCH,
+            menu_action: Some(menu_action),
+            branch: Some(branch),
+            default: None,
+        }
+    }
+
+    const fn menu_branch_key(
+        id: &'static str,
+        menu_action: MenuAction,
+        branch: BranchShortcut,
+        modifiers: Modifiers,
+        key: Key,
+    ) -> ShortcutCommand {
+        ShortcutCommand {
+            id,
+            category_key: BRANCH,
+            menu_action: Some(menu_action),
+            branch: Some(branch),
             default: Some(KeyboardShortcut::new(modifiers, key)),
         }
     }
@@ -281,11 +312,6 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         ),
         menu_key("local.rename_stash", LOCAL, RenameStash, NONE, F2),
         menu("local.drop_stash", LOCAL, DropStash),
-        menu_key("branch.create", BRANCH, CreateBranch, NONE, F7),
-        menu("branch.switch", BRANCH, SwitchBranch),
-        menu("branch.delete", BRANCH, DeleteBranch),
-        menu("branch.merge_picker", BRANCH, Merge),
-        menu("branch.rebase_picker", BRANCH, Rebase),
         menu("branch.git_flow", BRANCH, GitFlow),
         menu("branch.git_flow_start_feature", BRANCH, GitFlowStartFeature),
         menu(
@@ -308,31 +334,45 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         ),
         menu("branch.git_flow_start_support", BRANCH, GitFlowStartSupport),
         menu("branch.git_flow_configure", BRANCH, GitFlowConfigure),
-        menu_key("query.reload_history", QUERY, ReloadHistory, CTRL_SHIFT, F5),
-        branch_key("branch.check_out", B::CheckOut, PRIMARY_MODIFIERS, G),
-        branch_key("branch.merge", B::Merge, PRIMARY_MODIFIERS, M),
-        branch_key(
+        menu_branch_key(
+            "branch.check_out",
+            SwitchBranch,
+            B::CheckOut,
+            EDIT_PRIMARY,
+            G,
+        ),
+        menu_branch_key("branch.merge", Merge, B::Merge, EDIT_PRIMARY, M),
+        menu_key(
+            "branch.cherry_pick",
+            BRANCH,
+            CherryPick,
+            EDIT_PRIMARY_SHIFT,
+            M,
+        ),
+        menu_key("branch.revert", BRANCH, Revert, EDIT_PRIMARY_ALT, M),
+        menu_branch_key(
             "branch.rebase_head_to",
+            Rebase,
             B::RebaseHeadTo,
-            PRIMARY_MODIFIERS,
+            EDIT_PRIMARY,
             D,
         ),
+        menu_branch("branch.fast_forward", FastForwardMerge, B::FastForward),
+        menu("branch.continue_sequence", BRANCH, ContinueSequence),
+        menu("branch.abort_sequence", BRANCH, AbortSequence),
+        menu_key("branch.create", BRANCH, CreateBranch, NONE, F7),
+        menu_key("branch.add_tag", BRANCH, AddTag, Modifiers::SHIFT, F7),
+        menu_branch_key("branch.rename", RenameBranch, B::Rename, NONE, F2),
+        menu("branch.delete", BRANCH, DeleteBranch),
+        menu_branch("branch.set_tracking", SetTrackedBranch, B::SetTracking),
+        menu_branch("branch.stop_tracking", StopTracking, B::StopTracking),
+        menu_key("query.reload_history", QUERY, ReloadHistory, CTRL_SHIFT, F5),
         branch_key("branch.push", B::Push, REMOTE_MODIFIERS, PageUp),
         branch_key("branch.push_to", B::PushTo, ALT_SHIFT, PageUp),
         branch_key("branch.log", B::Log, PRIMARY_MODIFIERS, L),
         branch_key("branch.reset", B::Reset, PRIMARY_MODIFIERS, R),
         branch_key("branch.reset_advanced", B::ResetAdvanced, PRIMARY_SHIFT, R),
-        ShortcutCommand {
-            id: "branch.rename",
-            category_key: BRANCH,
-            menu_action: Some(RenameBranch),
-            branch: Some(B::Rename),
-            default: Some(KeyboardShortcut::new(NONE, F2)),
-        },
         branch_key("branch.copy", B::Copy, PRIMARY_MODIFIERS, C),
-        branch("branch.fast_forward", B::FastForward),
-        branch("branch.set_tracking", B::SetTracking),
-        branch("branch.stop_tracking", B::StopTracking),
         branch("branch.copy_message", B::CopyMessage),
         branch("branch.copy_id", B::CopyId),
     ];

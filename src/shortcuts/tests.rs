@@ -153,7 +153,12 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         RenameStash,
         DropStash,
         Merge,
+        CherryPick,
+        Revert,
         Rebase,
+        FastForwardMerge,
+        ContinueSequence,
+        AbortSequence,
         GitFlow,
         GitFlowStartFeature,
         GitFlowIntegrateDevelop,
@@ -167,8 +172,11 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         DeleteBranch,
         ManageRemotes,
         CreateBranch,
+        AddTag,
         SwitchBranch,
         RenameBranch,
+        SetTrackedBranch,
+        StopTracking,
         ReloadHistory,
         Preferences,
         LightTheme,
@@ -502,4 +510,61 @@ fn smartgit_defaults_match_local_menu_actions() {
         let stored = StoredShortcut::from_egui(shortcut);
         assert_eq!(stored.to_egui(), Some(shortcut));
     }
+}
+
+#[test]
+fn smartgit_defaults_match_branch_menu_actions() {
+    let bindings = ShortcutBindings::default();
+    assert_eq!(
+        bindings.menu_action(CreateBranch),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::F7))
+    );
+    assert_eq!(
+        bindings.menu_action(AddTag),
+        Some(KeyboardShortcut::new(Modifiers::SHIFT, Key::F7))
+    );
+    assert_eq!(
+        bindings.menu_action(RenameBranch),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::F2))
+    );
+    assert!(bindings.menu_action(FastForwardMerge).is_none());
+    assert!(bindings.menu_action(ContinueSequence).is_none());
+    assert!(bindings.menu_action(AbortSequence).is_none());
+    assert!(bindings.menu_action(DeleteBranch).is_none());
+    assert!(bindings.menu_action(SetTrackedBranch).is_none());
+    assert!(bindings.menu_action(StopTracking).is_none());
+
+    #[cfg(not(target_os = "macos"))]
+    let primary = Modifiers::CTRL;
+    #[cfg(target_os = "macos")]
+    let primary = Modifiers::COMMAND;
+    let primary_shift = primary.plus(Modifiers::SHIFT);
+    let primary_alt = primary.plus(Modifiers::ALT);
+
+    for (action, expected) in [
+        (SwitchBranch, KeyboardShortcut::new(primary, Key::G)),
+        (Merge, KeyboardShortcut::new(primary, Key::M)),
+        (CherryPick, KeyboardShortcut::new(primary_shift, Key::M)),
+        (Revert, KeyboardShortcut::new(primary_alt, Key::M)),
+        (Rebase, KeyboardShortcut::new(primary, Key::D)),
+    ] {
+        assert_eq!(bindings.menu_action(action), Some(expected), "{action:?}");
+    }
+
+    // Unified branch + menu commands share a single catalog entry without self-conflicts.
+    assert_eq!(
+        bindings.branch(BranchShortcut::CheckOut),
+        bindings.menu_action(SwitchBranch)
+    );
+    assert_eq!(
+        bindings.branch(BranchShortcut::Merge),
+        bindings.menu_action(Merge)
+    );
+    assert_eq!(
+        bindings.branch(BranchShortcut::RebaseHeadTo),
+        bindings.menu_action(Rebase)
+    );
+    assert!(bindings
+        .conflicts_for("branch.merge", KeyboardShortcut::new(primary, Key::M))
+        .is_empty());
 }

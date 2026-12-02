@@ -167,14 +167,14 @@ impl SannyGitApp {
             }
             MenuAction::Commit => self.commit_blocker().is_none(),
             MenuAction::Reset | MenuAction::ResetAdvanced => self.can_reset_local(),
-            MenuAction::CreateBranch => {
+            MenuAction::CreateBranch | MenuAction::AddTag => {
                 self.allows(Action::RefsCurrent) && self.branches.branch_head_exists
             }
-            MenuAction::SwitchBranch => self.switch_branch_blocker().is_none(),
-            MenuAction::RenameBranch => self
-                .rename_branch_target_blocker(&self.branches.selected_branch)
-                .is_none(),
-            MenuAction::DeleteBranch => self.delete_branch_blocker().is_none(),
+            MenuAction::SwitchBranch => self.can_checkout_branch_menu(),
+            MenuAction::RenameBranch => self.can_rename_branch_menu(),
+            MenuAction::DeleteBranch => self.can_delete_branch_menu(),
+            MenuAction::SetTrackedBranch => self.can_set_tracked_branch(),
+            MenuAction::StopTracking => self.can_stop_tracking(),
             MenuAction::PushTo => self.can_push_to(),
             MenuAction::PushUpTo => self.push_up_to_commit().is_some(),
             MenuAction::AddRemote | MenuAction::DeleteRemote | MenuAction::ManageRemotes => {
@@ -187,8 +187,13 @@ impl SannyGitApp {
             MenuAction::StashSelection => self.stash_selection_allowed(),
             MenuAction::ApplyStash => self.can_apply_stash(),
             MenuAction::RenameStash | MenuAction::DropStash => self.can_manage_selected_stash(),
-            MenuAction::Merge => self.merge_allowed(),
-            MenuAction::Rebase => self.merge_allowed(),
+            MenuAction::Merge | MenuAction::Rebase => self.merge_allowed(),
+            MenuAction::CherryPick | MenuAction::Revert => {
+                self.selected_history_operation_commit().is_some()
+            }
+            MenuAction::FastForwardMerge => self.can_fast_forward_branch(),
+            MenuAction::ContinueSequence => self.sequencer_continue_allowed(),
+            MenuAction::AbortSequence => self.abort_merge_allowed(),
             MenuAction::Fetch
             | MenuAction::FetchAll
             | MenuAction::Pull

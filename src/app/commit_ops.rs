@@ -56,6 +56,34 @@ pub struct RevertMergeDialog {
 }
 
 impl SannyGitApp {
+    pub fn selected_history_operation_commit(&self) -> Option<String> {
+        if !self.merge_allowed() {
+            return None;
+        }
+        let hash = &self.selected_history_commit()?.hash;
+        (branches::is_commit_id(hash) && *hash != self.branches.head_commit).then(|| hash.clone())
+    }
+
+    pub fn selected_history_checkout_commit(&self) -> Option<String> {
+        if !self.allows(super::Action::RefsReady) {
+            return None;
+        }
+        let hash = &self.selected_history_commit()?.hash;
+        branches::is_commit_id(hash).then(|| hash.clone())
+    }
+
+    pub fn cherry_pick_selected(&mut self) {
+        if let Some(commit) = self.selected_history_operation_commit() {
+            self.cherry_pick_commit(commit);
+        }
+    }
+
+    pub fn revert_selected(&mut self) {
+        if let Some(commit) = self.selected_history_operation_commit() {
+            self.revert_commit(commit);
+        }
+    }
+
     pub fn cherry_pick_commit(&mut self, commit: String) {
         self.start_pick_or_revert(PickOrRevert::CherryPick, commit);
     }

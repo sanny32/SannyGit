@@ -57,50 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### Branch menu matches SmartGit (checkout, history ops, refs, tracking)
-
-**Problem:** The **Branch** menu leads with a flat **Git-Flow** submenu, then
-**Create**, **Switch**, **Rename**, **Delete**, **Merge**, **Rebase**
-(`src/menu.rs`). SmartGit’s **Branch** menu uses a different order and more
-commands, with context-sensitive graying and shortcuts (screenshot from
-2026-12-01):
-
-1. **Git-Flow** (submenu), **Check Out…** (**Ctrl+G** / **⌘G**)
-2. **Merge…** (**Ctrl+M**), **Cherry-Pick…** (**Ctrl+Shift+M**), **Revert…**
-   (**Ctrl+Alt+M**), **Rebase** (submenu; **Ctrl+D** / **⌘D** = rebase HEAD to,
-   **Ctrl+Shift+D** / **⇧⌘D** = rebase to HEAD), **Bisect** (submenu),
-   **Fast-Forward Merge**, **Continue**, **Abort** (during sequences)—confirm macOS
-   merge/cherry/revert menu keys in SmartGit when some entries lack public defaults)
-3. **Add Branch…** (**F7**), **Add Tag…** (**Shift+F7**), **Rename…** (**F2**),
-   **Delete…**
-4. **Modify…**, **Split…**, **Squash…** (**Ctrl+J** / **⌘J**), **Edit Message…** (**F2**),
-   **Edit Author…**, **Rebase Interactive From…** (commit-modify group; often
-   disabled without history selection)
-5. **Set Tracked Branch…**, **Stop Tracking…**
-
-Cherry-pick, revert, fast-forward, continue/abort, and tracking live in journal or
-branches context menus (`src/ui/journal/menu.rs`, `src/ui/branches/menus.rs`) but
-not in the menu bar. **Add Tag**, **Bisect**, interactive rebase submenu, and
-history rewrite items are missing or only partially in ROADMAP. **Create branch**
-uses **F7** in shortcuts; SmartGit uses **F7** for **Add Branch** and **Shift+F7**
-for **Add Tag** (same on both platforms).
-
-**Goal:** Restructure `menu_title.branch` to SmartGit’s sections and ellipsized
-dialog labels. Route actions to existing flows (checkout, merge/rebase dialogs,
-`CommitAction`, branch ref menus, git-flow `MenuAction`s, merge continue/abort in
-`changes/header.rs`). Add or stub missing features per `docs/ROADMAP.md`. Wire
-**Ctrl+G** / **⌘G**, **Ctrl+D** / **⌘D**, **Ctrl+Shift+D** / **⇧⌘D**, **F7**,
-**Shift+F7**, **F2**, **Ctrl+J** / **⌘J**, plus merge/cherry/revert keys from the
-table above, in `shortcuts/catalog.rs`. Enable/disable from ref selection, merge/rebase/cherry-pick
-state, and busy flags.
-
-**Likely touch points:** `src/menu.rs`, `src/app/menu_actions.rs`,
-`src/ui/branches/menus.rs`, `src/ui/journal/menu.rs`, `src/ui/merge.rs`,
-`src/ui/ref_management/branch_action.rs`, `src/app/merge.rs`, `src/gitflow.rs`,
-`src/native_menu.rs`, `src/shortcuts/catalog.rs`, `locales/*.yml`.
-
-**Status:** Not started
-
 ### Query menu matches SmartGit (open, diff, log, blame, investigate)
 
 **Problem:** The **Query** menu has **Reload History** and a placeholder **Blame**
