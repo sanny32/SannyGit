@@ -171,6 +171,11 @@ impl SannyGitApp {
             }
             MenuAction::PreviousChange => self.step_change(-1),
             MenuAction::NextChange => self.step_change(1),
+            MenuAction::ReviewCreatePullRequest
+            | MenuAction::ReviewSync
+            | MenuAction::ReviewConfigure => {
+                self.run_review(action);
+            }
             MenuAction::Refresh => self.refresh(),
             MenuAction::ShowToolbar => {
                 self.settings.preferences.show_toolbar = !self.settings.preferences.show_toolbar;

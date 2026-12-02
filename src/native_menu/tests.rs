@@ -78,7 +78,7 @@ fn native_menu_updates_titles_and_preserves_state_across_language_changes() {
             MenuAction::Open | MenuAction::Clone | MenuAction::Commit | MenuAction::Preferences
         )
     };
-    native.update_enabled(enabled_pattern);
+    native.update_enabled(enabled_pattern, |_| None);
     let before_state: Vec<_> = native
         .items
         .iter()

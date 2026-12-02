@@ -920,7 +920,6 @@ menu:
   resolve_ours: Взять нашу версию
   resolve_recreate: Воссоздать конфликт
   resolve_theirs: Взять их версию
-  review: Обзор
   submodule: Подмодуль
   submodule_add: Добавить…
   submodule_deactivate: Деактивировать…
@@ -993,6 +992,45 @@ repository:
   submodules: Субмодули…
 select a commit: 'выберите коммит'
 selected remote: 'выбранный удалённый репозиторий'
+review:
+  create: 'Создать pull request…'
+  sync: 'Синхронизировать'
+  configure: 'Настроить…'
+  title: 'Настройки ревью'
+  description: 'Настройте доступ к GitHub для синхронизации ревью.'
+  unsupported: 'Для ревью нужен удалённый репозиторий на GitHub.com.'
+  busy: 'Дождитесь завершения операции или закройте открытое окно.'
+  select_repository: 'Откройте репозиторий для работы с ревью.'
+  select_branch: 'Переключитесь на ветку с коммитами и дождитесь загрузки репозитория.'
+  token: 'Токен GitHub'
+  token_saved: 'Токен GitHub для этого репозитория сохранён.'
+  token_optional: 'Публичные репозитории можно синхронизировать без токена.'
+  token_permissions: 'Для закрытых репозиториев нужен токен с правами чтения Pull requests и Actions.'
+  save_token: 'Сохранить токен'
+  remove_token: 'Удалить токен'
+  manage_remotes: 'Удалённые репозитории…'
+  syncing: 'Синхронизация ревью с GitHub…'
+  loading: 'Загрузка настроек ревью…'
+  opening: 'Открытие сравнения на GitHub…'
+  saving: 'Обновление токена GitHub…'
+  saved: 'Токен GitHub обновлён'
+  opened: 'Сравнение на GitHub открыто'
+  summary: 'Ревью GitHub · %{pull} · Последний запуск Actions: %{ci}'
+  pull_open: 'Есть открытый PR'
+  pull_none: 'Нет открытых PR'
+  ci_none: 'нет'
+  ci_success: 'успешно'
+  ci_failure: 'ошибка'
+  ci_cancelled: 'отменён'
+  ci_completed: 'завершён'
+  ci_pending: 'ожидается или выполняется'
+  browser_error: 'Не удалось открыть сравнение GitHub в браузере.'
+  network_error: 'Не удалось получить состояние ревью с GitHub. Проверьте подключение и повторите попытку.'
+  auth_error: 'GitHub отклонил сохранённый токен. Обновите его в меню «Обзор → Настроить».'
+  access_error: 'GitHub отказал в доступе или исчерпал лимит запросов. Проверьте права токена или повторите попытку позже.'
+  not_found: 'GitHub не нашёл репозиторий. Проверьте его URL и права токена.'
+  token_read_error: 'Не удалось прочитать токен GitHub из системного хранилища.'
+  token_write_error: 'Не удалось обновить токен GitHub в системном хранилище.'
 shortcut_category:
   branch: Ветка
   edit: Правка
@@ -1001,6 +1039,7 @@ shortcut_category:
   query: Запрос
   remote: Удалённые операции
   repository: Репозиторий
+  review: Обзор
   tools: Инструменты
   view: Вид
   window: Окно

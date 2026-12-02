@@ -32,7 +32,7 @@ parity). Phase 7 starts only as an explicit project decision.
 | 4 | Pull, push safety, tracking, worktrees | **Complete** | 100% |
 | 5 | Repository list tools, external diff/merge | **Complete** | 100% |
 | 6 | Submodule, LFS, notes, bisect, interactive rebase, clean | **In progress** (LFS, Git-Flow and submodule commands ship) | 45% |
-| 7 | Hosting Review, Standard window | **Not started** (by design until decided) | 0% |
+| 7 | Hosting Review, Standard window | **Started** with GitHub.com Review commands | — |
 
 **Phases 1–6 combined (~equal weight): ~88%.** Including phase 7 in the
 denominator: **~75%.**
@@ -162,7 +162,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Subtree: add, merge, push, reset, split | Absent |
 | LFS: install, track, lock, unlock, prune | Present. `Local → LFS` and the Changes **LFS** submenu: Install…, Track…, Lock, Unlock, Prune…, with availability-gated enablement |
 | Bisect: start, good, bad, try, reset | Absent |
-| Review: pull requests, merge requests, comments, CI | The Review menu contains one disabled item. No hosting API |
+| Review: pull requests, merge requests, comments, CI | GitHub.com browser PR creation and read-only sync for open PR presence and latest Actions run. |
 | Git Notes | History reads with `--no-notes`; no Notes UI |
 | Standard window: My History, feature flow, integrate main, favorite branches | Absent |
 
@@ -223,7 +223,7 @@ Wire or remove the disabled controls whose meaning is already clear.
 - Fast-Forward Merge on a tag via the merge confirmation. **Implemented.**
 - Copy Message for a tag. **Implemented.**
 
-Blame and Review stay disabled until their phases. Format Patch on tags is enabled when repository data is current.
+Blame stays disabled. Review commands are available for GitHub.com. Format Patch on tags is enabled when repository data is current.
 
 ### 2. Working-tree diff and file commands — **complete for phase scope**
 
@@ -282,9 +282,9 @@ These are separate backends, each with its own tests.
 - Git-Flow feature, release, and hotfix sequence. **Implemented** (shipped ahead of strict phase ordering).
 - Clean of untracked files, with a review list. **Not started.**
 
-### 7. Hosting and the Standard window — **not started**
+### 7. Hosting and the Standard window — **started**
 
-SmartGit's Review menu, pull requests, merge requests, CI status, and the Standard window depend on GitHub, GitLab, Bitbucket, or Azure DevOps. SannyGit does not call those APIs. Start this phase only as an explicit project decision. A useful first slice is read-only: detect the hosting provider from the remote URL, open the commit or branch in the browser, and list open pull requests. Creating and merging them is a later slice.
+Review detects GitHub.com from the repository remote, opens the branch comparison in the browser, and queries GitHub for open PR presence and the latest Actions run for the checked-out branch. Configure shows the detected URL and manages an optional per-repository token in the system credential store. Other providers, integrated PR lists and comments, merge actions, and the Standard window remain open.
 
 AI explain, reword, and stash descriptions belong with that decision as well. Commit-message generation already exists and should stay on the configured OpenAI-compatible server.
 

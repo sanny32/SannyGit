@@ -58,6 +58,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
     const REMOTE: &str = "shortcut_category.remote";
     const LOCAL: &str = "shortcut_category.local";
     const BRANCH: &str = "shortcut_category.branch";
+    const REVIEW: &str = "shortcut_category.review";
     const QUERY: &str = "shortcut_category.query";
 
     const fn menu(
@@ -146,6 +147,18 @@ pub fn catalog() -> &'static [ShortcutCommand] {
     }
 
     static CATALOG: &[ShortcutCommand] = &[
+        #[cfg(target_os = "macos")]
+        menu_key(
+            "review.create",
+            REVIEW,
+            ReviewCreatePullRequest,
+            CTRL.plus(ALT),
+            U,
+        ),
+        #[cfg(not(target_os = "macos"))]
+        menu("review.create", REVIEW, ReviewCreatePullRequest),
+        menu_key("review.sync", REVIEW, ReviewSync, Modifiers::SHIFT, F5),
+        menu("review.configure", REVIEW, ReviewConfigure),
         menu_key("repository.new_window", REPO, NewWindow, CTRL_SHIFT, N),
         menu_key("repository.add_or_create", REPO, Open, CTRL, O),
         menu_key("repository.clone", REPO, Clone, CTRL_SHIFT, O),

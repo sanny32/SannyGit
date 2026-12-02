@@ -1,0 +1,102 @@
+use super::*;
+use crate::{
+    test_support::{TempRepo, SYSTEM_GIT},
+    theme::{install_fonts, ThemeChoice},
+};
+
+#[test]
+fn configuration_fits_both_themes_and_masks_the_token() {
+    let repo = TempRepo::new();
+    repo.git(&[
+        "remote",
+        "add",
+        "origin",
+        "git@github.com:Owner/project.git",
+    ]);
+    let target = crate::review::Target::discover(&SYSTEM_GIT, &repo.0).unwrap();
+    let token = "test-token-to-mask";
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            let mut app = SannyGitApp::with_theme(theme);
+            for (offset, value) in ["", token].into_iter().enumerate() {
+                app.dialogs.review = Some(crate::app::review::Configuration {
+                    target: Some(target.clone()),
+                    has_token: true,
+                    token: value.into(),
+                });
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                let mut output = egui::FullOutput::default();
+                for frame in 0..5 {
+                    output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            time: Some(f64::from(frame + offset as u32 * 5) * 0.1),
+                            ..Default::default()
+                        },
+                        |ui| show(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
+                }
+                let dialog = ctx
+                    .memory(|memory| memory.area_rect(egui::Id::unique("review.configure")))
+                    .unwrap();
+                assert!(screen.contains_rect(dialog), "{theme:?} {dialog:?}");
+                let texts: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        egui::Shape::Text(text) => Some(text),
+                        _ => None,
+                    })
+                    .collect();
+                let text_rect = |label: &str| {
+                    texts
+                        .iter()
+                        .find(|text| text.galley.job.text == label)
+                        .unwrap_or_else(|| panic!("Missing label {label}"))
+                        .visual_bounding_rect()
+                };
+                let url = text_rect("https://github.com/Owner/project");
+                let remotes = text_rect(&tr_key("review.manage_remotes"));
+                let save = text_rect(&tr_key("review.save_token"));
+                let remove = text_rect(&tr_key("review.remove_token"));
+                assert!(url.right() < remotes.left(), "{url:?} {remotes:?}");
+                assert!(remotes.bottom() < save.top(), "{remotes:?} {save:?}");
+                assert!(remove.right() < save.left(), "{remove:?} {save:?}");
+                // Include space for the button padding as well as the footer inset.
+                assert!(dialog.right() - save.right() >= 26.0, "{dialog:?} {save:?}");
+                assert!(
+                    dialog.bottom() - save.bottom() >= 15.0,
+                    "{dialog:?} {save:?}"
+                );
+                let field = ctx
+                    .read_response(egui::Id::unique("review.token"))
+                    .unwrap()
+                    .rect;
+                let input_text = if value.is_empty() {
+                    tr_key("review.token")
+                } else {
+                    egui::epaint::text::PASSWORD_REPLACEMENT_CHAR
+                        .to_string()
+                        .repeat(value.len())
+                };
+                let input = texts
+                    .iter()
+                    .find(|text| text.galley.job.text == input_text)
+                    .unwrap();
+                let text_center = input.pos.y + input.galley.size().y / 2.0;
+                assert!(
+                    (field.center().y - text_center).abs() <= 1.0,
+                    "{field:?} {text_center}"
+                );
+                assert!(!texts
+                    .iter()
+                    .any(|text| text.galley.job.text.contains(token)));
+            }
+        }
+    }
+}

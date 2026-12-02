@@ -57,6 +57,7 @@ pub use discovery::clone_with_options;
 pub use discovery::clone_with_options_and_progress;
 pub use discovery::expand_path;
 pub use discovery::hosting_provider;
+pub(crate) use discovery::hosting_remote;
 pub use discovery::init;
 use discovery::new_destination;
 #[cfg(test)]

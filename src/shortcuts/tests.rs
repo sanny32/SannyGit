@@ -1,6 +1,11 @@
 use super::*;
 use MenuAction::*;
 
+#[cfg(target_os = "macos")]
+const LOCAL_PRIMARY: Modifiers = Modifiers::COMMAND;
+#[cfg(not(target_os = "macos"))]
+const LOCAL_PRIMARY: Modifiers = Modifiers::CTRL;
+
 #[test]
 fn smartgit_defaults_match_key_repository_and_local_actions() {
     let bindings = ShortcutBindings::default();
@@ -14,7 +19,7 @@ fn smartgit_defaults_match_key_repository_and_local_actions() {
     );
     assert_eq!(
         bindings.menu_action(Commit),
-        Some(KeyboardShortcut::new(Modifiers::CTRL, Key::K))
+        Some(KeyboardShortcut::new(LOCAL_PRIMARY, Key::K))
     );
     assert_eq!(
         bindings.menu_action(CreateBranch),
@@ -22,7 +27,7 @@ fn smartgit_defaults_match_key_repository_and_local_actions() {
     );
     assert_eq!(
         bindings.menu_action(StashAll),
-        Some(KeyboardShortcut::new(Modifiers::CTRL, Key::S))
+        Some(KeyboardShortcut::new(LOCAL_PRIMARY, Key::S))
     );
     #[cfg(not(target_os = "macos"))]
     {
@@ -53,7 +58,7 @@ fn overrides_round_trip_through_preferences() {
     bindings.reset("local.commit");
     assert_eq!(
         bindings.effective("local.commit"),
-        Some(KeyboardShortcut::new(Modifiers::CTRL, Key::K))
+        Some(KeyboardShortcut::new(LOCAL_PRIMARY, Key::K))
     );
     bindings.assign("local.commit", None);
     assert_eq!(bindings.effective("local.commit"), None);
@@ -112,6 +117,9 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         PreviousChange,
         NextChange,
         Refresh,
+        ReviewCreatePullRequest,
+        ReviewSync,
+        ReviewConfigure,
         ShowToolbar,
         ShowSubdirectoryFiles,
         ShowUnversionedFiles,
@@ -396,6 +404,26 @@ fn smartgit_defaults_match_view_menu_actions_and_round_trip_digits() {
         let stored = StoredShortcut::from_egui(shortcut);
         assert_eq!(stored.to_egui(), Some(shortcut));
     }
+}
+
+#[test]
+fn smartgit_defaults_match_review_menu_actions() {
+    let bindings = ShortcutBindings::default();
+    assert_eq!(
+        bindings.menu_action(ReviewSync),
+        Some(KeyboardShortcut::new(Modifiers::SHIFT, Key::F5))
+    );
+    assert!(bindings.menu_action(ReviewConfigure).is_none());
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        bindings.menu_action(ReviewCreatePullRequest),
+        Some(KeyboardShortcut::new(
+            Modifiers::CTRL.plus(Modifiers::ALT),
+            Key::U
+        ))
+    );
+    #[cfg(not(target_os = "macos"))]
+    assert!(bindings.menu_action(ReviewCreatePullRequest).is_none());
 }
 
 #[test]

@@ -40,6 +40,7 @@ mod remote_config;
 mod remotes;
 mod repository;
 mod revert;
+mod review;
 mod shortcuts;
 mod stash;
 mod submodules;

@@ -125,7 +125,10 @@ impl eframe::App for SannyGitApp {
                 menu.update_language(language);
             }
             if let Some(menu) = &self.native_menu {
-                menu.update_enabled(|action| self.menu_action_enabled(action));
+                menu.update_enabled(
+                    |action| self.menu_action_enabled(action),
+                    |action| self.review_blocker(action),
+                );
                 menu.update_checked(|action| self.menu_action_checked(action, ui.ctx()));
             }
         }

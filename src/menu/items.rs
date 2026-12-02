@@ -373,7 +373,13 @@ pub const MENUS: &[Menu] = &[
     },
     Menu {
         title_key: "menu_title.review",
-        items: &[pending("menu.review")],
+        items: &[
+            action("review.create", MenuAction::ReviewCreatePullRequest),
+            separator(),
+            action("review.sync", MenuAction::ReviewSync),
+            separator(),
+            action("review.configure", MenuAction::ReviewConfigure),
+        ],
     },
     Menu {
         title_key: "menu_title.window",

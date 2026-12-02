@@ -127,6 +127,7 @@ impl WorkspaceState {
 }
 
 pub(crate) struct DialogsState {
+    pub(crate) review: Option<super::review::Configuration>,
     pub(crate) network_dialog: Option<super::remotes::RemoteDialog>,
     pub(crate) stash_dialog: Option<super::stash::Dialog>,
     pub(crate) ignore_dialog: Option<super::file_selection::IgnoreDialog>,
@@ -150,6 +151,7 @@ pub(crate) struct DialogsState {
 impl DialogsState {
     pub(super) fn new() -> Self {
         Self {
+            review: None,
             network_dialog: None,
             stash_dialog: None,
             ignore_dialog: None,

@@ -57,38 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### Review menu matches SmartGit (pull request, sync, configure)
-
-**Problem:** The **Review** menu has a single disabled placeholder **Review…**
-(`pending("menu.review")` in `src/menu.rs`). SmartGit’s **Review** menu targets
-hosting-based code review (screenshot from 2026-12-01):
-
-- **Create Pull Request…** (no default Windows accelerator in SmartGit 21; macOS
-  **⌃⌥U**)
-- **Sync** (**Shift+F5** on both; refresh review/CI state—distinguish by focus context
-  from other reload uses)
-- **Configure…** (review integration settings)
-
-`docs/ROADMAP.md` notes there is no hosting API integration yet; the Review menu
-is intentionally absent beyond a stub. **F5** is **Refresh** in **View**;
-**Shift+F5** is unused in `shortcuts/catalog.rs` and should serve **Review → Sync**
-on Windows when parity lands.
-
-**Goal:** Replace the placeholder with SmartGit’s three items and separators.
-Implement in slices per ROADMAP: at minimum **Configure…** (URLs, tokens, provider
-detection from `clone_source::Provider` / remote URL), then **Sync** and **Create
-Pull Request…** when API or browser-deep-link flows exist. Wire **Shift+F5** on both
-platforms; map **⌃⌥U** on macOS for create PR when applicable. Enable/disable from
-repository, remote, and auth state;
-show accurate help when hosting is unsupported.
-
-**Likely touch points:** `src/menu.rs`, `MenuAction` / `pending` removal,
-`src/app/menu_actions.rs`, future `review` or hosting module,
-`src/repository/discovery.rs` (`hosting_provider`), `src/shortcuts/catalog.rs`,
-`docs/ROADMAP.md` (Review phase), `src/native_menu.rs`, `locales/*.yml`.
-
-**Status:** Not started
-
 ## UI — Fonts and shortcut glyph rendering
 
 ### Modifier and special-key Unicode symbols show as missing glyphs

@@ -162,6 +162,9 @@ impl SannyGitApp {
                 self.can_run_git_info_tool()
             }
             MenuAction::ShowChanges => self.can_show_changes(),
+            MenuAction::ReviewCreatePullRequest
+            | MenuAction::ReviewSync
+            | MenuAction::ReviewConfigure => self.review_blocker(action).is_none(),
             MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),
             MenuAction::Unstage => self.selected_staging_allowed(false),

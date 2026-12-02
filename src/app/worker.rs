@@ -6,6 +6,7 @@ use super::{
 use crate::logging;
 
 pub(super) enum WorkerResult {
+    Review(Result<super::review::Outcome, String>),
     ConflictReview(Result<Box<crate::conflict::Review>, String>),
     IndexPathsUpdated {
         staged: bool,
@@ -257,6 +258,7 @@ impl SannyGitApp {
             ));
         };
         match result {
+            WorkerResult::Review(result) => self.finish_review(result),
             WorkerResult::ConflictReview(result) => self.finish_conflict_review(result),
             WorkerResult::IndexPathsUpdated {
                 staged,

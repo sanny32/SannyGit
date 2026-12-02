@@ -12,6 +12,13 @@ pub fn hosting_provider(
     git: &GitContext,
     root: &Path,
 ) -> Result<Option<crate::clone_source::Provider>, String> {
+    Ok(hosting_remote(git, root)?.map(|(provider, _)| provider))
+}
+
+pub(crate) fn hosting_remote(
+    git: &GitContext,
+    root: &Path,
+) -> Result<Option<(crate::clone_source::Provider, String)>, String> {
     let names = git::text(git::run(git, root, &["remote"])?)?;
     let mut names: Vec<_> = names.lines().collect();
     names.sort_unstable();
@@ -25,7 +32,7 @@ pub fn hosting_provider(
         // get-url also applies Git's insteadOf aliases without exposing URLs to the UI.
         let url = git::text(git::run(git, root, &["remote", "get-url", "--", name])?)?;
         if let Some(provider) = crate::clone_source::Provider::from_remote_url(url.trim()) {
-            return Ok(Some(provider));
+            return Ok(Some((provider, url.trim().to_owned())));
         }
     }
     Ok(None)

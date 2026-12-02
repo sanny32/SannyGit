@@ -920,7 +920,6 @@ menu:
   resolve_ours: Take Ours
   resolve_recreate: Recreate Conflict
   resolve_theirs: Take Theirs
-  review: Review…
   submodule: Submodule
   submodule_add: Add…
   submodule_deactivate: Deactivate…
@@ -993,6 +992,45 @@ repository:
   submodules: Submodules…
 select a commit: select a commit
 selected remote: selected remote
+review:
+  create: 'Create Pull Request…'
+  sync: 'Sync'
+  configure: 'Configure…'
+  title: 'Configure Review'
+  description: 'Configure GitHub access for review synchronization.'
+  unsupported: 'Review needs a GitHub.com remote.'
+  busy: 'Review is unavailable while a dialog or operation is active.'
+  select_repository: 'Open a repository to use Review.'
+  select_branch: 'Check out a branch with commits and wait for the repository to finish loading.'
+  token: 'GitHub token'
+  token_saved: 'A GitHub token is saved for this repository.'
+  token_optional: 'Public repositories can sync without a token.'
+  token_permissions: 'For private repositories, use a token with read access to Pull requests and Actions.'
+  save_token: 'Save Token'
+  remove_token: 'Remove Token'
+  manage_remotes: 'Manage Remotes…'
+  syncing: 'Syncing GitHub review status…'
+  loading: 'Loading review settings…'
+  opening: 'Opening GitHub comparison…'
+  saving: 'Updating GitHub token…'
+  saved: 'GitHub token updated'
+  opened: 'GitHub comparison opened'
+  summary: 'GitHub Review · %{pull} · Latest Actions run: %{ci}'
+  pull_open: 'Open PR'
+  pull_none: 'No open PR'
+  ci_none: 'none'
+  ci_success: 'succeeded'
+  ci_failure: 'failed'
+  ci_cancelled: 'cancelled'
+  ci_completed: 'completed'
+  ci_pending: 'pending or running'
+  browser_error: 'Could not open the GitHub comparison in your browser.'
+  network_error: 'Could not read review status from GitHub. Check your connection and try again.'
+  auth_error: 'GitHub rejected the saved token. Update it in Review → Configure.'
+  access_error: 'GitHub denied access or reached its request limit. Check the token permissions or try again later.'
+  not_found: 'GitHub could not find the repository. Check the remote URL and token access.'
+  token_read_error: 'Could not read the GitHub token from the system credential store.'
+  token_write_error: 'Could not update the GitHub token in the system credential store.'
 shortcut_category:
   branch: Branch
   edit: Edit
@@ -1001,6 +1039,7 @@ shortcut_category:
   query: Query
   remote: Remote
   repository: Repository
+  review: Review
   tools: Tools
   view: View
   window: Window

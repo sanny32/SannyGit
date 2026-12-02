@@ -154,9 +154,16 @@ impl NativeMenu {
         }
     }
 
-    pub fn update_enabled(&self, enabled: impl Fn(MenuAction) -> bool) {
+    pub fn update_enabled(
+        &self,
+        enabled: impl Fn(MenuAction) -> bool,
+        review_blocker: impl Fn(MenuAction) -> Option<&'static str>,
+    ) {
         for (action, item) in &self.items {
             item.setEnabled(enabled(*action));
+            let tooltip = review_blocker(*action)
+                .map(|key| NSString::from_str(&crate::i18n::tr_key_for(self.language, key)));
+            item.setToolTip(tooltip.as_deref());
         }
     }
     pub fn update_checked(&self, checked: impl Fn(MenuAction) -> Option<bool>) {
@@ -309,6 +316,8 @@ fn menu_key_equivalent(
         MenuAction::Preferences => (",", None),
         MenuAction::PreviousChange => ("\u{f709}", Some(Mod::Shift)),
         MenuAction::NextChange => ("\u{f709}", Some(Mod::empty())),
+        MenuAction::ReviewCreatePullRequest => ("u", Some(Mod::Control | Mod::Option)),
+        MenuAction::ReviewSync => ("\u{f708}", Some(Mod::Shift)),
         MenuAction::Refresh => ("\u{f708}", Some(Mod::empty())),
         MenuAction::ShowSubdirectoryFiles => ("0", None),
         MenuAction::ShowUnversionedFiles => ("2", None),

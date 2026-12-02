@@ -94,6 +94,9 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
                     app.handle_menu_action(action, ui.ctx());
                     ui.close();
                 }
+                if let Some(reason) = app.review_blocker(action) {
+                    response.disabled_help_text(crate::i18n::tr_key(reason));
+                }
             } else {
                 response.disabled_help_text(crate::i18n::tr_msg("Not implemented yet"));
             }

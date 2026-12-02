@@ -22,6 +22,7 @@ mod push_up_to;
 pub mod ref_management;
 mod remotes;
 mod repositories;
+pub(crate) mod review;
 mod runtime;
 mod sequencer;
 pub(crate) mod settings;
@@ -345,6 +346,7 @@ impl SannyGitApp {
     pub fn modal_dialog_open(&self) -> bool {
         self.settings.settings_window.open
             || self.dialogs.welcome_open
+            || self.dialogs.review.is_some()
             || self.dialogs.about_dialog
             || self.dialogs.tool_output.is_some()
             || (!self.workspace.background_progress_only && self.operation_dialog_open())

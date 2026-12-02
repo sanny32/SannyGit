@@ -28,6 +28,7 @@ mod ref_management;
 mod remote_dialog;
 mod repositories;
 mod repository_dialogs;
+mod review;
 mod settings;
 mod stash;
 mod status_bar;
@@ -189,6 +190,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         merge::show_abort(ui.ctx(), app);
         commit_revert::show(ui.ctx(), app);
         push_up_to::show(ui.ctx(), app);
+        review::show(ui.ctx(), app);
         conflict::show(ui.ctx(), app);
     }
     welcome(ui, app);
