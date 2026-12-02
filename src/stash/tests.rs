@@ -13,16 +13,19 @@ fn base() -> TempRepo {
 fn stash_list_parser_rejects_truncated_invalid_non_utf8_and_oversized_records() {
     assert!(parse_list(b"").unwrap().is_empty());
     let oid = "a".repeat(40);
-    assert_eq!(
-        parse_list(format!("{oid}\0message\0").as_bytes()).unwrap()[0].message,
-        "message"
-    );
+    let date = "2026-12-01T19:49:00+03:00";
+    let parsed = parse_list(format!("{oid}\0{date}\0message\0").as_bytes()).unwrap();
+    assert_eq!(parsed[0].date, date);
+    assert_eq!(parsed[0].message, "message");
     for bytes in [
-        b"hash\0message\0".to_vec(),
-        format!("{oid}\0message").into_bytes(),
+        format!("hash\0{date}\0message\0").into_bytes(),
+        format!("{oid}\0{date}\0message").into_bytes(),
+        format!("{oid}\0{date}\0").into_bytes(),
         format!("{oid}\0").into_bytes(),
-        [format!("{oid}\0").as_bytes(), &[255, 0]].concat(),
-        format!("{oid}\0message\0").repeat(1001).into_bytes(),
+        [format!("{oid}\0{date}\0").as_bytes(), &[255, 0]].concat(),
+        format!("{oid}\0{date}\0message\0")
+            .repeat(1001)
+            .into_bytes(),
     ] {
         assert!(parse_list(&bytes).is_err());
     }
@@ -48,6 +51,7 @@ fn save_preview_and_apply_preserve_staged_unstaged_and_selected_untracked_files(
         let entries = list(&SYSTEM_GIT, &repo.0).unwrap();
         assert_eq!(entries.len(), 1);
         assert!(entries[0].message.contains("Work in progress"));
+        assert!(chrono::DateTime::parse_from_rfc3339(&entries[0].date).is_ok());
         for _ in 0..3 {
             assert_eq!(list(&SYSTEM_GIT, &repo.0).unwrap(), entries);
         }

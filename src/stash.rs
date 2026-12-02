@@ -9,6 +9,7 @@ const PATCH_LIMIT: usize = 2 * 1024 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub oid: String,
+    pub date: String,
     pub message: String,
 }
 
@@ -32,7 +33,14 @@ pub fn list(git: &GitContext, root: &Path) -> Result<Vec<Entry>, String> {
     parse_list(&git::run(
         git,
         root,
-        &["stash", "list", "-z", "-n", "1001", "--format=%H%x00%gs"],
+        &[
+            "stash",
+            "list",
+            "-z",
+            "-n",
+            "1001",
+            "--format=%H%x00%aI%x00%gs",
+        ],
     )?)
 }
 
@@ -42,14 +50,14 @@ fn parse_list(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     }
     let bytes = bytes.strip_suffix(&[0]).ok_or("Truncated stash list")?;
     let fields: Vec<_> = bytes.split(|byte| *byte == 0).collect();
-    if fields.len() % 2 != 0 {
+    if fields.len() % 3 != 0 {
         return Err("Malformed stash list".into());
     }
-    if fields.len() / 2 > LIMIT {
+    if fields.len() / 3 > LIMIT {
         return Err("Stash list exceeds the 1,000 entry limit".into());
     }
     fields
-        .as_chunks::<2>()
+        .as_chunks::<3>()
         .0
         .iter()
         .map(|fields| {
@@ -59,7 +67,8 @@ fn parse_list(bytes: &[u8]) -> Result<Vec<Entry>, String> {
             }
             Ok(Entry {
                 oid,
-                message: git::text(fields[1].to_vec())?,
+                date: git::text(fields[1].to_vec())?,
+                message: git::text(fields[2].to_vec())?,
             })
         })
         .collect()
@@ -310,6 +319,7 @@ pub fn rename_entry(
         0,
         Entry {
             oid: entry.oid,
+            date: entry.date,
             message: message.to_owned(),
         },
     );

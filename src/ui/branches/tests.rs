@@ -3,6 +3,7 @@ use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rec
 
 mod branch_dialogs;
 mod branch_interaction;
+mod branch_stashes;
 mod branch_tree;
 
 fn branch_ref(name: &str, kind: RefKind) -> BranchRef {

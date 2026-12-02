@@ -1287,3 +1287,11 @@ Verify objects exist on remote before deleting (--verify-remote): Verify objects
 'Cloning repository… Resolving deltas: %{percent}% (%{done}/%{total})': 'Cloning repository… Resolving deltas: %{percent}% (%{done}/%{total})'
 'Cloning repository… Updating files: %{percent}% (%{done}/%{total})': 'Cloning repository… Updating files: %{percent}% (%{done}/%{total})'
 'Inspecting repository…': 'Inspecting repository…'
+
+Stashes: Stashes
+'Apply Stash…': 'Apply Stash…'
+'Drop…': 'Drop…'
+'Save Stash…': 'Save Stash…'
+'Saved Stashes…': 'Saved Stashes…'
+'Object: %{object}': 'Object: %{object}'
+'Double-click to preview and manage': 'Double-click to preview and manage'

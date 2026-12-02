@@ -353,6 +353,7 @@ pub fn stash_entries() -> Vec<crate::stash::Entry> {
     (0..12)
         .map(|index| crate::stash::Entry {
             oid: format!("{index:040x}"),
+            date: format!("2026-12-01T19:{:02}:00Z", 59 - index),
             message: format!("On main: Work in progress {index}"),
         })
         .collect()
@@ -367,6 +368,8 @@ pub fn stash_dialog() -> crate::app::stash::Dialog {
         selected: Some(0),
         entries_current: true,
         reload_pending: false,
+        auto_preview_selected: false,
+        focus_rename: false,
         message: String::new(),
         rename_message: String::new(),
         paths: Vec::new(),

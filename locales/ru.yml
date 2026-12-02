@@ -1287,3 +1287,11 @@ Verify objects exist on remote before deleting (--verify-remote): Проверя
 'Cloning repository… Resolving deltas: %{percent}% (%{done}/%{total})': 'Клонирование репозитория… Разрешение дельт: %{percent}% (%{done}/%{total})'
 'Cloning repository… Updating files: %{percent}% (%{done}/%{total})': 'Клонирование репозитория… Обновление файлов: %{percent}% (%{done}/%{total})'
 'Inspecting repository…': 'Проверка репозитория…'
+
+Stashes: 'Отложенные изменения'
+'Apply Stash…': 'Применить отложенные изменения…'
+'Drop…': 'Удалить…'
+'Save Stash…': 'Отложить изменения…'
+'Saved Stashes…': 'Отложенные изменения…'
+'Object: %{object}': 'Объект: %{object}'
+'Double-click to preview and manage': 'Двойной щелчок для предпросмотра и управления'

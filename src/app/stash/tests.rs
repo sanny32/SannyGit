@@ -165,6 +165,7 @@ fn late_stash_previews_cannot_replace_another_selection_or_repository() {
         ResultMessage::EntryPreview {
             entry: backend::Entry {
                 oid: "a".repeat(40),
+                date: "2026-12-01T19:49:00Z".into(),
                 message: "No longer selected".into(),
             },
             result: Ok(DiffPreview::new("+late\n")),
@@ -179,4 +180,71 @@ fn late_stash_previews_cannot_replace_another_selection_or_repository() {
     app.dialogs.stash_dialog = None;
     app.apply_stash_result(path, ResultMessage::List(Err("Late error".into())));
     assert!(app.dialogs.stash_dialog.is_none());
+}
+
+fn wait_with_refs(app: &mut SannyGitApp) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        app.poll_worker();
+        app.poll_refs();
+        app.load_pending_stashes();
+        app.workspace.history.history_pending = false;
+        app.load_refs();
+        if !app.busy() && !app.branches.pending && app.branches.worker.is_none() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "Stash/ref worker timed out");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn branches_stashes_reload_after_save_open_entry_with_preview_and_clear_after_drop() {
+    let repo = TempRepo::new();
+    repo.write("file", "base\n");
+    git::commit(&SYSTEM_GIT, &repo.0, "Base", git::CommitContents::All).unwrap();
+    repo.write("file", "wip change\n");
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.workspace.history.history_pending = false;
+    wait_with_refs(&mut app);
+    assert!(app.branches.current);
+    assert!(app.branches.stashes.is_empty());
+
+    // Save a stash through the standard dialog flow; ref reload refreshes branches.stashes.
+    app.open_save_stash();
+    app.dialogs.stash_dialog.as_mut().unwrap().message = "wip: experiment".into();
+    app.preview_stash(true);
+    wait(&mut app);
+    app.run_stash(Action::Save);
+    app.workspace.history.history_pending = false;
+    wait_with_refs(&mut app);
+    assert_eq!(app.branches.stashes.len(), 1);
+    assert!(app.branches.stashes[0].message.contains("wip: experiment"));
+    assert!(chrono::DateTime::parse_from_rfc3339(&app.branches.stashes[0].date).is_ok());
+
+    // Opening a stash from the Branches panel selects it, expands preview, and loads diff.
+    app.open_stash_entry(0, true);
+    let dialog = app.dialogs.stash_dialog.as_ref().unwrap();
+    assert!(dialog.managing);
+    assert!(dialog.preview_expanded);
+    assert!(dialog.focus_rename);
+    assert_eq!(dialog.selected, Some(0));
+    assert_eq!(dialog.rename_message, app.branches.stashes[0].message);
+    wait(&mut app);
+    let dialog = app.dialogs.stash_dialog.as_mut().unwrap();
+    assert_eq!(
+        dialog.previewed_entry.as_ref(),
+        Some(&app.branches.stashes[0])
+    );
+    assert!(dialog.preview.is_some());
+
+    // Dropping the stash clears branches.stashes on the post-operation ref reload.
+    dialog.confirm_drop = true;
+    app.run_stash(Action::Drop);
+    app.workspace.history.history_pending = false;
+    wait_with_refs(&mut app);
+    assert!(app.branches.stashes.is_empty());
+    assert_eq!(app.branches.selected_stash, None);
 }

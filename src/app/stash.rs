@@ -20,6 +20,8 @@ pub struct Dialog {
     pub selected: Option<usize>,
     pub entries_current: bool,
     pub reload_pending: bool,
+    pub auto_preview_selected: bool,
+    pub focus_rename: bool,
     pub message: String,
     pub rename_message: String,
     pub paths: Vec<String>,
@@ -68,6 +70,51 @@ impl SannyGitApp {
         self.open_stash_dialog(false);
     }
 
+    pub fn open_stash_entry(&mut self, index: usize, focus_rename: bool) {
+        if !self.stash_allowed() {
+            return;
+        }
+        let Some(entry) = self.branches.stashes.get(index).cloned() else {
+            self.open_stashes();
+            return;
+        };
+        let entries_current = self.branches.current;
+        self.dialogs.stash_dialog = Some(Dialog {
+            managing: true,
+            preview_expanded: true,
+            path: self.repository_list.repositories[self.repository_list.selected_repository]
+                .path
+                .clone(),
+            entries: self.branches.stashes.clone(),
+            selected: Some(index),
+            entries_current,
+            reload_pending: !entries_current,
+            auto_preview_selected: !entries_current,
+            focus_rename,
+            message: String::new(),
+            rename_message: entry.message,
+            paths: Vec::new(),
+            include_untracked: false,
+            restore_index: true,
+            confirm_drop: false,
+            prepared_save: None,
+            previewed_entry: None,
+            preview: None,
+            error: None,
+            status: if entries_current {
+                "Loading contents preview…"
+            } else {
+                "Loading stashes…"
+            }
+            .into(),
+        });
+        if entries_current {
+            self.preview_stash(false);
+        } else {
+            self.load_pending_stashes();
+        }
+    }
+
     pub fn stash_selection_allowed(&self) -> bool {
         let selected = self.selected_change_indices();
         self.stash_allowed()
@@ -114,6 +161,8 @@ impl SannyGitApp {
             selected: None,
             entries_current: false,
             reload_pending: managing,
+            auto_preview_selected: false,
+            focus_rename: false,
             message: String::new(),
             rename_message: String::new(),
             paths: Vec::new(),
@@ -289,6 +338,17 @@ impl SannyGitApp {
     }
 
     pub(super) fn apply_stash_result(&mut self, path: String, result: ResultMessage) {
+        if let ResultMessage::List(Ok(entries)) = &result {
+            if self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some_and(|repo| crate::repository::same_path(&repo.path, &path))
+            {
+                self.branches.sync_stashes(entries.clone());
+            }
+        }
+        let mut preview_selected = false;
         let Some(dialog) = self
             .dialogs
             .stash_dialog
@@ -309,6 +369,8 @@ impl SannyGitApp {
                         dialog.rename_message = message;
                     }
                     dialog.entries_current = true;
+                    preview_selected = dialog.auto_preview_selected && dialog.selected.is_some();
+                    dialog.auto_preview_selected = false;
                     dialog.status = crate::i18n::tr_args(
                         "%{count} stashes. Apply retains the entry; Pop removes it only after a successful apply.",
                         &[("count", &dialog.entries.len().to_string())],
@@ -316,6 +378,7 @@ impl SannyGitApp {
                 }
                 Err(error) => {
                     dialog.entries_current = false;
+                    dialog.auto_preview_selected = false;
                     dialog.error = Some(error);
                 }
             },
@@ -346,6 +409,9 @@ impl SannyGitApp {
                 }
             }
             ResultMessage::EntryPreview { .. } => {}
+        }
+        if preview_selected {
+            self.preview_stash(false);
         }
     }
 }

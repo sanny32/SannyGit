@@ -78,6 +78,7 @@ pub struct BranchRef {
 
 pub struct RefSnapshot {
     pub refs: Vec<BranchRef>,
+    pub stashes: Vec<crate::stash::Entry>,
     pub has_head: bool,
 }
 

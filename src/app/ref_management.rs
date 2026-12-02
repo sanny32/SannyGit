@@ -187,6 +187,9 @@ pub struct BranchState {
     pub switch_to_new_branch: bool,
     pub selected_branch: String,
     pub selected_ref_group: Option<crate::models::RefKind>,
+    pub stashes: Vec<crate::stash::Entry>,
+    pub selected_stash: Option<usize>,
+    pub selected_stashes_group: bool,
     pub current_branch: String,
     /// Full HEAD commit id. Empty when the branch has no commits yet.
     pub(crate) head_commit: String,
@@ -220,6 +223,9 @@ impl Default for BranchState {
             switch_to_new_branch: true,
             selected_branch: String::new(),
             selected_ref_group: None,
+            stashes: Vec::new(),
+            selected_stash: None,
+            selected_stashes_group: false,
             current_branch: String::new(),
             head_commit: String::new(),
         }
@@ -227,11 +233,30 @@ impl Default for BranchState {
 }
 
 impl BranchState {
+    pub(crate) fn sync_stashes(&mut self, stashes: Vec<crate::stash::Entry>) {
+        let previous = self
+            .selected_stash
+            .and_then(|index| self.stashes.get(index))
+            .cloned();
+        self.stashes = stashes;
+        self.selected_stash =
+            previous.and_then(|entry| self.stashes.iter().position(|item| *item == entry));
+        if self.stashes.is_empty() {
+            self.selected_stashes_group = false;
+        }
+    }
+
+    pub(crate) fn clear_stash_selection(&mut self) {
+        self.selected_stash = None;
+        self.selected_stashes_group = false;
+    }
+
     fn apply(&mut self, result: Result<crate::models::RefSnapshot, String>) {
         self.loading = false;
         match result {
             Ok(snapshot) => {
                 self.entries = snapshot.refs;
+                self.sync_stashes(snapshot.stashes);
                 self.branch_head_exists = snapshot.has_head;
                 self.current = true;
                 self.error = None;
@@ -242,6 +267,8 @@ impl BranchState {
                     self.selected_ref_group = None;
                 }
                 if self.selected_ref_group.is_none()
+                    && !self.selected_stashes_group
+                    && self.selected_stash.is_none()
                     && !self
                         .entries
                         .iter()

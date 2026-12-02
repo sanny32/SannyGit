@@ -364,32 +364,37 @@ footer hint text; update layout tests in
 
 **Status:** Not started
 
-## UI — Branches panel
+## UI — Multi-window (Windows shell)
 
-### Stashes section in the ref tree (SmartGit-style)
+### Distinct window titles in Task Manager when several main windows are open
 
-**Problem:** The **Branches** panel lists **Local Branches**, **Remote Branches**,
-and **Tags** only (`for kind in [RefKind::Local, RefKind::Remote, RefKind::Tag]` in
-`src/ui/branches.rs`). Saved stashes appear only in the **Saved Stashes** modal
-(`src/ui/stash.rs`, menu **Local → Stashes** / toolbar). SmartGit adds a collapsible
-**Stashes (N)** group under the same tree with one row per stash — relative date,
-time, and message (e.g. *Yesterday 19:49: On main: wip: experin…*) (screenshot from
-2026-12-02).
+**Problem:** With two repository windows (e.g. **Open In New Window** via
+`src/repository/desktop.rs`, `SANNYGIT_SECONDARY_WINDOW`), Windows Task Manager
+lists both under the executable **FileDescription** (“SannyGit desktop Git client”
+from `build.rs`) but only one child row shows the SmartGit-style caption
+`{name} - [{path}] - SannyGit {version}`; the other stays the generic description
+string (screenshot 2026-12-02). That makes it hard to tell which window is which
+in Task Manager, Alt+Tab, and the taskbar when multiple instances run.
 
-**Goal:** After **Tags**, show **Stashes (count)** using the same `branch_group` /
-`CollapsingHeader` pattern and chevron spacing as other sections. Load entries from
-`stash::list` / existing stash worker (`load_pending_stashes`, `backend::Entry`);
-format labels with `preferences` date/time (`commit_date` or verbose rules). Row
-select opens preview or focuses stash actions (apply/pop/drop/rename) via context
-menu or double-click, reusing `src/app/stash.rs` where possible without duplicating
-the full dialog logic. Show **Stashes (0)** or hide the section when empty — match
-SmartGit default. Persist expand/collapse per repository like other groups; refresh
-after stash save/drop and on ref reload.
+**Goal:** Every main viewport keeps a unique, repository-aware **Title** on the
+native HWND from first paint through repo open/switch/close:
 
-**Likely touch points:** `src/ui/branches.rs` (`show`, new stash group builder),
-`src/ui/branches/tree.rs`, `src/stash.rs` (`Entry`, list), `src/app/stash.rs`,
-`src/preferences.rs` (date formatting), optional `RefKind` extension or parallel
-model, context menu module, tests under `src/ui/branches/`.
+- Secondary processes get `main_window_title` / `sync_main_window_title` as soon
+  as `SANNYGIT_OPEN_REPOSITORY` or the selected repo is known, not only after long
+  idle frames.
+- No window remains on the PE **FileDescription** as its visible caption.
+- Titles stay in sync when switching repositories in that window; empty-state
+  windows use a distinguishable title (e.g. `SannyGit {version}` plus window
+  index or “no repository”) so two empty windows are not identical in the shell.
+- Verify on Windows 10/11 Task Manager (expanded app group), taskbar hover, and
+  Alt+Tab.
+
+**Likely touch points:** `src/branding.rs` (`main_window_title`,
+`sync_main_window_title`), `src/main.rs` (initial `with_title`,
+`SANNYGIT_SECONDARY_WINDOW`), `src/app/frame.rs`, `src/repository/desktop.rs`
+(`spawn_window`, `SANNYGIT_OPEN_REPOSITORY`), `src/native_window.rs` (Windows
+`SetWindowText` / first presentation if egui title lags), `build.rs`
+(`FileDescription` only affects fallback, not per-window identity).
 
 **Status:** Not started
 

@@ -345,6 +345,7 @@ fn branch_load_errors_keep_rows_but_disable_branch_actions() {
             path: "other repo".into(),
             result: Ok(crate::models::RefSnapshot {
                 refs: Vec::new(),
+                stashes: Vec::new(),
                 has_head: false,
             }),
         },

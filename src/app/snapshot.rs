@@ -132,7 +132,9 @@ impl SannyGitApp {
         self.manager.settings = None;
         self.branches.selected_branch.clear();
         self.branches.selected_ref_group = None;
+        self.branches.clear_stash_selection();
         self.branches.entries.clear();
+        self.branches.stashes.clear();
         self.branches.branch_head_exists = false;
         self.branches.branch_dialog_open = false;
         self.branches.rename_branch_dialog = None;

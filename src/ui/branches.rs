@@ -2,12 +2,14 @@ mod checkout_dialogs;
 mod dialogs;
 mod menus;
 mod row;
+mod stashes;
 mod tree;
 
 use self::{
     checkout_dialogs::{remote_dialog, worktree_checkout_dialog},
     dialogs::{create_dialog, rename_dialog, tag_dialog},
     menus::branch_menu,
+    stashes::StashRequest,
     tree::{branch_group, local_folder_groups, LocalTree},
 };
 #[cfg(test)]
@@ -109,6 +111,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     );
     let mut requested = branch_requests(app);
     let mut add_tag_requested = false;
+    let mut stash_request = None;
+    let stash_allowed = app.stash_allowed();
     let repository = app
         .repository_list
         .repositories
@@ -125,7 +129,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 return;
             };
             // Keep existing rows on later refreshes.
-            if !app.branches.current && app.branches.entries.is_empty() {
+            if !app.branches.current
+                && app.branches.entries.is_empty()
+                && app.branches.stashes.is_empty()
+            {
                 return;
             }
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -138,6 +145,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     .iter()
                     .filter(|entry| entry.kind == RefKind::Local),
             );
+            let previous_branch = app.branches.selected_branch.clone();
+            let previous_group = app.branches.selected_ref_group;
             ui.push_id(repository, |ui| {
                 local_folder_groups(
                     ui,
@@ -161,10 +170,30 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         &app.settings.preferences.shortcuts,
                     );
                 }
+                if app.branches.selected_branch != previous_branch
+                    || app.branches.selected_ref_group != previous_group
+                {
+                    app.branches.selected_stash = None;
+                    app.branches.selected_stashes_group = false;
+                }
+                stash_request = stashes::group(
+                    ui,
+                    &app.branches.stashes,
+                    &mut app.branches.selected_stash,
+                    &mut app.branches.selected_branch,
+                    &mut app.branches.selected_ref_group,
+                    &mut app.branches.selected_stashes_group,
+                    palette,
+                    &app.settings.preferences,
+                    stash_allowed,
+                );
             });
         });
     if let Some(request) = requested.action {
         dispatch_branch_request(ui.ctx(), app, request);
+    }
+    if let Some(request) = stash_request {
+        dispatch_stash_request(ui.ctx(), app, request);
     }
     if add_tag_requested {
         app.branches.tag_dialog_open = true;
@@ -199,6 +228,7 @@ fn branch_requests(app: &SannyGitApp) -> BranchRequests {
 
 fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: BranchRequest) {
     app.branches.selected_ref_group = None;
+    app.branches.clear_stash_selection();
     match request {
         BranchRequest::Switch(target) => {
             app.branches.selected_branch = target;
@@ -301,6 +331,25 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
     }
 }
 
+fn dispatch_stash_request(ctx: &egui::Context, app: &mut SannyGitApp, request: StashRequest) {
+    match request {
+        StashRequest::OpenEntry {
+            index,
+            focus_rename,
+        } => {
+            app.branches.selected_stash = Some(index);
+            app.branches.selected_stashes_group = false;
+            app.branches.selected_ref_group = None;
+            app.branches.selected_branch.clear();
+            app.open_stash_entry(index, focus_rename);
+        }
+        StashRequest::OpenSave => app.open_save_stash(),
+        StashRequest::OpenManage => app.open_stashes(),
+        StashRequest::CopyMessage(message) => ctx.copy_text(message),
+        StashRequest::CopyId(oid) => ctx.copy_text(oid),
+    }
+}
+
 pub(super) fn pick_pending_tag_patch(ctx: &egui::Context, app: &mut SannyGitApp) {
     let Some(pending) = &mut app.branches.pending_tag_patch else {
         return;
@@ -335,7 +384,10 @@ pub(crate) fn branch_shortcut_handles(
     key: egui::Key,
     modifiers: egui::Modifiers,
 ) -> bool {
-    if app.branches.selected_ref_group.is_some() {
+    if app.branches.selected_ref_group.is_some()
+        || app.branches.selected_stashes_group
+        || app.branches.selected_stash.is_some()
+    {
         return false;
     }
     let Some(branch) = app.branches.entries.iter().find(|branch| {
@@ -361,6 +413,8 @@ pub(crate) fn branch_shortcut_handles(
 
 pub(crate) fn handle_branch_shortcuts(ctx: &egui::Context, app: &mut SannyGitApp) {
     if app.branches.selected_ref_group.is_some()
+        || app.branches.selected_stashes_group
+        || app.branches.selected_stash.is_some()
         || app.modal_dialog_open()
         || app.history_window().commit_details_open
         || ctx.text_edit_focused()

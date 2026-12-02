@@ -43,7 +43,12 @@ pub fn load(git: &GitContext, root: &Path) -> Result<RefSnapshot, String> {
         mark_other_worktrees(&mut refs, root, &trees);
     }
     let has_head = !git::run(git, root, &["rev-parse", "--revs-only", "HEAD"])?.is_empty();
-    Ok(RefSnapshot { refs, has_head })
+    let stashes = crate::stash::list(git, root).unwrap_or_default();
+    Ok(RefSnapshot {
+        refs,
+        stashes,
+        has_head,
+    })
 }
 
 pub(crate) use crate::git::is_object_id as is_commit_id;

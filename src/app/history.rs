@@ -204,8 +204,11 @@ impl SannyGitApp {
             self.open_head_log();
             return;
         };
-        self.branches.selected_branch = current.full_name.clone();
-        self.open_ref_log(current.full_name.clone());
+        let full_name = current.full_name.clone();
+        self.branches.selected_branch = full_name.clone();
+        self.branches.selected_ref_group = None;
+        self.branches.clear_stash_selection();
+        self.open_ref_log(full_name);
     }
 
     pub fn open_head_log(&mut self) {

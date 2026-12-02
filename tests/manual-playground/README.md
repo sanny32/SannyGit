@@ -5,14 +5,26 @@ the SannyGit product repo; the script writes trees under `~/SannyGit-playground/
 
 ## Create or reset the playground
 
+**macOS / Linux:**
+
 ```sh
 ./tests/manual-playground/setup.sh
 ```
 
-Use `--force` to delete an existing playground and recreate it from scratch:
+**Windows (PowerShell):**
+
+```powershell
+.\tests\manual-playground\setup.ps1
+```
+
+Use `--force` / `-Force` to delete an existing playground and recreate it from scratch:
 
 ```sh
 ./tests/manual-playground/setup.sh --force
+```
+
+```powershell
+.\tests\manual-playground\setup.ps1 -Force
 ```
 
 ## What you get
@@ -24,7 +36,9 @@ Use `--force` to delete an existing playground and recreate it from scratch:
 | `~/SannyGit-playground/feature-worktree` | Linked worktree on branch `feature/widget` |
 | `~/SannyGit-playground/submodule-remotes/` | Bare `file://` URLs for submodule tests |
 
-Requires **git-lfs** on `PATH` (`brew install git-lfs && git lfs install` on macOS). The script exits with a hint if LFS is missing.
+Requires **git-lfs** on `PATH` (`brew install git-lfs && git lfs install` on macOS; `winget install GitHub.GitLFS` on Windows). The script exits with a hint if LFS is missing.
+
+On all platforms the playground lives under your home directory: `~/SannyGit-playground` (Unix) or `%USERPROFILE%\SannyGit-playground` (Windows).
 
 ### Working tree state (on `main`)
 

@@ -118,10 +118,14 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ui.horizontal(|ui| {
                     ui.label(crate::i18n::tr_msg("Rename:"));
                     let width = (ui.available_width() - 88.0).max(80.0);
-                    ui.add_enabled(
+                    let response = ui.add_enabled(
                         selected_ready,
                         crate::ui::controls::singleline(&mut dialog.rename_message).desired_width(width),
                     );
+                    if dialog.focus_rename && selected_ready {
+                        response.request_focus();
+                        dialog.focus_rename = false;
+                    }
                     if ui
                         .add_enabled(rename_ready, Button::new(crate::i18n::tr_msg("Rename")))
                         .help_text(crate::i18n::tr_msg("Store this message on the selected stash"))

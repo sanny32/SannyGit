@@ -379,6 +379,7 @@ impl super::SannyGitApp {
             if let Some(dialog) = self.branches.rename_branch_dialog.take() {
                 self.branches.selected_branch = format!("refs/heads/{}", dialog.name);
                 self.branches.selected_ref_group = None;
+                self.branches.clear_stash_selection();
             }
         }
         if success == OperationKind::TagCreatedAndPushed {
@@ -392,6 +393,7 @@ impl super::SannyGitApp {
         {
             self.branches.selected_branch = format!("refs/tags/{}", self.branches.new_tag_name);
             self.branches.selected_ref_group = None;
+            self.branches.clear_stash_selection();
             self.branches.tag_dialog_open = false;
             self.branches.new_tag_name.clear();
             self.branches.new_tag_message.clear();
