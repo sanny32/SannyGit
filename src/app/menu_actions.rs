@@ -148,12 +148,14 @@ impl SannyGitApp {
                         .get(self.repository_list.selected_repository)
                         .is_some()
             }
+            MenuAction::QueryOpen => self.can_query_open(),
+            MenuAction::ShowChanges => self.can_show_changes(),
             MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),
             MenuAction::Unstage => self.selected_staging_allowed(false),
             MenuAction::Ignore => self.can_ignore_selected_changes(),
             MenuAction::MoveOrRename => self.rename_path_allowed(),
-            MenuAction::ResolveConflict => {
+            MenuAction::ResolveConflict | MenuAction::QueryConflictSolver => {
                 self.can_open_selected_conflict(crate::conflict::Action::Edit)
             }
             MenuAction::ResolveOurs => {

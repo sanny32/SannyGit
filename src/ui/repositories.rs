@@ -396,6 +396,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             RepositoryAction::Commit => ui.ctx().memory_mut(|memory| {
                 memory.request_focus(eframe::egui::Id::unique("commit.message"))
             }),
+            RepositoryAction::Log => {
+                if app
+                    .repository_list
+                    .repositories
+                    .get(app.repository_list.selected_repository)
+                    .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
+                {
+                    app.open_repository_log(ui.ctx());
+                }
+            }
             RepositoryAction::Menu(action) => {
                 if app
                     .repository_list

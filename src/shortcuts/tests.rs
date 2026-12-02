@@ -177,6 +177,9 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         RenameBranch,
         SetTrackedBranch,
         StopTracking,
+        QueryOpen,
+        ShowChanges,
+        QueryConflictSolver,
         ReloadHistory,
         Preferences,
         LightTheme,
@@ -567,4 +570,34 @@ fn smartgit_defaults_match_branch_menu_actions() {
     assert!(bindings
         .conflicts_for("branch.merge", KeyboardShortcut::new(primary, Key::M))
         .is_empty());
+}
+
+#[test]
+fn smartgit_defaults_match_query_menu_actions() {
+    let bindings = ShortcutBindings::default();
+    assert!(bindings.menu_action(QueryOpen).is_none());
+    assert!(bindings.menu_action(QueryConflictSolver).is_none());
+    assert_eq!(
+        bindings.menu_action(ShowChanges),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::F4))
+    );
+    assert_eq!(
+        bindings.menu_action(Close),
+        Some(KeyboardShortcut::new(Modifiers::CTRL, Key::F4))
+    );
+    assert!(bindings
+        .conflicts_for(
+            "query.show_changes",
+            KeyboardShortcut::new(Modifiers::NONE, Key::F4),
+        )
+        .is_empty());
+
+    #[cfg(not(target_os = "macos"))]
+    let primary = Modifiers::CTRL;
+    #[cfg(target_os = "macos")]
+    let primary = Modifiers::COMMAND;
+    let log_shortcut = KeyboardShortcut::new(primary, Key::L);
+    assert_eq!(bindings.menu_action(ReloadHistory), Some(log_shortcut));
+    assert_eq!(bindings.branch(BranchShortcut::Log), Some(log_shortcut));
+    assert!(bindings.conflicts_for("query.log", log_shortcut).is_empty());
 }

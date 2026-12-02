@@ -208,7 +208,7 @@ impl SannyGitApp {
             MenuAction::Ignore => self.open_ignore_dialog(),
             MenuAction::EditIgnoreFile => self.run_repository_job(RepositoryJob::EditIgnoreFile),
             MenuAction::MoveOrRename => self.open_rename_dialog(),
-            MenuAction::ResolveConflict => {
+            MenuAction::ResolveConflict | MenuAction::QueryConflictSolver => {
                 self.open_selected_conflict(crate::conflict::Action::Edit)
             }
             MenuAction::ResolveOurs => self.open_selected_conflict(crate::conflict::Action::Ours),
@@ -261,7 +261,9 @@ impl SannyGitApp {
                     self.open_push_up_to(hash);
                 }
             }
-            MenuAction::ReloadHistory => self.reload_history(),
+            MenuAction::QueryOpen => self.open_selected_query_file(),
+            MenuAction::ShowChanges => self.show_selected_changes(context),
+            MenuAction::ReloadHistory => self.open_query_log(context),
             MenuAction::Preferences => self.open_settings(),
             MenuAction::LightTheme => {
                 self.settings.preferences.follow_system_theme = false;

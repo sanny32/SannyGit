@@ -32,7 +32,7 @@ fn history_viewport() -> ViewportId {
     ViewportId::from_hash_of("sannygit.history")
 }
 
-pub(super) fn focus_history(ctx: &egui::Context) {
+pub(crate) fn focus_history(ctx: &egui::Context) {
     if !ctx.embed_viewports() {
         ctx.send_viewport_cmd_to(history_viewport(), ViewportCommand::Focus);
     }

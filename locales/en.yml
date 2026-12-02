@@ -837,7 +837,6 @@ branch:
   git_flow_start_hotfix: Start Hotfix…
   git_flow_start_release: Start Release…
   git_flow_start_support: Start Support Branch…
-  log: Log
   merge: Merge…
   modify_commit: Modify…
   push: Push
@@ -906,7 +905,6 @@ menu:
   bisect_good: Good
   bisect_reset: Reset
   bisect_start: Start…
-  blame: Blame…
   edit_git_config: Edit Git Config
   git_flow: Git-Flow
   lfs: LFS
@@ -952,7 +950,12 @@ menu_title:
   view: View
   window: Window
 query:
-  reload_history: Reload History
+  blame: Blame
+  conflict_solver: Conflict Solver
+  investigate: Investigate
+  log: Log
+  open: Open
+  show_changes: Show Changes
 remote:
   add: Add…
   delete: Delete…

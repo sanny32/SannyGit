@@ -163,4 +163,122 @@ impl SannyGitApp {
             Err(error) => self.workspace.history.commit_preview_error = Some(error),
         }
     }
+
+    pub fn query_open_file_path(&self) -> Option<PathBuf> {
+        if self.blocks_reads() {
+            return None;
+        }
+        let repository = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)?;
+        let index = self.active_selected_change_index()?;
+        let change = self.workspace.changes.get(index)?;
+        (change.kind != crate::models::ChangeKind::Deleted)
+            .then(|| PathBuf::from(&repository.path).join(&change.path))
+    }
+
+    pub fn can_query_open(&self) -> bool {
+        self.query_open_file_path().is_some()
+    }
+
+    pub fn open_selected_query_file(&mut self) {
+        if let Some(path) = self.query_open_file_path() {
+            self.run_repository_job(super::RepositoryJob::OpenFile(path));
+        }
+    }
+
+    pub fn can_show_changes(&self) -> bool {
+        if self.blocks_reads() {
+            return false;
+        }
+        if self.active_selected_change_index().is_some() {
+            return true;
+        }
+        self.repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .is_some()
+            && self
+                .selected_history_commit()
+                .is_some_and(|commit| !commit.hash.is_empty())
+    }
+
+    pub fn show_selected_changes(&mut self, context: &eframe::egui::Context) {
+        if self.blocks_reads() {
+            return;
+        }
+        if let Some(index) = self.active_selected_change_index() {
+            let visible = self.visible_change_indices();
+            self.select_change(index, false, false, &visible);
+            if self.selected_diff().is_none() {
+                self.reload_selected_diff();
+            }
+            return;
+        }
+        if let Some(hash) = self
+            .selected_history_commit()
+            .map(|commit| commit.hash.clone())
+            .filter(|hash| !hash.is_empty())
+        {
+            if self.open_commit_history(&hash) {
+                crate::ui::focus_history(context);
+            }
+        }
+    }
+
+    pub fn open_query_log(&mut self, context: &eframe::egui::Context) {
+        if !self.allows(super::Action::Refresh) {
+            return;
+        }
+        if let Some(index) = self.active_selected_change_index() {
+            let path = self.workspace.changes[index].path.clone();
+            self.open_file_log(path);
+            crate::ui::focus_history(context);
+            return;
+        }
+        if self.branches.selected_ref_group.is_none()
+            && self.branches.selected_stash.is_none()
+            && !self.branches.selected_stashes_group
+            && self
+                .branches
+                .entries
+                .iter()
+                .any(|entry| entry.full_name == self.branches.selected_branch)
+        {
+            let full_name = self.branches.selected_branch.clone();
+            self.open_ref_log(full_name);
+            crate::ui::focus_history(context);
+            return;
+        }
+        if let Some(hash) = self
+            .selected_history_commit()
+            .map(|commit| commit.hash.clone())
+            .filter(|hash| !hash.is_empty())
+        {
+            if self.open_commit_history(&hash) {
+                crate::ui::focus_history(context);
+                return;
+            }
+        }
+        self.open_repository_log(context);
+    }
+
+    pub fn open_repository_log(&mut self, context: &eframe::egui::Context) {
+        if !self.allows(super::Action::Refresh) {
+            return;
+        }
+        if !self.workspace.history.commits.is_empty()
+            || self.branches.entries.iter().any(|entry| entry.current)
+        {
+            self.open_current_branch_log();
+            if self.workspace.tag_log.is_none() && !self.workspace.history.commits.is_empty() {
+                self.workspace.history.commit_details_open = true;
+            }
+            crate::ui::focus_history(context);
+        } else {
+            self.close_tag_log();
+            self.reload_history();
+        }
+    }
 }

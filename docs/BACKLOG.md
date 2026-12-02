@@ -57,46 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-### Query menu matches SmartGit (open, diff, log, blame, investigate)
-
-**Problem:** The **Query** menu has **Reload History** and a placeholder **Blame**
-(`pending` in `src/menu.rs`). SmartGit’s **Query** menu targets inspection of the
-current selection (file, commit, or conflict) with shortcuts (screenshot from
-2026-12-01):
-
-- **Open** (active when a file can be opened)
-- **Show Changes** (**F4**; **Shift+F4** = compare with working tree)
-- **Conflict Solver**
-- **Log** (**Ctrl+L** / **⌘L**)
-- **Blame** (**Ctrl+Shift+L** / **⌥⌘L**)
-- **Investigate** (**Ctrl+Shift+Alt+L** / **⌥⇧⌘L**)
-
-Similar commands exist outside the menu bar: **Show Changes** and file **Log** in
-`src/ui/changes/menu.rs`, **Conflict Solver** from the changes list, history/journal
-from toolbar and branch menus. **Reload History** is not the same label or shortcut
-as SmartGit **Log** (**Ctrl+L** / **⌘L**). **Blame** and **Investigate** are not
-implemented.
-**F4** is bound to **Close** repository in `shortcuts/catalog.rs`, not **Show
-Changes**.
-
-**Goal:** Restructure `menu_title.query` to SmartGit’s items and separator; map
-**Open** / **Show Changes** / **Conflict Solver** / **Log** to existing flows
-(`open_file`, `select_change`, `open_conflict`, journal/history focus,
-`open_file_log`, current-branch log). Add **Blame** and **Investigate** per ROADMAP
-or keep disabled with accurate labels until implemented. Assign SmartGit shortcuts
-(**F4**, **Shift+F4**, **Ctrl+L** / **⌘L**, **Ctrl+Shift+L** / **⌥⌘L**,
-**Ctrl+Shift+Alt+L** / **⌥⇧⌘L**) via `shortcuts/catalog.rs`, resolving conflicts
-with current bindings (e.g. **F4**). Enable/disable from selection, conflict state,
-and `blocks_reads()` / busy flags.
-
-**Likely touch points:** `src/menu.rs`, `src/app/menu_actions.rs`,
-`src/ui/changes/menu.rs`, `src/app/conflict.rs`, `src/app/compare.rs`
-(`open_file_log`), `src/ui/journal.rs`, `src/ui/conflict.rs`, new `MenuAction`
-variants, `src/native_menu.rs`, `src/shortcuts/catalog.rs`, `docs/ROADMAP.md`,
-`locales/*.yml`.
-
-**Status:** Not started
-
 ### Tools menu matches SmartGit (open, reveal, terminal, external edit)
 
 **Problem:** The **Tools** menu only has **Preferences…**, **Light Theme**, and

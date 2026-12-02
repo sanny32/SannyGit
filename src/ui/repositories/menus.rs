@@ -65,6 +65,7 @@ pub(super) enum RepositoryAction {
     CopyPath,
     Remove,
     Commit,
+    Log,
     Menu(MenuAction),
     MoveTo(Option<String>),
     Favorite,
@@ -109,9 +110,13 @@ pub(super) fn repository_menu_entries(
         ),
         E::Separator,
         item("Commit…", active && idle, RepositoryAction::Commit),
+        item(
+            "Log",
+            active && enabled.contains(&MenuAction::ReloadHistory),
+            RepositoryAction::Log,
+        ),
     ];
     for (label, command) in [
-        ("Log", MenuAction::ReloadHistory),
         ("Pull…", MenuAction::Pull),
         ("Push", MenuAction::Push),
         ("Synchronize…", MenuAction::Synchronize),

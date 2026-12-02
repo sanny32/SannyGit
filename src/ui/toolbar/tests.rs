@@ -1081,4 +1081,180 @@ mod menu_tests {
         app.handle_menu_action(MenuAction::AbortSequence, &ctx);
         assert!(app.dialogs.abort_merge_dialog.is_some());
     }
+
+    #[test]
+    fn query_menu_matches_smartgit_structure_and_enables_actions_by_context() {
+        use crate::app::SannyGitApp;
+        use crate::menu::{MenuAction, MENUS};
+        use crate::models::{BranchRef, ChangeFile, ChangeKind, Commit, RefKind};
+        use crate::theme::ThemeChoice;
+        use eframe::egui::Context;
+
+        let query = MENUS
+            .iter()
+            .find(|menu| menu.title_key == "menu_title.query")
+            .expect("Query menu exists");
+        assert_eq!(
+            query
+                .items
+                .iter()
+                .map(|item| (item.separator, item.label_key, item.action))
+                .collect::<Vec<_>>(),
+            vec![
+                (false, "query.open", Some(MenuAction::QueryOpen)),
+                (false, "query.show_changes", Some(MenuAction::ShowChanges)),
+                (
+                    false,
+                    "query.conflict_solver",
+                    Some(MenuAction::QueryConflictSolver),
+                ),
+                (true, "", None),
+                (false, "query.log", Some(MenuAction::ReloadHistory)),
+                (false, "query.blame", None),
+                (false, "query.investigate", None),
+            ]
+        );
+
+        let head = "1111111111111111111111111111111111111111";
+        let setup_app = || {
+            let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+            app.repository_list.repositories = crate::mock_data::repositories();
+            app.repository_list.selected_repository = 0;
+            app.set_view_current(true);
+            app.branches.entries = vec![
+                BranchRef {
+                    name: "main".into(),
+                    full_name: "refs/heads/main".into(),
+                    hash: head.into(),
+                    upstream: None,
+                    upstream_remote: None,
+                    upstream_delta: None,
+                    upstream_gone: false,
+                    kind: RefKind::Local,
+                    current: true,
+                    worktree_path: None,
+                    tag_subject: None,
+                },
+                BranchRef {
+                    name: "v1.0".into(),
+                    full_name: "refs/tags/v1.0".into(),
+                    hash: head.into(),
+                    upstream: None,
+                    upstream_remote: None,
+                    upstream_delta: None,
+                    upstream_gone: false,
+                    kind: RefKind::Tag,
+                    current: false,
+                    worktree_path: None,
+                    tag_subject: None,
+                },
+            ];
+            app.branches.selected_branch = "refs/heads/main".into();
+            app.workspace.history.commits = vec![Commit::new(
+                "Initial commit",
+                "Alice",
+                "alice@example.com",
+                "2026-12-02",
+                head,
+                vec![],
+                0,
+            )];
+            app
+        };
+        let ctx = Context::default();
+
+        // Clean working tree with no commit selected: Open, Show Changes, Conflict Solver disabled; Log enabled.
+        let mut app = setup_app();
+        assert!(!app.menu_action_enabled(MenuAction::QueryOpen));
+        assert!(!app.menu_action_enabled(MenuAction::ShowChanges));
+        assert!(!app.menu_action_enabled(MenuAction::QueryConflictSolver));
+        assert!(app.menu_action_enabled(MenuAction::ReloadHistory));
+
+        // Selected tag opens ref log via Query -> Log.
+        app.branches.selected_branch = "refs/tags/v1.0".into();
+        app.handle_menu_action(MenuAction::ReloadHistory, &ctx);
+        assert_eq!(
+            app.workspace
+                .tag_log
+                .as_ref()
+                .and_then(|view| view.tag.as_deref()),
+            Some("refs/tags/v1.0")
+        );
+        assert!(app.history_window().commit_details_open);
+
+        // Selected history commit enables Show Changes and opens commit details.
+        let mut app = setup_app();
+        app.workspace.history.selected_commit = Some(head.into());
+        assert!(app.menu_action_enabled(MenuAction::ShowChanges));
+        app.handle_menu_action(MenuAction::ShowChanges, &ctx);
+        assert!(app.workspace.history.commit_details_open);
+
+        // Modified file enables Open, Show Changes, and file Log; disables Conflict Solver.
+        let mut app = setup_app();
+        app.workspace.changes = vec![ChangeFile {
+            path: "src/lib.rs".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.workspace.selection.paths.insert("src/lib.rs".into());
+        app.workspace.selection.active = usize::MAX;
+        assert!(app.menu_action_enabled(MenuAction::QueryOpen));
+        assert!(app.menu_action_enabled(MenuAction::ShowChanges));
+        assert!(!app.menu_action_enabled(MenuAction::QueryConflictSolver));
+        app.handle_menu_action(MenuAction::ShowChanges, &ctx);
+        assert_eq!(app.workspace.selection.active, 0);
+        app.handle_menu_action(MenuAction::ReloadHistory, &ctx);
+        assert_eq!(
+            app.workspace
+                .tag_log
+                .as_ref()
+                .and_then(|view| view.tag.as_deref()),
+            Some("file:src/lib.rs")
+        );
+
+        // Deleted file disables Open, keeps Show Changes enabled.
+        let mut app = setup_app();
+        app.workspace.changes = vec![ChangeFile {
+            path: "removed.rs".into(),
+            original_path: None,
+            kind: ChangeKind::Deleted,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.workspace.selection.active = 0;
+        assert!(!app.menu_action_enabled(MenuAction::QueryOpen));
+        assert!(app.menu_action_enabled(MenuAction::ShowChanges));
+
+        // Conflicted file enables Conflict Solver; busy message generation disables Conflict Solver while keeping reads enabled.
+        let mut app = setup_app();
+        app.workspace.changes = vec![ChangeFile {
+            path: "conflict.rs".into(),
+            original_path: None,
+            kind: ChangeKind::Conflicted,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.workspace.selection.active = 0;
+        assert!(app.menu_action_enabled(MenuAction::QueryConflictSolver));
+        app.workspace.commit.generating_message = true;
+        assert!(!app.menu_action_enabled(MenuAction::QueryConflictSolver));
+        assert!(app.menu_action_enabled(MenuAction::QueryOpen));
+        assert!(app.menu_action_enabled(MenuAction::ShowChanges));
+        assert!(app.menu_action_enabled(MenuAction::ReloadHistory));
+
+        // No open repository disables all Query actions.
+        let empty = SannyGitApp::with_theme(ThemeChoice::Light);
+        assert!(!empty.menu_action_enabled(MenuAction::QueryOpen));
+        assert!(!empty.menu_action_enabled(MenuAction::ShowChanges));
+        assert!(!empty.menu_action_enabled(MenuAction::QueryConflictSolver));
+        assert!(!empty.menu_action_enabled(MenuAction::ReloadHistory));
+    }
 }

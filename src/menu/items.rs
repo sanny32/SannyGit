@@ -320,8 +320,13 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.query",
         items: &[
-            action("query.reload_history", MenuAction::ReloadHistory),
-            pending("menu.blame"),
+            action("query.open", MenuAction::QueryOpen),
+            action("query.show_changes", MenuAction::ShowChanges),
+            action("query.conflict_solver", MenuAction::QueryConflictSolver),
+            separator(),
+            action("query.log", MenuAction::ReloadHistory),
+            pending("query.blame"),
+            pending("query.investigate"),
         ],
     },
     Menu {

@@ -335,6 +335,8 @@ fn menu_key_equivalent(
         MenuAction::Rebase => ("d", None),
         MenuAction::CreateBranch => ("\u{f70a}", Some(Mod::empty())),
         MenuAction::AddTag => ("\u{f70a}", Some(Mod::Shift)),
+        MenuAction::ShowChanges => ("\u{f707}", Some(Mod::empty())),
+        MenuAction::ReloadHistory => ("l", None),
         // Discard (⌘Z), Delete (Del), and F2 renames omit AppKit key equivalents so
         // focused egui text fields keep standard Undo/Delete behavior on macOS.
         MenuAction::FullScreen => ("f", Some(Mod::Command | Mod::Control)),
