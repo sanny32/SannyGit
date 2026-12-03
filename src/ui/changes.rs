@@ -74,9 +74,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let focus_id = eframe::egui::Id::unique("files.selection.focus");
     let list_region_id = eframe::egui::Id::unique("files.list.region");
     // Keep list keyboard ownership separate from the transient row widget IDs.
-    let tab_forward = ui.input(|input| {
-        input.key_pressed(eframe::egui::Key::Tab) && !input.modifiers.shift
-    });
+    let tab_forward =
+        ui.input(|input| input.key_pressed(eframe::egui::Key::Tab) && !input.modifiers.shift);
     if ui.input(|input| {
         input.pointer.any_pressed()
             && input

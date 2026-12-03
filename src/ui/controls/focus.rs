@@ -6,16 +6,11 @@ use eframe::egui::{Id, Rect, Response, Sense, StrokeKind, Ui, WidgetInfo};
 pub fn noninteractive_region(ui: &mut Ui, id: Id, rect: Rect, role_label: &str) -> Response {
     let label = role_label.to_owned();
     let response = ui.interact(rect, id, Sense::focusable_noninteractive());
-    response.widget_info(move || {
-        WidgetInfo::labeled(eframe::egui::Role::ListBox, true, label.clone())
-    });
+    response
+        .widget_info(move || WidgetInfo::labeled(eframe::egui::Role::ListBox, true, label.clone()));
     if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect,
-            0.0,
-            ui.visuals().selection.stroke,
-            StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect_stroke(rect, 0.0, ui.visuals().selection.stroke, StrokeKind::Inside);
     }
     response
 }
@@ -34,7 +29,11 @@ mod tests {
             key: Key::Tab,
             pressed: true,
             repeat: false,
-            modifiers: if shift { Modifiers::SHIFT } else { Modifiers::NONE },
+            modifiers: if shift {
+                Modifiers::SHIFT
+            } else {
+                Modifiers::NONE
+            },
             physical_key: None,
         }
     }
@@ -57,7 +56,11 @@ mod tests {
             let mut output = ctx.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(520.0, 360.0))),
-                    events: (step > 0).then(|| vec![tab_event(false)]).unwrap_or_default(),
+                    events: if step > 0 {
+                        vec![tab_event(false)]
+                    } else {
+                        Vec::new()
+                    },
                     ..Default::default()
                 },
                 |ui| {
@@ -76,7 +79,10 @@ mod tests {
             seen.iter().any(|id| *id == Id::unique("commit.message")),
             "Tab order should reach the commit message editor, saw {seen:?}"
         );
-        assert!(seen.len() >= 3, "Commit panel should expose multiple tab stops: {seen:?}");
+        assert!(
+            seen.len() >= 3,
+            "Commit panel should expose multiple tab stops: {seen:?}"
+        );
     }
 
     #[test]
@@ -99,7 +105,11 @@ mod tests {
             let mut output = ctx.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(720.0, 480.0))),
-                    events: (step > 0).then(|| vec![tab_event(false)]).unwrap_or_default(),
+                    events: if step > 0 {
+                        vec![tab_event(false)]
+                    } else {
+                        Vec::new()
+                    },
                     ..Default::default()
                 },
                 |ui| {
@@ -155,7 +165,11 @@ mod tests {
             let mut output = ctx.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(740.0, 420.0))),
-                    events: (step > 0).then(|| vec![tab_event(false)]).unwrap_or_default(),
+                    events: if step > 0 {
+                        vec![tab_event(false)]
+                    } else {
+                        Vec::new()
+                    },
                     ..Default::default()
                 },
                 |ui| window_contents(ui, &mut app),
@@ -204,14 +218,21 @@ mod tests {
                 break;
             }
         }
-        assert!(modal_layer.is_some(), "Clone wizard should register a modal layer");
+        assert!(
+            modal_layer.is_some(),
+            "Clone wizard should register a modal layer"
+        );
 
         let mut saw_focus = false;
         for step in 0..8 {
             let mut output = ctx.run_ui(
                 RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 700.0))),
-                    events: (step > 0).then(|| vec![tab_event(false)]).unwrap_or_default(),
+                    events: if step > 0 {
+                        vec![tab_event(false)]
+                    } else {
+                        Vec::new()
+                    },
                     ..Default::default()
                 },
                 |ui| crate::ui::clone_dialog::show(ui.ctx(), &mut app),
@@ -222,7 +243,10 @@ mod tests {
                 break;
             }
         }
-        assert!(saw_focus, "Tab should focus an interactive control in the clone wizard");
+        assert!(
+            saw_focus,
+            "Tab should focus an interactive control in the clone wizard"
+        );
         assert!(
             ctx.memory(|memory| memory.top_modal_layer()).is_some(),
             "Focus should stay inside the modal layer while the wizard is open"
