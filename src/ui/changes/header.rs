@@ -197,8 +197,21 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     ] {
         let count = counts[filter_index(filter)];
         let selected = app.workspace.change_filter == filter;
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(width * width_scale, 22.0), Sense::click());
+        let response = ui
+            .allocate_ui_with_layout(
+                Vec2::new(width * width_scale, 22.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    let rect = ui.available_rect_before_wrap();
+                    ui.interact(
+                        rect,
+                        ui.make_persistent_id(("files.status_filter", filter_index(filter))),
+                        Sense::click(),
+                    )
+                },
+            )
+            .inner;
+        let rect = response.rect;
         let localized = crate::i18n::tr_msg(label);
         let info = localized.clone();
         response.widget_info(move || {

@@ -242,7 +242,7 @@ fn settings_page_panel(
         });
 }
 
-fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
+pub(crate) fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     dialog_style::prepare_keyboard(ui);
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);

@@ -52,7 +52,11 @@ pub fn show(
             .align(Align2::LEFT_CENTER)
             .text_color(palette.text),
     );
-    let button = ui.interact(button_rect, id.with("arrow"), Sense::click());
+    // The editor and arrow form a single stop in the Tab order.
+    let button = ui.interact(button_rect, id.with("arrow"), Sense::CLICK);
+    if button.clicked() {
+        editor.request_focus();
+    }
     // Match egui's standard ComboBox icon geometry and interaction color.
     let visuals = ui.style().interact(&button);
     let icon_rect = Rect::from_center_size(
@@ -80,28 +84,34 @@ pub fn show(
     if editor_changed {
         response.mark_changed();
     }
-    Popup::menu(&response)
-        .id(id.with("popup"))
-        .width(width)
-        .show(|ui| {
-            ui.set_min_width((width - 16.0).max(120.0));
-            if options.is_empty() {
-                ui.add_enabled(false, egui::Label::new(crate::i18n::tr_msg(empty_text)));
-            }
-            egui::ScrollArea::vertical()
-                .max_height(220.0)
-                .show(ui, |ui| {
-                    for option in options {
-                        if ui.selectable_label(*value == *option, option).clicked() {
-                            if *value != *option {
-                                value.clone_from(option);
-                                response.mark_changed();
-                            }
-                            ui.close();
+    let popup_id = id.with("popup");
+    // Let egui move focus normally while dismissing the dropdown.
+    if ui.input(|input| input.key_pressed(egui::Key::Tab)) {
+        Popup::close_id(ui.ctx(), popup_id);
+    } else if focused
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown))
+    {
+        Popup::open_id(ui.ctx(), popup_id);
+    }
+    Popup::menu(&response).id(popup_id).width(width).show(|ui| {
+        ui.set_min_width((width - 16.0).max(120.0));
+        if options.is_empty() {
+            ui.add_enabled(false, egui::Label::new(crate::i18n::tr_msg(empty_text)));
+        }
+        egui::ScrollArea::vertical()
+            .max_height(220.0)
+            .show(ui, |ui| {
+                for option in options {
+                    if ui.selectable_label(*value == *option, option).clicked() {
+                        if *value != *option {
+                            value.clone_from(option);
+                            response.mark_changed();
                         }
+                        ui.close();
                     }
-                });
-        });
+                }
+            });
+    });
     // `put` advances to the inset editor; keep following controls outside the
     // entire field, including its dropdown arrow.
     ui.advance_cursor_after_rect(rect);
@@ -112,6 +122,64 @@ pub fn show(
 mod tests {
     use super::*;
     use egui::{Context, Pos2, RawInput, Vec2};
+
+    #[test]
+    fn tab_closes_dropdown_and_moves_focus() {
+        for modifiers in [egui::Modifiers::NONE, egui::Modifiers::SHIFT] {
+            let ctx = Context::default();
+            let id = Id::unique("tab.combo");
+            let popup_id = id.with("popup");
+            let mut value = String::new();
+            let mut target = None;
+            let mut draw = |ui: &mut Ui| {
+                let before = ui.button("Before");
+                show(
+                    ui,
+                    id,
+                    &mut value,
+                    &[],
+                    200.0,
+                    crate::theme::ThemeChoice::Light.palette(),
+                    "No options",
+                );
+                let after = ui.text_edit_multiline(&mut String::new());
+                target = Some(if modifiers.shift { before.id } else { after.id });
+            };
+            ctx.run_ui(RawInput::default(), &mut draw)
+                .textures_delta
+                .clear();
+            ctx.memory_mut(|memory| memory.request_focus(id.with("editor")));
+            Popup::open_id(&ctx, popup_id);
+            ctx.run_ui(RawInput::default(), &mut draw)
+                .textures_delta
+                .clear();
+            assert!(Popup::is_id_open(&ctx, popup_id));
+
+            ctx.run_ui(
+                RawInput {
+                    events: vec![egui::Event::Key {
+                        key: egui::Key::Tab,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    }],
+                    ..Default::default()
+                },
+                &mut draw,
+            )
+            .textures_delta
+            .clear();
+            assert!(!Popup::is_id_open(&ctx, popup_id));
+            if modifiers.shift {
+                // egui applies backward focus on the next frame.
+                ctx.run_ui(RawInput::default(), &mut draw)
+                    .textures_delta
+                    .clear();
+            }
+            assert_eq!(ctx.memory(|memory| memory.focused()), target);
+        }
+    }
 
     #[test]
     fn input_heights_match_in_panels_and_dialogs() {

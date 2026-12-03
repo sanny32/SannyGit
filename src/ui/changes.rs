@@ -72,14 +72,18 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         visible.sort_by_key(|&index| path_rank(index));
     }
     let focus_id = eframe::egui::Id::unique("files.selection.focus");
+    let list_region_id = eframe::egui::Id::unique("files.list.region");
     // Keep list keyboard ownership separate from the transient row widget IDs.
+    let tab_forward = ui.input(|input| {
+        input.key_pressed(eframe::egui::Key::Tab) && !input.modifiers.shift
+    });
     if ui.input(|input| {
         input.pointer.any_pressed()
             && input
                 .pointer
                 .interact_pos()
                 .is_none_or(|position| !ui.max_rect().contains(position))
-    }) || ui.input(|input| input.key_pressed(eframe::egui::Key::Tab))
+    }) || (tab_forward && ui.memory(|memory| memory.focused() == Some(list_region_id)))
     {
         ui.data_mut(|data| data.insert_temp(focus_id, false));
     }
@@ -125,6 +129,15 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let frame = ui.ctx().cumulative_frame_nr();
     let mut click_handled = ui.data(|data| data.get_temp::<u64>(click_id)) == Some(frame);
     let table_clip = ui.clip_rect().intersect(ui.available_rect_before_wrap());
+    let list_region = super::controls::focus::noninteractive_region(
+        ui,
+        list_region_id,
+        table_clip,
+        &crate::i18n::tr_msg("Changed files"),
+    );
+    if list_region.gained_focus() {
+        ui.data_mut(|data| data.insert_temp(focus_id, true));
+    }
     // Table row backgrounds expand into cell spacing; keep them inside the panel.
     ui.shrink_clip_rect(table_clip);
     ui.spacing_mut().item_spacing.x = 4.0;
@@ -253,6 +266,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 .map(|change| change.path.clone());
                             app.workspace.diff_line_selection.clear();
                             response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
+                            response.ctx.memory_mut(|memory| {
+                                memory.request_focus(list_region_id);
+                            });
                         }
                         response
                             .ctx
@@ -362,12 +378,14 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     let modifiers = response.ctx.input(|input| input.modifiers);
                     app.select_change(index, modifiers.command, modifiers.shift, &visible);
                     response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
+                    response.ctx.memory_mut(|memory| memory.request_focus(list_region_id));
                     response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                     click_handled = true;
                 } else if response.secondary_clicked() && !click_handled {
                     if app.change_is_selected(index) { app.workspace.selection.active = index; }
                     else { app.select_change(index, false, false, &visible); }
                     response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
+                    response.ctx.memory_mut(|memory| memory.request_focus(list_region_id));
                     response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                     click_handled = true;
                 }

@@ -86,4 +86,7 @@ shared dialogs:
 `eframe`/`egui` `Style` focus visuals, `src/shortcuts.rs` (no conflict with Tab),
 `.agents/docs/ui.md`, `docs/RELEASE_CHECKLIST.md` keyboard section.
 
-**Status:** Not started
+**Status:** In progress — working tree list region and filter ids use explicit tab
+stops; shared focus helper in `src/ui/controls/focus.rs` with tests for Settings
+(Git page), Clone wizard, commit panel, and Changes list. Gaps: full toolbar/sidebar
+rings, every repository dialog, and kittest coverage (`docs/ui-testing/`).
