@@ -164,6 +164,7 @@ impl SannyGitApp {
             self.dialogs.conflict_dialog = None;
         }
         self.dialogs.abort_merge_dialog = None;
+        self.dialogs.commit_confirmation = None;
         self.dialogs.revert_merge_dialog = None;
         self.branches.new_branch_name.clear();
         self.workspace.history.commits.clear();

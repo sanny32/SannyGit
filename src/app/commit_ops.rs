@@ -4,12 +4,19 @@ use crate::branches;
 use std::path::Path;
 
 #[derive(Clone, Copy)]
-enum PickOrRevert {
+pub(crate) enum PickOrRevert {
     CherryPick,
     Revert,
 }
 
 impl PickOrRevert {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::CherryPick => "Cherry-Pick",
+            Self::Revert => "Revert",
+        }
+    }
+
     fn progress(self) -> &'static str {
         match self {
             Self::CherryPick => "Cherry-pick…",
@@ -55,6 +62,11 @@ pub struct RevertMergeDialog {
     pub expected_branch: String,
 }
 
+pub(crate) struct CommitConfirmation {
+    pub operation: PickOrRevert,
+    pub target: RevertMergeDialog,
+}
+
 impl SannyGitApp {
     pub fn selected_history_operation_commit(&self) -> Option<String> {
         if !self.merge_allowed() {
@@ -85,7 +97,19 @@ impl SannyGitApp {
     }
 
     pub fn cherry_pick_commit(&mut self, commit: String) {
-        self.start_pick_or_revert(PickOrRevert::CherryPick, commit);
+        if !self.merge_allowed() || !branches::is_commit_id(&commit) {
+            return;
+        }
+        let target = RevertMergeDialog {
+            root: self.repository_list.repositories[self.repository_list.selected_repository]
+                .path
+                .clone(),
+            commit,
+            parents: Vec::new(),
+            expected_head: self.branches.head_commit.clone(),
+            expected_branch: self.branches.current_branch.clone(),
+        };
+        self.request_commit_operation(PickOrRevert::CherryPick, target);
     }
 
     pub fn revert_commit(&mut self, commit: String) {
@@ -130,12 +154,22 @@ impl SannyGitApp {
             self.workspace.status = "Ready".into();
             return;
         }
-        self.run_revert(
-            dialog.commit,
-            dialog.expected_head,
-            dialog.expected_branch,
-            None,
-        );
+        self.request_commit_operation(PickOrRevert::Revert, dialog);
+    }
+
+    fn request_commit_operation(&mut self, operation: PickOrRevert, target: RevertMergeDialog) {
+        if self.settings.preferences.confirm_pick_or_revert {
+            self.dialogs.commit_confirmation = Some(CommitConfirmation { operation, target });
+            self.workspace.status = "Ready".into();
+        } else {
+            self.run_commit_operation(operation, target, None);
+        }
+    }
+
+    pub(crate) fn confirm_commit_operation(&mut self) {
+        if let Some(dialog) = self.dialogs.commit_confirmation.take() {
+            self.run_commit_operation(dialog.operation, dialog.target, None);
+        }
     }
 
     pub fn confirm_revert_merge_parent(&mut self, parent: u8) {
@@ -145,47 +179,7 @@ impl SannyGitApp {
         if parent == 0 || parent as usize > dialog.parents.len() {
             return;
         }
-        self.run_revert(
-            dialog.commit,
-            dialog.expected_head,
-            dialog.expected_branch,
-            Some(parent),
-        );
-    }
-
-    fn run_revert(
-        &mut self,
-        commit: String,
-        expected_head: String,
-        expected_branch: String,
-        mainline: Option<u8>,
-    ) {
-        let target = commit.clone();
-        let Some(launch) = self.begin_operation("Revert…", false) else {
-            return;
-        };
-        let root = launch.root.clone();
-        let started = self.start_background_operation(move |git| {
-            let root = Path::new(&root);
-            let result = PickOrRevert::Revert.run(
-                git,
-                root,
-                &expected_head,
-                &expected_branch,
-                &target,
-                mainline,
-            );
-            let snapshot = crate::git::load(git, root);
-            let success =
-                PickOrRevert::Revert.success(result.as_ref() == Ok(&true), result.is_err());
-            WorkerResult::Operation {
-                committed: false,
-                kind: success,
-                outcome: result.map(|_| ()),
-                snapshot,
-            }
-        });
-        self.finish_operation_launch(launch, started);
+        self.run_commit_operation(PickOrRevert::Revert, dialog, Some(parent));
     }
 
     pub fn checkout_commit(&mut self, commit: String) {
@@ -217,20 +211,32 @@ impl SannyGitApp {
         self.branches.new_branch_name.clear();
     }
 
-    fn start_pick_or_revert(&mut self, operation: PickOrRevert, commit: String) {
-        if !self.merge_allowed() || !branches::is_commit_id(&commit) {
+    fn run_commit_operation(
+        &mut self,
+        operation: PickOrRevert,
+        target: RevertMergeDialog,
+        mainline: Option<u8>,
+    ) {
+        if !self.merge_allowed()
+            || self.repository_list.repositories[self.repository_list.selected_repository].path
+                != target.root
+        {
             return;
         }
-        let expected_head = self.branches.head_commit.clone();
-        let expected_branch = self.branches.current_branch.clone();
-        let target = commit.clone();
         let Some(launch) = self.begin_operation(operation.progress(), false) else {
             return;
         };
         let root = launch.root.clone();
         let started = self.start_background_operation(move |git| {
             let root = Path::new(&root);
-            let result = operation.run(git, root, &expected_head, &expected_branch, &target, None);
+            let result = operation.run(
+                git,
+                root,
+                &target.expected_head,
+                &target.expected_branch,
+                &target.commit,
+                mainline,
+            );
             let snapshot = crate::git::load(git, root);
             let success = operation.success(result.as_ref() == Ok(&true), result.is_err());
             WorkerResult::Operation {

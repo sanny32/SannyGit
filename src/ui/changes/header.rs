@@ -139,6 +139,22 @@ pub(super) fn merge_banner(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                 {
                     app.skip_sequence();
                 }
+                if app.workspace.sequencing == crate::git::Sequencing::Rebase
+                    && ui
+                        .add_enabled(
+                            app.sequencer_continue_allowed(),
+                            eframe::egui::Button::new(crate::i18n::tr_msg("Step")),
+                        )
+                        .help_text(crate::i18n::tr_msg(
+                            "Apply the next queued commit and pause",
+                        ))
+                        .disabled_help_text(crate::i18n::tr_msg(
+                            "Resolve conflicts and refresh the working tree",
+                        ))
+                        .clicked()
+                {
+                    app.step_rebase();
+                }
                 if matches!(
                     app.workspace.sequencing,
                     crate::git::Sequencing::CherryPick
