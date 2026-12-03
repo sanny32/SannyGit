@@ -153,6 +153,8 @@ pub struct Preferences {
     pub show_ignored_files: bool,
     pub show_rename_source: bool,
     pub diff_side_by_side: bool,
+    pub diff_compact: bool,
+    pub diff_show_line_endings: bool,
     pub diff_ignore_whitespace: bool,
     pub show_commit_token_usage: bool,
     pub clone_parent_directory: String,
@@ -184,6 +186,8 @@ impl Default for Preferences {
             show_ignored_files: false,
             show_rename_source: false,
             diff_side_by_side: false,
+            diff_compact: false,
+            diff_show_line_endings: false,
             diff_ignore_whitespace: false,
             show_commit_token_usage: true,
             clone_parent_directory: String::new(),
@@ -286,6 +290,8 @@ mod tests {
                 arguments: "${baseFile} ${leftFile} ${rightFile} -o ${mergedFile}".into(),
             },
             show_commit_token_usage: false,
+            diff_compact: true,
+            diff_show_line_endings: true,
             ..Default::default()
         };
         assert!(preferences.external_diff_tool.is_configured());

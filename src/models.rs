@@ -168,9 +168,17 @@ pub struct DiffLine {
     pub text: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiffLineEnding {
+    Lf,
+    CrLf,
+    None,
+}
+
 /// Parsed once on the worker, then rendered using only visible rows.
 pub struct DiffPreview {
     pub lines: Vec<DiffLine>,
+    pub line_endings: Vec<Option<DiffLineEnding>>,
     pub side_by_side: Vec<[Option<usize>; 2]>,
     pub added: usize,
     pub removed: usize,
@@ -180,6 +188,7 @@ pub struct DiffPreview {
 impl DiffPreview {
     pub fn new(patch: &str) -> Self {
         let lines = crate::diff::parse_unified_diff(patch);
+        let line_endings = crate::diff::line_endings(patch, &lines);
         let added = lines
             .iter()
             .filter(|l| l.kind == DiffLineKind::Added)
@@ -209,6 +218,7 @@ impl DiffPreview {
         let side_by_side = crate::diff::align_sides(&lines);
         Self {
             lines,
+            line_endings,
             side_by_side,
             added,
             removed,

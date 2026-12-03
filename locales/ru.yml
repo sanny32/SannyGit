@@ -230,6 +230,12 @@ Discard: Отменить изменения
 Discard Draft: 'Удалить черновик'
 Discard lines: 'Отменить изменения строк'
 Discard fragment: 'Отменить изменения фрагмента'
+Display: 'Вид'
+Compact: 'Компактно'
+Show line endings: 'Показывать окончания строк'
+No EOL: 'Без EOL'
+LF: LF
+CRLF: CRLF
 fragment: 'фрагмент'
 Discard the selected fragment in %{path}?: 'Отменить изменения выделенного фрагмента в %{path}?'
 The selected text changes will be discarded from the working tree.: 'Изменения выделенного текста будут отменены в рабочей копии.'

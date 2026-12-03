@@ -482,6 +482,7 @@ fn selecting_a_line_keeps_following_lines_in_place() {
                             "line-selection-layout",
                             selection.as_ref(),
                             None,
+                            DisplayOptions::default(),
                         );
                     },
                 );
@@ -580,6 +581,7 @@ fn dragging_changed_text_selects_a_fragment_in_both_layouts() {
                         "drag-fragment",
                         Some(&rows),
                         fragment.as_ref(),
+                        DisplayOptions::default(),
                     );
                     assert!(clicks.lines.is_empty());
                     fragment = clicks.fragment;
@@ -621,6 +623,69 @@ fn dragging_changed_text_selects_a_fragment_in_both_layouts() {
         let fragment = fragment.expect("pointer drag selects changed text");
         assert_eq!(fragment.line, line);
         assert_eq!(fragment.chars, 1..4);
+    }
+}
+
+#[test]
+fn display_options_reduce_row_spacing_and_show_line_endings_in_both_layouts() {
+    use eframe::egui::{Context, Pos2, RawInput, Rect, Shape, Vec2};
+
+    let preview = crate::models::DiffPreview::new(
+        "@@ -1,3 +1,3 @@\n first\n-old\r\n+new\n last\n\\ No newline at end of file\n",
+    );
+    for (side_by_side, theme) in [
+        (false, crate::theme::ThemeChoice::Light),
+        (true, crate::theme::ThemeChoice::Dark),
+    ] {
+        let render = if side_by_side {
+            render_side_by_side_with
+        } else {
+            render_preview_with
+        };
+        let frame = |display| {
+            let ctx = Context::default();
+            crate::theme::install_fonts(&ctx);
+            theme.apply(&ctx);
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(700.0, 400.0))),
+                    ..Default::default()
+                },
+                |ui| {
+                    render(
+                        ui,
+                        &preview,
+                        theme.palette(),
+                        "example.txt",
+                        None,
+                        None,
+                        display,
+                    );
+                },
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let regular = frame(DisplayOptions::default());
+        let compact = frame(DisplayOptions {
+            compact: true,
+            line_endings: true,
+        });
+        let top = |output: &eframe::egui::FullOutput, label: &str| {
+            output.shapes.iter().find_map(|shape| match &shape.shape {
+                Shape::Text(text) if text.galley.text() == label => Some(text.pos.y),
+                _ => None,
+            })
+        };
+        let spacing = |output| top(output, "last").unwrap() - top(output, "first").unwrap();
+        assert!(spacing(&compact) < spacing(&regular), "{side_by_side:?}");
+        for marker in ["LF", "CRLF", "No EOL"] {
+            assert!(top(&regular, marker).is_none());
+            assert!(
+                top(&compact, marker).is_some(),
+                "{marker} in {side_by_side:?}"
+            );
+        }
     }
 }
 

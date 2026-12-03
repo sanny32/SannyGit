@@ -5,7 +5,7 @@ mod render;
 pub use self::render::{render_preview, render_side_by_side};
 use self::{
     header::{conflict_bar, file_header, line_action},
-    render::{render_preview_with, render_side_by_side_with},
+    render::{render_preview_with, render_side_by_side_with, DisplayOptions},
 };
 use super::controls::{icons::Icon, tooltips::TooltipResponse};
 use crate::{
@@ -115,21 +115,30 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         (
                             Icon::FileCheck,
                             "Stage",
-                            crate::i18n::tr_args("Stage the selected %{target}", &[("target", &noun)]),
+                            crate::i18n::tr_args(
+                                "Stage the selected %{target}",
+                                &[("target", &noun)],
+                            ),
                             &stage_reason,
                             DiffEdit::Stage,
                         ),
                         (
                             Icon::File,
                             "Unstage",
-                            crate::i18n::tr_args("Unstage the selected %{target}", &[("target", &noun)]),
+                            crate::i18n::tr_args(
+                                "Unstage the selected %{target}",
+                                &[("target", &noun)],
+                            ),
                             &unstage_reason,
                             DiffEdit::Unstage,
                         ),
                         (
                             Icon::Discard,
                             "Discard",
-                            crate::i18n::tr_args("Discard the selected %{target}", &[("target", &noun)]),
+                            crate::i18n::tr_args(
+                                "Discard the selected %{target}",
+                                &[("target", &noun)],
+                            ),
                             &discard_reason,
                             DiffEdit::Discard,
                         ),
@@ -142,7 +151,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let path_width =
-                        (ui.available_width() - if wide { 460.0 } else { 390.0 }).max(64.0);
+                        (ui.available_width() - if wide { 524.0 } else { 130.0 }).max(64.0);
                     ui.allocate_ui_with_layout(
                         Vec2::new(path_width, 22.0),
                         Layout::left_to_right(Align::Center),
@@ -165,29 +174,21 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             .family(crate::theme::semibold_family())
                             .color(palette.removed_text),
                     );
-                    let mut side = app.settings.preferences.diff_side_by_side;
-                    let before = side;
-                    ui.selectable_value(&mut side, false, crate::i18n::tr_msg("Unified"))
-                        .help_text(crate::i18n::tr_msg("Show the diff as one column"));
-                    ui.selectable_value(&mut side, true, crate::i18n::tr_msg("Side by Side"))
-                        .help_text(crate::i18n::tr_msg("Show old and new lines in two columns"));
-                    if side != before {
-                        app.settings.preferences.diff_side_by_side = side;
+                    if wide {
+                        layout_options(ui, app);
                     }
-                    let mut ignore = app.settings.preferences.diff_ignore_whitespace;
-                    let whitespace = crate::i18n::tr_msg(if wide {
-                        "Ignore whitespace"
-                    } else {
-                        "Whitespace"
+                    ui.menu_button(crate::i18n::tr_msg("Display"), |ui| {
+                        if !wide {
+                            layout_options(ui, app);
+                            ui.separator();
+                        }
+                        let prefs = &mut app.settings.preferences;
+                        ui.checkbox(&mut prefs.diff_compact, crate::i18n::tr_msg("Compact"));
+                        ui.checkbox(
+                            &mut prefs.diff_show_line_endings,
+                            crate::i18n::tr_msg("Show line endings"),
+                        );
                     });
-                    if ui
-                        .checkbox(&mut ignore, whitespace)
-                        .help_text(crate::i18n::tr_msg("Hide changes that only add or remove whitespace. Line edits stay disabled while this is on."))
-                        .changed()
-                    {
-                        app.settings.preferences.diff_ignore_whitespace = ignore;
-                        app.reload_selected_diff();
-                    }
                 });
             },
         );
@@ -195,14 +196,34 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let side_by_side = app.settings.preferences.diff_side_by_side;
     let selection = app.workspace.diff_line_selection.clone();
     let fragment = app.workspace.diff_fragment.as_ref();
+    let display = DisplayOptions {
+        compact: app.settings.preferences.diff_compact,
+        line_endings: app.settings.preferences.diff_show_line_endings,
+    };
     let clicks = {
         let Some(preview) = app.selected_diff() else {
             return;
         };
         if side_by_side {
-            render_side_by_side_with(ui, preview, palette, &path, Some(&selection), fragment)
+            render_side_by_side_with(
+                ui,
+                preview,
+                palette,
+                &path,
+                Some(&selection),
+                fragment,
+                display,
+            )
         } else {
-            render_preview_with(ui, preview, palette, &path, Some(&selection), fragment)
+            render_preview_with(
+                ui,
+                preview,
+                palette,
+                &path,
+                Some(&selection),
+                fragment,
+                display,
+            )
         }
     };
     if let Some(preview) = app.selected_diff() {
@@ -218,6 +239,28 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         }
         app.workspace.diff_line_selection = selection;
         app.workspace.diff_fragment = fragment;
+    }
+}
+
+fn layout_options(ui: &mut Ui, app: &mut SannyGitApp) {
+    let prefs = &mut app.settings.preferences;
+    ui.selectable_value(
+        &mut prefs.diff_side_by_side,
+        false,
+        crate::i18n::tr_msg("Unified"),
+    )
+    .help_text(crate::i18n::tr_msg("Show the diff as one column"));
+    ui.selectable_value(
+        &mut prefs.diff_side_by_side,
+        true,
+        crate::i18n::tr_msg("Side by Side"),
+    )
+    .help_text(crate::i18n::tr_msg("Show old and new lines in two columns"));
+    if ui.checkbox(&mut prefs.diff_ignore_whitespace, crate::i18n::tr_msg("Ignore whitespace"))
+        .help_text(crate::i18n::tr_msg("Hide changes that only add or remove whitespace. Line edits stay disabled while this is on."))
+        .changed()
+    {
+        app.reload_selected_diff();
     }
 }
 

@@ -1,5 +1,35 @@
 use crate::models::{DiffLine, DiffLineKind};
 
+pub fn line_endings(patch: &str, lines: &[DiffLine]) -> Vec<Option<crate::models::DiffLineEnding>> {
+    use crate::models::DiffLineEnding;
+
+    let mut raw = patch.split_terminator('\n').peekable();
+    lines
+        .iter()
+        .map(|line| {
+            let text = raw.next()?;
+            if !matches!(
+                line.kind,
+                DiffLineKind::Added | DiffLineKind::Removed | DiffLineKind::Context
+            ) {
+                return None;
+            }
+            Some(
+                if raw
+                    .peek()
+                    .is_some_and(|next| next.starts_with("\\ No newline"))
+                {
+                    DiffLineEnding::None
+                } else if text.ends_with('\r') {
+                    DiffLineEnding::CrLf
+                } else {
+                    DiffLineEnding::Lf
+                },
+            )
+        })
+        .collect()
+}
+
 /// Indices into the parsed patch, prepared with the preview on its worker.
 pub fn align_sides(lines: &[DiffLine]) -> Vec<[Option<usize>; 2]> {
     let mut rows = Vec::with_capacity(lines.len());
@@ -33,6 +63,25 @@ pub fn align_sides(lines: &[DiffLine]) -> Vec<[Option<usize>; 2]> {
 #[cfg(test)]
 mod alignment_tests {
     use super::*;
+
+    #[test]
+    fn line_endings_preserve_crlf_and_missing_final_newlines_per_side() {
+        use crate::models::DiffLineEnding::{CrLf, Lf, None as NoEol};
+
+        let patch = "@@ -1,3 +1,3 @@\n context\n-old\r\n-last\n\\ No newline at end of file\n+new\n+end\r\n";
+        assert_eq!(
+            line_endings(patch, &parse_unified_diff(patch)),
+            [
+                None,
+                Some(Lf),
+                Some(CrLf),
+                Some(NoEol),
+                None,
+                Some(Lf),
+                Some(CrLf)
+            ]
+        );
+    }
 
     #[test]
     fn pairs_replacements_and_keeps_unequal_blocks_and_hunk_boundaries() {

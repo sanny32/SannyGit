@@ -230,6 +230,12 @@ Discard: Discard
 Discard Draft: Discard Draft
 Discard lines: Discard lines
 Discard fragment: Discard fragment
+Display: Display
+Compact: Compact
+Show line endings: Show line endings
+No EOL: No EOL
+LF: LF
+CRLF: CRLF
 fragment: fragment
 Discard the selected fragment in %{path}?: Discard the selected fragment in %{path}?
 The selected text changes will be discarded from the working tree.: The selected text changes will be discarded from the working tree.

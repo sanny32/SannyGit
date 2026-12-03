@@ -1,19 +1,50 @@
 use super::{DiffClicks, LineClick};
 use crate::diff_edit::Fragment;
-use crate::models::{DiffLine, DiffLineKind};
+use crate::models::{DiffLine, DiffLineEnding, DiffLineKind};
 use eframe::egui::{
     epaint::text::ByteRangeExt, Align, Frame, Label, Layout, Margin, RichText, ScrollArea,
     TextWrapMode, Ui, Vec2,
 };
 use egui_extras::syntax_highlighting::{self, CodeTheme};
 use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct DisplayOptions {
+    pub compact: bool,
+    pub line_endings: bool,
+}
+
+impl DisplayOptions {
+    fn row_height(self, ui: &Ui) -> f32 {
+        let minimum = if self.compact { 14.0 } else { 18.0 };
+        ui.text_style_height(&eframe::egui::TextStyle::Monospace)
+            .ceil()
+            .max(minimum)
+    }
+
+    fn code_width(self, ui: &mut Ui, preview: &crate::models::DiffPreview) -> f32 {
+        let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
+        let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
+        let columns = preview.max_columns + if self.line_endings { 8 } else { 0 };
+        columns as f32 * glyph_width + 72.0
+    }
+}
+
 pub fn render_preview(
     ui: &mut Ui,
     preview: &crate::models::DiffPreview,
     palette: crate::theme::Palette,
     id: &str,
 ) {
-    let _ = render_preview_with(ui, preview, palette, id, None, None);
+    let _ = render_preview_with(
+        ui,
+        preview,
+        palette,
+        id,
+        None,
+        None,
+        DisplayOptions::default(),
+    );
 }
 
 pub(super) fn render_preview_with(
@@ -23,6 +54,7 @@ pub(super) fn render_preview_with(
     id: &str,
     selection: Option<&BTreeSet<usize>>,
     fragment: Option<&Fragment>,
+    display: DisplayOptions,
 ) -> DiffClicks {
     let mut clicks = DiffClicks {
         fragment: fragment.cloned(),
@@ -30,16 +62,13 @@ pub(super) fn render_preview_with(
     };
     let code_theme = DiffHighlighting::new(ui, id);
     ui.spacing_mut().item_spacing.y = 0.0;
-    ui.spacing_mut().interact_size.y = 18.0;
-    let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
-    let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
-    let width = ui
-        .available_width()
-        .max(preview.max_columns as f32 * glyph_width + 72.0);
+    let height = display.row_height(ui);
+    ui.spacing_mut().interact_size.y = height;
+    let width = ui.available_width().max(display.code_width(ui, preview));
     ScrollArea::both()
         .id_salt(("diff_lines", id))
         .auto_shrink([false, false])
-        .show_rows(ui, 18.0, preview.lines.len(), |ui, rows| {
+        .show_rows(ui, height, preview.lines.len(), |ui, rows| {
             ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
             ui.set_min_width(width);
             for (offset, line) in preview.lines[rows.clone()].iter().enumerate() {
@@ -50,7 +79,20 @@ pub(super) fn render_preview_with(
                     clicks: &mut clicks,
                     lines: &preview.lines,
                 });
-                show_line(ui, line, palette, &code_theme, width, false, click);
+                let ending = if display.line_endings {
+                    preview.line_endings[index]
+                } else {
+                    None
+                };
+                show_line(
+                    ui,
+                    (line, ending),
+                    palette,
+                    &code_theme,
+                    width,
+                    false,
+                    click,
+                );
             }
         });
     clicks
@@ -62,7 +104,15 @@ pub fn render_side_by_side(
     palette: crate::theme::Palette,
     id: &str,
 ) {
-    let _ = render_side_by_side_with(ui, preview, palette, id, None, None);
+    let _ = render_side_by_side_with(
+        ui,
+        preview,
+        palette,
+        id,
+        None,
+        None,
+        DisplayOptions::default(),
+    );
 }
 
 pub(super) fn render_side_by_side_with(
@@ -72,16 +122,17 @@ pub(super) fn render_side_by_side_with(
     id: &str,
     selection: Option<&BTreeSet<usize>>,
     fragment: Option<&Fragment>,
+    display: DisplayOptions,
 ) -> DiffClicks {
     let mut clicks = DiffClicks {
         fragment: fragment.cloned(),
         ..Default::default()
     };
-    ui.spacing_mut().interact_size.y = 18.0;
+    let height = display.row_height(ui);
+    ui.spacing_mut().interact_size.y = height;
     ui.spacing_mut().item_spacing = Vec2::ZERO;
     let code_theme = DiffHighlighting::new(ui, id);
-    let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
-    let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
+    let code_width = display.code_width(ui, preview);
     let available = (ui.available_width() - ui.spacing().scroll.allocated_width() - 4.0).max(0.0);
     let split_id = ui.scope_id().with("diff.side.split");
     let mut ratio = ui
@@ -117,8 +168,7 @@ pub(super) fn render_side_by_side_with(
             .set_cursor_icon(eframe::egui::CursorIcon::ResizeColumn);
     }
     let side_widths = [left_width, available - left_width];
-    let code_widths =
-        side_widths.map(|width| width.max(preview.max_columns as f32 * glyph_width + 72.0));
+    let code_widths = side_widths.map(|width| width.max(code_width));
     ui.painter().rect_filled(divider, 0, palette.border);
     ui.painter().line_segment(
         [divider.center_top(), divider.center_bottom()],
@@ -162,7 +212,7 @@ pub(super) fn render_side_by_side_with(
     ScrollArea::vertical()
         .id_salt(("diff_sides", id))
         .auto_shrink([false, false])
-        .show_rows(ui, 18.0, preview.side_by_side.len(), |ui, rows| {
+        .show_rows(ui, height, preview.side_by_side.len(), |ui, rows| {
             for row in &preview.side_by_side[rows] {
                 ui.horizontal(|ui| {
                     for side in 0..2 {
@@ -170,7 +220,7 @@ pub(super) fn render_side_by_side_with(
                             ui.add_space(4.0);
                         }
                         let (rect, _) = ui.allocate_exact_size(
-                            Vec2::new(side_widths[side], 18.0),
+                            Vec2::new(side_widths[side], height),
                             eframe::egui::Sense::hover(),
                         );
                         if let Some(index) = row[side] {
@@ -178,7 +228,7 @@ pub(super) fn render_side_by_side_with(
                                 eframe::egui::UiBuilder::new()
                                     .max_rect(eframe::egui::Rect::from_min_size(
                                         rect.min - Vec2::new(horizontal[side], 0.0),
-                                        Vec2::new(code_widths[side], 18.0),
+                                        Vec2::new(code_widths[side], height),
                                     ))
                                     .layout(Layout::top_down(Align::Min)),
                             );
@@ -189,9 +239,14 @@ pub(super) fn render_side_by_side_with(
                                 clicks: &mut clicks,
                                 lines: &preview.lines,
                             });
+                            let ending = if display.line_endings {
+                                preview.line_endings[index]
+                            } else {
+                                None
+                            };
                             show_line(
                                 &mut child,
-                                &preview.lines[index],
+                                (&preview.lines[index], ending),
                                 palette,
                                 &code_theme,
                                 code_widths[side],
@@ -226,13 +281,14 @@ impl<'a> DiffHighlighting<'a> {
 
 fn show_line(
     ui: &mut Ui,
-    line: &DiffLine,
+    (line, ending): (&DiffLine, Option<DiffLineEnding>),
     palette: crate::theme::Palette,
     code_theme: &DiffHighlighting<'_>,
     width: f32,
     old_side: bool,
     click: Option<LineClick<'_>>,
 ) {
+    let height = ui.spacing().interact_size.y;
     let fill = match line.kind {
         DiffLineKind::Added => palette.added_background,
         DiffLineKind::Removed => palette.removed_background,
@@ -282,11 +338,11 @@ fn show_line(
                 .map(|n| n.to_string())
                 .unwrap_or_default();
                 ui.add_sized(
-                    [32.0, 18.0],
+                    [32.0, height],
                     Label::new(RichText::new(number).monospace().color(palette.muted)),
                 );
                 ui.add_sized(
-                    [16.0, 18.0],
+                    [16.0, height],
                     Label::new(RichText::new(marker).monospace().color(color)),
                 );
                 if line.kind == DiffLineKind::Context {
@@ -331,6 +387,22 @@ fn show_line(
                     ui.add(
                         Label::new(RichText::new(&line.text).monospace().color(color))
                             .wrap_mode(TextWrapMode::Extend),
+                    );
+                }
+                if let Some(ending) = ending {
+                    let label = match ending {
+                        DiffLineEnding::Lf => "LF",
+                        DiffLineEnding::CrLf => "CRLF",
+                        DiffLineEnding::None => "No EOL",
+                    };
+                    ui.add_space(8.0);
+                    ui.add(
+                        Label::new(
+                            RichText::new(crate::i18n::tr_msg(label))
+                                .monospace()
+                                .color(palette.muted),
+                        )
+                        .wrap_mode(TextWrapMode::Extend),
                     );
                 }
             });
