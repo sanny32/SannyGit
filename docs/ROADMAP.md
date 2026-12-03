@@ -193,7 +193,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
 | Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | Implement remaining 36 disabled stubs as needed | Phase 5 |
-| Index Editor | Hunk, line, inner-line, and selection | Hunk and line only in diff panel; `Local → Index Editor` stub | Inner-line apply, explicit selection staging, or standalone Index Editor if required | Phase 2 extension |
+| Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, and Shift-click ranges in the diff panel; `Local → Index Editor` stub | Intra-line selection and apply; standalone Index Editor deferred | Phase 2 extension |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, subdirectories/unversioned/ignored/staged/rename-source toggles, side-by-side, ignore-whitespace | Add remaining view options or document deliberate omissions | Phase 2 extension |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
 | Main Merge dialog | Fast-forward and squash beside create commit and merge to working tree | **Done:** Fast-Forward and Squash Merge in the main picker (`merge::Mode`) | Squash conflicts still use merge flow | Phase 3 |
@@ -254,7 +254,9 @@ This is the largest daily gap with SmartGit's Working Tree for *advanced* diff U
 - Stash all or selection, rename/apply/pop/drop stash, and collapsible Stashes section in the Branches panel. **Implemented.**
 - Move or rename a file inside the repository, and Edit Ignore File. **Implemented.**
 
-Remaining SmartGit gaps: standalone Index Editor, inner-line and selection staging; compact layout, line endings, fix case-change, separate index/working panes; unchanged, skip-worktree, and assume unchanged; clean working tree (phase 6).
+Shift-click selects a range of changed rows within the staged or working-tree section. Stage, Unstage, and Discard use the selected rows.
+
+Remaining SmartGit gaps: standalone Index Editor and intra-line selection; compact layout, line endings, fix case-change, separate index/working panes; unchanged, skip-worktree, and assume unchanged; clean working tree (phase 6).
 
 Index Editor stays inside the existing diff panel. A separate three-pane HEAD / Index / working-tree window can wait.
 

@@ -345,7 +345,10 @@ fn show_line(
                     .hunks
                     .push(crate::diff_edit::hunk_changes(click.lines, click.index));
             } else {
-                click.clicks.lines.push(click.index);
+                click
+                    .clicks
+                    .lines
+                    .push((click.index, ui.input(|input| input.modifiers.shift)));
             }
         }
     }

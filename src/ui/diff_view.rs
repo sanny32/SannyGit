@@ -197,12 +197,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             render_preview_with(ui, preview, palette, &path, Some(&selection))
         }
     };
-    apply_diff_clicks(&mut app.workspace.diff_line_selection, clicks);
+    if let Some(preview) = app.selected_diff() {
+        let mut selection = selection;
+        apply_diff_clicks(&mut selection, &preview.lines, clicks);
+        app.workspace.diff_line_selection = selection;
+    }
 }
 
 #[derive(Default)]
 pub(super) struct DiffClicks {
-    lines: Vec<usize>,
+    lines: Vec<(usize, bool)>,
     hunks: Vec<BTreeSet<usize>>,
 }
 
@@ -213,8 +217,14 @@ pub(super) struct LineClick<'a> {
     lines: &'a [DiffLine],
 }
 
-fn apply_diff_clicks(selection: &mut BTreeSet<usize>, clicks: DiffClicks) {
-    for index in clicks.lines {
+fn apply_diff_clicks(selection: &mut BTreeSet<usize>, lines: &[DiffLine], clicks: DiffClicks) {
+    for (index, extend) in clicks.lines {
+        if let (true, Some(&anchor)) = (extend, selection.first()) {
+            if let Some(range) = crate::diff_edit::line_range(lines, anchor, index) {
+                *selection = range;
+            }
+            continue;
+        }
         if !selection.remove(&index) {
             selection.insert(index);
         }

@@ -98,6 +98,22 @@ pub fn partial_patch(
     }
 }
 
+/// Changed rows between two selections in the same diff section.
+pub fn line_range(lines: &[DiffLine], first: usize, last: usize) -> Option<BTreeSet<usize>> {
+    let start = first.min(last);
+    let span = lines.get(start..=first.max(last))?;
+    if span.iter().any(|line| is_banner(line).is_some()) {
+        return None;
+    }
+    Some(
+        span.iter()
+            .enumerate()
+            .filter(|(_, line)| matches!(line.kind, DiffLineKind::Added | DiffLineKind::Removed))
+            .map(|(offset, _)| start + offset)
+            .collect(),
+    )
+}
+
 /// Changed line indexes belonging to the hunk header at `hunk`.
 pub fn hunk_changes(lines: &[DiffLine], hunk: usize) -> BTreeSet<usize> {
     let mut selected = BTreeSet::new();

@@ -28,6 +28,23 @@ index 1111111..2222222 100644
 ";
 
 #[test]
+fn line_range_filters_context_and_stops_at_section_boundaries() {
+    let preview = lines(&format!(
+        "{REPLACEMENT}Staged changes\n{}",
+        REPLACEMENT.lines().skip(1).collect::<Vec<_>>().join("\n")
+    ));
+    let removed = indexes(&preview, "two");
+    let added = indexes(&preview, "TWO");
+    let first = *removed.first().unwrap();
+    let last = *added.first().unwrap();
+    assert_eq!(
+        line_range(&preview, last + 1, first - 1),
+        Some(BTreeSet::from([first, last]))
+    );
+    assert_eq!(line_range(&preview, first, *added.last().unwrap()), None);
+}
+
+#[test]
 fn content_markers_do_not_split_hunks_or_change_areas() {
     for text in [
         "diff --git a/other b/other",
