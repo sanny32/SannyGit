@@ -286,7 +286,7 @@ impl SannyGitApp {
         let ignore_whitespace = self.settings.preferences.diff_ignore_whitespace;
         match self.spawn_reader(Some(context.clone()), move |git| WorkerResult::Diff {
             index,
-            result: git::file_diff(
+            result: git::file_diff_preview(
                 git,
                 &root,
                 &path,

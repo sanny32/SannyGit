@@ -52,6 +52,30 @@ fn rejects_malformed_oversized_and_non_utf8_status() {
     assert!(limit_diff("a".repeat(OUTPUT_LIMIT + 1)).is_err());
 }
 #[test]
+fn oversized_working_tree_diffs_return_a_preview_notice() {
+    let repo = TempRepo::new();
+    repo.write("cache.json", &"x".repeat(16_384));
+    for kind in [ChangeKind::Untracked, ChangeKind::Added] {
+        if kind == ChangeKind::Added {
+            repo.git(&["add", "--", "cache.json"]);
+        }
+        assert!(diff(&SYSTEM_GIT, &repo.0, "cache.json", kind, None).is_err());
+        let notice =
+            file_diff_preview(&SYSTEM_GIT, &repo.0, "cache.json", kind, None, false).unwrap();
+        assert!(notice.contains("2 MiB"));
+    }
+    assert!(file_diff_preview(
+        &SYSTEM_GIT,
+        &repo.0,
+        "missing",
+        ChangeKind::Untracked,
+        None,
+        false
+    )
+    .is_err());
+}
+
+#[test]
 fn loads_unborn_repository_and_previews_untracked_files() {
     let repo = TempRepo::new();
     repo.write("hello é.txt", "hello\nworld\n");

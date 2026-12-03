@@ -1,4 +1,4 @@
-# Create…
+# Add Branch…
 
 ## Metadata
 
@@ -10,18 +10,18 @@
 
 ## When the item is enabled
 
-HEAD exists; ref creation is allowed.
+Open repository with current refs loaded and an existing HEAD commit.
 
 ## Preconditions
 
 - A SannyGit build is installed on the target OS (macOS: system menu bar; Windows/Linux: in-window menu bar).
-- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` and open `~/SannyGit-playground/working`.
+- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/working`.
 
 ## Tester actions
 
-1. Open the **Branch** menu and choose **Create…**.
-2. Name the branch `test/ui-manual` from current HEAD.
+1. Open the **Branch** menu and choose **Add Branch…** (or press **F7**).
+2. Name the branch `test/ui-manual` and confirm (with or without checkout).
 
 ## Expected result
 
-- Branch appears in the tree; optional checkout.
+- Branch `test/ui-manual` appears in the Branches panel and matches `git branch`.

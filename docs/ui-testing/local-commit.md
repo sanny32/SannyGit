@@ -1,28 +1,33 @@
-# Commit
+# Commit…
 
 ## Metadata
 
 - **Menu:** Local
 - **Action ID:** `local.commit`
 - **Scenario file:** `local-commit.md`
-- **Default shortcut:** Ctrl+K
+- **Default shortcut:** Ctrl+K (Cmd+K on macOS)
 - **Product status:** implemented
 
 ## When the item is enabled
 
-There is content to commit; no blocker (conflict, empty message if required).
+There are committable changes, a non-empty commit message, and no active commit blocker (such as unresolved conflicts).
 
 ## Preconditions
 
 - A SannyGit build is installed on the target OS (macOS: system menu bar; Windows/Linux: in-window menu bar).
-- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` and open `~/SannyGit-playground/working`.
-- A staged set is ready.
+- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/working`.
+- Playground has staged `src/app.rs` and unstaged `docs/notes.md`.
 
 ## Tester actions
 
-1. Open the **Local** menu and choose **Commit**.
-2. Enter message and confirm **Commit**.
+1. Enter a commit message in the Commit panel (optionally toggle **Staged only** or **Amend**).
+2. Open the **Local** menu and choose **Commit…** (or press **Ctrl+K** / **Cmd+K**).
 
 ## Expected result
 
-- A new commit appears in history; staged content is cleared.
+- A new commit appears at HEAD in Journal/History.
+- Default Commit includes all changes; **Staged only** preserves unstaged changes.
+
+## Additional / negative checks
+
+- With an empty message or unresolved conflicts, **Commit…** is disabled.

@@ -64,6 +64,60 @@ pub fn file_diff(
     original_path: Option<&str>,
     ignore_whitespace: bool,
 ) -> Result<String, String> {
+    read_file_diff(git, root, path, kind, original_path, ignore_whitespace).map_err(|error| {
+        match error {
+            FileDiffError::Limit(message) | FileDiffError::Read(message) => message,
+        }
+    })
+}
+
+pub(crate) fn file_diff_preview(
+    git: &GitContext,
+    root: &Path,
+    path: &str,
+    kind: ChangeKind,
+    original_path: Option<&str>,
+    ignore_whitespace: bool,
+) -> Result<String, String> {
+    match read_file_diff(git, root, path, kind, original_path, ignore_whitespace) {
+        Ok(patch) => Ok(patch),
+        Err(FileDiffError::Limit(_)) => Ok(crate::i18n::tr_msg(
+            "Preview unavailable. The diff exceeds 2 MiB, 10,000 lines, or 16 KiB per line.",
+        )),
+        Err(FileDiffError::Read(error)) => Err(error),
+    }
+}
+
+enum FileDiffError {
+    Limit(String),
+    Read(String),
+}
+
+impl From<String> for FileDiffError {
+    fn from(error: String) -> Self {
+        Self::Read(error)
+    }
+}
+
+fn read_patch(git: &GitContext, root: &Path, args: &[&str]) -> Result<String, FileDiffError> {
+    let output = run_checked(git, root, args, None, TIMEOUT, None).map_err(|error| {
+        if error.kind == FailureKind::OutputLimit {
+            FileDiffError::Limit(error.to_string())
+        } else {
+            FileDiffError::Read(error.to_string())
+        }
+    })?;
+    Ok(text(output)?)
+}
+
+fn read_file_diff(
+    git: &GitContext,
+    root: &Path,
+    path: &str,
+    kind: ChangeKind,
+    original_path: Option<&str>,
+    ignore_whitespace: bool,
+) -> Result<String, FileDiffError> {
     if kind == ChangeKind::Untracked || kind == ChangeKind::Ignored {
         let file = root.join(path);
         let metadata = std::fs::symlink_metadata(&file).map_err(|e| e.to_string())?;
@@ -96,7 +150,7 @@ pub fn file_diff(
         for line in content.lines() {
             writeln!(patch, "+{line}").map_err(|e| e.to_string())?;
         }
-        return limit_diff(patch);
+        return limit_diff(patch).map_err(FileDiffError::Limit);
     }
     // Keep index and working-tree patches separate, including files changed in both.
     let mut index_args = diff_args();
@@ -107,7 +161,7 @@ pub fn file_diff(
     if let Some(source) = original_path {
         index_args.push(source);
     }
-    let index = text(run(git, root, &index_args)?)?;
+    let index = read_patch(git, root, &index_args)?;
     let mut worktree_args = diff_args();
     if kind == ChangeKind::Conflicted {
         worktree_args.push("--ours");
@@ -119,7 +173,7 @@ pub fn file_diff(
     if let Some(source) = original_path {
         worktree_args.push(source);
     }
-    let worktree = text(run(git, root, &worktree_args)?)?;
+    let worktree = read_patch(git, root, &worktree_args)?;
     let mut result = String::new();
     if !index.is_empty() {
         result.push_str("Staged changes (HEAD → index)\n");
@@ -137,7 +191,7 @@ pub fn file_diff(
         result
             .push_str("No text diff available. The file may have changed; refresh the repository.");
     }
-    limit_diff(result)
+    limit_diff(result).map_err(FileDiffError::Limit)
 }
 
 pub(crate) fn limit_diff(patch: String) -> Result<String, String> {

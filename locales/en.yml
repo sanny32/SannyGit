@@ -5,6 +5,7 @@
 
   Double-click to switch'
 ' (10,000 limit)': ' (10,000 limit)'
+'Preview unavailable. The diff exceeds 2 MiB, 10,000 lines, or 16 KiB per line.': 'Preview unavailable. The diff exceeds 2 MiB, 10,000 lines, or 16 KiB per line.'
 ' (gone)': ' (gone)'
 ' ?': ' ?'
 '%{count} changes': '%{count} changes'

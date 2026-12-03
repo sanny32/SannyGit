@@ -58,10 +58,12 @@ impl FileDiff {
         ignore_whitespace: bool,
     ) -> Self {
         let result =
-            git::file_diff(git, root, path, kind, original_path, ignore_whitespace).map(|patch| {
-                let preview = DiffPreview::new(&patch);
-                (patch, preview)
-            });
+            git::file_diff_preview(git, root, path, kind, original_path, ignore_whitespace).map(
+                |patch| {
+                    let preview = DiffPreview::new(&patch);
+                    (patch, preview)
+                },
+            );
         Self {
             path: path.into(),
             result,
