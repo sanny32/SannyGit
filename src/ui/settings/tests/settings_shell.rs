@@ -1,6 +1,48 @@
 use super::*;
 
 #[test]
+fn external_tool_fields_share_column_origins() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for size in [Vec2::new(740.0, 420.0), Vec2::new(680.0, 380.0)] {
+            let context = egui::Context::default();
+            crate::theme::install_fonts(&context);
+            egui_extras::install_image_loaders(&context);
+            theme.apply(&context);
+            let mut app = SannyGitApp::with_theme(theme);
+            app.settings.settings_window.page = SettingsPage::ExternalTools;
+            let preferences = &mut app.settings.settings_window.preferences;
+            preferences.external_diff_tool.command = "diff-command".into();
+            preferences.external_diff_tool.arguments = "diff-arguments".into();
+            preferences.external_merge_tool.command = "merge-command".into();
+            preferences.external_merge_tool.arguments = "merge-arguments".into();
+            // Let Grid remember column widths before checking the final layout.
+            for _ in 0..2 {
+                let mut output = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                        ..Default::default()
+                    },
+                    |ui| window_contents(ui, &mut app),
+                );
+                output.textures_delta.clear();
+                for (command, arguments) in [
+                    ("diff-command", "diff-arguments"),
+                    ("merge-command", "merge-arguments"),
+                ] {
+                    let command = text_rect(&output.shapes, command).unwrap();
+                    let arguments = text_rect(&output.shapes, arguments).unwrap();
+                    assert!(
+                        (command.left() - arguments.left()).abs() < 0.5,
+                        "Unaligned inputs at {size:?}, {theme:?}: {command:?}, {arguments:?}"
+                    );
+                    assert!(command.bottom() < arguments.top());
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn logging_path_shares_a_row_with_its_label_and_open_button() {
     let Some(path) = logging::path() else {
         return;

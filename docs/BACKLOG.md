@@ -57,36 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-## UI — Settings
-
-### External Tools: align Command and Arguments inputs
-
-**Problem:** On **Settings → External Tools**, the **Command** and **Arguments**
-rows in `external_tool_group` (`src/ui/settings/pages.rs`) are separate
-`ui.horizontal` layouts. The **Arguments** field starts farther left than
-**Command** because label widths differ (“Command:” vs “Arguments:”), so the text
-boxes do not share one vertical column. Only the **Command** row has the folder
-picker on the right, which makes the jagged layout more obvious (screenshot
-2026-12-02). Other settings pages (e.g. **Appearance**, **Date & time**) use
-`egui::Grid` with `form_label` for aligned label/value columns.
-
-**Goal:** Refactor both **External diff tool** and **External merge tool** groups
-to match the grid pattern used elsewhere in `pages.rs`:
-
-- Fixed label column (`form_label`, same `min_col_width` as other preference forms).
-- **Command** and **Arguments** text edits start on the same X; reserve a trailing
-  column for the folder button on the command row (empty cell on the arguments row).
-- Keep placeholder hint line, default argument hints, and file picker behavior.
-- Verify in light/dark themes and localized label lengths (EN/RU).
-- Extend settings UI tests (`src/ui/settings/tests/settings_shell.rs` /
-  `preference_pages.rs`) to assert aligned field origins if the harness allows.
-
-**Likely touch points:** `src/ui/settings/pages.rs` (`external_tool_group`),
-`src/ui/settings.rs` (`form_label`, `group`), `.agents/docs/ui.md` (settings form
-layout); reference `egui::Grid::new("preferences.appearance")` in the same file.
-
-**Status:** Not started
-
 ## UI — Multi-window (Windows shell)
 
 ### Distinct window titles in Task Manager when several main windows are open

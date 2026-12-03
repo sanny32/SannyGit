@@ -398,36 +398,39 @@ fn external_tool_group(
     default_arguments: &str,
 ) {
     group(ui, palette, &crate::i18n::tr_msg(title), |ui| {
-        ui.horizontal(|ui| {
-            form_label(ui, "Command:");
-            ui.add_sized(
-                [
-                    (ui.available_width() - 34.0).max(80.0),
-                    ui.spacing().interact_size.y,
-                ],
-                singleline(&mut tool.command),
-            );
-            if icons::button(ui, Icon::Folder, picker_title).clicked() {
-                let mut picker =
-                    rfd::FileDialog::new().set_title(crate::i18n::tr_msg(picker_title));
-                if let Some(parent) = std::path::Path::new(&tool.command)
-                    .parent()
-                    .filter(|parent| parent.is_dir())
-                {
-                    picker = picker.set_directory(parent);
+        let field_width = (ui.available_width() - 82.0 - icons::BUTTON_SIZE - 24.0).max(80.0);
+        egui::Grid::new(("preferences.external_tool", title))
+            .num_columns(3)
+            .min_col_width(icons::BUTTON_SIZE)
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                form_label(ui, "Command:");
+                ui.add_sized(
+                    [field_width, ui.spacing().interact_size.y],
+                    singleline(&mut tool.command),
+                );
+                if icons::button(ui, Icon::Folder, picker_title).clicked() {
+                    let mut picker =
+                        rfd::FileDialog::new().set_title(crate::i18n::tr_msg(picker_title));
+                    if let Some(parent) = std::path::Path::new(&tool.command)
+                        .parent()
+                        .filter(|parent| parent.is_dir())
+                    {
+                        picker = picker.set_directory(parent);
+                    }
+                    if let Some(path) = picker.pick_file() {
+                        tool.command = path.to_string_lossy().into_owned();
+                    }
                 }
-                if let Some(path) = picker.pick_file() {
-                    tool.command = path.to_string_lossy().into_owned();
-                }
-            }
-        });
-        ui.horizontal(|ui| {
-            form_label(ui, "Arguments:");
-            ui.add_sized(
-                [ui.available_width().max(80.0), ui.spacing().interact_size.y],
-                singleline(&mut tool.arguments).hint_text(default_arguments),
-            );
-        });
+                ui.end_row();
+                form_label(ui, "Arguments:");
+                ui.add_sized(
+                    [field_width, ui.spacing().interact_size.y],
+                    singleline(&mut tool.arguments).hint_text(default_arguments),
+                );
+                ui.label("");
+                ui.end_row();
+            });
         ui.label(
             RichText::new(crate::i18n::tr_msg(placeholders))
                 .small()
