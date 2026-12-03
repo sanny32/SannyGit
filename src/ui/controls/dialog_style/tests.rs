@@ -12,6 +12,60 @@ fn key_event(key: egui::Key, repeat: bool, modifiers: egui::Modifiers) -> egui::
 }
 
 #[test]
+fn shared_dialog_tabs_in_both_directions_without_focusing_disabled_or_background_buttons() {
+    let ctx = egui::Context::default();
+    let mut ids = [Id::NULL; 4];
+    let mut frame = |events| {
+        ctx.run_ui(
+            egui::RawInput {
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                ids[0] = ui.button("Background").id;
+                DialogScaffold::new("focus.test", 250.0).show(
+                    ui.ctx(),
+                    ThemeChoice::Light.palette(),
+                    |ui| {
+                        ids[1] = ui.button("First").id;
+                        ids[2] = ui.add_enabled(false, Button::new("Disabled")).id;
+                        ids[3] = ui.button("Last").id;
+                    },
+                );
+            },
+        )
+        .textures_delta
+        .clear();
+        ids
+    };
+    frame(Vec::new());
+    let ids = frame(Vec::new());
+    ctx.memory_mut(|memory| memory.request_focus(ids[1]));
+    frame(vec![key_event(
+        egui::Key::Tab,
+        false,
+        egui::Modifiers::NONE,
+    )]);
+    assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[3]));
+    frame(vec![key_event(
+        egui::Key::Tab,
+        false,
+        egui::Modifiers::SHIFT,
+    )]);
+    frame(Vec::new());
+    assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[1]));
+    for _ in 0..4 {
+        frame(vec![key_event(
+            egui::Key::Tab,
+            false,
+            egui::Modifiers::NONE,
+        )]);
+        let focused = ctx.memory(|memory| memory.focused());
+        assert!(focused.is_none() || focused == Some(ids[1]) || focused == Some(ids[3]));
+    }
+}
+
+#[test]
 fn sections_restore_control_gaps_and_shrink_with_their_content() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {

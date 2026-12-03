@@ -412,6 +412,14 @@ pub(super) fn repository_row_in_section(
         );
         repository_row_separator(ui, gap, palette);
     }
+    response.widget_info(|| {
+        eframe::egui::WidgetInfo::selected(
+            eframe::egui::Role::Button,
+            response.enabled(),
+            selected_row,
+            label,
+        )
+    });
     let response = if show_path {
         if path_elided {
             response.help_text(repository.path.clone())
@@ -455,7 +463,9 @@ pub(super) fn repository_row_in_section(
     if response.clicked() {
         *highlighted = Some(repository.path.clone());
     }
-    if response.double_clicked() {
+    if response.double_clicked()
+        || (response.clicked() && !response.clicked_by(eframe::egui::PointerButton::Primary))
+    {
         *requested = Some(repository.path.clone());
     }
     action

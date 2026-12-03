@@ -265,9 +265,9 @@ fn modifier_clicks_select_ranges_and_right_click_preserves_the_group() {
         assert_eq!(app.selected_change_indices(), vec![0, 2]);
         click(&mut app, 4, PointerButton::Primary, Modifiers::SHIFT);
         assert_eq!(app.selected_change_indices(), vec![2, 3, 4]);
-        assert!(ctx
-            .data(|data| data.get_temp::<bool>(eframe::egui::Id::unique("files.selection.focus")))
-            .unwrap_or(false));
+        assert!(
+            ctx.memory(|memory| memory.has_focus(eframe::egui::Id::unique("files.list.region")))
+        );
         let key = |app: &mut SannyGitApp, key, modifiers| {
             render(
                 app,

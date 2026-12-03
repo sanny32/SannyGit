@@ -9,6 +9,15 @@ pub fn noninteractive_region(ui: &mut Ui, id: Id, rect: Rect, role_label: &str) 
     response
         .widget_info(move || WidgetInfo::labeled(eframe::egui::Role::ListBox, true, label.clone()));
     if response.has_focus() {
+        ui.memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                id,
+                eframe::egui::EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
         ui.painter()
             .rect_stroke(rect, 0.0, ui.visuals().selection.stroke, StrokeKind::Inside);
     }
@@ -36,6 +45,51 @@ mod tests {
             },
             physical_key: None,
         }
+    }
+
+    #[test]
+    fn toolbar_tabs_past_disabled_actions_and_back() {
+        let ctx = Context::default();
+        let theme = ThemeChoice::Light;
+        theme.apply(&ctx);
+        let frame = |events| {
+            let mut ids = Vec::new();
+            ctx.run_ui(
+                RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.horizontal(|ui| {
+                        for (label, enabled) in
+                            [("First", true), ("Disabled", false), ("Last", true)]
+                        {
+                            let response = crate::ui::toolbar::toolbar_button(
+                                ui,
+                                (label, 11.0, None),
+                                enabled,
+                                theme.palette(),
+                                55.0,
+                                false,
+                                |_, _, _| {},
+                            );
+                            ids.push(response.id);
+                        }
+                    });
+                },
+            )
+            .textures_delta
+            .clear();
+            ids
+        };
+        frame(Vec::new());
+        let ids = frame(vec![tab_event(false)]);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[0]));
+        frame(vec![tab_event(false)]);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[2]));
+        frame(vec![tab_event(true)]);
+        frame(Vec::new());
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[0]));
     }
 
     #[test]
@@ -145,6 +199,20 @@ mod tests {
             app.workspace.selection.active, active_before,
             "Arrow keys should move selection while the list region owns focus"
         );
+
+        for events in [vec![tab_event(true)], Vec::new()] {
+            ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(720.0, 480.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| changes::show(ui, &mut app),
+            )
+            .textures_delta
+            .clear();
+        }
+        assert!(!ctx.memory(|memory| memory.has_focus(list_region_id)));
     }
 
     #[test]

@@ -71,24 +71,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     } else {
         visible.sort_by_key(|&index| path_rank(index));
     }
-    let focus_id = eframe::egui::Id::unique("files.selection.focus");
     let list_region_id = eframe::egui::Id::unique("files.list.region");
-    // Keep list keyboard ownership separate from the transient row widget IDs.
-    let tab_forward =
-        ui.input(|input| input.key_pressed(eframe::egui::Key::Tab) && !input.modifiers.shift);
-    if ui.input(|input| {
-        input.pointer.any_pressed()
-            && input
-                .pointer
-                .interact_pos()
-                .is_none_or(|position| !ui.max_rect().contains(position))
-    }) || (tab_forward && ui.memory(|memory| memory.focused() == Some(list_region_id)))
-    {
-        ui.data_mut(|data| data.insert_temp(focus_id, false));
-    }
-    let focused = ui
-        .data(|data| data.get_temp::<bool>(focus_id))
-        .unwrap_or(false);
+    let focused = ui.memory(|memory| memory.has_focus(list_region_id));
     let reveal = keyboard_selection(ui, app, &visible, focused && !ui.ctx().text_edit_focused());
     let collapsed_id = ui.make_persistent_id((
         app.repository_list.selected_repository,
@@ -124,19 +108,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         }
     }
     let row_height = 23.0;
-    let click_id = focus_id.with("handled_click");
+    let click_id = list_region_id.with("handled_click");
     let frame = ui.ctx().cumulative_frame_nr();
     let mut click_handled = ui.data(|data| data.get_temp::<u64>(click_id)) == Some(frame);
     let table_clip = ui.clip_rect().intersect(ui.available_rect_before_wrap());
-    let list_region = super::controls::focus::noninteractive_region(
+    super::controls::focus::noninteractive_region(
         ui,
         list_region_id,
         table_clip,
         &crate::i18n::tr_msg("Changed files"),
     );
-    if list_region.gained_focus() {
-        ui.data_mut(|data| data.insert_temp(focus_id, true));
-    }
     // Table row backgrounds expand into cell spacing; keep them inside the panel.
     ui.shrink_clip_rect(table_clip);
     ui.spacing_mut().item_spacing.x = 4.0;
@@ -148,7 +129,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .id_salt("files.columns.v3")
         .resizable(false)
         .striped(true)
-        .sense(Sense::click())
+        .sense(Sense::CLICK)
         .cell_layout(Layout::left_to_right(Align::Center))
         .column(Column::exact(index_width))
         .column(Column::remainder().at_least(120.0).clip(true))
@@ -264,7 +245,6 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 .get(app.workspace.selection.active)
                                 .map(|change| change.path.clone());
                             app.workspace.diff_line_selection.clear();
-                            response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
                             response.ctx.memory_mut(|memory| {
                                 memory.request_focus(list_region_id);
                             });
@@ -376,14 +356,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 if response.clicked() && !click_handled && !index_clicked {
                     let modifiers = response.ctx.input(|input| input.modifiers);
                     app.select_change(index, modifiers.command, modifiers.shift, &visible);
-                    response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
                     response.ctx.memory_mut(|memory| memory.request_focus(list_region_id));
                     response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                     click_handled = true;
                 } else if response.secondary_clicked() && !click_handled {
                     if app.change_is_selected(index) { app.workspace.selection.active = index; }
                     else { app.select_change(index, false, false, &visible); }
-                    response.ctx.data_mut(|data| data.insert_temp(focus_id, true));
                     response.ctx.memory_mut(|memory| memory.request_focus(list_region_id));
                     response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                     click_handled = true;

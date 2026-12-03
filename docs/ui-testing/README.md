@@ -15,10 +15,12 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 
 ## Scope limits
 
-- Automated Tab / Shift+Tab coverage lives in `src/ui/controls/focus.rs` (commit
-  panel, Changes list, Settings Git page, Clone wizard). Manual passes should
-  still walk toolbar, sidebar, and each repository dialog from the release
-  checklist keyboard section.
+- Automated keyboard checks cover toolbar buttons, the commit panel, the Changes
+  list, the Settings Git page, Clone, repository-row activation, shared modal
+  focus, and editable dropdowns. These tests feed key events directly into egui.
+  The release checklist still requires a manual pass through the complete
+  toolbar/sidebar sequence and individual repository dialogs under the native
+  window backend.
 - Panel context menus (changes, branches & stashes, journal/history), toolbar, and branch shortcut actions are covered at a high level in [`docs/RELEASE_CHECKLIST.md`](../RELEASE_CHECKLIST.md); extend this folder using the same template when adding cases.
 - **Review** commands are implemented for GitHub.com remotes; non-GitHub remotes disable **Create Pull Request…** and **Sync** with an explanatory tooltip.
 - The 36 entries marked *(stub)* are intentionally disabled SmartGit-parity placeholders showing “Not implemented yet”.

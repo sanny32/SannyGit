@@ -56,37 +56,3 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Clear output | **Ctrl+Backspace** | **⌘⌫** |
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
-
-## Accessibility — keyboard navigation
-
-### Tab order between controls (Shift+Tab reverse)
-
-**Problem:** Desktop users expect **Tab** / **Shift+Tab** to move focus through
-interactive controls (toolbar, file list, commit message, dialogs, settings forms).
-SannyGit relies on egui defaults and ad-hoc focus (`request_focus`, list
-`focus_id` in `src/ui/changes.rs` clears on Tab). Many panels use custom-painted
-rows and non-focusable buttons; modal dialogs do not document a consistent tab ring.
-`shortcut_from_input` intentionally ignores bare **Tab** (not a menu shortcut).
-Release checklist still lists keyboard-only operation as unverified.
-
-**Goal:** Define and implement a predictable tab order for the Working Tree and
-shared dialogs:
-
-- All primary inputs, buttons, checkboxes, and list regions participate in egui’s
-  focus chain (or explicit `tab_index` / `push_id` ordering where needed).
-- **Tab** forward and **Shift+Tab** backward; focus visible (theme focus stroke).
-- Skip disabled controls; trap focus inside modal layers until dismissed.
-- Do not steal **Tab** from multiline fields except when adding optional
-  “focus next field” behavior where SmartGit does the same.
-- Add focused UI tests or kittest coverage for at least Settings, Clone wizard,
-  and commit panel; note gaps in `docs/ui-testing/`.
-
-**Likely touch points:** `src/ui/mod.rs`, panel modules (`toolbar`, `changes`,
-`commit_panel`, `settings.rs`), `src/ui/controls/dialog_style.rs` (modal focus),
-`eframe`/`egui` `Style` focus visuals, `src/shortcuts.rs` (no conflict with Tab),
-`.agents/docs/ui.md`, `docs/RELEASE_CHECKLIST.md` keyboard section.
-
-**Status:** In progress — working tree list region and filter ids use explicit tab
-stops; shared focus helper in `src/ui/controls/focus.rs` with tests for Settings
-(Git page), Clone wizard, commit panel, and Changes list. Gaps: full toolbar/sidebar
-rings, every repository dialog, and kittest coverage (`docs/ui-testing/`).

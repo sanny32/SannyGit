@@ -1,6 +1,66 @@
 use super::*;
 
 #[test]
+fn tab_and_enter_open_a_repository_row() {
+    let ctx = Context::default();
+    let theme = crate::theme::ThemeChoice::Light;
+    theme.apply(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    let repositories = crate::mock_data::repositories();
+    let repository = &repositories[0];
+    let mut highlighted = None;
+    let mut requested = None;
+    for key in [
+        None,
+        Some(eframe::egui::Key::Tab),
+        Some(eframe::egui::Key::Enter),
+    ] {
+        let events = key
+            .into_iter()
+            .map(|key| Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            })
+            .collect();
+        ctx.run_ui(
+            RawInput {
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                repository_row(
+                    ui,
+                    0,
+                    repository,
+                    None,
+                    Icon::Repository,
+                    usize::MAX,
+                    false,
+                    false,
+                    None,
+                    &mut highlighted,
+                    theme.palette(),
+                    &[],
+                    &Default::default(),
+                    &mut requested,
+                    &mut None,
+                    24.0,
+                    &[],
+                    false,
+                    false,
+                );
+            },
+        )
+        .textures_delta
+        .clear();
+    }
+    assert_eq!(requested.as_deref(), Some(repository.path.as_str()));
+}
+
+#[test]
 fn repository_icons_remain_centered_in_a_shared_gutter() {
     for theme in [
         crate::theme::ThemeChoice::Light,
