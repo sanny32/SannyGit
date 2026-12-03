@@ -3,24 +3,26 @@ use egui::epaint::FontColorTransferFunction;
 
 #[test]
 fn keyboard_symbols_render_in_ui_and_diff_fonts() {
-    let context = Context::default();
-    install_fonts(&context);
-    let mut output = context.run_ui(Default::default(), |ui| {
-        for family in [
-            FontFamily::Proportional,
-            FontFamily::Monospace,
-            semibold_family(),
-        ] {
-            let font = FontId::new(13.0, family);
-            for c in "⌘⌥⌃⇧⌫⌦↩⇥←↑→↓".chars() {
-                assert!(
-                    ui.fonts_mut(|fonts| fonts.has_glyph(&font, c)),
-                    "Missing {c} in {font:?}"
-                );
+    for prefer_inter in [false, true] {
+        let context = Context::default();
+        context.set_fonts(font_definitions(prefer_inter));
+        let mut output = context.run_ui(Default::default(), |ui| {
+            for family in [
+                FontFamily::Proportional,
+                FontFamily::Monospace,
+                semibold_family(),
+            ] {
+                let font = FontId::new(13.0, family);
+                for c in "⌘⌥⌃⇧⌫⌦↩⇥←↑→↓".chars() {
+                    assert!(
+                        ui.fonts_mut(|fonts| fonts.has_glyph(&font, c)),
+                        "Missing {c} in {font:?} (prefer_inter={prefer_inter})"
+                    );
+                }
             }
-        }
-    });
-    output.textures_delta.clear();
+        });
+        output.textures_delta.clear();
+    }
 }
 
 #[test]

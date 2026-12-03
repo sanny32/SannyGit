@@ -88,6 +88,10 @@ pub fn semibold_family() -> FontFamily {
 }
 
 pub fn install_fonts(context: &Context) {
+    context.set_fonts(font_definitions(cfg!(target_os = "windows")));
+}
+
+fn font_definitions(prefer_inter: bool) -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
         "Source Sans 3".into(),
@@ -118,27 +122,27 @@ pub fn install_fonts(context: &Context) {
                 });
         }
     }
-    #[cfg(target_os = "windows")]
-    for (name, bytes, family) in [
-        (
-            "Inter",
-            include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice(),
-            FontFamily::Proportional,
-        ),
-        (
-            "Inter Semibold",
-            include_bytes!("../assets/fonts/Inter-SemiBold.ttf").as_slice(),
-            semibold_family(),
-        ),
-    ] {
-        let mut font = egui::FontData::from_static(bytes);
-        font.tweak.subpixel_binning = Some(true);
-        fonts.font_data.insert(name.into(), font.into());
+    let mut inter =
+        egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf"));
+    inter.tweak.subpixel_binning = Some(true);
+    fonts.font_data.insert("Inter".into(), inter.into());
+    if prefer_inter {
+        let mut semibold =
+            egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-SemiBold.ttf"));
+        semibold.tweak.subpixel_binning = Some(true);
+        fonts
+            .font_data
+            .insert("Inter Semibold".into(), semibold.into());
         fonts
             .families
-            .entry(family)
+            .entry(FontFamily::Proportional)
             .or_default()
-            .insert(0, name.into());
+            .insert(0, "Inter".into());
+        fonts
+            .families
+            .entry(semibold_family())
+            .or_default()
+            .insert(0, "Inter Semibold".into());
     }
     fonts.font_data.insert(
         "Noto Sans SC".into(),
@@ -170,6 +174,16 @@ pub fn install_fonts(context: &Context) {
             .or_default()
             .push("Noto Sans Symbols 2".into());
     }
+    // Inter covers keyboard symbols such as the Return arrow (↩).
+    if !prefer_inter {
+        for family in [FontFamily::Proportional, semibold_family()] {
+            fonts
+                .families
+                .entry(family)
+                .or_default()
+                .push("Inter".into());
+        }
+    }
     // Keep the code font first, but share UI coverage for symbols such as ⌃
     // that are absent from both Hack and Noto Sans Symbols 2.
     let ui_fallbacks = fonts.families[&FontFamily::Proportional].clone();
@@ -178,7 +192,7 @@ pub fn install_fonts(context: &Context) {
         .entry(FontFamily::Monospace)
         .or_default()
         .extend(ui_fallbacks);
-    context.set_fonts(fonts);
+    fonts
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]

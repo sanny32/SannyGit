@@ -15,8 +15,9 @@ They are distributed under the SIL Open Font License 1.1; see `OFL.txt`.
 SannyGit uses Inter 4.001 on Windows. The Regular and SemiBold TTF files come
 from [PhotoCraft's font assets](https://github.com/storytold/photocraft/tree/main/assets/fonts)
 and are distributed under the SIL Open Font License 1.1. See `OFL-Inter.txt`.
-Source Sans 3 is used on other platforms and as a fallback on Windows. The diff
-uses a monospace font.
+Source Sans 3 is used on other platforms and as a fallback on Windows. Inter
+Regular also supplies missing keyboard glyphs such as ↩ on Linux and macOS.
+The diff uses a monospace font with the same symbol fallbacks.
 
 Noto Sans SC version 2.004 (region Subset OTF), from the Noto CJK project, is used
 as a fallback for Simplified Chinese UI glyphs and commit message templates. See
