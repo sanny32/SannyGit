@@ -364,6 +364,16 @@ fn directory_page(ui: &mut Ui, app: &mut SannyGitApp) {
                 crate::ui::controls::singleline(&mut path).interactive(false),
             );
             ui.end_row();
+            if !app.manager.preferences.groups.is_empty() {
+                let label = ui.label(crate::i18n::tr_msg("Group:"));
+                super::repository_dialogs::group_picker(
+                    ui,
+                    &app.manager.preferences.groups,
+                    &mut app.manager.clone_group,
+                )
+                .labelled_by(label.id);
+                ui.end_row();
+            }
         });
     show_progress(ui, app);
 }

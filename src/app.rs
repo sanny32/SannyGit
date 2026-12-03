@@ -380,6 +380,11 @@ impl SannyGitApp {
             || self.branches.tag_dialog_open
     }
 
+    pub(crate) fn open_add_repository_dialog(&mut self) {
+        self.repository_list.add_group = None;
+        self.repository_list.open_dialog = true;
+    }
+
     pub fn open_repository(&mut self, path: String) {
         if self.busy() {
             return;

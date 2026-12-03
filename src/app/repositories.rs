@@ -127,6 +127,7 @@ pub struct RepositoryManager {
     pub clone_branches: Vec<String>,
     pub clone_parent: String,
     pub clone_name: String,
+    pub(crate) clone_group: Option<String>,
     pub(crate) clone_retry_error: Option<String>,
     pub group_name: String,
     pub group_rename_from: Option<String>,
@@ -212,6 +213,7 @@ impl Default for RepositoryManager {
             clone_branches: Vec::new(),
             clone_parent: "~".into(),
             clone_name: String::new(),
+            clone_group: None,
             clone_retry_error: None,
             group_name: String::new(),
             group_rename_from: None,
@@ -291,12 +293,16 @@ pub enum Job {
     GitConfig,
     ExternalDiff(DiffTarget),
     ExternalMerge(String),
-    AddOrCreate(String),
+    AddOrCreate {
+        path: String,
+        group: Option<String>,
+    },
     InspectClone(String),
     Clone {
         source: String,
         parent: String,
         destination: String,
+        group: Option<String>,
         options: repository::CloneOptions,
     },
     Search {
@@ -362,9 +368,13 @@ pub enum ResultMessage {
         result: Result<Vec<String>, String>,
     },
     Window(Result<(), String>),
-    Open(Result<git::Snapshot, String>),
+    Open {
+        group: Option<String>,
+        result: Result<git::Snapshot, String>,
+    },
     Cloned {
         parent: String,
+        group: Option<String>,
         result: Result<git::Snapshot, String>,
     },
     Search(Result<SearchResult, String>),

@@ -273,6 +273,45 @@ fn saved_repository_branches_restore_without_reading_git() {
     );
 }
 #[test]
+fn add_repository_uses_the_dialog_group_and_preserves_existing_bookmarks() {
+    let repo = crate::test_support::TempRepo::new();
+    let ungrouped = crate::test_support::TempRepo::new();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.manager.preferences.groups = ["Sidebar", "Chosen"]
+        .map(|name| repository::RepositoryGroup {
+            name: name.into(),
+            paths: Vec::new(),
+        })
+        .into();
+    app.manager.preferences.selected_group = Some("Sidebar".into());
+    app.repository_list.add_group = Some("Chosen".into());
+    app.open_add_repository_dialog();
+    assert_eq!(app.repository_list.add_group, None);
+
+    for (path, group) in [
+        (&repo.0, Some("Chosen".to_owned())),
+        (&ungrouped.0, None),
+        (&repo.0, None),
+    ] {
+        app.run_repository_job(Job::AddOrCreate {
+            path: path.to_string_lossy().into_owned(),
+            group,
+        });
+        finish_restore(&mut app);
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    }
+
+    assert!(app.manager.preferences.groups[0].paths.is_empty());
+    let chosen_paths = &app.manager.preferences.groups[1].paths;
+    assert_eq!(chosen_paths.len(), 1);
+    assert_eq!(
+        PathBuf::from(&chosen_paths[0]).canonicalize().unwrap(),
+        repo.0.canonicalize().unwrap()
+    );
+    assert_eq!(app.repository_list.repositories.len(), 2);
+}
+
+#[test]
 fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     let repo = crate::test_support::TempRepo::new();
     repo.write("file", "clone fixture\n");
@@ -281,7 +320,15 @@ fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     // Keep the source compatible with Git for Windows clone protection.
     repo.git(&["config", "--local", "--unset", "core.hooksPath"]);
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.manager.dialog = Some(Dialog::Clone);
+    app.manager.preferences.groups = ["Sidebar", "Chosen"]
+        .map(|name| repository::RepositoryGroup {
+            name: name.into(),
+            paths: Vec::new(),
+        })
+        .into();
+    app.manager.preferences.selected_group = Some("Sidebar".into());
+    app.open_clone_wizard(&eframe::egui::Context::default());
+    assert_eq!(app.manager.clone_group, None);
     *app.manager.clone_form.input() = repo.0.to_string_lossy().into_owned();
     app.manager.clone_source = app.manager.clone_form.resolve().unwrap();
     app.run_repository_job(Job::InspectClone(app.manager.clone_source.clone()));
@@ -291,18 +338,26 @@ fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     assert_eq!(app.manager.clone_branches, vec!["main"]);
     let parent = repo.0.to_string_lossy().into_owned();
     let destination = repo.0.join("finished-clone");
-    app.run_repository_job(Job::Clone {
-        source: app.manager.clone_source.clone(),
-        parent: parent.clone(),
-        destination: destination.to_string_lossy().into_owned(),
-        options: app.manager.clone_options.clone(),
-    });
+    app.manager.clone_step = 2;
+    app.manager.clone_parent = parent.clone();
+    app.manager.clone_name = "finished-clone".into();
+    app.manager.clone_group = Some("Chosen".into());
+    app.apply_clone_wizard_action(crate::app::clone_wizard::CloneWizardAction::Continue);
     finish_restore(&mut app);
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
     assert_eq!(app.manager.dialog, None);
     assert_eq!(app.settings.preferences.clone_parent_directory, parent);
     assert_eq!(app.manager.clone_parent, parent);
     assert!(app.manager.clone_progress.is_none());
+    assert!(app.manager.preferences.groups[0].paths.is_empty());
+    assert_eq!(
+        app.manager.preferences.groups[1].paths,
+        [
+            app.repository_list.repositories[app.repository_list.selected_repository]
+                .path
+                .clone()
+        ]
+    );
     assert_eq!(
         std::fs::read_to_string(destination.join("file"))
             .unwrap()

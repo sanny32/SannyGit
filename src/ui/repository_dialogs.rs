@@ -3,6 +3,8 @@ mod search_settings;
 mod submodule_forms;
 mod submodules;
 
+pub(super) use bookmarks::group_picker;
+
 use self::{
     bookmarks::{
         add_worktree_dialog, delete_group_dialog, remove_repository_dialog, rename_group_dialog,

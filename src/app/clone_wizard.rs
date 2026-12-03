@@ -10,6 +10,7 @@ pub(crate) enum CloneWizardAction {
 impl SannyGitApp {
     pub(crate) fn open_clone_wizard(&mut self, ctx: &eframe::egui::Context) {
         self.manager.clone_step = 0;
+        self.manager.clone_group = None;
         self.manager.clone_retry_error = None;
         self.prefill_clone_parent();
         self.manager.dialog = Some(super::RepositoryDialog::Clone);
@@ -151,6 +152,7 @@ impl SannyGitApp {
                                 .display()
                                 .to_string(),
                             parent,
+                            group: self.manager.clone_group.clone(),
                             options: self.manager.clone_options.clone(),
                         }
                     }
@@ -221,6 +223,7 @@ mod tests {
         let error = "The destination folder is not empty. Choose an empty folder.";
         app.apply_repository_result(crate::app::repositories::ResultMessage::Cloned {
             parent: app.manager.clone_parent.clone(),
+            group: None,
             result: Err(error.into()),
         });
         assert!(!paints(&render(&mut app), "Finish"));
@@ -280,6 +283,7 @@ mod tests {
         // Failed clone must not overwrite the remembered parent directory.
         app.apply_repository_result(crate::app::repositories::ResultMessage::Cloned {
             parent: path_b.clone(),
+            group: None,
             result: Err("Clone failed".into()),
         });
         assert_eq!(app.settings.preferences.clone_parent_directory, path_a);

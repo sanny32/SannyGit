@@ -67,7 +67,10 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
             cancelled: false,
             result: repository::git_config_list(git, root.as_deref()),
         },
-        Job::AddOrCreate(path) => ResultMessage::Open(repository::add_or_create(git, &path)),
+        Job::AddOrCreate { path, group } => ResultMessage::Open {
+            group,
+            result: repository::add_or_create(git, &path),
+        },
         Job::InspectClone(source) => {
             let result = repository::clone_branches(git, &source, &cancel);
             ResultMessage::CloneBranches { source, result }
@@ -76,6 +79,7 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
             source,
             parent,
             destination,
+            group,
             options,
         } => {
             let on_progress = clone_progress.map(|slot| {
@@ -91,6 +95,7 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
             });
             ResultMessage::Cloned {
                 parent,
+                group,
                 result: repository::clone_with_options_and_progress(
                     git,
                     &source,

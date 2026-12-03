@@ -94,10 +94,14 @@ impl SannyGitApp {
                     crate::app::tasks::TaskHandle::from_join(watch.receiver, watch.worker),
                 ));
             }),
-            ResultMessage::Open(result) => result.map(|snapshot| {
-                self.finish_open_snapshot(snapshot);
+            ResultMessage::Open { group, result } => result.map(|snapshot| {
+                self.finish_open_snapshot(snapshot, group);
             }),
-            ResultMessage::Cloned { parent, result } => {
+            ResultMessage::Cloned {
+                parent,
+                group,
+                result,
+            } => {
                 if self.manager.dialog == Some(Dialog::Clone) {
                     self.manager.clone_retry_error = result.as_ref().err().cloned();
                 }
@@ -105,7 +109,7 @@ impl SannyGitApp {
                     if self.remember_clone_parent(&parent) {
                         self.manager.clone_parent = parent;
                     }
-                    self.finish_open_snapshot(snapshot);
+                    self.finish_open_snapshot(snapshot, group);
                 })
             }
             ResultMessage::Search(result) => result.map(|result| {
@@ -392,7 +396,7 @@ impl SannyGitApp {
         }
     }
 
-    fn finish_open_snapshot(&mut self, snapshot: git::Snapshot) {
+    fn finish_open_snapshot(&mut self, snapshot: git::Snapshot, group: Option<String>) {
         crate::logging::emit(
             crate::logging::Event::new(
                 crate::logging::Level::Info,
@@ -403,7 +407,7 @@ impl SannyGitApp {
             .branch_opt((!snapshot.branch.is_empty()).then_some(snapshot.branch.as_str()))
             .outcome(crate::logging::Outcome::Ok),
         );
-        self.apply_snapshot(snapshot);
+        self.apply_snapshot_in_group(snapshot, group);
         self.workspace.history.reveal_head_on_reload();
         self.manager.dialog = None;
         self.workspace.status = "Repository opened".into();

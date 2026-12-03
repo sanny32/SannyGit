@@ -9,6 +9,14 @@ impl SannyGitApp {
     }
 
     pub(super) fn apply_snapshot(&mut self, snapshot: git::Snapshot) {
+        self.apply_snapshot_in_group(snapshot, self.manager.preferences.selected_group.clone());
+    }
+
+    pub(super) fn apply_snapshot_in_group(
+        &mut self,
+        snapshot: git::Snapshot,
+        group: Option<String>,
+    ) {
         self.invalidate_worktree_availability();
         self.invalidate_gitflow_availability();
         self.invalidate_lfs_availability();
@@ -55,7 +63,7 @@ impl SannyGitApp {
         }
         if new_repository {
             let path = self.repository_list.repositories[index].path.clone();
-            self.assign_group(&path, self.manager.preferences.selected_group.clone());
+            self.assign_group(&path, group);
         }
         let branch_path = self.repository_list.repositories[index].path.clone();
         self.remember_repository_branch(&branch_path, &snapshot.branch);

@@ -113,7 +113,7 @@ impl SannyGitApp {
             MenuAction::EditUserConfig => {
                 self.run_repository_job(RepositoryJob::EditConfig { global: true })
             }
-            MenuAction::Open => self.repository_list.open_dialog = true,
+            MenuAction::Open => self.open_add_repository_dialog(),
             MenuAction::FilterFiles => {
                 self.workspace.file_filter_open = true;
                 let id = super::super::file_selection::changes_filter_id();

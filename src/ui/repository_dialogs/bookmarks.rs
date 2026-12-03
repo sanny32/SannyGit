@@ -310,30 +310,19 @@ pub(super) fn delete_group_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 }
 
-pub(crate) fn group_picker(ui: &mut Ui, app: &mut SannyGitApp) {
-    if app.manager.preferences.groups.is_empty() {
-        return;
-    }
+pub(in crate::ui) fn group_picker(
+    ui: &mut Ui,
+    groups: &[crate::repository::RepositoryGroup],
+    selected: &mut Option<String>,
+) -> egui::Response {
+    let ungrouped = crate::i18n::tr_msg("Ungrouped");
     ComboBox::from_id_salt("repository.group")
-        .selected_text(
-            app.manager
-                .preferences
-                .selected_group
-                .as_deref()
-                .unwrap_or(&crate::i18n::tr_msg("Ungrouped")),
-        )
+        .selected_text(selected.as_deref().unwrap_or(&ungrouped))
         .show_ui(ui, |ui| {
-            ui.selectable_value(
-                &mut app.manager.preferences.selected_group,
-                None,
-                crate::i18n::tr_msg("Ungrouped"),
-            );
-            for group in &app.manager.preferences.groups {
-                ui.selectable_value(
-                    &mut app.manager.preferences.selected_group,
-                    Some(group.name.clone()),
-                    &group.name,
-                );
+            ui.selectable_value(selected, None, ungrouped);
+            for group in groups {
+                ui.selectable_value(selected, Some(group.name.clone()), &group.name);
             }
-        });
+        })
+        .response
 }

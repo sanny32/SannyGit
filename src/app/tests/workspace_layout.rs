@@ -260,11 +260,13 @@ fn empty_state_and_open_dialog_fit_in_both_themes() {
     for size in [Vec2::new(1100.0, 700.0), Vec2::new(1536.0, 1024.0)] {
         for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
             let context = egui::Context::default();
+            context.enable_accesskit();
             crate::theme::install_fonts(&context);
             egui_extras::install_image_loaders(&context);
             theme.apply(&context);
             let mut app = SannyGitApp::with_theme(theme);
             app.repository_list.open_dialog = true;
+            app.repository_list.repository_path = "example".into();
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -286,6 +288,39 @@ fn empty_state_and_open_dialog_fit_in_both_themes() {
             let dialog = context
                 .memory(|memory| memory.area_rect(egui::Id::unique("repository.add")))
                 .unwrap();
+            assert!(
+                dialog.height() < 250.0,
+                "Add dialog is too tall: {dialog:?}"
+            );
+            let accessibility = output.platform_output.accesskit_update.as_ref().unwrap();
+            let control_bounds = |value| {
+                accessibility
+                    .nodes
+                    .iter()
+                    .find_map(|(_, node)| {
+                        (node.value() == Some(value))
+                            .then(|| node.bounds())
+                            .flatten()
+                    })
+                    .unwrap_or_else(|| {
+                        panic!("Missing bounds for {value} at {size:?} in {theme:?}")
+                    })
+            };
+            let path_field = control_bounds("example");
+            assert!(!visible_text(&output.shapes, "Group:"));
+            assert!(!visible_text(&output.shapes, "Ungrouped"));
+            let repository_label = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == "Repository:" => Some(text),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(repository_label.galley.rows.len(), 1);
+            assert!(
+                repository_label.pos.x + repository_label.galley.size().x < path_field.x0 as f32
+            );
             let buttons = |shapes: &[ClippedShape]| {
                 shapes
                     .iter()

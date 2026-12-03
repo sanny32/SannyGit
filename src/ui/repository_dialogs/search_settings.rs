@@ -73,7 +73,12 @@ pub(super) fn search_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                             });
                         });
                 });
-            ui.add_enabled_ui(!busy, |ui| group_picker(ui, app));
+            let preferences = &mut app.manager.preferences;
+            if !preferences.groups.is_empty() {
+                ui.add_enabled_ui(!busy, |ui| {
+                    group_picker(ui, &preferences.groups, &mut preferences.selected_group);
+                });
+            }
             let status = if busy {
                 crate::i18n::tr_msg("Searching repositories…")
             } else {

@@ -217,6 +217,7 @@ pub(crate) struct RepositoryListState {
     pub(crate) repositories: Vec<crate::models::Repository>,
     pub(crate) selected_repository: usize,
     pub(crate) repository_path: String,
+    pub(crate) add_group: Option<String>,
     pub(crate) open_dialog: bool,
 }
 
@@ -226,6 +227,7 @@ impl RepositoryListState {
             repositories: Vec::new(),
             selected_repository: usize::MAX,
             repository_path: String::new(),
+            add_group: None,
             open_dialog: false,
         }
     }

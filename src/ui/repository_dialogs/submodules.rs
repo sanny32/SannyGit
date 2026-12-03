@@ -148,7 +148,10 @@ pub(super) fn submodules_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .join(path)
                 .to_string_lossy()
                 .into_owned();
-            app.run_repository_job(crate::app::RepositoryJob::AddOrCreate(path));
+            app.run_repository_job(crate::app::RepositoryJob::AddOrCreate {
+                path,
+                group: app.manager.preferences.selected_group.clone(),
+            });
         }
     } else if !busy && (close || (!popup_was_open && response.should_close())) {
         app.manager.dialog = None;

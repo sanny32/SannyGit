@@ -410,7 +410,7 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
     if accept && !busy {
         app.dialogs.welcome_open = false;
         match app.dialogs.welcome_action {
-            WelcomeAction::Add => app.repository_list.open_dialog = true,
+            WelcomeAction::Add => app.open_add_repository_dialog(),
             WelcomeAction::Clone => {
                 app.handle_menu_action(crate::menu::MenuAction::Clone, ui.ctx())
             }

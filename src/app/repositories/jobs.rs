@@ -109,7 +109,7 @@ impl SannyGitApp {
             Job::GitConfig => "Loading Git configuration…",
             Job::ExternalDiff(_) => "Opening external diff tool…",
             Job::ExternalMerge(_) => "Opening external merge tool…",
-            Job::AddOrCreate(_) => "Opening repository…",
+            Job::AddOrCreate { .. } => "Opening repository…",
             Job::InspectClone(_) => "Inspecting repository…",
             Job::Clone { .. } => "Cloning repository…",
             Job::Search { .. } => "Searching repositories…",
@@ -162,7 +162,7 @@ impl SannyGitApp {
         .then(|| cancel.clone());
         let close_on_start = matches!(
             &job,
-            Job::AddOrCreate(_)
+            Job::AddOrCreate { .. }
                 | Job::Clone { .. }
                 | Job::AddWorktree { .. }
                 | Job::SubmoduleWorkflow(_)

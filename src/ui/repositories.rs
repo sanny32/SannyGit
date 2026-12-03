@@ -20,7 +20,6 @@ use super::controls::{
     dialog_style::DialogResponse,
     icons::{self, Icon},
     popup_menu, section_header,
-    tooltips::TooltipResponse,
 };
 #[cfg(test)]
 use crate::theme::semibold_family;
@@ -35,28 +34,42 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         let ctx = ui.ctx().clone();
         let busy = app.busy();
         super::controls::dialog_style::DialogScaffold::new("repository.add", 560.0).header("Add existing or create new repository", "Specify the local Git repository to open. To create a new repository, specify an empty directory.", super::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
-            super::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::same(18), |ui| {
+            super::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::symmetric(18, 12), |ui| {
                 ui.add_enabled_ui(!busy, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(crate::i18n::tr_msg("Repository:"));
-                        let width = (ui.available_width() - 36.0).max(100.0);
-                        ui.add_sized([width, crate::theme::CONTROL_HEIGHT], crate::ui::controls::singleline(&mut app.repository_list.repository_path));
-                        super::clone_dialog::choose_folder(ui, &mut app.repository_list.repository_path);
-                    });
-                });
-                ui.horizontal(|ui| {
-                    ui.set_height(20.0);
-                    if busy {
-                        ui.add(eframe::egui::Spinner::new().size(16.0));
-                        ui.add(eframe::egui::Label::new(&app.workspace.status).truncate().show_tooltip_when_elided(false))
-                            .help_text(&app.workspace.status);
-                    }
+                    eframe::egui::Grid::new("repository.add.fields")
+                        .num_columns(2)
+                        .spacing([8.0, 6.0])
+                        .show(ui, |ui| {
+                            let label = ui.add(eframe::egui::Label::new(crate::i18n::tr_msg("Repository:")).extend());
+                            ui.horizontal(|ui| {
+                                let folder_space = icons::BUTTON_SIZE + ui.spacing().item_spacing.x;
+                                let width = (ui.available_width() - folder_space).max(100.0);
+                                ui.add_sized(
+                                    [width, crate::theme::CONTROL_HEIGHT],
+                                    super::controls::singleline(&mut app.repository_list.repository_path),
+                                ).labelled_by(label.id);
+                                super::clone_dialog::choose_folder(ui, &mut app.repository_list.repository_path);
+                            });
+                            ui.end_row();
+                            if !app.manager.preferences.groups.is_empty() {
+                                let label = ui.add(eframe::egui::Label::new(crate::i18n::tr_msg("Group:")).extend());
+                                super::repository_dialogs::group_picker(
+                                    ui,
+                                    &app.manager.preferences.groups,
+                                    &mut app.repository_list.add_group,
+                                ).labelled_by(label.id);
+                                ui.end_row();
+                            }
+                        });
                 });
             });
-            super::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::symmetric(18, 12), |ui| {
+            super::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::symmetric(18, 8), |ui| {
                 super::controls::dialog_style::button_row(ui, |ui| {
                     if ui.add_enabled(!busy && !app.repository_list.repository_path.trim().is_empty(), super::controls::dialog_style::primary("OK", palette)).dialog_accept() {
-                        app.run_repository_job(RepositoryJob::AddOrCreate(app.repository_list.repository_path.clone()));
+                        app.run_repository_job(RepositoryJob::AddOrCreate {
+                            path: app.repository_list.repository_path.clone(),
+                            group: app.repository_list.add_group.clone(),
+                        });
                     }
                     if ui.add_enabled(!busy, super::controls::dialog_style::button("Cancel")).dialog_cancel() { app.repository_list.open_dialog = false; }
                 });
@@ -104,7 +117,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                 }
                 if icons::button(ui, Icon::Plus, "Open repository").clicked() {
-                    app.repository_list.open_dialog = true;
+                    app.open_add_repository_dialog();
                 }
             });
         },

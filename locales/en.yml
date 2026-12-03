@@ -132,6 +132,7 @@ Clear: Clear
 Clear Comparison: Clear Comparison
 Clear Others: Clear Others
 'Clone Into:': 'Clone Into:'
+'Group:': 'Group:'
 'The destination folder is not empty. Choose an empty folder.': 'The destination folder is not empty. Choose an empty folder.'
 Clone existing repository: Clone existing repository
 Close: Close
