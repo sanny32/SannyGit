@@ -393,6 +393,12 @@ impl SannyGitApp {
 
     pub fn open_repository(&mut self, path: String) {
         if self.busy() {
+            if !self
+                .current_repo_path()
+                .is_some_and(|current| crate::repository::same_path(current, &path))
+            {
+                self.run_repository_job(RepositoryJob::NewRepositoryWindow(path));
+            }
             return;
         }
         let launch = self.mark_operation("Loading repository…", false);

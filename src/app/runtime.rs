@@ -260,6 +260,13 @@ impl SannyGitApp {
         }
         if let Some(result) = Self::poll_reader(&mut self.tasks.external_reader) {
             match result {
+                Ok(WorkerResult::RepositoryTask(message))
+                    if matches!(*message, super::repositories::ResultMessage::Window(_)) =>
+                {
+                    if let super::repositories::ResultMessage::Window(Err(error)) = *message {
+                        self.workspace.error = Some(error);
+                    }
+                }
                 Ok(result) => self.apply_worker_result(result),
                 Err(error) => self.workspace.error = Some(error),
             }

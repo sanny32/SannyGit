@@ -41,7 +41,9 @@ impl SannyGitApp {
             }
             _ => {}
         }
-        if self.view_job_during_generation(&job) {
+        if self.view_job_during_generation(&job)
+            || (self.busy() && matches!(job, Job::NewRepositoryWindow(_)))
+        {
             self.start_view_job(job);
             return;
         }
@@ -100,7 +102,7 @@ impl SannyGitApp {
             .map(|r| r.path.clone())
             .unwrap_or_default();
         self.workspace.error = None;
-        self.workspace.status = match &job {
+        let status = match &job {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
             Job::OpenInTerminal(_) => "Opening terminal…",
@@ -151,8 +153,10 @@ impl SannyGitApp {
             Job::SaveSettings(_) => "Saving repository settings…",
             Job::EditConfig { .. } => "Opening Git config…",
             Job::EditIgnoreFile => "Opening .gitignore…",
+        };
+        if !(self.blocks_reads() && matches!(job, Job::NewRepositoryWindow(_))) {
+            self.workspace.status = status.into();
         }
-        .into();
         let cancel = Arc::new(AtomicBool::new(false));
         let tool_dialog = tool_output_dialog_for_job(&job, &cancel);
         let clone_progress =

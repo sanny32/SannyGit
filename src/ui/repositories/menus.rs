@@ -89,10 +89,10 @@ pub(super) fn repository_menu_entries(
         "Show in File Manager"
     };
     let mut entries = vec![
-        item("Open Repository", idle && !active, RepositoryAction::Open),
+        item("Open Repository", !active, RepositoryAction::Open),
         item(
             "Open Repository in New Window",
-            idle,
+            idle || !active,
             RepositoryAction::NewWindow,
         ),
         E::submenu(
