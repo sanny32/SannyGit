@@ -306,7 +306,25 @@ fn catalog_keys() -> impl Iterator<Item = Key> {
 }
 
 pub fn format_shortcut_text(ctx: &eframe::egui::Context, shortcut: KeyboardShortcut) -> String {
-    space_modifier_symbols(&ctx.format_shortcut(&shortcut))
+    let text = ctx.format_shortcut(&shortcut);
+    let font = eframe::egui::TextStyle::Button.resolve(&ctx.style_of(ctx.theme()));
+    let supported = ctx.fonts_mut(|fonts| fonts.has_glyphs(&font, &text));
+    readable_shortcut_text(&text, shortcut, ctx.os().is_mac(), supported)
+}
+
+fn readable_shortcut_text(
+    text: &str,
+    shortcut: KeyboardShortcut,
+    is_mac: bool,
+    supported: bool,
+) -> String {
+    if supported {
+        space_modifier_symbols(text)
+    } else {
+        // Use names for the entire chord, including special keys. Mixing missing
+        // key symbols with readable modifier names still produces tofu boxes.
+        shortcut.format(&eframe::egui::ModifierNames::NAMES, is_mac)
+    }
 }
 
 fn space_modifier_symbols(text: &str) -> String {

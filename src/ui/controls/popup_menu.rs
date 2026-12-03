@@ -134,7 +134,8 @@ fn show_entries<T: Clone>(ui: &mut Ui, entries: &[Entry<T>]) -> Option<T> {
             } => {
                 let mut button = Button::new(label);
                 if let Some(shortcut) = shortcut {
-                    button = button.shortcut_text(ui.ctx().format_shortcut(shortcut));
+                    button = button
+                        .shortcut_text(crate::shortcuts::format_shortcut_text(ui.ctx(), *shortcut));
                 }
                 if ui
                     .add_enabled(*enabled, button)

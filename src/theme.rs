@@ -152,6 +152,32 @@ pub fn install_fonts(context: &Context) {
             .or_default()
             .push("Noto Sans SC".into());
     }
+    fonts.font_data.insert(
+        "Noto Sans Symbols 2".into(),
+        egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/NotoSansSymbols2-Regular.ttf"
+        ))
+        .into(),
+    );
+    for family in [
+        FontFamily::Proportional,
+        FontFamily::Monospace,
+        semibold_family(),
+    ] {
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .push("Noto Sans Symbols 2".into());
+    }
+    // Keep the code font first, but share UI coverage for symbols such as ⌃
+    // that are absent from both Hack and Noto Sans Symbols 2.
+    let ui_fallbacks = fonts.families[&FontFamily::Proportional].clone();
+    fonts
+        .families
+        .entry(FontFamily::Monospace)
+        .or_default()
+        .extend(ui_fallbacks);
     context.set_fonts(fonts);
 }
 

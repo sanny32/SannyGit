@@ -69,7 +69,8 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
                 .action
                 .and_then(|action| action.shortcut(&app.settings.preferences.shortcuts))
             {
-                button = button.shortcut_text(ui.ctx().format_shortcut(&shortcut));
+                button = button
+                    .shortcut_text(crate::shortcuts::format_shortcut_text(ui.ctx(), shortcut));
             }
             let response = ui.add_enabled(enabled, button);
             if checked == Some(true) {

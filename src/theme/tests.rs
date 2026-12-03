@@ -2,6 +2,28 @@ use super::*;
 use egui::epaint::FontColorTransferFunction;
 
 #[test]
+fn keyboard_symbols_render_in_ui_and_diff_fonts() {
+    let context = Context::default();
+    install_fonts(&context);
+    let mut output = context.run_ui(Default::default(), |ui| {
+        for family in [
+            FontFamily::Proportional,
+            FontFamily::Monospace,
+            semibold_family(),
+        ] {
+            let font = FontId::new(13.0, family);
+            for c in "⌘⌥⌃⇧⌫⌦↩⇥←↑→↓".chars() {
+                assert!(
+                    ui.fonts_mut(|fonts| fonts.has_glyph(&font, c)),
+                    "Missing {c} in {font:?}"
+                );
+            }
+        }
+    });
+    output.textures_delta.clear();
+}
+
+#[test]
 fn automatic_theme_tracks_system_changes_and_keeps_a_fallback() {
     let context = Context::default();
     for (system, expected) in [

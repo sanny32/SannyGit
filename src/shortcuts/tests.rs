@@ -304,6 +304,60 @@ fn menu_dispatch_uses_every_catalog_menu_action() {
 }
 
 #[test]
+fn installed_fonts_cover_every_formatted_shortcut_label() {
+    use eframe::egui::{self, os::OperatingSystem};
+    for os in [
+        OperatingSystem::Windows,
+        OperatingSystem::Nix,
+        OperatingSystem::Mac,
+    ] {
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let ctx = egui::Context::default();
+            ctx.set_os(os);
+            ctx.set_theme(theme);
+            crate::theme::install_fonts(&ctx);
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                for key in Key::ALL {
+                    let shortcut = KeyboardShortcut::new(
+                        Modifiers::COMMAND
+                            .plus(Modifiers::ALT)
+                            .plus(Modifiers::SHIFT),
+                        *key,
+                    );
+                    let label = format_shortcut_text(ui.ctx(), shortcut);
+                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    assert!(
+                        ui.fonts_mut(|fonts| fonts.has_glyphs(&font, &label)),
+                        "{os:?}: {label}"
+                    );
+                }
+            });
+            output.textures_delta.clear();
+        }
+    }
+}
+
+#[test]
+fn missing_shortcut_glyphs_fall_back_to_platform_names() {
+    let shortcut = KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Backspace);
+    assert_eq!(
+        readable_shortcut_text("⇧⌘⌫", shortcut, true, false),
+        "Shift+Cmd+Backspace"
+    );
+    assert_eq!(
+        readable_shortcut_text("⇧⌘⌫", shortcut, false, false),
+        "Ctrl+Shift+Backspace"
+    );
+    assert_eq!(readable_shortcut_text("⇧⌘⌫", shortcut, true, true), "⇧ ⌘ ⌫");
+    for key in [Key::ArrowUp, Key::Delete, Key::Enter, Key::PageDown] {
+        let shortcut = KeyboardShortcut::new(Modifiers::ALT, key);
+        let label = readable_shortcut_text("missing", shortcut, false, false);
+        assert!(label.is_ascii(), "{label}");
+        assert_eq!(parse_shortcut_text(&label), Some(shortcut));
+    }
+}
+
+#[test]
 fn shortcut_labels_space_modifier_glyphs_without_changing_named_shortcuts() {
     for (input, expected) in [
         ("⇧⌘PageDown", "⇧ ⌘ PageDown"),

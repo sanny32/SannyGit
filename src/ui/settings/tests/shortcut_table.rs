@@ -97,7 +97,7 @@ fn shortcut_editor_sits_above_the_footer() {
     }
 }
 #[test]
-fn shortcut_table_renders_spaced_modifier_glyphs() {
+fn shortcut_table_renders_readable_modifier_labels() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let context = egui::Context::default();
         context.set_os(egui::os::OperatingSystem::Mac);
@@ -117,9 +117,9 @@ fn shortcut_table_renders_spaced_modifier_glyphs() {
         assert!(
             output.shapes.iter().any(|shape| matches!(
                 &shape.shape,
-                egui::Shape::Text(text) if text.galley.job.text == "⌥ Enter"
+                egui::Shape::Text(text) if matches!(text.galley.job.text.as_str(), "⌥ Enter" | "Option+Enter")
             )),
-            "The shortcut table should display spaced modifier symbols ({theme:?})"
+            "The shortcut table should display supported symbols or key names ({theme:?})"
         );
     }
 }

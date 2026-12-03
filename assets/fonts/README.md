@@ -1,5 +1,10 @@
 ﻿# Source Sans 3
 
+Noto Sans Symbols 2 is embedded as a fallback for keyboard and other Unicode
+symbols in UI text and monospace diffs. The unmodified Regular TTF comes from
+https://github.com/google/fonts/tree/main/ofl/notosanssymbols2 and is distributed
+under the SIL Open Font License 1.1; see `OFL-Symbols.txt`.
+
 Source Sans 3 version 3.052, by Adobe.
 
 Source: https://github.com/adobe-fonts/source-sans/tree/3.052R
