@@ -35,24 +35,3 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 `src/ui/branches.rs`).
 
 **Status:** Not started
-
-## UI — Menu bar
-
-**Shortcut reference (SmartGit 21.2):** Parity targets default menu accelerators on
-**Windows** (verified on this machine; `accelerators.yml` has no overrides) and
-**macOS** (SmartGit docs / KeyCombiner defaults). In this section, write bindings
-as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
-**Alt** ↔ **⌥** where SmartGit uses it); use a single key when both match
-(**F5**, **F6**, **F7**, **Del**, …). Implement in `src/shortcuts/catalog.rs` via
-`PRIMARY_MODIFIERS`, `REMOTE_MODIFIERS`, and per-platform catalog rows.
-
-| Role | Windows (examples) | macOS (examples) |
-| --- | --- | --- |
-| Primary modifier | **Ctrl+K** | **⌘K** |
-| Remote pull/push | **Alt+Page Down/Up** | **⌘Page Down/Up** |
-| Copy path (Edit) | **Alt+Ins** | **⌃⌘C** |
-| Copy relative path | **Alt+Shift+Ins** | **⇧⌘C** |
-| Select committable | **Ctrl+Shift+A** | **⌥⌘A** |
-| Clear output | **Ctrl+Backspace** | **⌘⌫** |
-| Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
-| Create pull request | _(no default)_ | **⌃⌥U** |
