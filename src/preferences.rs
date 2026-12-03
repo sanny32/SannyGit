@@ -151,6 +151,9 @@ pub struct Preferences {
     pub show_subdirectory_files: bool,
     pub show_unversioned_files: bool,
     pub show_ignored_files: bool,
+    pub show_unchanged_files: bool,
+    pub show_assume_unchanged_files: bool,
+    pub show_skip_worktree_files: bool,
     pub show_rename_source: bool,
     pub diff_side_by_side: bool,
     pub diff_compact: bool,
@@ -184,6 +187,9 @@ impl Default for Preferences {
             show_subdirectory_files: true,
             show_unversioned_files: true,
             show_ignored_files: false,
+            show_unchanged_files: false,
+            show_assume_unchanged_files: false,
+            show_skip_worktree_files: false,
             show_rename_source: false,
             diff_side_by_side: false,
             diff_compact: false,
@@ -193,6 +199,20 @@ impl Default for Preferences {
             clone_parent_directory: String::new(),
             shortcuts: ShortcutBindings::default(),
         }
+    }
+}
+
+impl Preferences {
+    pub(crate) fn shows_index_files(&self) -> bool {
+        self.show_unchanged_files
+            || self.show_assume_unchanged_files
+            || self.show_skip_worktree_files
+    }
+
+    pub(crate) fn shows_index_entry(&self, flags: crate::git::index_files::IndexFlags) -> bool {
+        (self.show_unchanged_files && flags == Default::default())
+            || (self.show_assume_unchanged_files && flags.assume_unchanged)
+            || (self.show_skip_worktree_files && flags.skip_worktree)
     }
 }
 
@@ -290,6 +310,9 @@ mod tests {
                 arguments: "${baseFile} ${leftFile} ${rightFile} -o ${mergedFile}".into(),
             },
             show_commit_token_usage: false,
+            show_unchanged_files: true,
+            show_assume_unchanged_files: true,
+            show_skip_worktree_files: true,
             diff_compact: true,
             diff_show_line_endings: true,
             ..Default::default()

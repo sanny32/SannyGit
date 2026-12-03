@@ -198,6 +198,7 @@ fn index_refresh_errors_preserve_preview_draft_and_retry_state() {
             snapshot: Err("Status failed".into()),
             diff: None,
             ignored: Vec::new(),
+            index_files: None,
             refs: None,
         },
         true,
@@ -230,6 +231,7 @@ fn index_refresh_errors_preserve_preview_draft_and_retry_state() {
                 result: Err("Diff failed".into()),
             }),
             ignored: Vec::new(),
+            index_files: None,
             refs: None,
         },
         true,
@@ -282,6 +284,32 @@ fn refresh(app: &mut SannyGitApp) {
         app.poll_working_tree();
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn index_files_visibility_reloads_flags_without_creating_changes() {
+    use crate::menu::MenuAction;
+
+    let repo = TempRepo::new();
+    repo.write("file", "base\n");
+    repo.git(&["add", "file"]);
+    repo.git(&["commit", "-m", "base"]);
+    let mut app = opened(&repo);
+    refresh(&mut app);
+    assert!(app.workspace.index_files.is_empty());
+
+    app.toggle_index_file_visibility(MenuAction::ShowSkipWorktreeFiles);
+    repo.git(&["update-index", "--skip-worktree", "file"]);
+    refresh(&mut app);
+    assert!(app.workspace.index_files["file"].skip_worktree);
+    assert!(app.workspace.changes.is_empty());
+    assert_eq!(app.workspace.status, "Working tree clean");
+
+    repo.git(&["update-index", "--no-skip-worktree", "file"]);
+    refresh(&mut app);
+    assert!(!app.workspace.index_files["file"].skip_worktree);
+    app.toggle_index_file_visibility(MenuAction::ShowSkipWorktreeFiles);
+    assert!(app.workspace.index_files.is_empty());
 }
 
 #[test]
@@ -423,6 +451,7 @@ fn automatic_errors_keep_rows_and_recover_without_clearing_other_errors() {
             snapshot: Err("Cannot read repository".into()),
             diff: None,
             ignored: Vec::new(),
+            index_files: None,
             refs: None,
         },
     );
@@ -443,6 +472,7 @@ fn automatic_errors_keep_rows_and_recover_without_clearing_other_errors() {
             snapshot: Err("Read failed".into()),
             diff: None,
             ignored: Vec::new(),
+            index_files: None,
             refs: None,
         },
     );

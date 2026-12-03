@@ -117,7 +117,9 @@ impl SannyGitApp {
         }
         self.workspace.sequencing = snapshot.sequencing;
         self.update_merge_message(snapshot.merging, snapshot.merge_message, same_repository);
-        if self.settings.preferences.show_ignored_files {
+        if self.settings.preferences.show_ignored_files
+            || self.settings.preferences.shows_index_files()
+        {
             self.workspace.working_tree.read_soon();
         }
         self.workspace.status = if self.workspace.changes.is_empty() {
@@ -133,6 +135,7 @@ impl SannyGitApp {
     /// Refreshing the same repository keeps this state. Closing a repository
     /// uses the same list, then clears the empty-workspace fields itself.
     pub(super) fn reset_for_repository_change(&mut self) {
+        self.workspace.index_files.clear();
         self.close_tag_log();
         self.clear_commit_preview();
         self.manager.dialog = None;

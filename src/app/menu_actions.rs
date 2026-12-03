@@ -138,7 +138,10 @@ impl SannyGitApp {
                         .is_some()
                         || !self.workspace.changes.is_empty())
             }
-            MenuAction::ShowIgnoredFiles => {
+            MenuAction::ShowIgnoredFiles
+            | MenuAction::ShowUnchangedFiles
+            | MenuAction::ShowAssumeUnchangedFiles
+            | MenuAction::ShowSkipWorktreeFiles => {
                 !self.busy()
                     && self
                         .repository_list
@@ -234,6 +237,13 @@ impl SannyGitApp {
                 Some(self.settings.preferences.show_unversioned_files)
             }
             MenuAction::ShowIgnoredFiles => Some(self.settings.preferences.show_ignored_files),
+            MenuAction::ShowUnchangedFiles => Some(self.settings.preferences.show_unchanged_files),
+            MenuAction::ShowAssumeUnchangedFiles => {
+                Some(self.settings.preferences.show_assume_unchanged_files)
+            }
+            MenuAction::ShowSkipWorktreeFiles => {
+                Some(self.settings.preferences.show_skip_worktree_files)
+            }
             MenuAction::ShowOnlyStagedFiles => Some(
                 self.settings.preferences.changes_scope == crate::preferences::ChangesScope::Staged,
             ),

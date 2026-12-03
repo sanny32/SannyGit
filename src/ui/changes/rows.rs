@@ -69,6 +69,7 @@ pub(super) enum ChangeRow {
         files: Vec<usize>,
     },
     File(usize),
+    Tracked(String, crate::git::index_files::IndexFlags),
 }
 
 pub(super) fn directory_key(path: &str) -> String {
@@ -121,14 +122,25 @@ pub(super) fn change_rows(
     visible: &[usize],
     collapsed: &[String],
 ) -> Vec<ChangeRow> {
+    let tracked = tracked_rows(app);
     if !app.settings.preferences.changes_group_directories {
-        return visible.iter().copied().map(ChangeRow::File).collect();
+        return visible
+            .iter()
+            .copied()
+            .map(ChangeRow::File)
+            .chain(tracked)
+            .collect();
     }
-    let mut groups: std::collections::BTreeMap<String, Vec<usize>> =
+    let mut groups: std::collections::BTreeMap<String, Vec<ChangeRow>> =
         std::collections::BTreeMap::new();
     for &index in visible {
         let key = directory_key(&app.workspace.changes[index].path);
-        groups.entry(key).or_default().push(index);
+        groups.entry(key).or_default().push(ChangeRow::File(index));
+    }
+    for row in tracked {
+        if let ChangeRow::Tracked(path, _) = &row {
+            groups.entry(directory_key(path)).or_default().push(row);
+        }
     }
     let mut rows = Vec::new();
     for (key, files) in groups {
@@ -141,13 +153,46 @@ pub(super) fn change_rows(
         rows.push(ChangeRow::Directory {
             key,
             label,
-            files: files.clone(),
+            files: files
+                .iter()
+                .filter_map(|row| match row {
+                    ChangeRow::File(index) => Some(*index),
+                    _ => None,
+                })
+                .collect(),
         });
         if expanded {
-            rows.extend(files.into_iter().map(ChangeRow::File));
+            rows.extend(files);
         }
     }
     rows
+}
+
+fn tracked_rows(app: &SannyGitApp) -> impl Iterator<Item = ChangeRow> + '_ {
+    let prefs = &app.settings.preferences;
+    let show = prefs.shows_index_files()
+        && prefs.changes_scope == crate::preferences::ChangesScope::All
+        && app.workspace.change_filter == crate::app::ChangeFilter::All;
+    let changed: std::collections::HashSet<_> = if show {
+        app.workspace
+            .changes
+            .iter()
+            .map(|change| change.path.as_str())
+            .collect()
+    } else {
+        Default::default()
+    };
+    let needle = app.workspace.file_filter.trim().to_lowercase();
+    show.then_some(&app.workspace.index_files)
+        .into_iter()
+        .flatten()
+        .filter(move |&(path, flags)| {
+            prefs.shows_index_entry(*flags)
+                && !changed.contains(path.as_str())
+                && (prefs.show_subdirectory_files || !path.contains(['/', '\\']))
+                && (needle.is_empty() || path.to_lowercase().contains(&needle))
+        })
+        .map(|(path, flags)| ChangeRow::Tracked(path.clone(), *flags))
 }
 
 pub(super) fn toggle_collapsed(ctx: &eframe::egui::Context, id: eframe::egui::Id, key: &str) {

@@ -231,6 +231,10 @@ Discard Draft: Discard Draft
 Discard lines: Discard lines
 Discard fragment: Discard fragment
 Display: Display
+Unchanged: Unchanged
+Assume unchanged: Assume unchanged
+Skip worktree: Skip worktree
+Could not read the Git index file list.: Could not read the Git index file list.
 Index changes: Index changes
 Working tree changes: Working tree changes
 Compact: Compact

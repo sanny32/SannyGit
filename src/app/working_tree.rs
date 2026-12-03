@@ -39,6 +39,7 @@ pub(super) struct Update {
     snapshot: Result<git::Snapshot, String>,
     diff: Option<FileDiff>,
     ignored: Vec<crate::models::ChangeFile>,
+    index_files: Option<Result<git::index_files::IndexFiles, String>>,
     /// Full ref identity when this read sampled refs. `None` skips that comparison.
     refs: Option<Vec<u8>>,
 }
@@ -114,6 +115,7 @@ impl Update {
             snapshot,
             diff: None,
             ignored,
+            index_files: None,
             refs,
         }
     }
@@ -262,6 +264,7 @@ impl SannyGitApp {
             crate::git::GitContext::new(self.settings.preferences.git_executable.clone());
         let ignore_whitespace = self.settings.preferences.diff_ignore_whitespace;
         let show_ignored = self.settings.preferences.show_ignored_files;
+        let show_index_files = self.settings.preferences.shows_index_files();
         match TaskHandle::spawn_channel(
             "sannygit-working-tree",
             None,
@@ -270,14 +273,13 @@ impl SannyGitApp {
             move |sender, task_cancel| {
                 let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
-                let _ = sender.send(Update::read(
-                    git,
-                    path,
-                    selected,
-                    ignore_whitespace,
-                    show_ignored,
-                    true,
-                ));
+                let mut update =
+                    Update::read(git, path, selected, ignore_whitespace, show_ignored, true);
+                if show_index_files && update.snapshot.is_ok() {
+                    update.index_files =
+                        Some(git::index_files::index_files(git, Path::new(&update.path)));
+                }
+                let _ = sender.send(update);
                 context.request_repaint();
             },
         ) {
@@ -337,6 +339,7 @@ impl SannyGitApp {
             snapshot,
             diff,
             ignored,
+            index_files,
             refs,
             ..
         } = update;
@@ -350,13 +353,22 @@ impl SannyGitApp {
                 return;
             }
         };
-        if self.workspace.working_tree.error.is_some()
+        let index_files = index_files.filter(|_| self.settings.preferences.shows_index_files());
+        if !matches!(index_files, Some(Err(_)))
+            && self.workspace.working_tree.error.is_some()
             && self.workspace.error == self.workspace.working_tree.error
         {
             self.workspace.error = None;
         }
-        self.workspace.working_tree.error = None;
+        if !matches!(index_files, Some(Err(_))) {
+            self.workspace.working_tree.error = None;
+        }
         let head_moved = self.apply_working_tree_snapshot(snapshot);
+        match index_files {
+            Some(Ok(files)) => self.workspace.index_files = files,
+            Some(Err(error)) => self.working_tree_error(error, refresh_requested),
+            None => {}
+        }
         if let Some(diff) = diff {
             if let Err(error) = self.apply_working_tree_diff(diff) {
                 self.working_tree_error(error, refresh_requested);

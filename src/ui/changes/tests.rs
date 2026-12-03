@@ -1,3 +1,5 @@
+mod index_files;
+
 use super::*;
 use crate::theme::{install_fonts, ThemeChoice};
 use eframe::egui::{Context, Pos2, RawInput};

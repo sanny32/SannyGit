@@ -1,6 +1,7 @@
 mod header;
 mod menu;
 mod rows;
+mod tracked;
 
 #[cfg(test)]
 use self::header::{changes_title, MERGE_BANNER_HEIGHT};
@@ -232,7 +233,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         let toggle = response
                             .interact_pointer_pos()
                             .is_some_and(|pos| chevron_hit.contains(pos));
-                        if toggle {
+                        if toggle || files.is_empty() {
                             toggle_collapsed(&response.ctx, collapsed_id, &key);
                         } else {
                             app.workspace.selection.paths = files
@@ -256,8 +257,13 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                     return;
                 }
-                let ChangeRow::File(index) = table_rows[row.index()] else {
-                    return;
+                let index = match &table_rows[row.index()] {
+                    ChangeRow::File(index) => *index,
+                    ChangeRow::Tracked(path, flags) => {
+                        tracked::show(row, path, *flags, palette);
+                        return;
+                    }
+                    ChangeRow::Directory { .. } => return,
                 };
                 let change = &app.workspace.changes[index];
                 let conflicted = change.kind == ChangeKind::Conflicted;
@@ -347,6 +353,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         color,
                     );
                     response.help_text(change.kind.label());
+                    if let Some(&flags) = app.workspace.index_files.get(&change.path) {
+                        let prefs = &app.settings.preferences;
+                        if prefs.shows_index_entry(flags) {
+                            tracked::flag_labels(ui, flags, palette);
+                        }
+                    }
                 });
                 let response = row.response();
                 ui_line(&response, row_rect, table_clip, palette);

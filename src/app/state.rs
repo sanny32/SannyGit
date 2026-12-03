@@ -80,6 +80,7 @@ pub(crate) enum Action {
 
 pub(crate) struct WorkspaceState {
     pub(crate) changes: Vec<crate::models::ChangeFile>,
+    pub(crate) index_files: crate::git::index_files::IndexFiles,
     pub(crate) history: super::history::View,
     pub(crate) tag_log: Option<super::history::View>,
     pub(crate) selection: super::file_selection::FileSelection,
@@ -110,6 +111,7 @@ impl WorkspaceState {
     pub(super) fn new() -> Self {
         Self {
             changes: Vec::new(),
+            index_files: Default::default(),
             history: super::history::View::default(),
             tag_log: None,
             selection: super::file_selection::FileSelection::default(),

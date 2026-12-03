@@ -1,5 +1,6 @@
 use crate::{
     app::{ChangeFilter, SannyGitApp},
+    menu::MenuAction,
     models::ChangeKind,
     theme::{semibold_family, Palette},
     ui::controls::{
@@ -287,6 +288,7 @@ enum ViewAction {
     Group,
     Scope(crate::preferences::ChangesScope),
     Ignored,
+    IndexFiles(MenuAction),
 }
 
 fn changes_view_button(ui: &mut Ui, app: &SannyGitApp) -> Option<ViewAction> {
@@ -298,7 +300,7 @@ fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
     use popup_menu::Entry as E;
     let mark = |on| if on { "✓ " } else { "" };
     let scope = app.settings.preferences.changes_scope;
-    vec![
+    let mut entries = vec![
         E::item(
             crate::i18n::tr_args(
                 "%{mark}Group by Directory",
@@ -344,7 +346,32 @@ fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
             true,
             ViewAction::Ignored,
         ),
-    ]
+    ];
+    let prefs = &app.settings.preferences;
+    for (key, checked, action) in [
+        (
+            "view.show_unchanged",
+            prefs.show_unchanged_files,
+            MenuAction::ShowUnchangedFiles,
+        ),
+        (
+            "view.show_assume_unchanged",
+            prefs.show_assume_unchanged_files,
+            MenuAction::ShowAssumeUnchangedFiles,
+        ),
+        (
+            "view.show_skip_worktree",
+            prefs.show_skip_worktree_files,
+            MenuAction::ShowSkipWorktreeFiles,
+        ),
+    ] {
+        entries.push(E::item(
+            format!("{}{}", mark(checked), crate::i18n::tr_key(key)),
+            app.menu_action_enabled(action),
+            ViewAction::IndexFiles(action),
+        ));
+    }
+    entries
 }
 
 fn apply_view_action(app: &mut SannyGitApp, action: ViewAction) {
@@ -360,6 +387,7 @@ fn apply_view_action(app: &mut SannyGitApp, action: ViewAction) {
         ViewAction::Ignored => {
             app.set_show_ignored_files(!app.settings.preferences.show_ignored_files)
         }
+        ViewAction::IndexFiles(action) => app.toggle_index_file_visibility(action),
     }
 }
 

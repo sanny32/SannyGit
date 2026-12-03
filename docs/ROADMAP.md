@@ -95,7 +95,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Copy Name, Copy Path, Copy Relative Path, Copy Message, Copy ID | Present |
 | Clear Output, Configure Toolbar | Absent (disabled stubs in `Edit`) |
 | Previous Change, Next Change, Refresh, Show Toolbar, Enter Full Screen | Present |
-| Changes visibility filters (Subdirectories, Unversioned, Ignored, Only Staged, Rename Source vs Separate WT/Index, Unchanged, Assume Unchanged, Skip Worktree, Submodule Files) | Partial. Subdirectories, Unversioned, Ignored, Only Staged, and Rename Source are present; Separate Working Tree and Index, Unchanged, Assume Unchanged, Skip Worktree, and Files From Submodules are disabled stubs |
+| Changes visibility filters (Subdirectories, Unversioned, Ignored, Only Staged, Rename Source vs Separate WT/Index, Unchanged, Assume Unchanged, Skip Worktree, Submodule Files) | Partial. Subdirectories, Unversioned, Ignored, Only Staged, Rename Source, Unchanged, Assume Unchanged, and Skip Worktree are available. Separate Working Tree and Index and Files From Submodules are disabled stubs |
 
 ### Local and Changes
 
@@ -194,7 +194,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
 | Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | Implement remaining 36 disabled stubs as needed | Phase 5 |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, Shift-click ranges, and drag-selected text in the diff panel | Standalone Index Editor deferred | Phase 2 extension |
-| Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, subdirectories/unversioned/ignored/staged/rename-source toggles, side-by-side, ignore-whitespace, compact layout, line-ending markers, and split index/working-tree diff | Unchanged and skip-worktree visibility | Phase 2 extension |
+| Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, visibility toggles including unchanged and index flags, side-by-side, ignore-whitespace, compact layout, line-ending markers, and split index/working-tree diff | Line-ending conversion | Phase 2 extension |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
 | Main Merge dialog | Fast-forward and squash beside create commit and merge to working tree | **Done:** Fast-Forward and Squash Merge in the main picker (`merge::Mode`) | Squash conflicts still use merge flow | Phase 3 |
 | Rebase in progress | Continue, Skip, Abort, Step, conflict solver | **Partial:** Continue, Skip, Abort on the Changes banner (Continue/Abort in `Branch`); `Sequencing::Rebase` enables Conflict Solver like merge | **Step** command; richer rebase UI | Phase 3 |
@@ -219,7 +219,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Phase | Delivered | Still missing for SmartGit parity |
 | --- | --- | --- |
 | 1 | Toolbar Log → history window; tag FF merge; copy tag message | — |
-| 2 | Hunk, line, and fragment editing; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename; edit ignore file | Standalone Index Editor, line-ending conversion, unchanged/assume-unchanged/skip-worktree |
+| 2 | Hunk, line, and fragment editing; Changes visibility options, including unchanged and index flags; compact layout, line-ending markers, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename; edit ignore file | Standalone Index Editor, line-ending conversion, setting and clearing index flags |
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase continue/skip/abort + solver | Optional cherry-pick/revert confirm; rebase **Step**; reveal commit |
 | 4 | Pull merge/rebase; Fetch All; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes | Fetch More; Set Depth; first-class remote Rename |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Toolbar customization; Conflict Solver inner-line/whitespace/find |
@@ -262,7 +262,9 @@ The diff panel's Display menu offers denser rows and LF, CRLF, and missing-final
 
 Files with both staged and unstaged changes show resizable Index and Working Tree areas in the diff panel, with independent scrolling and one active selection.
 
-Remaining SmartGit gaps: standalone Index Editor; line-ending conversion, fix case-change; unchanged, skip-worktree, and assume unchanged; clean working tree (phase 6).
+Changes can include unchanged tracked files and files marked assume-unchanged or skip-worktree. Each category has an independent visibility toggle.
+
+Remaining SmartGit gaps: standalone Index Editor; line-ending conversion, fix case-change; setting and clearing index flags; clean working tree (phase 6).
 
 Index Editor stays inside the existing diff panel. A separate three-pane HEAD / Index / working-tree window can wait.
 

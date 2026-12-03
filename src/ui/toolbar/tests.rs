@@ -288,8 +288,11 @@ mod menu_tests {
                 MenuAction::Refresh,
                 MenuAction::ShowToolbar,
                 MenuAction::ShowSubdirectoryFiles,
+                MenuAction::ShowUnchangedFiles,
                 MenuAction::ShowUnversionedFiles,
                 MenuAction::ShowIgnoredFiles,
+                MenuAction::ShowAssumeUnchangedFiles,
+                MenuAction::ShowSkipWorktreeFiles,
                 MenuAction::ShowOnlyStagedFiles,
                 MenuAction::ShowRenameSource,
                 MenuAction::FullScreen,
@@ -303,13 +306,7 @@ mod menu_tests {
             .collect();
         assert_eq!(
             pending_keys,
-            vec![
-                "view.separate_wt_index",
-                "view.show_unchanged",
-                "view.show_assume_unchanged",
-                "view.show_skip_worktree",
-                "view.show_submodule_files",
-            ]
+            vec!["view.separate_wt_index", "view.show_submodule_files",]
         );
 
         let ctx = Context::default();

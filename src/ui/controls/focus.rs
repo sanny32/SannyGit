@@ -1,5 +1,5 @@
 //! Keyboard focus helpers for tab order and custom regions.
-use eframe::egui::{Id, Rect, Response, Sense, StrokeKind, Ui, WidgetInfo};
+use eframe::egui::{Id, Rect, Response, Sense, Ui, WidgetInfo};
 
 /// Region that participates in tab order without taking pointer events from widgets
 /// painted later in the same area (for example a file list body).
@@ -18,8 +18,6 @@ pub fn noninteractive_region(ui: &mut Ui, id: Id, rect: Rect, role_label: &str) 
                 },
             );
         });
-        ui.painter()
-            .rect_stroke(rect, 0.0, ui.visuals().selection.stroke, StrokeKind::Inside);
     }
     response
 }

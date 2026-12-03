@@ -254,6 +254,9 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             EDIT_PRIMARY,
             Num2,
         ),
+        menu("view.show_unchanged", VIEW, ShowUnchangedFiles),
+        menu("view.show_assume_unchanged", VIEW, ShowAssumeUnchangedFiles),
+        menu("view.show_skip_worktree", VIEW, ShowSkipWorktreeFiles),
         menu_key(
             "view.show_ignored",
             VIEW,

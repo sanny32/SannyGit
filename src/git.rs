@@ -26,6 +26,7 @@ mod commit;
 mod diff;
 mod helpers;
 mod ignore;
+pub(crate) mod index_files;
 mod process;
 mod staging;
 mod status;

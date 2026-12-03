@@ -193,6 +193,11 @@ impl SannyGitApp {
             MenuAction::ShowIgnoredFiles => {
                 self.set_show_ignored_files(!self.settings.preferences.show_ignored_files);
             }
+            MenuAction::ShowUnchangedFiles
+            | MenuAction::ShowAssumeUnchangedFiles
+            | MenuAction::ShowSkipWorktreeFiles => {
+                self.toggle_index_file_visibility(action);
+            }
             MenuAction::ShowOnlyStagedFiles => {
                 use crate::preferences::ChangesScope;
                 self.settings.preferences.changes_scope =

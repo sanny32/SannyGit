@@ -16,6 +16,7 @@ impl SannyGitApp {
             diff,
             ignored,
             refs,
+            ..
         } = update;
         if !self
             .repository_list
@@ -248,6 +249,23 @@ impl SannyGitApp {
             Err(error) => return Err(error),
         }
         Ok(())
+    }
+
+    pub(crate) fn toggle_index_file_visibility(&mut self, action: crate::menu::MenuAction) {
+        use crate::menu::MenuAction;
+        let prefs = &mut self.settings.preferences;
+        let setting = match action {
+            MenuAction::ShowUnchangedFiles => &mut prefs.show_unchanged_files,
+            MenuAction::ShowAssumeUnchangedFiles => &mut prefs.show_assume_unchanged_files,
+            MenuAction::ShowSkipWorktreeFiles => &mut prefs.show_skip_worktree_files,
+            _ => return,
+        };
+        *setting = !*setting;
+        if prefs.shows_index_files() {
+            self.workspace.working_tree.read_soon();
+        } else {
+            self.workspace.index_files.clear();
+        }
     }
 
     pub fn set_show_ignored_files(&mut self, show: bool) {
