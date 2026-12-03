@@ -144,7 +144,7 @@ impl SannyGitApp {
             .selection
             .select(&self.workspace.changes, index, toggle, extend, visible);
         if self.workspace.selection.active != previous {
-            self.workspace.diff_line_selection.clear();
+            self.workspace.clear_diff_selection();
         }
     }
 

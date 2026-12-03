@@ -147,8 +147,11 @@ fn read_file_diff(
             "Untracked file\n--- /dev/null\n+++ {path}\n@@ -0,0 +1,{} @@\n",
             content.lines().count()
         );
-        for line in content.lines() {
+        for line in content.split_terminator('\n') {
             writeln!(patch, "+{line}").map_err(|e| e.to_string())?;
+        }
+        if !content.is_empty() && !content.ends_with('\n') {
+            patch.push_str("\\ No newline at end of file\n");
         }
         return limit_diff(patch).map_err(FileDiffError::Limit);
     }

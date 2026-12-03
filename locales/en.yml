@@ -229,6 +229,10 @@ Direct staging of conflicts is available during a merge. Use Conflict Solver to 
 Discard: Discard
 Discard Draft: Discard Draft
 Discard lines: Discard lines
+Discard fragment: Discard fragment
+fragment: fragment
+Discard the selected fragment in %{path}?: Discard the selected fragment in %{path}?
+The selected text changes will be discarded from the working tree.: The selected text changes will be discarded from the working tree.
 Discard operation in progress…: Discard operation in progress…
 Discard resolution draft?: Discard resolution draft?
 Discard…: Discard…
@@ -246,6 +250,17 @@ Drop: Drop
 Edit Working Tree: Edit Working Tree
 Edit the repository settings: Edit the repository settings
 Editing lines…: Editing lines…
+Editing fragment…: Editing fragment…
+Fragment staged: Fragment staged
+Fragment unstaged: Fragment unstaged
+Fragment discarded: Fragment discarded
+Select a changed text fragment.: Select a changed text fragment.
+Fragment edits are unavailable for symbolic links and submodules.: Fragment edits are unavailable for symbolic links and submodules.
+Select a fragment from the diff section for this action.: Select a fragment from the diff section for this action.
+Select characters that differ between the two versions.: Select characters that differ between the two versions.
+The changed part of this line is too long to align.: The changed part of this line is too long to align.
+The diff changed. Refresh and select the fragment again.: The diff changed. Refresh and select the fragment again.
+Could not read the untracked file preview.: Could not read the untracked file preview.
 'Endpoint:': 'Endpoint:'
 Enter a different relative path inside the repository.: Enter a different relative path inside the repository.
 Enter a filename pattern or wait for the working tree to refresh: Enter a filename pattern or wait for the working tree to refresh

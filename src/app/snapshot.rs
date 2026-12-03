@@ -95,7 +95,7 @@ impl SannyGitApp {
             self.workspace.loaded_diff = None;
             self.workspace.diff_preview = None;
             self.tasks.diff_refresh_pending = false;
-            self.workspace.diff_line_selection.clear();
+            self.workspace.clear_diff_selection();
         }
         self.repository_list.open_dialog = false;
         if !same_repository {
@@ -286,6 +286,9 @@ impl SannyGitApp {
                     | "Lines unstaged"
                     | "Hunk discarded"
                     | "Lines discarded"
+                    | "Fragment staged"
+                    | "Fragment unstaged"
+                    | "Fragment discarded"
                     | "File renamed"
             )
         {

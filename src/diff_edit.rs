@@ -5,7 +5,10 @@
 //! build the reverse patch, omitting every unselected change so the patch matches
 //! the side Git will edit.
 
+mod fragment;
 mod untracked;
+
+pub use fragment::{fragment_blocker, fragment_patch, untracked_replacement, Fragment};
 
 #[cfg(test)]
 use self::untracked::untracked_added;

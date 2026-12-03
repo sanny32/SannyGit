@@ -91,17 +91,26 @@ pub(super) fn untracked_added(lines: &[DiffLine]) -> Vec<(usize, &str)> {
         .collect()
 }
 
-fn quote_git_path(path: &str) -> String {
+pub(super) fn quote_git_path(path: &str) -> String {
     if path
         .bytes()
         .all(|byte| matches!(byte, b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'@' | b'%' | b'+' | b'=' | b',' | b'~' | b'/' | b'-'))
     {
         path.to_owned()
     } else {
-        format!(
-            "\"{}\"",
-            path.replace('\\', "\\\\").replace('"', "\\\"")
-        )
+        let mut quoted = String::from("\"");
+        for ch in path.chars() {
+            match ch {
+                '\\' | '"' => {
+                    quoted.push('\\');
+                    quoted.push(ch);
+                }
+                ch if ch.is_ascii_control() => quoted.push_str(&format!("\\{:03o}", ch as u32)),
+                ch => quoted.push(ch),
+            }
+        }
+        quoted.push('"');
+        quoted
     }
 }
 

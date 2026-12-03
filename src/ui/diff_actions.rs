@@ -19,8 +19,12 @@ fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {
     let mut cancel = false;
     dialog_style::DialogScaffold::new("diff.line_discard", 480.0)
         .header(
-            "Discard lines",
-            "The selected lines are removed from the working tree. Other changes in the file stay.",
+            if request.fragment.is_some() { "Discard fragment" } else { "Discard lines" },
+            if request.fragment.is_some() {
+                "The selected text changes will be discarded from the working tree."
+            } else {
+                "The selected lines are removed from the working tree. Other changes in the file stay."
+            },
             super::controls::icons::Icon::Repository,
         )
         .show(ctx, palette, |ui| {

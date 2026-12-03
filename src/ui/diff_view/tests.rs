@@ -481,6 +481,7 @@ fn selecting_a_line_keeps_following_lines_in_place() {
                             palette,
                             "line-selection-layout",
                             selection.as_ref(),
+                            None,
                         );
                     },
                 );
@@ -535,6 +536,91 @@ fn selecting_a_line_keeps_following_lines_in_place() {
             picked.3
         );
         assert!(plain.4.is_none(), "Unselected diff draws an accent stroke");
+    }
+}
+
+#[test]
+fn dragging_changed_text_selects_a_fragment_in_both_layouts() {
+    use eframe::egui::{
+        self, Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, Vec2,
+    };
+
+    let preview = crate::models::DiffPreview::new("@@ -1 +1 @@\n-old text\n+new text\n");
+    let line = preview
+        .lines
+        .iter()
+        .position(|line| line.text == "new text")
+        .unwrap();
+    for (side_by_side, theme) in [
+        (false, crate::theme::ThemeChoice::Light),
+        (true, crate::theme::ThemeChoice::Dark),
+    ] {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        theme.apply(&ctx);
+        let rows = BTreeSet::new();
+        let mut fragment = None;
+        let mut frame = |events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 400.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let render = if side_by_side {
+                        render_side_by_side_with
+                    } else {
+                        render_preview_with
+                    };
+                    let clicks = render(
+                        ui,
+                        &preview,
+                        theme.palette(),
+                        "drag-fragment",
+                        Some(&rows),
+                        fragment.as_ref(),
+                    );
+                    assert!(clicks.lines.is_empty());
+                    fragment = clicks.fragment;
+                },
+            );
+            output.textures_delta.clear();
+            output
+        };
+        frame(vec![]);
+        let output = frame(vec![]);
+        let text = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(text) if text.galley.job.text == "new text" => Some(text),
+                _ => None,
+            })
+            .unwrap();
+        let pos = |index| {
+            text.pos
+                + text
+                    .galley
+                    .pos_from_cursor(egui::text::CCursor::new(index))
+                    .center()
+                    .to_vec2()
+        };
+        let start = pos(1);
+        let end = pos(4);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            pressed,
+            button: PointerButton::Primary,
+            modifiers: Modifiers::NONE,
+        };
+        frame(vec![Event::PointerMoved(start)]);
+        frame(vec![button(start, true)]);
+        frame(vec![Event::PointerMoved(end)]);
+        frame(vec![button(end, false)]);
+        let fragment = fragment.expect("pointer drag selects changed text");
+        assert_eq!(fragment.line, line);
+        assert_eq!(fragment.chars, 1..4);
     }
 }
 

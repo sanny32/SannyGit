@@ -86,7 +86,7 @@ impl SannyGitApp {
         }
         self.workspace.selection.anchor = None;
         if self.workspace.selection.active != previous {
-            self.workspace.diff_line_selection.clear();
+            self.workspace.clear_diff_selection();
         }
     }
 
@@ -146,7 +146,7 @@ impl SannyGitApp {
             .map(|&index| self.workspace.changes[index].path.clone())
             .collect();
         if self.workspace.selection.active != previous {
-            self.workspace.diff_line_selection.clear();
+            self.workspace.clear_diff_selection();
         }
     }
 
@@ -171,7 +171,7 @@ impl SannyGitApp {
             .cloned()
             .collect();
         if self.workspace.selection.active != previous {
-            self.workspace.diff_line_selection.clear();
+            self.workspace.clear_diff_selection();
         }
     }
 
@@ -194,7 +194,7 @@ impl SannyGitApp {
             .map(|&index| self.workspace.changes[index].path.clone())
             .collect();
         if self.workspace.selection.active != previous {
-            self.workspace.diff_line_selection.clear();
+            self.workspace.clear_diff_selection();
         }
     }
 

@@ -1,4 +1,5 @@
 use super::{DiffClicks, LineClick};
+use crate::diff_edit::Fragment;
 use crate::models::{DiffLine, DiffLineKind};
 use eframe::egui::{
     epaint::text::ByteRangeExt, Align, Frame, Label, Layout, Margin, RichText, ScrollArea,
@@ -12,7 +13,7 @@ pub fn render_preview(
     palette: crate::theme::Palette,
     id: &str,
 ) {
-    let _ = render_preview_with(ui, preview, palette, id, None);
+    let _ = render_preview_with(ui, preview, palette, id, None, None);
 }
 
 pub(super) fn render_preview_with(
@@ -21,8 +22,12 @@ pub(super) fn render_preview_with(
     palette: crate::theme::Palette,
     id: &str,
     selection: Option<&BTreeSet<usize>>,
+    fragment: Option<&Fragment>,
 ) -> DiffClicks {
-    let mut clicks = DiffClicks::default();
+    let mut clicks = DiffClicks {
+        fragment: fragment.cloned(),
+        ..Default::default()
+    };
     let code_theme = DiffHighlighting::new(ui, id);
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.spacing_mut().interact_size.y = 18.0;
@@ -57,7 +62,7 @@ pub fn render_side_by_side(
     palette: crate::theme::Palette,
     id: &str,
 ) {
-    let _ = render_side_by_side_with(ui, preview, palette, id, None);
+    let _ = render_side_by_side_with(ui, preview, palette, id, None, None);
 }
 
 pub(super) fn render_side_by_side_with(
@@ -66,8 +71,12 @@ pub(super) fn render_side_by_side_with(
     palette: crate::theme::Palette,
     id: &str,
     selection: Option<&BTreeSet<usize>>,
+    fragment: Option<&Fragment>,
 ) -> DiffClicks {
-    let mut clicks = DiffClicks::default();
+    let mut clicks = DiffClicks {
+        fragment: fragment.cloned(),
+        ..Default::default()
+    };
     ui.spacing_mut().interact_size.y = 18.0;
     ui.spacing_mut().item_spacing = Vec2::ZERO;
     let code_theme = DiffHighlighting::new(ui, id);
@@ -251,6 +260,7 @@ fn show_line(
     let line_index = click.as_ref().map(|click| click.index);
     // Stroke stays inside the row. `Frame::stroke` grows the outer rect and
     // pushes every following line down when selection toggles.
+    let mut text = None;
     let response = Frame::new()
         .fill(if selected {
             palette.accent.gamma_multiply(0.16)
@@ -311,6 +321,12 @@ fn show_line(
                         };
                     }
                     ui.add(Label::new(job).wrap_mode(TextWrapMode::Extend));
+                } else if selectable && line.kind != DiffLineKind::Hunk && !line.text.is_empty() {
+                    let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
+                    let galley = ui.painter().layout_no_wrap(line.text.clone(), font, color);
+                    let (rect, _) =
+                        ui.allocate_exact_size(galley.size(), eframe::egui::Sense::hover());
+                    text = Some((rect, galley));
                 } else {
                     ui.add(
                         Label::new(RichText::new(&line.text).monospace().color(color))
@@ -338,7 +354,10 @@ fn show_line(
         response
     };
     if let Some(click) = click {
-        if selectable && response.clicked() {
+        let text_clicked = text.is_some_and(|(rect, galley)| {
+            super::fragment::show(ui, galley, rect, click.index, &mut click.clicks.fragment)
+        });
+        if selectable && (response.clicked() || text_clicked) {
             if line.kind == DiffLineKind::Hunk {
                 click
                     .clicks

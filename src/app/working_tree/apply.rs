@@ -234,7 +234,7 @@ impl SannyGitApp {
         match diff.result {
             Ok((patch, preview)) => {
                 if self.workspace.changes[active].diff != patch {
-                    self.workspace.diff_line_selection.clear();
+                    self.workspace.clear_diff_selection();
                 }
                 if self.workspace.changes[active].diff != patch
                     || self.workspace.diff_preview.is_none()
@@ -287,7 +287,7 @@ impl SannyGitApp {
         {
             self.workspace.loaded_diff = None;
             self.workspace.diff_preview = None;
-            self.workspace.diff_line_selection.clear();
+            self.workspace.clear_diff_selection();
         }
     }
 }

@@ -199,7 +199,7 @@ impl SannyGitApp {
                         .get(index)
                         .is_some_and(|change| change.diff != diff);
                     if changed {
-                        self.workspace.diff_line_selection.clear();
+                        self.workspace.clear_diff_selection();
                     }
                     self.workspace.diff_preview = Some(preview);
                     if let Some(change) = self.workspace.changes.get_mut(index) {

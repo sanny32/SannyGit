@@ -48,6 +48,9 @@ fn edit_success(edit: DiffEdit, hunk: bool) -> OperationKind {
 
 impl SannyGitApp {
     pub fn diff_selection_is_hunk(&self) -> bool {
+        if self.workspace.diff_fragment.is_some() {
+            return false;
+        }
         let Some(preview) = self.selected_diff() else {
             return false;
         };
@@ -86,6 +89,11 @@ impl SannyGitApp {
         let Some(preview) = self.selected_diff() else {
             return Some("Wait for the diff to finish loading.".into());
         };
+        if let Some(fragment) = &self.workspace.diff_fragment {
+            return diff_edit::fragment_blocker(&preview.lines, fragment, edit)
+                .err()
+                .map(crate::i18n::tr_msg);
+        }
         if self.workspace.diff_line_selection.is_empty() {
             return Some("Select one or more changed lines.".into());
         }
@@ -108,7 +116,7 @@ impl SannyGitApp {
     }
 
     pub fn reload_selected_diff(&mut self) {
-        self.workspace.diff_line_selection.clear();
+        self.workspace.clear_diff_selection();
         self.tasks.diff_refresh_pending = true;
     }
 
@@ -124,6 +132,15 @@ impl SannyGitApp {
             return Err(reason);
         }
         let change = &self.workspace.changes[self.workspace.selection.active];
+        if let Some(fragment) = &self.workspace.diff_fragment {
+            return crate::hunk::prepare_fragment(
+                &change.path,
+                change.kind,
+                &change.diff,
+                fragment,
+                edit,
+            );
+        }
         let selected: Vec<_> = self.workspace.diff_line_selection.iter().copied().collect();
         crate::hunk::prepare(
             &change.path,
@@ -136,8 +153,20 @@ impl SannyGitApp {
     }
 
     fn run_diff_edit(&mut self, request: crate::hunk::Request) {
-        let success = edit_success(request.edit, self.request_is_hunk(&request));
-        let Some(launch) = self.begin_operation("Editing lines…", false) else {
+        let (success, progress) = if request.fragment.is_some() {
+            let success = match request.edit {
+                DiffEdit::Stage => OperationKind::FragmentStaged,
+                DiffEdit::Unstage => OperationKind::FragmentUnstaged,
+                DiffEdit::Discard => OperationKind::FragmentDiscarded,
+            };
+            (success, "Editing fragment…")
+        } else {
+            (
+                edit_success(request.edit, self.request_is_hunk(&request)),
+                "Editing lines…",
+            )
+        };
+        let Some(launch) = self.begin_operation(progress, false) else {
             return;
         };
         let root = launch.root.clone();

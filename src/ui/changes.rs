@@ -244,7 +244,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 .workspace.changes
                                 .get(app.workspace.selection.active)
                                 .map(|change| change.path.clone());
-                            app.workspace.diff_line_selection.clear();
+                            app.workspace.clear_diff_selection();
                             response.ctx.memory_mut(|memory| {
                                 memory.request_focus(list_region_id);
                             });

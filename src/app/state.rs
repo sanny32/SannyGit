@@ -92,6 +92,7 @@ pub(crate) struct WorkspaceState {
     pub(crate) status: String,
     pub(crate) diff_preview: Option<crate::models::DiffPreview>,
     pub(crate) diff_line_selection: BTreeSet<usize>,
+    pub(crate) diff_fragment: Option<crate::diff_edit::Fragment>,
     pub(crate) loaded_diff: Option<usize>,
     pub(super) working_tree: super::working_tree::Monitor,
     pub(crate) view_readiness: ViewReadiness,
@@ -101,6 +102,11 @@ pub(crate) struct WorkspaceState {
 }
 
 impl WorkspaceState {
+    pub(crate) fn clear_diff_selection(&mut self) {
+        self.diff_line_selection.clear();
+        self.diff_fragment = None;
+    }
+
     pub(super) fn new() -> Self {
         Self {
             changes: Vec::new(),
@@ -116,6 +122,7 @@ impl WorkspaceState {
             status: "Ready".into(),
             diff_preview: None,
             diff_line_selection: BTreeSet::new(),
+            diff_fragment: None,
             loaded_diff: None,
             working_tree: super::working_tree::Monitor::default(),
             view_readiness: ViewReadiness::Stale,

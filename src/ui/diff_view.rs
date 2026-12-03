@@ -1,3 +1,4 @@
+mod fragment;
 mod header;
 mod render;
 
@@ -103,7 +104,13 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .sense(eframe::egui::Sense::empty()),
             |ui| {
                 if !conflicted {
-                    let noun = crate::i18n::tr_msg(if hunk { "hunk" } else { "lines" });
+                    let noun = crate::i18n::tr_msg(if app.workspace.diff_fragment.is_some() {
+                        "fragment"
+                    } else if hunk {
+                        "hunk"
+                    } else {
+                        "lines"
+                    });
                     let actions = [
                         (
                             Icon::FileCheck,
@@ -187,20 +194,30 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     });
     let side_by_side = app.settings.preferences.diff_side_by_side;
     let selection = app.workspace.diff_line_selection.clone();
+    let fragment = app.workspace.diff_fragment.as_ref();
     let clicks = {
         let Some(preview) = app.selected_diff() else {
             return;
         };
         if side_by_side {
-            render_side_by_side_with(ui, preview, palette, &path, Some(&selection))
+            render_side_by_side_with(ui, preview, palette, &path, Some(&selection), fragment)
         } else {
-            render_preview_with(ui, preview, palette, &path, Some(&selection))
+            render_preview_with(ui, preview, palette, &path, Some(&selection), fragment)
         }
     };
     if let Some(preview) = app.selected_diff() {
+        let fragment = if !clicks.lines.is_empty() || !clicks.hunks.is_empty() {
+            None
+        } else {
+            clicks.fragment.clone()
+        };
         let mut selection = selection;
         apply_diff_clicks(&mut selection, &preview.lines, clicks);
+        if fragment.is_some() {
+            selection.clear();
+        }
         app.workspace.diff_line_selection = selection;
+        app.workspace.diff_fragment = fragment;
     }
 }
 
@@ -208,6 +225,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 pub(super) struct DiffClicks {
     lines: Vec<(usize, bool)>,
     hunks: Vec<BTreeSet<usize>>,
+    fragment: Option<crate::diff_edit::Fragment>,
 }
 
 pub(super) struct LineClick<'a> {
