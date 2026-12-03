@@ -310,6 +310,13 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu("local.resolve_theirs", LOCAL, ResolveTheirs),
         menu("local.resolve_recreate", LOCAL, ResolveRecreate),
         menu_key("local.commit", LOCAL, Commit, EDIT_PRIMARY, K),
+        ShortcutCommand {
+            id: "local.use_commit_message",
+            category_key: LOCAL,
+            menu_action: None,
+            branch: None,
+            default: Some(KeyboardShortcut::new(EDIT_PRIMARY_SHIFT, K)),
+        },
         menu_key("local.reset", LOCAL, Reset, EDIT_PRIMARY, R),
         menu_key(
             "local.reset_advanced",

@@ -32,6 +32,10 @@ fn history_viewport(ctx: &egui::Context) -> ViewportId {
     crate::branding::dialog_viewport(ctx, "sannygit.history")
 }
 
+pub(crate) use menu::handle_journal_shortcut;
+#[cfg(target_os = "macos")]
+pub(crate) use menu::handle_native_journal_action;
+
 pub(crate) fn focus_history(ctx: &egui::Context) {
     if !ctx.embed_viewports() {
         ctx.send_viewport_cmd_to(history_viewport(ctx), ViewportCommand::Focus);
@@ -39,6 +43,9 @@ pub(crate) fn focus_history(ctx: &egui::Context) {
 }
 
 fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
+    if history_window {
+        menu::handle_shortcut(ui.ctx(), app, true);
+    }
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
     let wide = ui.available_width() >= 580.0;
@@ -350,13 +357,28 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             } else if response.clicked() || response.secondary_clicked() {
                 selected = Some(commit.hash.clone());
             }
-            if let Some(action) =
-                popup_menu::context(&response, palette, || commit_menu(app, original))
-            {
+            if let Some(action) = popup_menu::context(&response, palette, || {
+                commit_menu(app, original, history_window)
+            }) {
                 menu_action = Some(action);
             }
         });
     });
+    let focus = ui.interact(
+        output.inner_rect,
+        menu::focus_id(history_window),
+        Sense::focusable_noninteractive(),
+    );
+    focus.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::ListBox,
+            true,
+            crate::i18n::tr_msg(if history_window { "Graph" } else { "Journal" }),
+        )
+    });
+    if selected.is_some() {
+        focus.request_focus();
+    }
     if let Some((index, delta)) = resize {
         match index {
             0 => {

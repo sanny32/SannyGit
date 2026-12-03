@@ -145,8 +145,10 @@ impl SannyGitApp {
         self.branches.stashes.clear();
         self.branches.branch_head_exists = false;
         self.branches.branch_dialog_open = false;
+        self.branches.create_from_commit = None;
         self.branches.rename_branch_dialog = None;
         self.branches.tag_dialog_open = false;
+        self.branches.tag_from_commit = None;
         self.branches.new_tag_name.clear();
         self.branches.new_tag_message.clear();
         self.branches.remote_checkout = None;

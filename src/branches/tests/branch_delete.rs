@@ -100,14 +100,21 @@ fn creates_lightweight_and_annotated_tags_without_touching_dirty_files() {
     let status = repo.git(&["status", "--porcelain=v1"]);
     let head = repo.git(&["rev-parse", "HEAD"]);
     repo.git(&["config", "tag.gpgSign", "true"]);
-    create_tag(&SYSTEM_GIT, &repo.0, "release/версия", " \n").unwrap();
+    create_tag(&SYSTEM_GIT, &repo.0, "release/версия", " \n", None).unwrap();
     assert_eq!(
         repo.git(&["cat-file", "-t", "refs/tags/release/версия"])
             .trim(),
         "commit"
     );
     repo.git(&["config", "tag.gpgSign", "false"]);
-    create_tag(&SYSTEM_GIT, &repo.0, "v1.0", "Release\n\nDetails #1\n").unwrap();
+    create_tag(
+        &SYSTEM_GIT,
+        &repo.0,
+        "v1.0",
+        "Release\n\nDetails #1\n",
+        None,
+    )
+    .unwrap();
     assert_eq!(
         repo.git(&["cat-file", "-t", "refs/tags/v1.0"]).trim(),
         "tag"
@@ -128,17 +135,17 @@ fn creates_lightweight_and_annotated_tags_without_touching_dirty_files() {
         "untracked\n"
     );
     repo.git(&["checkout", "--detach"]);
-    create_tag(&SYSTEM_GIT, &repo.0, "detached", "").unwrap();
+    create_tag(&SYSTEM_GIT, &repo.0, "detached", "", None).unwrap();
     assert_eq!(repo.git(&["rev-parse", "refs/tags/detached"]), head);
 }
 #[test]
 fn tag_creation_rejects_invalid_names_duplicates_messages_and_unborn_head() {
     let empty = TempRepo::new();
-    assert!(create_tag(&SYSTEM_GIT, &empty.0, "v1", "")
+    assert!(create_tag(&SYSTEM_GIT, &empty.0, "v1", "", None)
         .unwrap_err()
         .contains("first commit"));
     let repo = committed_repo();
-    create_tag(&SYSTEM_GIT, &repo.0, "v1", "Original").unwrap();
+    create_tag(&SYSTEM_GIT, &repo.0, "v1", "Original", None).unwrap();
     let before = repo.git(&["show-ref"]);
     for name in [
         "",
@@ -156,11 +163,37 @@ fn tag_creation_rejects_invalid_names_duplicates_messages_and_unborn_head() {
         "v1",
     ] {
         assert!(
-            create_tag(&SYSTEM_GIT, &repo.0, name, "replacement").is_err(),
+            create_tag(&SYSTEM_GIT, &repo.0, name, "replacement", None).is_err(),
             "{name:?}"
         );
     }
-    assert!(create_tag(&SYSTEM_GIT, &repo.0, "bad-message", "bad\0message").is_err());
-    assert!(create_tag(&SYSTEM_GIT, &repo.0, "huge", &"x".repeat(1024 * 1024 + 1)).is_err());
+    assert!(create_tag(&SYSTEM_GIT, &repo.0, "bad-message", "bad\0message", None).is_err());
+    assert!(create_tag(
+        &SYSTEM_GIT,
+        &repo.0,
+        "huge",
+        &"x".repeat(1024 * 1024 + 1),
+        None
+    )
+    .is_err());
     assert_eq!(repo.git(&["show-ref"]), before);
+}
+
+#[test]
+fn creates_lightweight_and_annotated_tags_at_the_selected_commit() {
+    let repo = TempRepo::new();
+    repo.git(&["commit", "--allow-empty", "-m", "Selected"]);
+    let selected = repo.git(&["rev-parse", "HEAD"]);
+    let selected = selected.trim();
+    repo.git(&["commit", "--allow-empty", "-m", "Current"]);
+
+    for (name, message) in [("lightweight", ""), ("annotated", "Release notes")] {
+        create_tag(&SYSTEM_GIT, &repo.0, name, message, Some(selected)).unwrap();
+        assert_eq!(
+            repo.git(&["rev-parse", &format!("{name}^{{commit}}")])
+                .trim(),
+            selected
+        );
+    }
+    assert!(create_tag(&SYSTEM_GIT, &repo.0, "short", "", Some(&selected[..8])).is_err());
 }

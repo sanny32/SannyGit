@@ -20,7 +20,9 @@ use error_dialog::show as show_errors;
 mod gitflow_dialog;
 mod ignore;
 mod journal;
-pub(crate) use journal::focus_history;
+#[cfg(target_os = "macos")]
+pub(crate) use journal::handle_native_journal_action;
+pub(crate) use journal::{focus_history, handle_journal_shortcut};
 mod lfs_dialogs;
 mod merge;
 mod push_up_to;

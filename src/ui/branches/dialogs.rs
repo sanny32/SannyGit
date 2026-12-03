@@ -19,7 +19,12 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
         .collect();
     let mut keep = true;
     let busy = app.busy();
-    crate::ui::controls::dialog_style::DialogScaffold::new("branches.add.tag", 500.0).header("Add tag to current branch (HEAD)", "Enter the name of the tag to create. If entering a message, an annotated tag is created.", crate::ui::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
+    let title = if app.branches.tag_from_commit.is_some() {
+        "Add tag to selected commit"
+    } else {
+        "Add tag to current branch (HEAD)"
+    };
+    crate::ui::controls::dialog_style::DialogScaffold::new("branches.add.tag", 500.0).header(title, "Enter the name of the tag to create. If entering a message, an annotated tag is created.", crate::ui::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
         crate::ui::controls::dialog_style::section(
             ui,
             palette.header,
@@ -27,6 +32,9 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
             |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 ui.add_enabled_ui(!busy, |ui| {
+                if let Some(hash) = &app.branches.tag_from_commit {
+                    ui.label(RichText::new(&hash[..12]).monospace()).help_text(hash);
+                }
                 ui.horizontal(|ui| {
                         ui.label(crate::i18n::tr_msg("Tag:"));
                         let combo_width = ui.available_width();
@@ -76,6 +84,7 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     });
     if !keep {
         app.branches.tag_dialog_open = false;
+        app.branches.tag_from_commit = None;
         app.branches.new_tag_name.clear();
         app.branches.new_tag_message.clear();
     }
@@ -172,12 +181,13 @@ pub(super) fn create_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     let busy = app.busy();
     let mut cancel = false;
+    let description = if app.branches.create_from_commit.is_some() {
+        "Create a local branch from the selected commit."
+    } else {
+        "Create a local branch from the current HEAD."
+    };
     crate::ui::controls::dialog_style::DialogScaffold::new("branches.create", 440.0)
-        .header(
-            "Create branch",
-            "Create a local branch from the current HEAD.",
-            Icon::Branch,
-        )
+        .header("Create branch", description, Icon::Branch)
         .show(&ctx, palette, |ui| {
             crate::ui::controls::dialog_style::section(
                 ui,
@@ -185,10 +195,14 @@ pub(super) fn create_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                 eframe::egui::Margin::same(18),
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
-                    let source = crate::i18n::tr_args(
-                        "Create from HEAD (%{branch})",
-                        &[("branch", &app.branches.current_branch)],
-                    );
+                    let source = if let Some(hash) = &app.branches.create_from_commit {
+                        crate::i18n::tr_args("Create from commit %{commit}", &[("commit", hash)])
+                    } else {
+                        crate::i18n::tr_args(
+                            "Create from HEAD (%{branch})",
+                            &[("branch", &app.branches.current_branch)],
+                        )
+                    };
                     ui.add(
                         eframe::egui::Label::new(&source)
                             .truncate()
@@ -247,5 +261,6 @@ pub(super) fn create_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
         });
     if cancel {
         app.branches.branch_dialog_open = false;
+        app.branches.create_from_commit = None;
     }
 }

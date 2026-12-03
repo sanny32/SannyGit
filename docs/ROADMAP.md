@@ -149,7 +149,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Log, graph, current branch and all branches | Present, with the load limits below |
 | Journal: incoming, outgoing, and rewritten commits | Partial. Ahead/behind tracking exists; the journal does not color incoming, outgoing, or rewritten commits, and has no second comparison branch |
 | Blame, Investigate | Absent (disabled stubs in `Query`) |
-| Commit context menu: Log, Merge, Rebase, Reset, Reset Advanced, Push Up To, Copy Message, Copy ID | Present on journal and history commits, with Cherry-Pick, Revert, Check Out, New Branch…, Compare with HEAD, and two-commit compare via comparison commit |
+| Commit context menu: Log, Merge, Rebase, Reset, Reset Advanced, Push Up To, Copy Message, Copy ID | Journal and history menus group these actions with Cherry-Pick, Revert, Add Branch…, Add Tag…, and Use Message for Commit. History rewrite entries are disabled. The history window also offers Check Out and comparisons. |
 | Compare two commits, compare with HEAD, reveal commit | Partial. Compare with HEAD and two-commit compare (set comparison commit) are present. No **Reveal commit** command |
 | File log | Present from `Query → Log` and the changes list (`open_file_log`) |
 | Format Patch, Apply Patch | Present (`Tools → Format Patch` for selected commit or tag; `Tools → Apply Patch` with file picker) |

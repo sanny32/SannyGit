@@ -246,10 +246,7 @@ impl SannyGitApp {
             MenuAction::ContinueSequence => self.continue_sequence(),
             MenuAction::AbortSequence => self.open_abort_merge(),
             MenuAction::CreateBranch => self.branches.branch_dialog_open = true,
-            MenuAction::AddTag => {
-                self.branches.tag_dialog_open = true;
-                self.workspace.error = None;
-            }
+            MenuAction::AddTag => self.open_tag_dialog(None),
             MenuAction::SwitchBranch => self.open_checkout_branch_menu(),
             MenuAction::RenameBranch => self.open_rename_branch(),
             MenuAction::SetTrackedBranch => self.open_set_tracked_branch(),

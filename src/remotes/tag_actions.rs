@@ -42,6 +42,7 @@ pub fn create_and_push_tag(
     root: &Path,
     name: &str,
     message: &str,
+    target: Option<&str>,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
     let state = load(git, root)?;
@@ -49,7 +50,7 @@ pub fn create_and_push_tag(
         .upstream_or_origin()
         .ok_or("Cannot push the tag. Configure an upstream for the current branch or add a remote named origin.")?;
     let (_, config) = crate::remote_config::push_endpoint(git, root, remote)?;
-    branches::create_tag(git, root, name, message)?;
+    branches::create_tag(git, root, name, message, target)?;
     (|| {
         let tag = preview_tag_push(git, root, &format!("refs/tags/{name}"), remote)?;
         if tag.config != config {

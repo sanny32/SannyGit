@@ -10,16 +10,40 @@ pub(crate) enum CommitAction {
     CherryPick(String),
     Revert(String),
     Checkout(String),
-    NewBranch(String),
+    AddBranch(String),
+    AddTag(String),
+    UseMessage(String),
+    Unavailable,
     CompareWithHead,
     SetComparison(String),
     CompareWithComparison,
     ClearComparison,
     Reset(String),
     ResetAdvanced(String),
-    Push(String),
+    PushUpTo(String),
     CopyMessage(String),
     CopyId(String),
+}
+
+impl CommitAction {
+    pub(crate) fn shortcut_id(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::Log(_) => "query.log",
+            Self::Merge(_) => "branch.merge",
+            Self::Rebase(_) => "branch.rebase_head_to",
+            Self::CherryPick(_) => "branch.cherry_pick",
+            Self::Revert(_) => "branch.revert",
+            Self::AddBranch(_) => "branch.create",
+            Self::AddTag(_) => "branch.add_tag",
+            Self::Reset(_) => "local.reset",
+            Self::ResetAdvanced(_) => "local.reset_advanced",
+            Self::PushUpTo(_) => "remote.push_up_to",
+            Self::UseMessage(_) => "local.use_commit_message",
+            Self::CopyMessage(_) => "edit.copy_message",
+            Self::CopyId(_) => "edit.copy_id",
+            _ => return None,
+        })
+    }
 }
 
 impl SannyGitApp {
@@ -53,18 +77,30 @@ impl SannyGitApp {
             CommitAction::CherryPick(hash) => self.cherry_pick_commit(hash),
             CommitAction::Revert(hash) => self.revert_commit(hash),
             CommitAction::Checkout(hash) => self.checkout_commit(hash),
-            CommitAction::NewBranch(hash) => self.open_branch_at_commit(hash),
+            CommitAction::AddBranch(hash) => self.open_branch_at_commit(hash),
+            CommitAction::AddTag(hash) => self.open_tag_dialog(Some(hash)),
+            CommitAction::UseMessage(message) => {
+                if self.can_use_commit_message(&message) {
+                    self.workspace.commit.message = message;
+                    self.workspace.commit.last_generation_tokens = None;
+                }
+            }
+            CommitAction::Unavailable => {}
             CommitAction::CompareWithHead => self.compare_selected_with_head(),
             CommitAction::SetComparison(hash) => self.set_comparison_commit(hash),
             CommitAction::CompareWithComparison => self.compare_selected_with_marker(),
             CommitAction::ClearComparison => self.clear_commit_comparison(),
             CommitAction::Reset(hash) => self.open_commit_reset(hash),
             CommitAction::ResetAdvanced(hash) => self.open_advanced_commit_reset(hash),
-            CommitAction::Push(hash) => self.open_push_up_to(hash),
+            CommitAction::PushUpTo(hash) => self.open_push_up_to(hash),
             CommitAction::CopyMessage(message) => crate::app::copy_to_clipboard(ctx, message),
             CommitAction::CopyId(hash) => ctx.copy_text(hash),
         }
         None
+    }
+
+    pub(crate) fn can_use_commit_message(&self, message: &str) -> bool {
+        self.allows(super::Action::MutateOpen) && !message.trim().is_empty()
     }
 
     pub fn staging_allowed(&self, index: usize, staged: bool) -> bool {

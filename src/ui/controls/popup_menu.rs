@@ -114,7 +114,12 @@ pub(crate) fn context<T: Clone>(
                 UiStackInfo::new(UiKind::Menu).with_tag_value(MenuConfig::MENU_CONFIG_TAG, config),
             )
             .show(|ui| {
-                selected = show_entries(ui, &entries());
+                let max_height =
+                    ui.ctx().content_rect().height() - ui.spacing().menu_margin.sum().y;
+                ui.set_max_height(max_height.max(1.0));
+                selected = eframe::egui::ScrollArea::vertical()
+                    .show(ui, |ui| show_entries(ui, &entries()))
+                    .inner;
             });
         selected
     }

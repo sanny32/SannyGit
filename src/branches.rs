@@ -322,8 +322,14 @@ pub fn tag_hint(name: &str, message: &str) -> Option<&'static str> {
     }
 }
 
-/// Creates a tag at the current commit, never replacing an existing tag.
-pub fn create_tag(git: &GitContext, root: &Path, name: &str, message: &str) -> Result<(), String> {
+/// Creates a tag at the selected commit or HEAD, never replacing an existing tag.
+pub fn create_tag(
+    git: &GitContext,
+    root: &Path,
+    name: &str,
+    message: &str,
+    target: Option<&str>,
+) -> Result<(), String> {
     if let Some(reason) = tag_hint(name, message) {
         return Err(reason.into());
     }
@@ -343,8 +349,26 @@ pub fn create_tag(git: &GitContext, root: &Path, name: &str, message: &str) -> R
     {
         return Err("A tag with this name already exists.".into());
     }
-    // Resolve HEAD once so both forms refer to the same exact commit.
-    let commit = git::head_oid(git, root)?;
+    let commit = match target {
+        Some(id) if is_commit_id(id) => {
+            let resolved = git::text(git::run(
+                git,
+                root,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--end-of-options",
+                    &format!("{id}^{{commit}}"),
+                ],
+            )?)?;
+            if !resolved.trim().eq_ignore_ascii_case(id) {
+                return Err("The selected object is not a commit.".into());
+            }
+            id.to_owned()
+        }
+        Some(_) => return Err("Refresh history to load the full commit id".into()),
+        None => git::head_oid(git, root)?,
+    };
     if message.trim().is_empty() {
         // Override tag.gpgSign so an empty message always creates a lightweight tag.
         git::run(

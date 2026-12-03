@@ -196,6 +196,20 @@ impl SannyGitApp {
         self.finish_operation_launch(launch, started);
     }
 
+    pub(crate) fn open_tag_dialog(&mut self, commit: Option<String>) {
+        if self.branch_base_blocker().is_some()
+            || !self.branches.branch_head_exists
+            || commit
+                .as_deref()
+                .is_some_and(|id| !crate::branches::is_commit_id(id))
+        {
+            return;
+        }
+        self.branches.tag_from_commit = commit;
+        self.branches.tag_dialog_open = true;
+        self.workspace.error = None;
+    }
+
     pub fn create_tag_blocker(&self) -> Option<&'static str> {
         self.branch_base_blocker()
             .or_else(|| {
@@ -223,6 +237,7 @@ impl SannyGitApp {
         }
         let name = self.branches.new_tag_name.clone();
         let message = self.branches.new_tag_message.clone();
+        let commit = self.branches.tag_from_commit.clone();
         let Some(launch) = self.begin_operation(
             if push {
                 "Creating and pushing tag…"
@@ -246,14 +261,22 @@ impl SannyGitApp {
                 OperationKind::TagCreated
             },
             outcome: if push {
-                crate::remotes::create_and_push_tag(git, &root, &name, &message, &cancel)
+                crate::remotes::create_and_push_tag(
+                    git,
+                    &root,
+                    &name,
+                    &message,
+                    commit.as_deref(),
+                    &cancel,
+                )
             } else {
-                crate::branches::create_tag(git, &root, &name, &message)
+                crate::branches::create_tag(git, &root, &name, &message, commit.as_deref())
             },
             snapshot: git::load(git, &root),
         });
         if started {
             self.branches.tag_dialog_open = false;
+            self.branches.tag_from_commit = None;
         }
         self.finish_operation_launch(launch, started);
     }
@@ -412,7 +435,7 @@ impl SannyGitApp {
             return;
         };
         let root = launch.root.clone();
-        let start = self.branches.create_from_commit.take();
+        let start = self.branches.create_from_commit.clone();
         let started = self.start_background_operation(move |git| {
             let outcome = crate::branches::create(git, &root, &name, switch_to, start.as_deref());
             let snapshot = git::load(git, &root);
@@ -427,6 +450,10 @@ impl SannyGitApp {
                 snapshot,
             }
         });
+        if started {
+            self.branches.branch_dialog_open = false;
+            self.branches.create_from_commit = None;
+        }
         self.finish_operation_launch(launch, started);
     }
 }
