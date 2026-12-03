@@ -40,7 +40,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         return;
     }
     if app.manager.dialog == Some(Dialog::Clone) {
-        super::clone_dialog::show(ui.ctx(), app);
+        if !app.clone_retry_waiting_for_error() {
+            super::clone_dialog::show(ui.ctx(), app);
+        }
         return;
     }
     if app.manager.dialog == Some(Dialog::Settings) {

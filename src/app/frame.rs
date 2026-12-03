@@ -173,6 +173,10 @@ impl eframe::App for SannyGitApp {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        #[cfg(target_os = "windows")]
+        if let Some(ctx) = &self.tasks.index_repaint {
+            crate::native_window::save_placement(ctx, storage);
+        }
         if self.settings.persistence_load_failed {
             return;
         }

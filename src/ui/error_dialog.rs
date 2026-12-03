@@ -37,6 +37,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut dismiss = false;
     let mut trust = None;
     dialog_style::DialogScaffold::new("application.error", 460.0)
+        .above_dialogs()
         .header(
             "Attention required",
             "The operation could not be completed.",

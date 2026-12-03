@@ -114,9 +114,9 @@ fn main() -> eframe::Result<()> {
             #[allow(unused_mut)]
             let mut app = SannyGitApp::new(creation_context);
             #[cfg(target_os = "windows")]
-            if let Err(error) = native_window::prepare_root_presentation(&creation_context.egui_ctx)
-            {
-                app.workspace.error = Some(error.to_string());
+            match native_window::prepare_root_presentation(&creation_context.egui_ctx) {
+                Ok(()) => native_window::restore_placement(creation_context),
+                Err(error) => app.workspace.error = Some(error.to_string()),
             }
             Ok(Box::new(app))
         }),

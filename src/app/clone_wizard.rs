@@ -10,10 +10,21 @@ pub(crate) enum CloneWizardAction {
 impl SannyGitApp {
     pub(crate) fn open_clone_wizard(&mut self, ctx: &eframe::egui::Context) {
         self.manager.clone_step = 0;
+        self.manager.clone_retry_error = None;
         self.prefill_clone_parent();
         self.manager.dialog = Some(super::RepositoryDialog::Clone);
         self.manager.clone_clipboard_checked = false;
         ctx.request_repaint();
+    }
+
+    pub(crate) fn clone_retry_waiting_for_error(&self) -> bool {
+        self.manager
+            .clone_retry_error
+            .as_ref()
+            .is_some_and(|error| {
+                self.workspace.error.as_ref() == Some(error)
+                    || self.workspace.error_dialogs.pending.contains(error)
+            })
     }
 
     pub(crate) fn prefill_clone_parent(&mut self) {
@@ -173,6 +184,55 @@ mod tests {
         app.manager.clone_step = 0;
         app.apply_clone_wizard_action(CloneWizardAction::Back);
         assert_eq!(app.manager.clone_step, 0);
+    }
+
+    #[test]
+    fn failed_clone_returns_to_the_directory_step_after_acknowledgement() {
+        use eframe::egui::{self, pos2, vec2, RawInput, Rect};
+
+        let ctx = egui::Context::default();
+        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        app.open_clone_wizard(&ctx);
+        app.manager.clone_step = 2;
+        app.manager.clone_name = "retry destination".into();
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let render = |app: &mut SannyGitApp| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                    ..Default::default()
+                },
+                |ui| crate::ui::show(ui, app),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let paints = |output: &egui::FullOutput, label| {
+            output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == label)
+            })
+        };
+        render(&mut app);
+        assert!(paints(&render(&mut app), "Finish"));
+        app.workspace.background_progress_only = true;
+        assert!(!paints(&render(&mut app), "Finish"));
+
+        app.workspace.background_progress_only = false;
+        let error = "The destination folder is not empty. Choose an empty folder.";
+        app.apply_repository_result(crate::app::repositories::ResultMessage::Cloned {
+            parent: app.manager.clone_parent.clone(),
+            result: Err(error.into()),
+        });
+        assert!(!paints(&render(&mut app), "Finish"));
+        let failed = render(&mut app);
+        assert!(paints(&failed, "Attention required"));
+        assert!(paints(&failed, error));
+        assert!(!paints(&failed, "Finish"));
+
+        app.dismiss_error();
+        assert!(paints(&render(&mut app), "Finish"));
+        assert_eq!(app.manager.clone_step, 2);
+        assert_eq!(app.manager.clone_name, "retry destination");
     }
 
     #[test]

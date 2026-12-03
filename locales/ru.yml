@@ -132,6 +132,7 @@ Clear: 'Очистить'
 Clear Comparison: 'Очистить сравнение'
 Clear Others: 'Очистить остальные'
 'Clone Into:': 'Клонировать в:'
+'The destination folder is not empty. Choose an empty folder.': 'Папка назначения не пуста. Выберите пустую папку.'
 Clone existing repository: 'Клонировать существующий репозиторий'
 Close: Закрыть
 Close Repository: 'Закрыть репозиторий'

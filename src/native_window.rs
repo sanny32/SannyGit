@@ -1,4 +1,8 @@
 //! Native ownership, modality and first presentation for egui viewports.
+#[path = "native_window/placement.rs"]
+mod placement;
+pub(crate) use placement::{restore_placement, save_placement};
+
 use crate::theme::SystemThemeInput;
 use eframe::egui::{self, Context, Id};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};

@@ -135,6 +135,26 @@ fn clone_uses_local_source_preserves_existing_destinations_and_supports_cancel()
     assert!(
         clone_repository(&SYSTEM_GIT, repo.0.to_str().unwrap(), &destination, &cancel).is_err()
     );
+    let empty = repo.0.join("existing empty directory");
+    fs::create_dir(&empty).unwrap();
+    let snapshot =
+        clone_repository(&SYSTEM_GIT, repo.0.to_str().unwrap(), &empty, &cancel).unwrap();
+    assert!(snapshot.changes.is_empty());
+    assert!(empty.join("file").is_file());
+
+    let occupied = repo.0.join("existing nonempty directory");
+    fs::create_dir(&occupied).unwrap();
+    let existing_file = occupied.join("file");
+    fs::write(&existing_file, "keep this file").unwrap();
+    let error = clone_repository(&SYSTEM_GIT, repo.0.to_str().unwrap(), &occupied, &cancel)
+        .err()
+        .expect("cloning into a nonempty directory must fail");
+    assert_eq!(
+        error,
+        "The destination folder is not empty. Choose an empty folder."
+    );
+    assert_eq!(fs::read_to_string(existing_file).unwrap(), "keep this file");
+
     crate::git::signal_cancel(&cancel);
     assert!(clone_repository(
         &SYSTEM_GIT,

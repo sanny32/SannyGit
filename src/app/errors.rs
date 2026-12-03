@@ -125,6 +125,9 @@ impl SannyGitApp {
     pub fn dismiss_error(&mut self) {
         if let Some(error) = self.workspace.error_dialogs.pending.pop_front() {
             self.workspace.error_dialogs.switch_details_open = false;
+            if self.manager.clone_retry_error.as_ref() == Some(&error) {
+                self.manager.clone_retry_error = None;
+            }
             if self.workspace.error.as_ref() == Some(&error) {
                 self.workspace.error = None;
                 self.workspace.error_dialogs.observed.remove("application");

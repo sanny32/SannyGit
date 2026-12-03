@@ -3,6 +3,74 @@ use crate::{git::diagnostics::CommandError, theme::ThemeChoice};
 use eframe::egui::{self, pos2, vec2, Event, FullOutput, Modifiers, PointerButton, RawInput, Rect};
 
 #[test]
+fn clone_error_stays_above_the_wizard_and_can_be_dismissed() {
+    let ctx = egui::Context::default();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.manager.dialog = Some(crate::app::RepositoryDialog::Clone);
+    app.manager.clone_step = 2;
+    let render = |app: &mut SannyGitApp, events| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| super::super::show(ui, app),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    for _ in 0..3 {
+        render(&mut app, vec![]);
+    }
+    app.workspace.error = Some("Clone failed.".into());
+    for _ in 0..3 {
+        render(&mut app, vec![]);
+    }
+    // An area can request to be raised independently of dialog render order.
+    ctx.move_to_top(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("clone.wizard"),
+    ));
+    render(&mut app, vec![]);
+    let output = render(&mut app, vec![]);
+    let text_index = |label| {
+        output
+            .shapes
+            .iter()
+            .position(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == label))
+            .unwrap()
+    };
+    let ok_index = text_index("OK");
+    assert!(text_index("Finish") < ok_index);
+    assert_eq!(
+        ctx.memory(|memory| memory.top_modal_layer()).unwrap().id,
+        egui::Id::unique("application.error")
+    );
+    let egui::Shape::Text(ok) = &output.shapes[ok_index].shape else {
+        unreachable!();
+    };
+    let pos = ok.pos + ok.galley.size() * 0.5;
+    render(&mut app, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        render(
+            &mut app,
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    assert!(app.workspace.error_dialogs.pending.is_empty());
+    assert_eq!(
+        app.manager.dialog,
+        Some(crate::app::RepositoryDialog::Clone)
+    );
+}
+
+#[test]
 fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
     fn text_position(output: &FullOutput, label: &str) -> Option<egui::Pos2> {
         output.shapes.iter().find_map(|shape| match &shape.shape {

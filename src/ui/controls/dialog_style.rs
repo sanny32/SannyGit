@@ -8,6 +8,7 @@ pub struct DialogScaffold<'a> {
     id: &'static str,
     width: f32,
     heading: Option<(&'a str, &'a str, Icon)>,
+    order: egui::Order,
 }
 
 impl<'a> DialogScaffold<'a> {
@@ -16,7 +17,13 @@ impl<'a> DialogScaffold<'a> {
             id,
             width,
             heading: None,
+            order: egui::Order::Foreground,
         }
+    }
+
+    pub fn above_dialogs(mut self) -> Self {
+        self.order = egui::Order::Tooltip;
+        self
     }
 
     pub fn header(mut self, title: &'a str, description: &'a str, icon: Icon) -> Self {
@@ -30,7 +37,7 @@ impl<'a> DialogScaffold<'a> {
         palette: Palette,
         contents: impl FnOnce(&mut Ui) -> T,
     ) -> egui::ModalResponse<T> {
-        modal(ctx, palette, self.id).show(ctx, |ui| {
+        modal_with_order(ctx, palette, self.id, self.order).show(ctx, |ui| {
             ui.set_width(self.width);
             setup(ui);
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -146,6 +153,15 @@ pub fn frame(ctx: &egui::Context, palette: Palette) -> Frame {
 }
 
 pub fn modal(ctx: &egui::Context, palette: Palette, id: &'static str) -> Modal {
+    modal_with_order(ctx, palette, id, egui::Order::Foreground)
+}
+
+fn modal_with_order(
+    ctx: &egui::Context,
+    palette: Palette,
+    id: &'static str,
+    order: egui::Order,
+) -> Modal {
     let id = Id::unique(id);
     let offset_id = id.with("header_offset");
     let drag_origin_id = id.with("header_drag_origin");
@@ -173,7 +189,11 @@ pub fn modal(ctx: &egui::Context, palette: Palette, id: &'static str) -> Modal {
         }
     });
     Modal::new(id)
-        .area(Modal::default_area(id).anchor(egui::Align2::CENTER_CENTER, offset))
+        .area(
+            Modal::default_area(id)
+                .order(order)
+                .anchor(egui::Align2::CENTER_CENTER, offset),
+        )
         .frame(frame(ctx, palette))
         .backdrop_color(egui::Color32::TRANSPARENT)
 }

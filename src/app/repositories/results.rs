@@ -97,12 +97,17 @@ impl SannyGitApp {
             ResultMessage::Open(result) => result.map(|snapshot| {
                 self.finish_open_snapshot(snapshot);
             }),
-            ResultMessage::Cloned { parent, result } => result.map(|snapshot| {
-                if self.remember_clone_parent(&parent) {
-                    self.manager.clone_parent = parent;
+            ResultMessage::Cloned { parent, result } => {
+                if self.manager.dialog == Some(Dialog::Clone) {
+                    self.manager.clone_retry_error = result.as_ref().err().cloned();
                 }
-                self.finish_open_snapshot(snapshot);
-            }),
+                result.map(|snapshot| {
+                    if self.remember_clone_parent(&parent) {
+                        self.manager.clone_parent = parent;
+                    }
+                    self.finish_open_snapshot(snapshot);
+                })
+            }
             ResultMessage::Search(result) => result.map(|result| {
                 self.manager.search_summary = format!(
                     "{} found; {} skipped{}",

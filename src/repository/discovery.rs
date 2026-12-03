@@ -39,6 +39,14 @@ pub(crate) fn hosting_remote(
 }
 
 pub(super) fn new_destination(path: &Path) -> Result<PathBuf, String> {
+    let path = destination_with_existing_parent(path)?;
+    if fs::symlink_metadata(&path).is_ok() {
+        return Err("Choose a destination that does not exist yet.".into());
+    }
+    Ok(path)
+}
+
+fn destination_with_existing_parent(path: &Path) -> Result<PathBuf, String> {
     let absolute = if path.is_absolute() {
         path.to_owned()
     } else {
@@ -46,9 +54,6 @@ pub(super) fn new_destination(path: &Path) -> Result<PathBuf, String> {
             .map_err(|e| e.to_string())?
             .join(path)
     };
-    if fs::symlink_metadata(&absolute).is_ok() {
-        return Err("Choose a destination that does not exist yet.".into());
-    }
     let parent = absolute
         .parent()
         .ok_or("Destination has no parent directory")?;
@@ -256,7 +261,22 @@ pub fn clone_with_options_and_progress(
     on_progress: Option<std::sync::Arc<dyn Fn(super::CloneProgress) + Send + Sync>>,
 ) -> Result<git::Snapshot, String> {
     let source = clone_source(source)?;
-    let path = new_destination(path)?;
+    let path = destination_with_existing_parent(path)?;
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.is_dir() => {
+            return Err("Choose a destination that does not exist yet.".into());
+        }
+        Ok(_) => {
+            let first_entry = fs::read_dir(&path)
+                .and_then(|mut entries| entries.next().transpose())
+                .map_err(|error| error.to_string())?;
+            if first_entry.is_some() {
+                return Err("The destination folder is not empty. Choose an empty folder.".into());
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.to_string()),
+    }
     let mut args = vec![
         "clone",
         "--progress",
