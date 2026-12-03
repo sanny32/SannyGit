@@ -192,7 +192,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Toolbar Log | Opens the Log window on HEAD | **Done:** `open_current_branch_log` on the current local branch (detached HEAD falls back to `open_head_log`) | — | Phase 1 |
 | Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
-| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`) and customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`) | Implement remaining 36 disabled stubs as needed; fix Windows symbol font fallback (see `BACKLOG.md`) | Phase 5 |
+| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | Implement remaining 36 disabled stubs as needed | Phase 5 |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk and line only in diff panel; `Local → Index Editor` stub | Inner-line apply, explicit selection staging, or standalone Index Editor if required | Phase 2 extension |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, subdirectories/unversioned/ignored/staged/rename-source toggles, side-by-side, ignore-whitespace | Add remaining view options or document deliberate omissions | Phase 2 extension |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
@@ -288,6 +288,11 @@ Interactive rebase, reorder, modify, edit, and split stay in phase 6. Non-intera
 - Group rename, delete, and reorder. **Implemented.**
 - Optional external diff and merge tool in Preferences. **Implemented.**
 - SmartGit-aligned menu bar, customizable per-platform keyboard shortcuts, English & Russian localization, Conflict Solver layouts & AI Solver, and AI token usage statistics. **Implemented.**
+- Shortcut glyph fallback uses bundled Noto Sans Symbols 2, with Inter also available as a fallback on macOS and Linux. **Implemented.**
+- Tab and Shift+Tab navigate the Working Tree controls and shared dialogs, skipping disabled controls and controls behind a modal. Focused repository rows can be opened with Enter. **Implemented.**
+- On Windows, each main window shows its own repository name and path in the native title used by Task Manager, the taskbar, and Alt+Tab. **Implemented.**
+- Add and Clone can assign a repository to a group. Clone rejects non-empty destinations and preserves the wizard state when a clone error is dismissed. **Implemented.**
+- External Tools settings align the Command and Arguments fields for both diff and merge tools. **Implemented.**
 
 ### 6. Repository types SmartGit treats as normal Git — **in progress**
 
