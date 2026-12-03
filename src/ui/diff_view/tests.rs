@@ -670,6 +670,7 @@ fn display_options_reduce_row_spacing_and_show_line_endings_in_both_layouts() {
         let compact = frame(DisplayOptions {
             compact: true,
             line_endings: true,
+            ..Default::default()
         });
         let top = |output: &eframe::egui::FullOutput, label: &str| {
             output.shapes.iter().find_map(|shape| match &shape.shape {
@@ -686,6 +687,144 @@ fn display_options_reduce_row_spacing_and_show_line_endings_in_both_layouts() {
                 "{marker} in {side_by_side:?}"
             );
         }
+    }
+}
+
+#[test]
+fn split_diff_routes_selection_to_the_correct_change_section() {
+    use super::*;
+    use crate::{models::DiffPreview, theme::ThemeChoice};
+    use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape};
+
+    let patch = concat!(
+        "Staged changes (HEAD → index)\n",
+        "diff --git a/file b/file\n--- a/file\n+++ b/file\n",
+        "@@ -1 +1,2 @@\n-base\n+indexed\n+index addition\n",
+        "Working tree changes (index → working tree)\n",
+        "diff --git a/file b/file\n--- a/file\n+++ b/file\n",
+        "@@ -1,2 +1 @@\n-indexed\n-index addition\n+edited\n",
+    );
+    for (side_by_side, theme) in [(false, ThemeChoice::Light), (true, ThemeChoice::Dark)] {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.repository_list
+            .repositories
+            .push(crate::models::Repository {
+                name: "test".into(),
+                path: "unused-test-root".into(),
+            });
+        app.repository_list.selected_repository = 0;
+        app.workspace.changes = crate::git::parse_status(b"MM file\0").unwrap();
+        app.workspace.selection.active = 0;
+        app.set_view_current(true);
+        app.settings.preferences.diff_side_by_side = side_by_side;
+        let preview = DiffPreview::new(patch);
+        let row = |text| {
+            preview
+                .lines
+                .iter()
+                .position(|line| line.text == text)
+                .unwrap()
+        };
+        let index_row = row("index addition");
+        let working_row = row("edited");
+        app.show_diff_preview_for_test(preview);
+        let render = |app: &mut SannyGitApp, events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(700.0, 550.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| show(ui, app),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        render(&mut app, vec![]);
+        let output = render(&mut app, vec![]);
+        let position = |label| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.pos + text.galley.size() / 2.0)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{label} in {theme:?}"))
+        };
+        let index = position("index addition");
+        let worktree = position("edited");
+        assert!(position("Index changes").y < index.y);
+        assert!(index.y < position("Working tree changes").y);
+        assert!(position("Working tree changes").y < worktree.y);
+        let click = |app: &mut SannyGitApp, pos| {
+            render(app, vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                render(
+                    app,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+            }
+        };
+        click(&mut app, index);
+        assert_eq!(
+            app.workspace.diff_line_selection,
+            BTreeSet::from([index_row])
+        );
+        assert!(app.diff_edit_blocker(DiffEdit::Unstage).is_none());
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_some());
+        click(&mut app, worktree);
+        assert_eq!(
+            app.workspace.diff_line_selection,
+            BTreeSet::from([working_row])
+        );
+        assert!(app.diff_edit_blocker(DiffEdit::Unstage).is_some());
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_none());
+        assert!(app.diff_edit_blocker(DiffEdit::Discard).is_none());
+
+        let text = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(text) if text.galley.text() == "edited" => Some(text),
+                _ => None,
+            })
+            .unwrap();
+        let cursor = |index| {
+            text.pos
+                + text
+                    .galley
+                    .pos_from_cursor(eframe::egui::text::CCursor::new(index))
+                    .center()
+                    .to_vec2()
+        };
+        let start = cursor(1);
+        let end = cursor(4);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        render(&mut app, vec![Event::PointerMoved(start)]);
+        render(&mut app, vec![button(start, true)]);
+        render(&mut app, vec![Event::PointerMoved(end)]);
+        render(&mut app, vec![button(end, false)]);
+        let fragment = app.workspace.diff_fragment.as_ref().unwrap();
+        assert_eq!(fragment.line, working_row);
+        assert_eq!(fragment.chars, 1..4);
+        assert!(app.workspace.diff_line_selection.is_empty());
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_none());
     }
 }
 

@@ -1,6 +1,7 @@
 mod fragment;
 mod header;
 mod render;
+mod sections;
 
 pub use self::render::{render_preview, render_side_by_side};
 use self::{
@@ -199,23 +200,34 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let display = DisplayOptions {
         compact: app.settings.preferences.diff_compact,
         line_endings: app.settings.preferences.diff_show_line_endings,
+        ..Default::default()
     };
     let clicks = {
         let Some(preview) = app.selected_diff() else {
             return;
         };
-        if side_by_side {
-            render_side_by_side_with(
-                ui,
-                preview,
-                palette,
-                &path,
-                Some(&selection),
-                fragment,
-                display,
-            )
+        let render = if side_by_side {
+            render_side_by_side_with
         } else {
-            render_preview_with(
+            render_preview_with
+        };
+        if preview.section_split.is_some() {
+            ui.scope(|ui| {
+                sections::show(ui, palette, fragment, |ui, section, fragment| {
+                    render(
+                        ui,
+                        preview,
+                        palette,
+                        &path,
+                        Some(&selection),
+                        fragment,
+                        DisplayOptions { section, ..display },
+                    )
+                })
+            })
+            .inner
+        } else {
+            render(
                 ui,
                 preview,
                 palette,
@@ -233,7 +245,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             clicks.fragment.clone()
         };
         let mut selection = selection;
-        apply_diff_clicks(&mut selection, &preview.lines, clicks);
+        apply_diff_clicks(
+            &mut selection,
+            &preview.lines,
+            preview.section_split.as_ref().map(|split| split.line),
+            clicks,
+        );
         if fragment.is_some() {
             selection.clear();
         }
@@ -278,8 +295,18 @@ pub(super) struct LineClick<'a> {
     lines: &'a [DiffLine],
 }
 
-fn apply_diff_clicks(selection: &mut BTreeSet<usize>, lines: &[DiffLine], clicks: DiffClicks) {
+fn apply_diff_clicks(
+    selection: &mut BTreeSet<usize>,
+    lines: &[DiffLine],
+    boundary: Option<usize>,
+    clicks: DiffClicks,
+) {
     for (index, extend) in clicks.lines {
+        if let (Some(boundary), Some(&anchor)) = (boundary, selection.first()) {
+            if (anchor < boundary) != (index < boundary) {
+                selection.clear();
+            }
+        }
         if let (true, Some(&anchor)) = (extend, selection.first()) {
             if let Some(range) = crate::diff_edit::line_range(lines, anchor, index) {
                 *selection = range;

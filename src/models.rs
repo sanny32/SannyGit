@@ -180,9 +180,15 @@ pub struct DiffPreview {
     pub lines: Vec<DiffLine>,
     pub line_endings: Vec<Option<DiffLineEnding>>,
     pub side_by_side: Vec<[Option<usize>; 2]>,
+    pub section_split: Option<DiffSectionSplit>,
     pub added: usize,
     pub removed: usize,
     pub max_columns: usize,
+}
+
+pub struct DiffSectionSplit {
+    pub line: usize,
+    pub paired_row: usize,
 }
 
 impl DiffPreview {
@@ -216,10 +222,17 @@ impl DiffPreview {
             .max()
             .unwrap_or(0);
         let side_by_side = crate::diff::align_sides(&lines);
+        let section_split = crate::diff_edit::index_worktree_boundary(&lines).and_then(|line| {
+            let paired_row = side_by_side
+                .iter()
+                .position(|row| *row == [Some(line); 2])?;
+            Some(DiffSectionSplit { line, paired_row })
+        });
         Self {
             lines,
             line_endings,
             side_by_side,
+            section_split,
             added,
             removed,
             max_columns,

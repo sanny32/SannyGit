@@ -184,6 +184,18 @@ fn is_banner(line: &DiffLine) -> Option<Area> {
     }
 }
 
+pub(crate) fn index_worktree_boundary(lines: &[DiffLine]) -> Option<usize> {
+    if lines.first().and_then(is_banner) != Some(Area::Staged) {
+        return None;
+    }
+    let (index, banner) = lines
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find_map(|(index, line)| is_banner(line).map(|banner| (index, banner)))?;
+    (banner == Area::Worktree).then_some(index)
+}
+
 fn git_patch(
     lines: &[DiffLine],
     selected: &BTreeSet<usize>,

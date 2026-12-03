@@ -7,14 +7,32 @@ use eframe::egui::{
 };
 use egui_extras::syntax_highlighting::{self, CodeTheme};
 use std::collections::BTreeSet;
+use std::ops::Range;
+
+#[derive(Clone, Copy, Default)]
+pub(super) enum Section {
+    #[default]
+    Combined,
+    Index,
+    WorkingTree,
+}
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct DisplayOptions {
     pub compact: bool,
     pub line_endings: bool,
+    pub section: Section,
 }
 
 impl DisplayOptions {
+    fn rows(self, len: usize, boundary: Option<usize>) -> Range<usize> {
+        match (self.section, boundary) {
+            (Section::Index, Some(boundary)) => 1..boundary,
+            (Section::WorkingTree, Some(boundary)) => boundary + 1..len,
+            _ => 0..len,
+        }
+    }
+
     fn row_height(self, ui: &Ui) -> f32 {
         let minimum = if self.compact { 14.0 } else { 18.0 };
         ui.text_style_height(&eframe::egui::TextStyle::Monospace)
@@ -65,14 +83,18 @@ pub(super) fn render_preview_with(
     let height = display.row_height(ui);
     ui.spacing_mut().interact_size.y = height;
     let width = ui.available_width().max(display.code_width(ui, preview));
+    let visible = display.rows(
+        preview.lines.len(),
+        preview.section_split.as_ref().map(|split| split.line),
+    );
     ScrollArea::both()
         .id_salt(("diff_lines", id))
         .auto_shrink([false, false])
-        .show_rows(ui, height, preview.lines.len(), |ui, rows| {
+        .show_rows(ui, height, visible.len(), |ui, rows| {
             ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
             ui.set_min_width(width);
-            for (offset, line) in preview.lines[rows.clone()].iter().enumerate() {
-                let index = rows.start + offset;
+            for index in visible.start + rows.start..visible.start + rows.end {
+                let line = &preview.lines[index];
                 let click = selection.map(|selected| LineClick {
                     index,
                     selected: selected.contains(&index),
@@ -176,7 +198,7 @@ pub(super) fn render_side_by_side_with(
     );
     let mut horizontal = [0.0; 2];
     // Keep both horizontal bars at the bottom, independent of the visible rows.
-    eframe::egui::Panel::bottom(eframe::egui::Id::unique(("diff.side.bars", id)))
+    eframe::egui::Panel::bottom(ui.scope_id().with(("diff.side.bars", id)))
         .exact_size(18.0)
         .frame(Frame::NONE)
         .show(ui, |ui| {
@@ -208,12 +230,16 @@ pub(super) fn render_side_by_side_with(
                 }
             });
         });
-    // One vertical viewport keeps old and new lines aligned.
+    // One vertical viewport keeps old and new lines aligned within each section.
+    let visible = display.rows(
+        preview.side_by_side.len(),
+        preview.section_split.as_ref().map(|split| split.paired_row),
+    );
     ScrollArea::vertical()
         .id_salt(("diff_sides", id))
         .auto_shrink([false, false])
-        .show_rows(ui, height, preview.side_by_side.len(), |ui, rows| {
-            for row in &preview.side_by_side[rows] {
+        .show_rows(ui, height, visible.len(), |ui, rows| {
+            for row in &preview.side_by_side[visible.start + rows.start..visible.start + rows.end] {
                 ui.horizontal(|ui| {
                     for side in 0..2 {
                         if side == 1 {
