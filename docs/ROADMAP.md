@@ -28,7 +28,7 @@ parity). Phase 7 continues only as an explicit project decision.
 | --- | --- | --- | ---: |
 | 1 | Wire Log toolbar, tag merge helpers | **Complete** | 100% |
 | 2 | Diff index editor, changes view, file actions | **Complete** for phase scope; SmartGit diff/view extras remain | 95% |
-| 3 | Commit/journal operations, sequence UI | **Mostly complete** (optional cherry-pick/revert confirm; no rebase **Step**) | 92% |
+| 3 | Commit/journal operations, sequence UI | **Complete** for phase scope | 100% |
 | 4 | Pull, push safety, tracking, worktrees, remotes | **Complete** (including Fetch All, Push To, table-view Manage Remotes) | 100% |
 | 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** | 100% |
 | 6 | Submodule, LFS, notes, bisect, interactive rebase, clean | **In progress** (LFS, Git-Flow, and full Submodule commands + table dialog ship) | 50% |
@@ -122,8 +122,8 @@ Status means the SannyGit command, not a partial visual similarity.
 | Fast-Forward, Squash | Present in the main merge dialog (`merge::Mode`), on `Branch`/`Tools` **Fast-Forward Merge**, and when merging a tag |
 | Rebase HEAD To a commit | Present for a clean branch onto one selected commit (`Branch → Rebase → Rebase HEAD To…`; `Rebase To HEAD…` is a disabled stub) |
 | Rebase Interactive From, modify, split, squash, edit message, edit author | Absent (disabled stubs in `Branch`). Non-interactive rebase disables interactive options, autostash, and update-refs |
-| Continue, Skip, Abort, Step during rebase, cherry-pick, or revert | Partial. Continue, Skip, and Abort on the Changes banner (and Continue/Abort in `Branch`); text conflict solver during those sequences. **Step** is absent |
-| Cherry-Pick, Revert | Present from `Branch`, journal, and history commit menus (no optional confirmation dialog) |
+| Continue, Skip, Abort, Step during rebase, cherry-pick, or revert | Continue, Skip, and Abort on the Changes banner (and Continue/Abort in `Branch`); text conflict solver during those sequences. **Step** advances a merge-backend rebase by one queued commit. |
+| Cherry-Pick, Revert | Present from `Branch`, journal, and history commit menus (optional confirmation under Preferences → General) |
 | Reset, Reset Advanced | Present from `Local`, remote branch, tag, journal commit, and local branch menus |
 | Set Tracked Branch, Stop Tracking | Present on `Branch` and the local branch context menu (also set upstream from push) |
 | Git-Flow: feature, release, hotfix, support | Present. `Branch → Git-Flow` provides SmartGit-style Light and Full naming configuration (including remote and version-tag prefixes), Start/Finish for `feature`, `release`, and `hotfix`, `Integrate Develop`, `Start Support Branch`, optional lightweight version tags, and Conflict Solver integration |
@@ -197,8 +197,8 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, subdirectories/unversioned/ignored/staged/rename-source toggles, side-by-side, ignore-whitespace, compact layout, line-ending markers, and split index/working-tree diff | Unchanged and skip-worktree visibility | Phase 2 extension |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
 | Main Merge dialog | Fast-forward and squash beside create commit and merge to working tree | **Done:** Fast-Forward and Squash Merge in the main picker (`merge::Mode`) | Squash conflicts still use merge flow | Phase 3 |
-| Rebase in progress | Continue, Skip, Abort, Step, conflict solver | **Partial:** Continue, Skip, Abort on the Changes banner (Continue/Abort in `Branch`); `Sequencing::Rebase` enables Conflict Solver like merge | **Step** command; richer rebase UI | Phase 3 |
-| Cherry-pick / Revert | Confirm optional; Continue and Skip; revert merge with parent choice | **Done:** Continue/Skip on banner; merge-commit revert parent dialog; **no** optional confirmation yet | Optional confirmation dialog | Phase 3 |
+| Rebase in progress | Continue, Skip, Abort, Step, conflict solver | **Done:** Continue, Skip, Abort, and Step on the Changes banner (Continue/Abort in `Branch`); `Sequencing::Rebase` enables Conflict Solver like merge | Richer rebase UI | Phase 3 |
+| Cherry-pick / Revert | Confirm optional; Continue and Skip; revert merge with parent choice | **Done:** Continue/Skip on banner, optional confirmation, and merge-commit revert parent dialog | — | Phase 3 |
 | Cherry-pick preflight | Same safety checks as merge | **Done:** `git::preflight_apply_commit` (including untracked collision checks when enabled) | — | Phase 3 |
 | Commit menu parity | Checkout, new branch, compare with HEAD, compare two commits | **Done:** Check Out, New Branch…, Compare with HEAD, comparison commit and two-commit compare | Reveal commit if required for parity | Phase 3 |
 | File history | File log from selection | **Done:** `Query → Log` and Changes context menu open a history window with `git rev-list --follow` | — | Phase 3 |
@@ -220,7 +220,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | --- | --- | --- |
 | 1 | Toolbar Log → history window; tag FF merge; copy tag message | — |
 | 2 | Hunk, line, and fragment editing; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename; edit ignore file | Standalone Index Editor, line-ending conversion, unchanged/assume-unchanged/skip-worktree |
-| 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase continue/skip/abort + solver | Optional cherry-pick/revert confirm; rebase **Step**; reveal commit |
+| 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; optional cherry-pick/revert confirmation; rebase Continue/Skip/Abort/Step + solver | Reveal commit |
 | 4 | Pull merge/rebase; Fetch All; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes | Fetch More; Set Depth; first-class remote Rename |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Toolbar customization; Conflict Solver inner-line/whitespace/find |
 | 6 | LFS; Git-Flow; full Submodule commands + table manager; annotated tags (no forced signing) | Notes; bisect; interactive rebase; clean working tree; run GC; subtree; signed-tag workflow; recursive submodule fetch/pull |
@@ -266,13 +266,13 @@ Remaining SmartGit gaps: standalone Index Editor; line-ending conversion, fix ca
 
 Index Editor stays inside the existing diff panel. A separate three-pane HEAD / Index / working-tree window can wait.
 
-### 3. Operations on commits — **mostly complete**
+### 3. Operations on commits — **complete for phase scope**
 
 SmartGit starts these from the graph, the journal, and the branch menu.
 
 - Context menu on journal commit and local branch: Log, Merge, Rebase, Reset, Reset Advanced, Push / Push To / Push Up To, Copy message, Copy id. **Implemented.** Log from the journal opens branch history on that commit. Push Up To fast-forwards the tracked remote up to that commit.
-- Cherry-pick and revert with merge preflight. **Implemented** (`preflight_apply_commit`); Continue/Skip/Abort on the banner (Continue/Abort in `Branch`); revert merge parent dialog. **Remaining:** optional confirmation dialog.
-- Rebase Continue, Skip, and Abort while a rebase is in progress; conflict solver for rebase. **Implemented.** **Remaining:** **Step** command.
+- Cherry-pick and revert with merge preflight. **Implemented** (`preflight_apply_commit`); Continue/Skip/Abort on the banner (Continue/Abort in `Branch`); revert merge parent dialog. Confirmation for other reverts and cherry-picks can be enabled in Preferences → General → Confirmations.
+- Rebase Continue, Skip, Abort, and Step while a rebase is in progress; conflict solver for rebase. **Implemented.** Step resumes the current rebase and pauses after the next queued commit when more commits remain.
 - Squash merge and fast-forward in the main merge dialog and `Branch`/`Tools` menus. **Implemented.**
 - Compare the selected commit with HEAD, then compare two selected commits. **Implemented** (comparison commit).
 - File history for the selected path. **Implemented** from `Query → Log` and the changes list.
@@ -337,7 +337,7 @@ These ship in this SmartGit build and do not belong on the Working Tree roadmap:
 
 - History search covers loaded commits only, with a 10,000 commit cap.
 - Discard/Remove/Delete reviews at most 2 MiB per file; directories and submodule gitlinks are refused outside an active merge.
-- Cherry-pick, revert, and rebase can be aborted, continued, or skipped from the Changes banner; the text conflict solver applies during merge, cherry-pick, revert, and `Sequencing::Rebase`. There is no rebase **Step** command.
+- Cherry-pick, revert, and rebase can be aborted, continued, or skipped from the Changes banner; the text conflict solver applies during merge, cherry-pick, revert, and `Sequencing::Rebase`. **Step** supports a merge-backend rebase with a queued commit. Rebase sessions started externally with `--apply` can still use Continue, Skip, and Abort.
 - Ordinary push uses `--no-force`; rewriting remote history requires an explicit reviewed `--force-with-lease` push.
 - Tags without a message are always lightweight; annotated tags require a message. Signing follows repository `tag.gpgSign` only.
 - Supported interface languages are English and Russian.

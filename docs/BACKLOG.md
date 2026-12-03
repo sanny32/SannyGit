@@ -35,3 +35,42 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 `src/ui/branches.rs`).
 
 **Status:** Not started
+
+## UI — Journal (history)
+
+### Commit context menu matches SmartGit
+
+**Problem:** The journal paints commits via `src/ui/journal.rs` and opens a
+right-click menu through `commit_menu` (`src/ui/journal/menu.rs`), but its structure
+and coverage differ from SmartGit’s history context menu (screenshot from
+2026-12-03). SmartGit groups **Log** (**⌘L**), **Merge…** / **Cherry-Pick…** /
+**Revert…** / **Rebase…** (**⌘D**), history rewrite (**Modify…**, **Split…**,
+**Squash…** (**⌘J**), **Edit Message…** (**F2**), **Edit Author…**,
+**Rebase Interactive From…**), **Add Branch…** (**F7**) / **Add Tag…** (**⇧F7**),
+**Reset…** (**⌘R**) / **Reset Advanced…** (**⇧⌘R**), **Push Up To…**,
+**Use Message for Commit** (**⇧⌘K**), **Copy Message**, **Copy ID**, with
+shortcuts shown in the menu and items disabled when they do not apply.
+
+SannyGit’s menu mixes comparison helpers (**Compare with HEAD**, **Set as
+Comparison Commit**, …), **Check Out**, **New Branch…**, and **Push** (tracked
+branch only) instead of **Push Up To…**; it omits tag/rewrite/amend commands and
+does not display shortcut text like native menus. Several SmartGit actions are not
+implemented at all (`docs/ROADMAP.md` — interactive rebase, squash/split/modify
+commits, amend message/author).
+
+**Goal:** Align the journal commit context menu with SmartGit’s ordering,
+separators, labels (ellipses on dialogs), enablement rules, and shortcut column
+(`popup_menu` + `shortcuts/catalog.rs` where commands exist). Map **Add Branch…**
+/**Add Tag…** to existing branch/tag flows; **Push Up To…** to `push_up_to`.
+Implement or stub missing rewrite actions consistently with the **Branch** menu
+backlog. Keep comparison actions only if they stay in SmartGit’s equivalent
+(reconcile with parity review). Wire **Use Message for Commit** into the commit
+panel. Cover HEAD vs non-HEAD, merge commits, busy/blocked reads, and abbreviated
+hashes — extend `src/ui/journal/tests/journal_menu.rs`.
+
+**Likely touch points:** `src/ui/journal/menu.rs`, `src/ui/journal.rs` (context
+handler), `src/app/commit_actions.rs`, `src/shortcuts/catalog.rs`,
+`src/ui/controls/popup_menu.rs`, `src/app/menu_actions.rs` (global **Log** **⌘L**),
+`src/ui/push_up_to.rs`, `docs/ROADMAP.md`.
+
+**Status:** Not started

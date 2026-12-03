@@ -273,6 +273,7 @@ pub fn run_with_options(
                                 "-c",
                                 "submodule.recurse=false",
                                 "rebase",
+                                "--merge",
                                 "--no-autostash",
                                 "--no-autosquash",
                                 "--no-rebase-merges",
