@@ -15,6 +15,8 @@ mod frame;
 mod history;
 mod llm_actions;
 mod llm_models;
+#[cfg(windows)]
+pub(crate) mod main_windows;
 mod menu_actions;
 pub mod merge;
 mod operation;
@@ -85,6 +87,8 @@ pub(crate) enum WelcomeAction {
 }
 
 pub struct SannyGitApp {
+    #[cfg(windows)]
+    window_requests: Vec<Option<String>>,
     pub manager: RepositoryManager,
     pub tracking: tracking::Monitor,
     #[cfg(target_os = "macos")]
@@ -259,6 +263,8 @@ impl SannyGitApp {
 
     pub(crate) fn with_theme(theme: ThemeChoice) -> Self {
         let app = Self {
+            #[cfg(windows)]
+            window_requests: Vec::new(),
             manager: RepositoryManager::default(),
             tracking: tracking::Monitor::default(),
             #[cfg(target_os = "macos")]

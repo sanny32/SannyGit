@@ -15,19 +15,78 @@ pub fn main_window_title(repository: Option<&Repository>) -> String {
     let app = format!("{APP_NAME} {APP_VERSION}");
     match repository {
         Some(repository) => format!("{} - [{}] - {}", repository.name, repository.path, app),
-        None => app,
+        None => {
+            #[cfg(target_os = "windows")]
+            {
+                format!("{app} [{}]", std::process::id())
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                app
+            }
+        }
     }
 }
 
-pub fn sync_main_window_title(ctx: &egui::Context, repository: Option<&Repository>) {
-    let title = main_window_title(repository);
-    let id = egui::Id::unique("sannygit.main_window_title");
+pub fn initial_main_window_title() -> String {
+    main_window_title_for_path(std::env::var_os("SANNYGIT_OPEN_REPOSITORY").as_deref())
+}
+
+#[cfg(windows)]
+pub fn empty_window_title(number: u64) -> String {
+    format!("{APP_NAME} {APP_VERSION} [{number}]")
+}
+
+pub fn main_window_title_for_path(path: Option<&std::ffi::OsStr>) -> String {
+    let repository = path.map(|path| {
+        let path = std::path::PathBuf::from(path);
+        Repository {
+            name: path
+                .file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy()
+                .into_owned(),
+            path: path.to_string_lossy().into_owned(),
+        }
+    });
+    main_window_title(repository.as_ref())
+}
+
+pub fn sync_main_window_title(
+    ctx: &egui::Context,
+    repository: Option<&Repository>,
+) -> std::io::Result<()> {
+    let viewport = ctx.viewport_id();
+    let title = repository.map_or_else(
+        || {
+            ctx.data(|data| data.get_temp::<String>(empty_title_id(viewport)))
+                .unwrap_or_else(|| main_window_title(None))
+        },
+        |repository| main_window_title(Some(repository)),
+    );
+    let id = egui::Id::unique(("sannygit.main_window_title", viewport));
     let previous: Option<String> = ctx.data(|data| data.get_temp(id));
     if previous.as_deref() == Some(title.as_str()) {
-        return;
+        return Ok(());
     }
+    #[cfg(target_os = "windows")]
+    crate::native_window::set_root_title(ctx, &title)?;
     ctx.data_mut(|data| data.insert_temp(id, title.clone()));
     ctx.send_viewport_cmd(ViewportCommand::Title(title));
+    Ok(())
+}
+
+pub fn empty_title_id(viewport: egui::ViewportId) -> egui::Id {
+    egui::Id::unique(("sannygit.empty_window_title", viewport))
+}
+
+pub fn dialog_viewport(ctx: &egui::Context, name: &str) -> egui::ViewportId {
+    let owner = ctx.viewport_id();
+    if owner == egui::ViewportId::ROOT {
+        egui::ViewportId::from_hash_of(name)
+    } else {
+        egui::ViewportId::from_hash_of((name, owner))
+    }
 }
 
 #[cfg(test)]
@@ -48,6 +107,12 @@ mod tests {
 
     #[test]
     fn main_window_title_without_repository() {
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            main_window_title(None),
+            format!("{APP_NAME} {APP_VERSION} [{}]", std::process::id())
+        );
+        #[cfg(not(target_os = "windows"))]
         assert_eq!(main_window_title(None), format!("{APP_NAME} {APP_VERSION}"));
     }
 }

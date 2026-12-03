@@ -22,7 +22,7 @@ use crate::{
     theme::Palette,
 };
 use eframe::egui::{
-    self, CentralPanel, Frame, Id, Key, Margin, Modifiers, Panel, Ui, ViewportCommand, ViewportId,
+    self, CentralPanel, Frame, Id, Key, Margin, Modifiers, Panel, Ui, ViewportCommand,
 };
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
@@ -78,7 +78,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         builder = builder.with_position(position);
     }
     ctx.show_viewport_immediate(
-        ViewportId::from_hash_of("sannygit.conflict_solver"),
+        crate::branding::dialog_viewport(ctx, "sannygit.conflict_solver"),
         builder,
         |ui, _| {
             let palette = app.palette();

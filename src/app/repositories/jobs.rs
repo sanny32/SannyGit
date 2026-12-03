@@ -29,6 +29,18 @@ impl SannyGitApp {
     }
 
     pub fn run_repository_job(&mut self, job: Job) {
+        #[cfg(windows)]
+        match job {
+            Job::NewWindow => {
+                self.window_requests.push(None);
+                return;
+            }
+            Job::NewRepositoryWindow(path) => {
+                self.window_requests.push(Some(path));
+                return;
+            }
+            _ => {}
+        }
         if self.view_job_during_generation(&job) {
             self.start_view_job(job);
             return;

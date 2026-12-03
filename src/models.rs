@@ -35,6 +35,7 @@ impl ChangeKind {
     }
 }
 
+#[derive(Clone)]
 pub struct Repository {
     pub name: String,
     pub path: String,

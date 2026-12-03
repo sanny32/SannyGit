@@ -57,40 +57,6 @@ as **Windows / macOS** when the primary modifier differs (**Ctrl** ↔ **⌘**,
 | Blame / Investigate | **Ctrl+Shift+L** / **Ctrl+Shift+Alt+L** | **⌥⌘L** / **⌥⇧⌘L** |
 | Create pull request | _(no default)_ | **⌃⌥U** |
 
-## UI — Multi-window (Windows shell)
-
-### Distinct window titles in Task Manager when several main windows are open
-
-**Problem:** With two repository windows (e.g. **Open In New Window** via
-`src/repository/desktop.rs`, `SANNYGIT_SECONDARY_WINDOW`), Windows Task Manager
-lists both under the executable **FileDescription** (“SannyGit desktop Git client”
-from `build.rs`) but only one child row shows the SmartGit-style caption
-`{name} - [{path}] - SannyGit {version}`; the other stays the generic description
-string (screenshot 2026-12-02). That makes it hard to tell which window is which
-in Task Manager, Alt+Tab, and the taskbar when multiple instances run.
-
-**Goal:** Every main viewport keeps a unique, repository-aware **Title** on the
-native HWND from first paint through repo open/switch/close:
-
-- Secondary processes get `main_window_title` / `sync_main_window_title` as soon
-  as `SANNYGIT_OPEN_REPOSITORY` or the selected repo is known, not only after long
-  idle frames.
-- No window remains on the PE **FileDescription** as its visible caption.
-- Titles stay in sync when switching repositories in that window; empty-state
-  windows use a distinguishable title (e.g. `SannyGit {version}` plus window
-  index or “no repository”) so two empty windows are not identical in the shell.
-- Verify on Windows 10/11 Task Manager (expanded app group), taskbar hover, and
-  Alt+Tab.
-
-**Likely touch points:** `src/branding.rs` (`main_window_title`,
-`sync_main_window_title`), `src/main.rs` (initial `with_title`,
-`SANNYGIT_SECONDARY_WINDOW`), `src/app/frame.rs`, `src/repository/desktop.rs`
-(`spawn_window`, `SANNYGIT_OPEN_REPOSITORY`), `src/native_window.rs` (Windows
-`SetWindowText` / first presentation if egui title lags), `build.rs`
-(`FileDescription` only affects fallback, not per-window identity).
-
-**Status:** Not started
-
 ## Accessibility — keyboard navigation
 
 ### Tab order between controls (Shift+Tab reverse)

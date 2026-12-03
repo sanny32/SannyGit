@@ -47,7 +47,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         None => builder,
     };
     ctx.show_viewport_immediate(
-        egui::ViewportId::from_hash_of("sannygit.about"),
+        crate::branding::dialog_viewport(ctx, "sannygit.about"),
         builder,
         |ui, class| {
             if ui.input(|input| input.viewport().close_requested()) {

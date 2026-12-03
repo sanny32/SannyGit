@@ -62,6 +62,49 @@ impl Drop for TestWindow {
 }
 
 #[test]
+fn root_caption_tracks_repository_switch_and_close_before_presentation() {
+    let first = TestWindow::new("SannyGit desktop Git client");
+    let second = TestWindow::new("SannyGit desktop Git client");
+    let context = Context::default();
+    context.data_mut(|data| data.insert_temp(owner_key(), first.0 as isize));
+    let other_context = Context::default();
+    other_context.data_mut(|data| data.insert_temp(owner_key(), second.0 as isize));
+    let caption = |window: Hwnd| {
+        let mut buffer = vec![0_u16; 1024];
+        // SAFETY: test windows are live on this thread; buffer is writable.
+        let length = unsafe { GetWindowTextW(window, buffer.as_mut_ptr(), buffer.len() as i32) };
+        String::from_utf16_lossy(&buffer[..length as usize])
+    };
+    let other = crate::models::Repository {
+        name: "other".into(),
+        path: "C:/other".into(),
+    };
+    crate::branding::sync_main_window_title(&other_context, Some(&other)).unwrap();
+    for repository in [
+        Some(crate::models::Repository {
+            name: "Проект".into(),
+            path: "C:/Проект".into(),
+        }),
+        Some(crate::models::Repository {
+            name: "next".into(),
+            path: "D:/next".into(),
+        }),
+        None,
+    ] {
+        crate::branding::sync_main_window_title(&context, repository.as_ref()).unwrap();
+        assert_eq!(
+            caption(first.0),
+            crate::branding::main_window_title(repository.as_ref())
+        );
+        assert_eq!(
+            caption(second.0),
+            crate::branding::main_window_title(Some(&other))
+        );
+        assert_ne!(caption(first.0), caption(second.0));
+    }
+}
+
+#[test]
 fn logged_focus_gap_is_repaired_only_for_the_active_visible_root() {
     // Regression snapshot from the failed 2026-11-26 launch: activation
     // completed, but Win32 and winit never acquired keyboard focus.

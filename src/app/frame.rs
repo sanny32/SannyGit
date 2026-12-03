@@ -9,17 +9,26 @@ impl eframe::App for SannyGitApp {
     }
 
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
+        self.window_ui(ui);
+    }
+
+    fn on_exit(
+        &mut self,
+        #[cfg(any(target_os = "linux", target_os = "windows"))] _gl: Option<&eframe::glow::Context>,
+    ) {
+        #[cfg(target_os = "linux")]
+        crate::native_window::shutdown();
+        self.stop_window();
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.save_window(storage);
+    }
+}
+
+impl SannyGitApp {
+    pub(super) fn window_ui(&mut self, ui: &mut eframe::egui::Ui) {
         crate::i18n::activate(self.settings.preferences.language);
-        #[cfg(target_os = "windows")]
-        if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
-            self.workspace.error = Some(error.to_string());
-        }
-        crate::branding::sync_main_window_title(
-            ui.ctx(),
-            self.repository_list
-                .repositories
-                .get(self.repository_list.selected_repository),
-        );
         self.settings.llm_models.update();
         if self.settings.preferences.follow_system_theme {
             self.settings.theme = ThemeChoice::from_system(ui.ctx(), self.settings.theme);
@@ -132,6 +141,20 @@ impl eframe::App for SannyGitApp {
                 menu.update_checked(|action| self.menu_action_checked(action, ui.ctx()));
             }
         }
+        let repository = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository);
+        // Keep the launch-path caption while the initial repository is loading.
+        if repository.is_some() || !self.busy() {
+            if let Err(error) = crate::branding::sync_main_window_title(ui.ctx(), repository) {
+                self.workspace.error = Some(error.to_string());
+            }
+        }
+        #[cfg(target_os = "windows")]
+        if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
+            self.workspace.error = Some(error.to_string());
+        }
         if self.busy()
             || self.tasks.external_reader.is_some()
             || self.branches.worker.is_some()
@@ -147,12 +170,7 @@ impl eframe::App for SannyGitApp {
         }
     }
 
-    fn on_exit(
-        &mut self,
-        #[cfg(any(target_os = "linux", target_os = "windows"))] _gl: Option<&eframe::glow::Context>,
-    ) {
-        #[cfg(target_os = "linux")]
-        crate::native_window::shutdown();
+    pub(super) fn stop_window(&mut self) {
         self.close_tag_log();
         if let Some(cancel) = &self.workspace.commit.generation_cancel {
             cancel.store(true, Ordering::Relaxed);
@@ -172,7 +190,7 @@ impl eframe::App for SannyGitApp {
         }
     }
 
-    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+    pub(super) fn save_window(&mut self, storage: &mut dyn eframe::Storage) {
         #[cfg(target_os = "windows")]
         if let Some(ctx) = &self.tasks.index_repaint {
             crate::native_window::save_placement(ctx, storage);

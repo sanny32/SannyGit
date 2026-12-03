@@ -69,7 +69,7 @@ fn main() -> eframe::Result<()> {
         .map_err(|error| eframe::Error::AppCreation(Box::new(error)))?;
     let window_size = DEFAULT_WINDOW_SIZE;
     let viewport = theme::native_viewport()
-        .with_title(branding::main_window_title(None))
+        .with_title(branding::initial_main_window_title())
         .with_app_id("io.github.sanny32.SannyGit")
         .with_icon(std::sync::Arc::new(icon))
         .with_decorations(true)
@@ -113,11 +113,25 @@ fn main() -> eframe::Result<()> {
             native_window::remember_owner(creation_context)?;
             #[allow(unused_mut)]
             let mut app = SannyGitApp::new(creation_context);
+            let repository = app
+                .repository_list
+                .repositories
+                .get(app.repository_list.selected_repository);
+            if repository.is_some() || !app.busy() {
+                if let Err(error) =
+                    branding::sync_main_window_title(&creation_context.egui_ctx, repository)
+                {
+                    app.workspace.error = Some(error.to_string());
+                }
+            }
             #[cfg(target_os = "windows")]
             match native_window::prepare_root_presentation(&creation_context.egui_ctx) {
                 Ok(()) => native_window::restore_placement(creation_context),
                 Err(error) => app.workspace.error = Some(error.to_string()),
             }
+            #[cfg(windows)]
+            return Ok(Box::new(app::main_windows::MainWindows::new(app)));
+            #[cfg(not(windows))]
             Ok(Box::new(app))
         }),
     );

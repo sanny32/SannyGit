@@ -47,7 +47,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         settings_viewport(
             ctx,
             app,
-            ViewportId::from_hash_of("sannygit.repository.llm.settings"),
+            crate::branding::dialog_viewport(ctx, "sannygit.repository.llm.settings"),
             &title,
             true,
         );
@@ -57,7 +57,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     settings_viewport(
         ctx,
         app,
-        ViewportId::from_hash_of("sannygit.preferences"),
+        crate::branding::dialog_viewport(ctx, "sannygit.preferences"),
         &title,
         false,
     );

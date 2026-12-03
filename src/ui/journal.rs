@@ -28,13 +28,13 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     rows(ui, app, false);
 }
 
-fn history_viewport() -> ViewportId {
-    ViewportId::from_hash_of("sannygit.history")
+fn history_viewport(ctx: &egui::Context) -> ViewportId {
+    crate::branding::dialog_viewport(ctx, "sannygit.history")
 }
 
 pub(crate) fn focus_history(ctx: &egui::Context) {
     if !ctx.embed_viewports() {
-        ctx.send_viewport_cmd_to(history_viewport(), ViewportCommand::Focus);
+        ctx.send_viewport_cmd_to(history_viewport(ctx), ViewportCommand::Focus);
     }
 }
 

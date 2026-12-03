@@ -47,6 +47,7 @@ extern "system" {
     ) -> i32;
     fn GetWindowThreadProcessId(window: Hwnd, process: *mut u32) -> u32;
     fn GetWindowTextW(window: Hwnd, text: *mut u16, count: i32) -> i32;
+    fn SetWindowTextW(window: Hwnd, text: *const u16) -> i32;
     fn EnableWindow(window: Hwnd, enabled: i32) -> i32;
     fn IsWindowEnabled(window: Hwnd) -> i32;
     fn IsWindowVisible(window: Hwnd) -> i32;
@@ -116,6 +117,14 @@ fn owner_key() -> Id {
 
 fn disabled_owner_key() -> Id {
     Id::unique("sannygit.modal_disabled_owner")
+}
+
+fn disabled_owner_key_for(viewport: egui::ViewportId) -> Id {
+    if viewport == egui::ViewportId::ROOT {
+        disabled_owner_key()
+    } else {
+        Id::unique(("sannygit.modal_disabled_owner", viewport))
+    }
 }
 
 fn presentation_key(context: &Context) -> Id {
@@ -317,6 +326,36 @@ pub fn prepare_root_presentation(context: &Context) -> io::Result<()> {
     begin_first_presentation(context, owner as Hwnd)
 }
 
+/// Apply the caption before first presentation, without waiting for winit's
+/// next viewport command pass. Never target a preferences or other child HWND.
+pub fn set_root_title(context: &Context, title: &str) -> io::Result<()> {
+    let Some(owner) = viewport_owner(context, context.viewport_id()) else {
+        // Headless egui contexts do not have a native window.
+        return Ok(());
+    };
+    let title: Vec<u16> = title.replace('\0', "").encode_utf16().chain([0]).collect();
+    // SAFETY: remember_owner retains the live root HWND on this UI thread;
+    // title is a terminated UTF-16 string valid for this synchronous call.
+    if unsafe { SetWindowTextW(owner as Hwnd, title.as_ptr()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+fn viewport_owner(context: &Context, id: egui::ViewportId) -> Option<isize> {
+    if let Some(window) = eframe::viewport_winit_window(context, id) {
+        if let Ok(handle) = window.window_handle() {
+            if let RawWindowHandle::Win32(handle) = handle.as_raw() {
+                return Some(handle.hwnd.get());
+            }
+        }
+    }
+    if id == egui::ViewportId::ROOT {
+        return context.data(|data| data.get_temp::<isize>(owner_key()));
+    }
+    None
+}
+
 pub fn cancel_first_presentation(context: &Context) {
     let key = presentation_key(context);
     // The caller is destroying the viewport, including its native cloak.
@@ -324,6 +363,11 @@ pub fn cancel_first_presentation(context: &Context) {
 }
 
 fn find_owned_thread_window(context: &Context, title: &str) -> io::Result<Hwnd> {
+    if context.viewport_id() != egui::ViewportId::ROOT {
+        if let Some(window) = viewport_owner(context, context.viewport_id()) {
+            return Ok(window as Hwnd);
+        }
+    }
     let owner = context
         .data(|data| data.get_temp::<isize>(owner_key()))
         .ok_or_else(|| io::Error::other("Main window handle is unavailable"))?;
@@ -352,15 +396,15 @@ fn find_owned_thread_window(context: &Context, title: &str) -> io::Result<Hwnd> 
 
 pub fn begin_modal(context: &Context, title: &str) -> io::Result<()> {
     let window = find_owned_thread_window(context, title)?;
-    let owner = context
-        .data(|data| data.get_temp::<isize>(owner_key()))
+    let owner = viewport_owner(context, context.parent_viewport_id())
         .ok_or_else(|| io::Error::other("Main window handle is unavailable"))?;
     set_owner(window, owner as Hwnd)?;
     // SAFETY: the root HWND is live on this thread. Remember only a window we
     // actually disable, so closing cannot enable a previously disabled owner.
     unsafe {
         if IsWindowEnabled(owner as Hwnd) != 0 {
-            context.data_mut(|data| data.insert_temp(disabled_owner_key(), owner));
+            let id = context.viewport_id();
+            context.data_mut(|data| data.insert_temp(disabled_owner_key_for(id), owner));
             EnableWindow(owner as Hwnd, 0);
         }
     }
@@ -368,7 +412,8 @@ pub fn begin_modal(context: &Context, title: &str) -> io::Result<()> {
 }
 
 pub fn end_modal(context: &Context) {
-    let owner = context.data_mut(|data| data.remove_temp::<isize>(disabled_owner_key()));
+    let id = context.viewport_id();
+    let owner = context.data_mut(|data| data.remove_temp::<isize>(disabled_owner_key_for(id)));
     if let Some(owner) = owner {
         // SAFETY: the owner lives for the application's UI lifetime. Re-enable
         // it before closing the dialog so Windows can return activation to it.

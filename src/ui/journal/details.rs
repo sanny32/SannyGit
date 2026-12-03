@@ -134,7 +134,7 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
             builder = builder.with_position(position);
         }
     }
-    ctx.show_viewport_immediate(history_viewport(), builder, |ui, _class| {
+    ctx.show_viewport_immediate(history_viewport(&ctx), builder, |ui, _class| {
         if ui.input(|input| input.viewport().close_requested()) {
             // The backend clears this viewport after the callback. Paint the
             // theme color, but leave the window up so the owner is not uncovered
