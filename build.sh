@@ -128,7 +128,7 @@ ensure_linux_dependencies() {
             ;;
         *)
             echo "Error: automatic dependency installation is unavailable for ${ID:-this distribution}." >&2
-            echo 'Install a C/C++ toolchain, Python 3.9+, Git, curl, pkg-config and OpenSSL 3, DBus, Wayland, X11/XCB, xkbcommon and OpenGL development libraries.' >&2
+            echo 'Install a C/C++ toolchain, Python 3.7+, Git, curl, pkg-config and OpenSSL 3, DBus, Wayland, X11/XCB, xkbcommon and OpenGL development libraries.' >&2
             exit 1
             ;;
     esac
@@ -160,12 +160,12 @@ case "$(uname -s)" in
 esac
 
 PYTHON_BIN=python3
-if ! "$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)'; then
+if ! "$PYTHON_BIN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)'; then
     if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1; then
         brew install python
         PYTHON_BIN="$(brew --prefix python)/bin/python3"
     else
-        echo 'Error: Python 3.9+ is required; update Python and run this script again.' >&2
+        echo 'Error: Python 3.7+ is required; update Python and run this script again.' >&2
         exit 1
     fi
 fi
@@ -215,10 +215,13 @@ if [ "$debug_build" -eq 0 ]; then
 fi
 binary="$(cd "$PROJECT_DIR" && cargo build ${cargo_profile_options[@]+"${cargo_profile_options[@]}"} --message-format=json-render-diagnostics | "$PYTHON_BIN" -c '
 import json, sys
-executables = [message["executable"] for line in sys.stdin
-               if (message := json.loads(line)).get("reason") == "compiler-artifact"
-               and message.get("target", {}).get("name") == "sannygit"
-               and message.get("executable")]
+executables = []
+for line in sys.stdin:
+    message = json.loads(line)
+    if (message.get("reason") == "compiler-artifact"
+            and message.get("target", {}).get("name") == "sannygit"
+            and message.get("executable")):
+        executables.append(message["executable"])
 if not executables:
     sys.exit("Cargo did not report the SannyGit executable.")
 print(executables[-1])
