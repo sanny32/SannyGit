@@ -303,16 +303,33 @@ fn successful_git_exit_with_incomplete_cleanup_is_reported_as_partial_save() {
         repo.write("file", "modified\n");
         repo.write("new", "new\n");
         let preview = preview_save(&SYSTEM_GIT, &repo.0, true).unwrap();
-        let wrapper = repo.0.join(".git/literal-git");
+        // Git used to exit 0 while leaving untracked files when literal pathspecs
+        // made `git clean :/` a no-op. Newer Git fails that clean after the stash
+        // entry is stored, so `save` reports a different error. Replay the
+        // successful-but-incomplete outcome instead of depending on that version.
+        let wrapper = repo.0.join(".git/partial-stash");
         std::fs::write(
             &wrapper,
-            "#!/bin/sh\nGIT_LITERAL_PATHSPECS=1 exec git \"$@\"\n",
+            "#!/bin/sh\n\
+             is_push=0\n\
+             seen_stash=0\n\
+             for arg in \"$@\"; do\n\
+                 if [ \"$seen_stash\" = 1 ] && [ \"$arg\" = push ]; then is_push=1; break; fi\n\
+                 if [ \"$arg\" = stash ]; then seen_stash=1; fi\n\
+             done\n\
+             git \"$@\"\n\
+             status=$?\n\
+             if [ \"$is_push\" = 1 ] && [ \"$status\" = 0 ]; then printf '%s\\n' new > new; fi\n\
+             exit \"$status\"\n",
         )
         .unwrap();
         std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
         let git = &GitContext::new(wrapper.to_string_lossy().into_owned());
         let error = save(git, &repo.0, "Partial cleanup", &preview).unwrap_err();
-        assert!(error.contains("Stash saved") && error.contains("changes remain"));
+        assert!(
+            error.contains("Stash saved") && error.contains("changes remain"),
+            "{error}"
+        );
         assert_eq!(list(git, &repo.0).unwrap().len(), 1);
         assert_eq!(std::fs::read(repo.0.join("new")).unwrap(), b"new\n");
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"base\n");

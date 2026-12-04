@@ -74,3 +74,97 @@ releases (reproduces locally with exit 129 and usage text).
 changes.
 
 **Status:** Not started
+
+### Worktree operations fail on Linux (`git worktree` exit 129)
+
+**Problem:** On Linux, after opening a repository (screenshot 2026-12-04:
+`SannyGit` at `/home/user-32/Work/open-source/SannyGit`, **main** / **origin**),
+a modal reports **Git worktree failed** with exit code **129** and the generic
+worktree hint from `src/git/process.rs`. **Git details** are hidden
+(`[Operation output hidden…]`), so the exact subcommand is unclear in the UI.
+
+Likely sources (all use `git worktree` via `src/repository/worktrees.rs`):
+
+- Background **worktree availability** polled from `update_worktree_availability`
+  (`src/app/repositories/availability.rs`) — `worktree_availability` calls
+  `worktree list --porcelain -z` and `worktree prune --dry-run --verbose
+  --expire=now`; failures set `workspace.error` and block the session with the
+  same dialog as user-initiated jobs.
+- Explicit **Repository → Add / Remove / Prune worktree** jobs (`Job::AddWorktree`,
+  `ListWorktrees`, etc.) and branch load (`mark_other_worktrees` after
+  `worktree list`).
+
+Exit **129** usually means Git rejected the argv (usage error); distro Git
+versions on Linux may differ from Windows CI/dev machines.
+
+**Goal:**
+
+- Reproduce on Linux with logging enabled; capture which argv fails and fix
+  compatibility (fallback when `-z` / `--expire=now` / `--verbose` are unsupported,
+  or guard by `git --version`).
+- Do not surface a blocking **Attention required** dialog for best-effort
+  background worktree probes; degrade menu enablement and log instead.
+- Show safe stderr in **Git details** for worktree failures when output is not
+  sensitive (or a one-line “failed: worktree list” without hook noise).
+- Add regression tests in `src/repository/tests.rs` / worktree parse tests with
+  recorded porcelain samples.
+
+**Likely touch points:** `src/repository/worktrees.rs`, `src/app/repositories/availability.rs`,
+`src/app/repositories/job_runner.rs`, `src/git/process.rs`, `src/git/diagnostics.rs`,
+`src/ui/error_dialog.rs`, `src/branches.rs` (`mark_other_worktrees`),
+`src/ui/repository_dialogs.rs`.
+
+**Status:** Not started
+
+## UI — Linux (platform)
+
+### Base UI font too small on Linux
+
+**Problem:** On Linux the main UI uses a fixed **12 px** body size from
+`theme::ui_font_size()` (same hard-coded value as Windows; only macOS reads the
+system font size). Menu bar, toolbar, panel headers, status bar, and dialogs
+(e.g. **Add existing or create new repository** on first launch) look
+noticeably smaller than typical GTK/Qt desktop apps at common DPI/scaling
+(screenshot 2026-12-04). There is no preference to scale UI text; everything
+inherits `TextStyle::Body` from that constant in `ThemeChoice::configure_style`.
+
+**Goal:** Match readable Linux desktop defaults:
+
+- Derive default body size from toolkit/display (e.g. `winit`/scale factor,
+  `GDK_SCALE`, or documented baseline **13–14 px** at 1×) without breaking
+  Windows/macOS.
+- Optionally respect system “text scaling” / accessibility where available.
+- Re-check dense layouts (toolbar, changes list, commit panel) after bumping
+  base size; adjust only if clipping appears.
+
+**Likely touch points:** `src/theme.rs` (`ui_font_size`, `configure_style`,
+`CONTROL_HEIGHT`), `src/main.rs` (DPI / viewport), `src/preferences.rs` if a
+user-facing scale factor is added later; visual pass on Wayland and X11.
+
+**Status:** Not started
+
+### Font rendering quality poor on Linux (Glow / FreeType)
+
+**Problem:** UI text on Linux looks thin, blurry, or poorly hinted compared to
+Windows and macOS (screenshot 2026-12-04 — welcome state, same build). Linux
+uses **Glow** (`eframe::Renderer::Glow` in `src/main.rs`) with bundled
+**Source Sans 3** and global `Visuals::text_options` (`font_hinting = true`,
+`subpixel_binning = false` in `theme.rs`). Hinting is tuned for “smooth” small
+text on Source Sans; Inter subpixel tweaks apply only when Inter is primary
+(Windows). No Linux-specific font or raster settings.
+
+**Goal:** Improve legibility on common distros (X11 + Wayland, fractional scaling):
+
+- Tune `FontData::tweak` (hinting, gamma, subpixel) for Linux or select a UI
+  font that rasterizes better with Glow/FreeType.
+- Revisit `subpixel_binning` / `font_hinting` per platform; validate RGB
+  subpixel where safe vs grayscale on Wayland.
+- Compare with a Wgpu path if ROADMAP allows, without regressing Windows.
+- Screenshot or kittest baseline on Linux CI / manual matrix.
+
+**Likely touch points:** `src/theme.rs` (`install_fonts`, `font_definitions`,
+`configure_style` text options), `src/main.rs` renderer choice,
+`assets/fonts/`, `native_window_linux.rs` (scale/DPI); egui/epaint docs for
+FreeType on Linux.
+
+**Status:** Not started
