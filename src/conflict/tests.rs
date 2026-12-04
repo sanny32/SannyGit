@@ -60,6 +60,7 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
     crate::theme::install_fonts(&ctx);
     egui_extras::install_image_loaders(&ctx);
     theme.apply(&ctx);
+    crate::theme::typography::apply(&ctx, Some(14));
     let mut app = crate::app::SannyGitApp::with_theme(theme);
     app.dialogs.conflict_dialog = Some(dialog);
     let frame = |app: &mut crate::app::SannyGitApp, events| {
@@ -75,13 +76,24 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
         output
     };
     frame(&mut app, Vec::new());
-    let click_take = |app: &mut crate::app::SannyGitApp, caption| {
+    let click_take = |app: &mut crate::app::SannyGitApp, full, compact| {
         let output = frame(app, Vec::new());
+        let toolbar_clip = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(text) if text.galley.job.text == "Save" => Some(shape.clip_rect),
+                _ => None,
+            })
+            .expect("missing solver toolbar");
         let pos = output
             .shapes
             .iter()
             .find_map(|shape| match &shape.shape {
-                Shape::Text(text) if text.galley.job.text == caption => {
+                Shape::Text(text)
+                    if shape.clip_rect == toolbar_clip
+                        && (text.galley.job.text == full || text.galley.job.text == compact) =>
+                {
                     Some(text.galley.rect.translate(text.pos.to_vec2()).center())
                 }
                 _ => None,
@@ -101,13 +113,13 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
         }
     };
     let choices = [
-        ("Take Left", "ours\n"),
-        ("Take Right", "theirs\n"),
-        ("Take Left, Right", "ours\ntheirs\n"),
-        ("Take Right, Left", "theirs\nours\n"),
+        ("Take Left", "Left", "ours\n"),
+        ("Take Right", "Right", "theirs\n"),
+        ("Take Left, Right", "L → R", "ours\ntheirs\n"),
+        ("Take Right, Left", "R → L", "theirs\nours\n"),
     ];
-    for (caption, replacement) in choices {
-        click_take(&mut app, caption);
+    for (caption, compact, replacement) in choices {
+        click_take(&mut app, caption, compact);
         let dialog = app.dialogs.conflict_dialog.as_mut().unwrap();
         assert_eq!(
             dialog.comparison.as_ref().unwrap().result,
@@ -133,8 +145,8 @@ fn recovers_conflict_location_when_working_copy_markers_were_removed() {
         .count()
         + 1;
     dialog.manual_edit_start = Some(caret);
-    for (caption, replacement) in choices {
-        click_take(&mut app, caption);
+    for (caption, compact, replacement) in choices {
+        click_take(&mut app, caption, compact);
         let dialog = app.dialogs.conflict_dialog.as_mut().unwrap();
         assert_eq!(
             dialog.draft.as_deref(),
@@ -363,6 +375,7 @@ fn solver_controls_fit_in_both_themes() {
             install_fonts(&ctx);
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
+            crate::theme::typography::apply(&ctx, Some(14));
             let mut app = crate::app::SannyGitApp::with_theme(theme);
             let mut dialog = Dialog::new(repo.0.clone(), "file".into(), Action::Edit);
             dialog.set_review(Arc::clone(&review));
@@ -442,7 +455,15 @@ fn solver_controls_fit_in_both_themes() {
             );
             assert!(caret.x > size.x - 65.0, "coordinates at {caret:?}");
             let save = position("Save", None, false);
-            let compact = size.x < 1000.0;
+            let compact = output.shapes.iter().any(|shape| {
+                shape.clip_rect == toolbar_clip
+                    && matches!(&shape.shape, Shape::Text(text) if text.galley.job.text == "Base")
+            });
+            if size.x < 1000.0 {
+                assert!(compact);
+            } else if size.x >= 1536.0 {
+                assert!(!compact);
+            }
             let change_prev = if compact { "Prev." } else { "Prev. Change" };
             let change_next = if compact { "Next" } else { "Next Change" };
             let take_left = if compact { "Left" } else { "Take Left" };

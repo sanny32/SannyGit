@@ -10,7 +10,7 @@ const STEPS_INNER_WIDTH: f32 = 114.0;
 const PAGE_WIDTH: f32 = 510.0;
 const WIZARD_WIDTH: f32 = STEPS_INNER_WIDTH + 36.0 + PAGE_WIDTH;
 const WIZARD_BODY_HEIGHT: f32 = 92.0;
-const LABEL_WIDTH: f32 = 132.0;
+const MIN_LABEL_WIDTH: f32 = 132.0;
 
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let Some(action) = app.manager.submodule_form.action else {
@@ -169,33 +169,38 @@ fn repository_step(ui: &mut Ui, form: &mut crate::app::SubmoduleForm) {
 }
 
 fn path_step(ui: &mut Ui, form: &mut crate::app::SubmoduleForm) {
+    let labels = ["Local Path:", "URL for .gitmodules:"].map(crate::i18n::tr_msg);
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let label_width = ui.fonts_mut(|fonts| {
+        labels
+            .iter()
+            .map(|label| {
+                fonts
+                    .layout_no_wrap(label.clone(), font.clone(), egui::Color32::WHITE)
+                    .size()
+                    .x
+            })
+            .fold(MIN_LABEL_WIDTH, f32::max)
+            .ceil()
+    });
     ui.spacing_mut().item_spacing.y = 12.0;
-    ui.horizontal(|ui| {
-        field_label(ui, "Local Path:");
-        let field_width = ui.available_width().max(80.0);
-        ui.add_sized(
-            [field_width, crate::theme::CONTROL_HEIGHT],
-            crate::ui::controls::singleline(&mut form.destination),
-        );
-    });
-    ui.horizontal(|ui| {
-        field_label(ui, "URL for .gitmodules:");
-        let field_width = ui.available_width().max(80.0);
-        ui.add_sized(
-            [field_width, crate::theme::CONTROL_HEIGHT],
-            crate::ui::controls::singleline(&mut form.registered_url),
-        );
-    });
-}
-
-fn field_label(ui: &mut Ui, label: &str) {
-    ui.allocate_ui_with_layout(
-        egui::vec2(LABEL_WIDTH, crate::theme::CONTROL_HEIGHT),
-        Layout::right_to_left(Align::Center),
-        |ui| {
-            ui.label(crate::i18n::tr_msg(label));
-        },
-    );
+    for (label, value) in labels
+        .into_iter()
+        .zip([&mut form.destination, &mut form.registered_url])
+    {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(label_width, crate::theme::CONTROL_HEIGHT),
+                Layout::right_to_left(Align::Center),
+                |ui| ui.add(egui::Label::new(label).wrap_mode(egui::TextWrapMode::Extend)),
+            );
+            let field_width = ui.available_width().max(80.0);
+            ui.add_sized(
+                [field_width, crate::theme::CONTROL_HEIGHT],
+                crate::ui::controls::singleline(value),
+            );
+        });
+    }
 }
 
 fn derive_path_defaults(form: &mut crate::app::SubmoduleForm) {

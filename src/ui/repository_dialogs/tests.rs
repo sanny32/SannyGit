@@ -776,6 +776,7 @@ mod submodule_form_tests {
                     install_fonts(&ctx);
                     egui_extras::install_image_loaders(&ctx);
                     theme.apply_style(&ctx, InterfaceStyle::Modern);
+                    crate::theme::typography::apply(&ctx, Some(14));
                     let mut app = SannyGitApp::with_theme(theme);
                     app.manager.dialog = Some(Dialog::Submodules);
                     app.manager.submodule_form.action = Some(action);
@@ -886,14 +887,15 @@ mod submodule_form_tests {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
         ThemeChoice::Light.apply_style(&ctx, InterfaceStyle::Modern);
+        crate::theme::typography::apply(&ctx, Some(14));
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let font = egui::TextStyle::Body.resolve(ui.style());
             for (key, max_width) in [
                 ("Repository", 114.0),
                 ("Path", 114.0),
                 ("Repository URL or local path:", 474.0),
-                ("Local Path:", 132.0),
-                ("URL for .gitmodules:", 132.0),
+                ("Local Path:", 215.0),
+                ("URL for .gitmodules:", 215.0),
                 ("Specify the repository to clone as submodule.", 410.0),
                 ("Specify the local path for the new submodule.", 410.0),
             ] {

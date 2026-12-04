@@ -2,7 +2,6 @@ use super::{
     icons::{self, Icon},
     tooltips::TooltipResponse,
 };
-#[cfg(any(not(target_os = "macos"), test))]
 use crate::theme::Palette;
 #[cfg(any(not(target_os = "macos"), test))]
 use eframe::egui::{
