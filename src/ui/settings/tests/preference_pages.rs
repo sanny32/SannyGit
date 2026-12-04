@@ -510,15 +510,19 @@ fn interface_style_dropdown_updates_the_draft_in_both_themes() {
         );
         assert_eq!(app.settings.interface_style, InterfaceStyle::Modern);
 
+        let initial_family = app.settings.preferences.ui_font_family;
         let output = render(&mut app, vec![]);
-        click(&mut app, text_center(&output.shapes, "System"));
+        click(
+            &mut app,
+            text_center(&output.shapes, initial_family.label()),
+        );
         let output = render(&mut app, vec![]);
         click(&mut app, text_center(&output.shapes, "Source Sans 3"));
         assert_eq!(
             app.settings.settings_window.preferences.ui_font_family,
             crate::theme::typography::UiFontFamily::SourceSans3
         );
-        assert_eq!(app.settings.preferences.ui_font_family, Default::default());
+        assert_eq!(app.settings.preferences.ui_font_family, initial_family);
         let output = render(&mut app, vec![]);
         click(&mut app, text_center(&output.shapes, "Auto"));
         let output = render(&mut app, vec![]);
@@ -540,6 +544,7 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.settings.interface_style = InterfaceStyle::Classic;
         app.settings.theme = ThemeChoice::Light;
+        app.settings.preferences.ui_font_family = crate::theme::typography::UiFontFamily::Default;
         app.settings.preferences.ui_font_size = Some(16);
         app.open_settings();
         app.settings.settings_window.preferences.ui_font_family =

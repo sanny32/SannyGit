@@ -398,7 +398,11 @@ fn appearance_combos_align_and_fit_the_system_theme_at_large_text_size() {
         app.settings.settings_window.page = SettingsPage::Appearance;
         app.settings.settings_window.preferences.follow_system_theme = true;
         let family = if theme == ThemeChoice::Light {
-            "System"
+            app.settings
+                .settings_window
+                .preferences
+                .ui_font_family
+                .label()
         } else {
             app.settings.settings_window.preferences.ui_font_family =
                 crate::theme::typography::UiFontFamily::SourceSans3;
