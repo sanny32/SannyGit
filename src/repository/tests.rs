@@ -553,6 +553,34 @@ fn parses_worktree_paths_with_newlines_and_rejects_truncation() {
     assert!(parse_worktrees(b"worktree /bad\xff\0\0").is_err());
 }
 
+#[test]
+fn parses_legacy_worktree_porcelain() {
+    let git_230 = b"worktree /root\nHEAD 0123456789012345678901234567890123456789\nbranch refs/heads/main\n\n\
+                    worktree /linked\nHEAD 0123456789012345678901234567890123456789\ndetached\n\n";
+    let trees = parse_worktree_lines(git_230).unwrap();
+    assert_eq!(trees.len(), 2);
+    assert_eq!(trees[0].branch.as_deref(), Some("main"));
+    assert!(trees[1].branch.is_none());
+
+    use super::worktrees::parse_worktree_lines;
+
+    let trees = parse_worktree_lines(
+        b"worktree /repo with spaces\nHEAD 0123456789012345678901234567890123456789\nbranch refs/heads/main\n\n\
+          worktree /linked\nHEAD 0123456789012345678901234567890123456789\ndetached\nlocked \"offline\\nbackup\"\n\n\
+          worktree /missing\nHEAD 0123456789012345678901234567890123456789\nbranch refs/heads/topic\nprunable gitdir file points to non-existent location\n\n",
+    )
+    .unwrap();
+    assert_eq!(trees.len(), 3);
+    assert!(trees[0].main);
+    assert_eq!(trees[0].path, "/repo with spaces");
+    assert_eq!(trees[0].branch.as_deref(), Some("main"));
+    assert!(trees[1].locked);
+    assert!(trees[1].branch.is_none());
+    assert!(trees[2].prunable);
+    assert!(parse_worktree_lines(b"worktree /truncated\nHEAD abc\n").is_err());
+    assert!(parse_worktree_lines(b"worktree /with\nnewline\nHEAD abc\n\n").is_err());
+}
+
 #[cfg(unix)]
 #[test]
 fn timeout_kills_descendants_so_pipe_readers_cannot_hang() {

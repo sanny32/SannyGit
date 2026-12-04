@@ -185,11 +185,16 @@ pub(super) fn first_with_limits(
                 git,
                 root,
                 &[
-                    "rev-list",
+                    "log",
+                    "--format=%H",
+                    "--no-patch",
+                    "--no-decorate",
+                    "--no-notes",
+                    "--no-show-signature",
                     "--topo-order",
                     "--follow",
                     &count,
-                    "HEAD",
+                    &initial.head,
                     "--",
                     file,
                 ],
@@ -239,13 +244,10 @@ pub(super) fn first_with_limits(
         .max()
         .unwrap_or(0);
     let end = requested.max(page_size).max(selected_end).min(ids.len());
-    let cursor_tag = file
-        .map(|file| format!("file:{file}"))
-        .or_else(|| tag.map(str::to_owned));
     let cursor = Cursor {
         basis: initial,
         all_branches: all,
-        tag: cursor_tag,
+        tag: tag.map(str::to_owned),
         tag_commit,
         ids,
         next: 0,

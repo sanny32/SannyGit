@@ -47,7 +47,9 @@ impl CommandError {
 
     pub fn exited(operation: &'static str, code: Option<i32>, stderr: &[u8]) -> Self {
         let mut reason = None;
-        let diagnostic = if stderr.is_empty() {
+        let diagnostic = if operation.starts_with("worktree ") {
+            format!("Failed: {operation}")
+        } else if stderr.is_empty() {
             String::new()
         } else if stderr.len() > super::OUTPUT_LIMIT {
             "[Git diagnostic hidden: output exceeds the capture limit]".into()
@@ -188,7 +190,13 @@ pub(super) fn operation(mut args: &[&str]) -> &'static str {
         Some("update-index") => "update-index",
         Some("update-ref") => "update-ref",
         Some("--version") => "version",
-        Some("worktree") => "worktree",
+        Some("worktree") => match args.get(1).copied() {
+            Some("list") => "worktree list",
+            Some("add") => "worktree add",
+            Some("remove") => "worktree remove",
+            Some("prune") => "worktree prune",
+            _ => "worktree",
+        },
         _ => "command",
     }
 }

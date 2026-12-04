@@ -7,7 +7,7 @@ use crate::{
     git,
     gitflow::{self, GitFlowState},
     lfs::{self, LfsAvailability},
-    repository,
+    logging, repository,
 };
 
 impl SannyGitApp {
@@ -32,9 +32,9 @@ impl SannyGitApp {
                                 self.manager.worktree_availability =
                                     Some((update.path, remove, prune))
                             }
-                            Err(error) => {
+                            Err(_) => {
                                 self.manager.worktree_availability = None;
-                                self.workspace.error = Some(error);
+                                log_worktree_probe_failure("probe_failed");
                             }
                         }
                     }
@@ -43,7 +43,7 @@ impl SannyGitApp {
                 Some(Err(())) => {
                     self.manager.availability_receiver = None;
                     self.manager.worktree_availability = None;
-                    self.workspace.error = Some("Worktree availability worker disconnected".into());
+                    log_worktree_probe_failure("worker_disconnected");
                 }
             }
         }
@@ -80,7 +80,10 @@ impl SannyGitApp {
             },
         ) {
             Ok(receiver) => self.manager.availability_receiver = Some(receiver),
-            Err(error) => self.workspace.error = Some(format!("Cannot inspect worktrees: {error}")),
+            Err(_) => {
+                self.manager.worktree_availability = None;
+                log_worktree_probe_failure("worker_start_failed");
+            }
         }
     }
 
@@ -345,4 +348,16 @@ impl SannyGitApp {
         }
         None
     }
+}
+
+fn log_worktree_probe_failure(reason: &'static str) {
+    logging::emit(
+        logging::Event::new(
+            logging::Level::Warn,
+            logging::Category::App,
+            "worktree.availability",
+        )
+        .outcome(logging::Outcome::Err)
+        .field("reason", reason),
+    );
 }

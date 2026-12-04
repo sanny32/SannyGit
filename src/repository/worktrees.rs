@@ -13,11 +13,35 @@ pub struct Worktree {
 
 pub fn worktrees(git: &GitContext, root: &Path) -> Result<Vec<Worktree>, String> {
     // -z is available since Git 2.36; paths can contain newlines.
-    parse_worktrees(&git::run(
+    match git::run_checked(
         git,
         root,
         &["worktree", "list", "--porcelain", "-z"],
-    )?)
+        None,
+        Duration::from_secs(15),
+        None,
+    ) {
+        Ok(bytes) => parse_worktrees(&bytes),
+        Err(error) if error.kind == git::FailureKind::Exit && error.exit_code == Some(129) => {
+            let mut trees =
+                parse_worktree_lines(&git::run(git, root, &["worktree", "list", "--porcelain"])?)?;
+            for tree in trees.iter_mut().filter(|tree| {
+                !tree.main && !tree.bare && !tree.locked && Path::new(&tree.path).is_dir()
+            }) {
+                // Git 2.30 omits lock annotations from porcelain output.
+                let path = Path::new(&tree.path);
+                tree.locked = git::run(git, path, &["rev-parse", "--git-path", "locked"])
+                    .and_then(git::text)
+                    .ok()
+                    .is_some_and(|lock| {
+                        path.join(lock.strip_suffix('\n').unwrap_or(&lock))
+                            .is_file()
+                    });
+            }
+            Ok(trees)
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 pub fn available_worktree_branches(git: &GitContext, root: &Path) -> Result<Vec<String>, String> {
@@ -45,18 +69,28 @@ pub fn worktree_availability(git: &GitContext, root: &Path) -> Result<(bool, boo
             && !tree.locked
             && !tree.prunable
             && !same_path(&tree.path, &root.to_string_lossy())
-            && Path::new(&tree.path).canonicalize().ok().as_ref() != Some(&active)
+            && Path::new(&tree.path)
+                .canonicalize()
+                .is_ok_and(|path| path != active)
     });
     Ok((removable, !prune_preview(git, root)?.trim().is_empty()))
 }
 
 pub(super) fn parse_worktrees(bytes: &[u8]) -> Result<Vec<Worktree>, String> {
-    if !bytes.is_empty() && !bytes.ends_with(&[0, 0]) {
+    parse_worktree_records(bytes, 0)
+}
+
+pub(super) fn parse_worktree_lines(bytes: &[u8]) -> Result<Vec<Worktree>, String> {
+    parse_worktree_records(bytes, b'\n')
+}
+
+fn parse_worktree_records(bytes: &[u8], separator: u8) -> Result<Vec<Worktree>, String> {
+    if !bytes.is_empty() && !bytes.ends_with(&[separator, separator]) {
         return Err("Truncated worktree output".into());
     }
     let mut result = Vec::new();
     let mut current: Option<Worktree> = None;
-    for field in bytes.split(|b| *b == 0) {
+    for field in bytes.split(|b| *b == separator) {
         if field.is_empty() {
             if let Some(tree) = current.take() {
                 result.push(tree);

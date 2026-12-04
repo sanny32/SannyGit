@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn failed_worktree_probe_disables_actions_without_a_workspace_error() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    let path = app.repository_list.repositories[0].path.clone();
+    app.manager.worktree_availability = Some((path.clone(), true, true));
+    app.manager.availability_checked = Some(Instant::now());
+    let (sender, receiver) = mpsc::channel();
+    sender
+        .send(super::super::WorktreeAvailability {
+            path,
+            result: Err("Git worktree list exit code: 129.".into()),
+        })
+        .unwrap();
+    app.manager.availability_receiver = Some(receiver.into());
+
+    app.update_worktree_availability(&eframe::egui::Context::default());
+
+    assert!(app.workspace.error.is_none());
+    assert!(!app.menu_action_enabled(crate::menu::MenuAction::RemoveWorktree));
+    assert!(!app.menu_action_enabled(crate::menu::MenuAction::PruneWorktrees));
+}
+
+#[test]
 fn worktree_menu_actions_require_current_repository_availability() {
     use crate::menu::MenuAction;
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);

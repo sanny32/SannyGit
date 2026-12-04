@@ -3,6 +3,50 @@ use crate::test_support::SYSTEM_GIT;
 use crate::test_support::{linear_repo, TempRepo};
 
 #[test]
+fn file_history_follows_renames_across_pages_and_accepts_untracked_paths() {
+    let repo = TempRepo::new();
+    let cancel = AtomicBool::new(false);
+    repo.write("new name.txt", "first version\n");
+    let load = |path| {
+        first_with_limits(
+            &SYSTEM_GIT,
+            &repo.0,
+            Scope::File(path),
+            1,
+            &[],
+            1,
+            10,
+            &cancel,
+        )
+    };
+    assert!(load("new name.txt").unwrap().history.commits.is_empty());
+
+    repo.git(&["add", "--", "new name.txt"]);
+    repo.git(&["commit", "-m", "Create file"]);
+    let created = repo.git(&["rev-parse", "HEAD"]);
+    repo.git(&["mv", "new name.txt", "renamed.txt"]);
+    repo.git(&["commit", "-m", "Rename file"]);
+    let renamed = repo.git(&["rev-parse", "HEAD"]);
+    repo.write("untracked.txt", "untracked\n");
+    assert!(load("untracked.txt").unwrap().history.commits.is_empty());
+
+    let first = load("renamed.txt").unwrap();
+    assert_eq!(first.history.commits[0].hash, renamed.trim());
+    assert!(first.cursor.has_more());
+    let last = more(
+        &SYSTEM_GIT,
+        &repo.0,
+        &first.cursor,
+        first.history.commits,
+        &cancel,
+    )
+    .unwrap();
+    assert!(!last.cursor.has_more());
+    assert_eq!(last.history.commits.len(), 2);
+    assert_eq!(last.history.commits[1].hash, created.trim());
+}
+
+#[test]
 fn first_page_avoids_redundant_repository_snapshot_reads() {
     let repo = linear_repo(3);
     let commands = crate::test_support::GitCommandCount::new(&repo.0);

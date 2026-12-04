@@ -337,3 +337,11 @@ fn switch_fallback_is_sanitized_and_excluded_from_logs() {
     assert!(!error.to_string().contains("private-value"));
     assert!(error.log_diagnostic().is_none());
 }
+#[test]
+fn worktree_details_identify_subcommand_without_hook_output() {
+    let op = operation(&["worktree", "add", "--", "private-path", "main"]);
+    let error = CommandError::exited(op, Some(129), b"private hook output").to_string();
+    assert!(error.contains("Git worktree add exit code: 129."));
+    assert!(error.contains("Git diagnostic:\nFailed: worktree add"));
+    assert!(!error.contains("private"));
+}
