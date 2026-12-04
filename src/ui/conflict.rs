@@ -205,20 +205,21 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     if dialog.confirm_close {
         dialog_style::modal(ui.ctx(), palette, "conflict.discard_draft").show(ui.ctx(), |ui| {
             ui.set_width(420.0);
+            dialog_style::setup(ui);
+            ui.spacing_mut().item_spacing.y = 0.0;
             dialog_style::header(
                 ui,
                 palette,
                 "Discard resolution draft?",
                 "Your changes in Conflict Solver will be lost.",
             );
-            dialog_style::button_row(ui, |ui| {
-                discard = ui.button(crate::i18n::tr_msg("Discard Draft")).clicked();
-                if ui
-                    .button(crate::i18n::tr_msg("Keep Editing"))
-                    .dialog_cancel()
-                {
-                    dialog.confirm_close = false;
-                }
+            dialog_style::section(ui, palette.header, Margin::symmetric(18, 10), |ui| {
+                dialog_style::button_row(ui, |ui| {
+                    discard = ui.add(dialog_style::button("Discard Draft")).clicked();
+                    if ui.add(dialog_style::button("Keep Editing")).dialog_cancel() {
+                        dialog.confirm_close = false;
+                    }
+                });
             });
         });
     }
