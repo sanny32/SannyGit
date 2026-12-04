@@ -27,6 +27,7 @@ mod commit;
 mod diff;
 mod helpers;
 mod ignore;
+pub(crate) mod index_editor;
 pub(crate) mod index_files;
 pub(crate) mod line_endings;
 mod process;

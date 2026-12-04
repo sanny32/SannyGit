@@ -295,3 +295,4 @@ mod tests {
         assert_eq!(lines[2].kind, DiffLineKind::Hunk);
     }
 }
+pub(crate) mod matching;

@@ -219,6 +219,7 @@ impl SannyGitApp {
             MenuAction::MoveOrRename => self.open_rename_dialog(),
             MenuAction::FixLineEndings => self.open_line_endings(),
             MenuAction::FixCaseChange => self.open_case_change(),
+            MenuAction::IndexEditor => self.open_index_editor(context),
             MenuAction::SetAssumeUnchanged | MenuAction::ClearAssumeUnchanged => {
                 self.set_selected_index_flag(
                     crate::git::index_files::IndexFlag::AssumeUnchanged,

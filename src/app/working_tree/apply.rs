@@ -97,6 +97,9 @@ impl SannyGitApp {
         }
         let head_moved = snapshot.head != self.branches.head_commit;
         self.branches.head_commit.clone_from(&snapshot.head);
+        if head_moved {
+            self.refresh_index_editor();
+        }
         self.set_view_current(true);
         let selected = self
             .workspace
@@ -236,6 +239,14 @@ impl SannyGitApp {
             Ok((patch, preview)) => {
                 if self.workspace.changes[active].diff != patch {
                     self.workspace.clear_diff_selection();
+                    if self
+                        .dialogs
+                        .index_editor
+                        .as_ref()
+                        .is_some_and(|editor| editor.path == diff.path)
+                    {
+                        self.refresh_index_editor();
+                    }
                 }
                 if self.workspace.changes[active].diff != patch
                     || self.workspace.diff_preview.is_none()

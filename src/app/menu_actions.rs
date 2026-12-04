@@ -175,6 +175,7 @@ impl SannyGitApp {
             MenuAction::MoveOrRename => self.rename_path_allowed(),
             MenuAction::FixLineEndings => self.can_fix_line_endings(),
             MenuAction::FixCaseChange => self.can_fix_case_change(),
+            MenuAction::IndexEditor => self.can_open_index_editor(),
             MenuAction::SetAssumeUnchanged
             | MenuAction::ClearAssumeUnchanged
             | MenuAction::SetSkipWorktree

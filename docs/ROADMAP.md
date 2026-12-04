@@ -27,19 +27,19 @@ parity). Phase 7 continues only as an explicit project decision.
 | Phase | Focus | Status | ~done |
 | --- | --- | --- | ---: |
 | 1 | Wire Log toolbar, tag merge helpers | **Complete** | 100% |
-| 2 | Diff index editor, changes view, file actions | **Complete** for phase scope; SmartGit diff/view extras remain | 95% |
+| 2 | Diff index editor, changes view, file actions | **Complete** | 100% |
 | 3 | Commit/journal operations, sequence UI | **Complete** for phase scope | 100% |
 | 4 | Pull, push safety, tracking, worktrees, remotes | **Complete** (including Fetch All, Push To, table-view Manage Remotes) | 100% |
 | 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** | 100% |
 | 6 | Submodule, LFS, notes, bisect, interactive rebase, clean | **In progress** (LFS, Git-Flow, and full Submodule commands + table dialog ship) | 50% |
 | 7 | Hosting Review, Standard window | **Started** (GitHub.com Review menu: Create PR, Sync, Configure) | ~15% |
 
-**Phases 1–6 combined (~equal weight): ~90%.** Including phase 7 in the
-denominator: **~79%.**
+**Phases 1–6 combined (~equal weight): ~92%.** Including phase 7 in the
+denominator: **~81%.**
 
 **SmartGit Working Tree menu parity** (Present = 1, Partial ≈ 0.5, Absent = 0
 over the gap tables): **~64%**. In the current menu bar catalog
-(`src/menu/items.rs`), **128 of 164 entries (~78%)** are implemented and **36**
+(`src/menu/items.rs`), **138 of 166 entries (~83%)** are implemented and **28**
 are disabled SmartGit-parity stubs. Deliberate exclusions live under
 [Not a SannyGit goal](#not-a-sannygit-goal).
 
@@ -104,7 +104,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Stage, Unstage, Commit, Ignore, Edit Ignore File | Present for whole files |
 | Discard, Remove, Delete | Partial. Multiple selected files with review (per-file 2 MiB cap); Remove for tracked files and Delete for untracked/ignored files. Directories, submodule gitlinks, and conflicts outside an active merge are refused |
 | Stash All / Selection / Apply / Rename / Drop | Present (plus pop), with a collapsible **Stashes** section in the Branches panel |
-| Index Editor: stage, unstage, or discard a hunk, line, inner-line change, or selection | Hunk, line, row range, and text fragment actions in the working-tree diff. Standalone `Local → Index Editor` is a disabled stub |
+| Index Editor: stage, unstage, or discard a hunk, line, inner-line change, or selection | Hunk, line, row range, and text fragment actions in the working-tree diff and the standalone Index Editor's Changes tab. The editor displays HEAD, Index, and Working Tree in separate panes |
 | Changes view: side by side, compact, whitespace, line endings, separate index and working tree | Side-by-side, compact layout, ignore-whitespace, line-ending markers and conversion, and separate index and working-tree areas in the diff panel; directory grouping and staged/unstaged scope. `Fix Case-Change…` stages case-only file name changes |
 | Clean Working Tree | Absent (disabled stub) |
 | Move or Rename | Present inside the repository from `Local` and changes context menu |
@@ -193,8 +193,8 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
 | Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | Implement remaining 36 disabled stubs as needed | Phase 5 |
-| Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, Shift-click ranges, and drag-selected text in the diff panel | Standalone Index Editor deferred | Phase 2 extension |
-| Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, visibility toggles including unchanged and index flags, side-by-side, ignore-whitespace, compact layout, line-ending markers, and split index/working-tree diff | Line-ending conversion | Phase 2 extension |
+| Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, Shift-click ranges, drag-selected text, and a standalone three-pane editor | — | Phase 2 complete |
+| Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, visibility toggles including unchanged and index flags, side-by-side, ignore-whitespace, compact layout, line-ending markers and conversion, and split index/working-tree diff | — | Phase 2 complete |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
 | Main Merge dialog | Fast-forward and squash beside create commit and merge to working tree | **Done:** Fast-Forward and Squash Merge in the main picker (`merge::Mode`) | Squash conflicts still use merge flow | Phase 3 |
 | Rebase in progress | Continue, Skip, Abort, Step, conflict solver | **Done:** Continue, Skip, Abort, and Step on the Changes banner (Continue/Abort in `Branch`); `Sequencing::Rebase` enables Conflict Solver like merge | Richer rebase UI | Phase 3 |
@@ -219,7 +219,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Phase | Delivered | Still missing for SmartGit parity |
 | --- | --- | --- |
 | 1 | Toolbar Log → history window; tag FF merge; copy tag message | — |
-| 2 | Hunk, line, and fragment editing; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename and case-only name fixes; edit ignore file; Changes visibility options, including unchanged and index flags; setting and clearing index flags | Standalone Index Editor |
+| 2 | Hunk, line, and fragment editing; standalone HEAD / Index / Working Tree editor; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename and case-only name fixes; edit ignore file; Changes visibility options, including unchanged and index flags; setting and clearing index flags | — |
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase continue/skip/abort + solver; optional cherry-pick/revert confirmation | Reveal commit |
 | 4 | Pull merge/rebase; Fetch All; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes | Fetch More; Set Depth; first-class remote Rename |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Toolbar customization; Conflict Solver inner-line/whitespace/find |
@@ -243,9 +243,7 @@ Wire or remove the disabled controls whose meaning is already clear.
 
 Blame and Investigate stay disabled. Review commands are available for GitHub.com. Format Patch works on selected commits and tags via `Tools → Format Patch`.
 
-### 2. Working-tree diff and file commands — **complete for phase scope**
-
-This is the largest daily gap with SmartGit's Working Tree for *advanced* diff UX.
+### 2. Working-tree diff and file commands — **complete**
 
 - Stage, unstage, and discard a hunk and a selected line from the diff. **Implemented.**
 - Side-by-side and unified modes in the working-tree diff, plus ignore-whitespace. **Implemented.**
@@ -270,9 +268,9 @@ Fix Case-Change stages the current on-disk spelling of selected names whose only
 
 Use the Changes context menu or Local to set and clear assume-unchanged or skip-worktree for selected tracked files.
 
-Remaining SmartGit gaps: standalone Index Editor; clean working tree (phase 6).
+Open Index Editor from Local or the Changes context menu to compare aligned HEAD, Index, and Working Tree versions for one file. Navigate or select highlighted blocks to stage, unstage, or discard from the comparison. The Changes tab supports line and fragment operations.
 
-Index Editor stays inside the existing diff panel. A separate three-pane HEAD / Index / working-tree window can wait.
+Clean working tree is tracked in phase 6.
 
 ### 3. Operations on commits — **complete for phase scope**
 

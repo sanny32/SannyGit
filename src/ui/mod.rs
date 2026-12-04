@@ -10,12 +10,14 @@ mod changes;
 mod clone_dialog;
 mod commit_panel;
 mod commit_revert;
+mod comparison_style;
 mod conflict;
 mod controls;
 mod diff_actions;
 mod diff_view;
 mod discard;
 mod error_dialog;
+mod index_editor;
 use error_dialog::show as show_errors;
 mod gitflow_dialog;
 mod ignore;
@@ -181,6 +183,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     toolbar::show(ui, app);
     settings::show(ui, app);
+    index_editor::show(ui.ctx(), app);
     if !app.workspace.background_progress_only {
         repository_dialogs::show(ui, app);
         stash::show(ui.ctx(), app);
@@ -299,6 +302,11 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         && (context.embed_viewports()
             || (!app.history_window().commit_details_open
                 && !app.dialogs.about_dialog
+                && !app
+                    .dialogs
+                    .index_editor
+                    .as_ref()
+                    .is_some_and(|editor| editor.focused)
                 && !app.conflict_solver_open()))
     {
         show_errors(ui, app);

@@ -8,13 +8,20 @@ mod case_change;
 mod line_endings;
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
-    show_discard(ctx, app);
+    if !app
+        .dialogs
+        .index_editor
+        .as_ref()
+        .is_some_and(|editor| editor.reviewing_discard)
+    {
+        show_discard(ctx, app);
+    }
     show_rename(ctx, app);
     line_endings::show(ctx, app);
     case_change::show(ctx, app);
 }
 
-fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {
+pub(super) fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {
     let Some(request) = app.dialogs.diff_discard.clone() else {
         return;
     };

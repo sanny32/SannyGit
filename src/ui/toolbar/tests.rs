@@ -557,6 +557,7 @@ mod menu_tests {
                 MenuAction::FixLineEndings,
                 MenuAction::Stage,
                 MenuAction::Unstage,
+                MenuAction::IndexEditor,
                 MenuAction::Ignore,
                 MenuAction::EditIgnoreFile,
                 MenuAction::MoveOrRename,
@@ -616,7 +617,6 @@ mod menu_tests {
         assert_eq!(
             pending_keys,
             vec![
-                "local.index_editor",
                 "local.undo_last_commit",
                 "local.clean_working_tree",
                 "local.run_gc",

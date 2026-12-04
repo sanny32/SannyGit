@@ -273,6 +273,11 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             use crate::git::index_files::IndexFlag;
                             vec![
                                 popup_menu::Entry::item(
+                                    crate::i18n::tr_key("local.index_editor"),
+                                    app.can_open_index_editor(),
+                                    FileAction::IndexEditor,
+                                ),
+                                popup_menu::Entry::item(
                                     crate::i18n::tr_key("local.fix_case_change"),
                                     app.case_change_available(),
                                     FileAction::FixCaseChange,
@@ -430,6 +435,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     match tracked_request {
         Some((path, FileAction::FixCaseChange)) => app.review_case_change(vec![path]),
+        Some((_, FileAction::IndexEditor)) => app.open_index_editor(ui.ctx()),
         Some((_, FileAction::IndexFlag(flag, enabled))) => {
             app.set_selected_index_flag(flag, enabled)
         }

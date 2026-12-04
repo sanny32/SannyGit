@@ -194,7 +194,7 @@ pub const MENUS: &[Menu] = &[
             action("local.fix_line_endings", MenuAction::FixLineEndings),
             action("local.stage", MenuAction::Stage),
             action("local.unstage", MenuAction::Unstage),
-            pending("local.index_editor"),
+            action("local.index_editor", MenuAction::IndexEditor),
             separator(),
             action("local.ignore", MenuAction::Ignore),
             action("local.edit_ignore_file", MenuAction::EditIgnoreFile),

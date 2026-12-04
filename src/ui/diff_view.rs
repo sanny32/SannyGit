@@ -72,6 +72,11 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if conflicted {
         conflict_bar(ui, app, index);
     }
+    show_changes(ui, app, &path, conflicted);
+}
+
+pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, conflicted: bool) {
+    let palette = app.palette();
     if app.selected_diff().is_none() {
         if app.busy() {
             ui.centered_and_justified(|ui| {
@@ -159,10 +164,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         |ui| {
                             ui.set_min_width(path_width);
                             ui.add(
-                                eframe::egui::Label::new(RichText::new(&path).color(palette.muted))
+                                eframe::egui::Label::new(RichText::new(path).color(palette.muted))
                                     .show_tooltip_when_elided(false),
                             )
-                            .help_text(&path);
+                            .help_text(path);
                         },
                     );
                     ui.label(
@@ -218,7 +223,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         ui,
                         preview,
                         palette,
-                        &path,
+                        path,
                         Some(&selection),
                         fragment,
                         DisplayOptions { section, ..display },
@@ -231,7 +236,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 ui,
                 preview,
                 palette,
-                &path,
+                path,
                 Some(&selection),
                 fragment,
                 display,

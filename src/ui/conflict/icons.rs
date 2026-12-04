@@ -145,21 +145,7 @@ fn paint_tool_icon(
             } else {
                 color
             };
-            let (tip, tail, shoulder) = if previous {
-                (0.14, 0.87, 0.44)
-            } else {
-                (0.87, 0.14, 0.57)
-            };
-            painter.line_segment([point(0.5, tail), point(0.5, shoulder)], (2.1, color));
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    point(0.5, tip),
-                    point(0.24, shoulder),
-                    point(0.76, shoulder),
-                ],
-                color,
-                egui::Stroke::NONE,
-            ));
+            crate::ui::comparison_style::paint_nav_arrow(ui, rect, color, previous);
         }
         ToolIcon::Take { first, both } => {
             let accent = if enabled { palette.incoming } else { color };
@@ -202,13 +188,7 @@ fn paint_tool_icon(
 }
 
 fn document_icon(ui: &Ui, rect: egui::Rect, border: egui::Color32, lines: egui::Color32) {
-    ui.painter()
-        .rect_stroke(rect, 0.5, (1.0, border), egui::StrokeKind::Inside);
-    let point = |x, y| rect.lerp_inside(egui::vec2(x, y));
-    for (y, right) in [(0.30, 0.75), (0.52, 0.75), (0.74, 0.58)] {
-        ui.painter()
-            .line_segment([point(0.24, y), point(right, y)], (0.85, lines));
-    }
+    crate::ui::comparison_style::paint_document_icon(ui, rect, border, lines);
 }
 pub(super) fn paint_layout_icon(
     ui: &Ui,

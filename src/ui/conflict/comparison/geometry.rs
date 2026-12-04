@@ -11,10 +11,12 @@ pub(super) fn centered_conflict_offset(
     row_height: f32,
     pane_height: f32,
 ) -> f32 {
-    let viewport_height = pane_scroll_height(pane_height);
-    let block_center = (range.start as f32 + range.len() as f32 / 2.0) * row_height;
-    let max_offset = (row_count as f32 * row_height - viewport_height).max(0.0);
-    (block_center - viewport_height / 2.0).clamp(0.0, max_offset)
+    crate::ui::comparison_style::centered_block_offset(
+        range,
+        row_count,
+        row_height,
+        pane_scroll_height(pane_height),
+    )
 }
 
 #[derive(Clone, Copy)]

@@ -171,11 +171,7 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     ui.add_enabled_ui(!blocked, |ui| {
         Panel::top("conflict.toolbar")
-            .frame(
-                Frame::new()
-                    .fill(palette.header)
-                    .inner_margin(Margin::symmetric(8, 4)),
-            )
+            .frame(super::comparison_style::toolbar(palette))
             .show(ui, |ui| {
                 let action = toolbar(
                     ui,
@@ -243,11 +239,7 @@ fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) -> boo
     let mut cancel_ai = false;
     Panel::bottom("conflict.status")
         .exact_size(22.0)
-        .frame(
-            Frame::new()
-                .fill(palette.panel_alt)
-                .inner_margin(Margin::symmetric(8, 0)),
-        )
+        .frame(super::comparison_style::status(palette))
         .show(ui, |ui| {
             let rect = ui.max_rect();
             ui.painter()

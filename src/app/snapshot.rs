@@ -69,6 +69,7 @@ impl SannyGitApp {
         self.remember_repository_branch(&branch_path, &snapshot.branch);
         self.branches.current_branch = snapshot.branch;
         self.branches.head_commit = snapshot.head;
+        self.refresh_index_editor();
         let retained_diff = if same_repository && same_branch && self.selected_diff().is_some() {
             self.workspace
                 .changes
@@ -135,6 +136,7 @@ impl SannyGitApp {
     /// Refreshing the same repository keeps this state. Closing a repository
     /// uses the same list, then clears the empty-workspace fields itself.
     pub(super) fn reset_for_repository_change(&mut self) {
+        self.close_index_editor();
         self.workspace.index_files.clear();
         self.close_tag_log();
         self.clear_commit_preview();

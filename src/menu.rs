@@ -68,6 +68,7 @@ pub enum MenuAction {
     MoveOrRename,
     FixLineEndings,
     FixCaseChange,
+    IndexEditor,
     SetAssumeUnchanged,
     ClearAssumeUnchanged,
     SetSkipWorktree,

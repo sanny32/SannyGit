@@ -231,6 +231,50 @@ Discard Draft: Discard Draft
 Discard lines: Discard lines
 Discard fragment: Discard fragment
 Display: Display
+File versions: File versions
+Versions: Versions
+'%{file} - Index Editor': '%{file} - Index Editor'
+HEAD: HEAD
+Index: Index
+HEAD + Index: HEAD + Index
+H + Index: H + Index
+Index + Tree: Index + Tree
+I + Tree: I + Tree
+Prev. Change: Prev. Change
+Next Change: Next Change
+Prev.: Prev.
+Next: Next
+Empty file: Empty file
+No changes: No changes
+1 change: 1 change
+Selected change block: Selected change block
+Change blocks in view: Change blocks in view
+Added and removed lines: Added and removed lines
+Stage this block: Stage this block
+Unstage this block: Unstage this block
+Compare HEAD, Index and Working Tree side by side.: Compare HEAD, Index and Working Tree side by side.
+Show the diff view for staging individual lines and fragments.: Show the diff view for staging individual lines and fragments.
+Reload HEAD, Index and Working Tree versions.: Reload HEAD, Index and Working Tree versions.
+Available in File versions view.: Available in File versions view.
+Wait for file versions to load.: Wait for file versions to load.
+No more changes in this direction.: No more changes in this direction.
+Stage the selected change block.: Stage the selected change block.
+Select an unstaged change block to stage.: Select an unstaged change block to stage.
+Unstage the selected change block.: Unstage the selected change block.
+Select a staged change block to unstage.: Select a staged change block to unstage.
+Discard the selected change block from the working tree.: Discard the selected change block from the working tree.
+Select an unstaged change block to discard.: Select an unstaged change block to discard.
+Show HEAD and Index side by side.: Show HEAD and Index side by side.
+Show HEAD, Index and Working Tree side by side.: Show HEAD, Index and Working Tree side by side.
+Show Index and Working Tree side by side.: Show Index and Working Tree side by side.
+No pending changes for this file.: No pending changes for this file.
+Select file in Changes: Select file in Changes
+File absent in this version: File absent in this version
+Text preview unavailable for this version: Text preview unavailable for this version
+Waiting for file versions: Waiting for file versions
+Previous change: Previous change
+Next change: Next change
+Open Changes to edit this block.: Open Changes to edit this block.
 Fix line endings: Fix line endings
 Convert the selected text files in the working tree.: Convert the selected text files in the working tree.
 'Selected files: %{count}': 'Selected files: %{count}'

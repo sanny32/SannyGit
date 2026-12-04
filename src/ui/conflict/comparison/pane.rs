@@ -21,22 +21,13 @@ pub(super) fn pane(
 ) -> PaneEvent {
     let width = ui.available_width();
     let mut event = PaneEvent::default();
-    let header = Frame::new()
-        .fill(palette.panel_alt)
-        .inner_margin(Margin::symmetric(7, 3))
-        .show(ui, |ui| {
-            ui.set_min_width((width - 14.0).max(0.0));
-            let result = if dialog.show_base {
-                crate::i18n::tr_msg("Common Base")
-            } else {
-                crate::i18n::tr_msg("Working Tree")
-            };
-            ui.strong(crate::i18n::tr_msg(
-                ["Ours", "Theirs", result.as_str()][column],
-            ));
-        })
-        .response
-        .rect;
+    let result = if dialog.show_base {
+        "Common Base"
+    } else {
+        "Working Tree"
+    };
+    let title = crate::i18n::tr_msg(["Ours", "Theirs", result][column]);
+    let header = crate::ui::comparison_style::pane_header(ui, palette, &title);
     if column == 2 && !dialog.show_base {
         working_tree_menu(ui, dialog, header);
     }

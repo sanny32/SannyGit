@@ -1,9 +1,10 @@
 //! conflict compare implementation.
 mod alignment;
 
-use self::alignment::SideAlignment;
-pub(super) use self::alignment::{matching_lines, numbered_lines};
+pub(super) use self::alignment::numbered_lines;
 use super::*;
+pub(super) use crate::diff::matching::matching_lines;
+use crate::diff::matching::SideAlignment;
 impl Review {
     pub fn blocks(&self) -> &[Conflict] {
         if self.merge_snapshot.is_some() {

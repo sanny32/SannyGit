@@ -33,6 +33,7 @@ pub(super) enum FileAction {
     Rename,
     FixLineEndings,
     FixCaseChange,
+    IndexEditor,
     IndexFlag(IndexFlag, bool),
     Conflict(crate::conflict::Action),
 }
@@ -107,6 +108,7 @@ pub(super) fn file_context_menu(
     let diff_configured = app.settings.preferences.external_diff_tool.is_configured();
     entries.extend([
         E::item("Show Changes", true, FileAction::ShowChanges),
+        E::item(crate::i18n::tr_key("local.index_editor"), app.can_open_index_editor(), FileAction::IndexEditor),
         E::item(
             "Open in External Diff Tool",
             repository.is_some() && !app.blocks_reads() && diff_configured,
@@ -345,6 +347,7 @@ pub(super) fn apply_file_action(
         FileAction::Rename => app.open_rename_dialog(),
         FileAction::FixLineEndings => app.open_line_endings(),
         FileAction::FixCaseChange => app.open_case_change(),
+        FileAction::IndexEditor => app.open_index_editor(ui.ctx()),
         FileAction::IndexFlag(flag, enabled) => app.set_selected_index_flag(flag, enabled),
         FileAction::Conflict(action) => app.open_conflict(index, action),
     }

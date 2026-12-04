@@ -3,7 +3,7 @@ use crate::{
     app::conflict::{Dialog, Layout},
     conflict::{BlockEdit, Comparison, LineChange},
     theme::Palette,
-    ui::controls::icons::{self, Icon},
+    ui::comparison_style::ribbon_button,
 };
 use eframe::egui::{self, Ui};
 pub(super) enum RibbonAction {
@@ -108,17 +108,12 @@ pub(super) fn draw_connectors(
             ]
         });
         let fill = change_style(palette, change).0;
-        let points = (0..=12)
-            .map(|step| {
-                let t = step as f32 / 12.0;
-                let eased = t * t * (3.0 - 2.0 * t);
-                let x = egui::lerp(left.rect.right()..=right.rect.left(), t);
-                let top = egui::lerp(bands[0][0]..=bands[1][0], eased);
-                let bottom = egui::lerp(bands[0][1]..=bands[1][1], eased);
-                egui::epaint::BandPoint::new(x, top..=bottom)
-            })
-            .collect();
-        painter.add(egui::epaint::BandShape::filled(points, fill));
+        crate::ui::comparison_style::ribbon(
+            &painter,
+            (left.rect.right(), right.rect.left()),
+            bands,
+            fill,
+        );
         let Some(dialog) = controls else {
             continue;
         };
@@ -263,60 +258,4 @@ pub(super) fn draw_connectors(
         }
     }
     action
-}
-
-fn ribbon_button(
-    ui: &Ui,
-    palette: Palette,
-    clip: egui::Rect,
-    bands: [[f32; 2]; 2],
-    id: (&'static str, usize, usize),
-    label: &str,
-    toward_right: Option<bool>,
-) -> bool {
-    let middle = |edge| (bands[0][edge] + bands[1][edge]) / 2.0;
-    let top = middle(0).max(clip.top());
-    let bottom = middle(1).min(clip.bottom());
-    let size = 17.0;
-    if bottom <= top || clip.width() < size || clip.height() < size {
-        return false;
-    }
-    let y = ((top + bottom) / 2.0).clamp(clip.top() + size / 2.0, clip.bottom() - size / 2.0);
-    let rect =
-        egui::Rect::from_center_size(egui::pos2(clip.center().x, y), egui::Vec2::splat(size));
-    let label = crate::i18n::tr_msg(label);
-    let response = ui.interact(rect, ui.make_persistent_id(id), egui::Sense::click());
-    let info = label.clone();
-    let enabled = response.enabled();
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, info.clone()));
-    let fill = if response.hovered() || response.has_focus() {
-        palette.selection
-    } else {
-        palette.panel_alt
-    };
-    ui.painter().rect_filled(rect, 3.0, fill);
-    let stroke = if response.has_focus() {
-        palette.accent
-    } else {
-        palette.border
-    };
-    ui.painter()
-        .rect_stroke(rect, 3.0, (1.0, stroke), egui::StrokeKind::Inside);
-    let color = if response.enabled() {
-        palette.text
-    } else {
-        palette.muted
-    };
-    let image = if let Some(right) = toward_right {
-        let angle = if right {
-            -std::f32::consts::FRAC_PI_2
-        } else {
-            std::f32::consts::FRAC_PI_2
-        };
-        icons::image(Icon::Chevron, color, 14.0).rotate(angle, egui::vec2(0.5, 0.5))
-    } else {
-        icons::image(Icon::Fetch, color, 12.0)
-    };
-    image.paint_at(ui, rect.shrink(2.0));
-    response.on_hover_text(label).clicked()
 }

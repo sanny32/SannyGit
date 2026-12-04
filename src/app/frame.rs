@@ -50,6 +50,7 @@ impl SannyGitApp {
         self.poll_view_reads();
         self.finish_startup();
         self.poll_working_tree();
+        self.poll_index_editor(ui.ctx());
         self.update_repository_hosting(ui.ctx());
         self.update_repository_branches(ui.ctx());
         self.update_worktree_availability(ui.ctx());
