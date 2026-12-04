@@ -30,6 +30,7 @@ pub(super) enum FileAction {
     Remove,
     StashSelection,
     Rename,
+    FixLineEndings,
     Conflict(crate::conflict::Action),
 }
 
@@ -233,6 +234,7 @@ pub(super) fn file_context_menu(
             FileAction::StashSelection,
         )
         .help("Select files that are not conflicted, then wait until the working tree is current"),
+        E::item(crate::i18n::tr_key("local.fix_line_endings"), app.can_fix_line_endings(), FileAction::FixLineEndings),
         E::item("Rename…", app.rename_path_allowed(), FileAction::Rename).help(
             "Select one file that is not deleted or conflicted, and wait until the working tree is current",
         ),
@@ -304,6 +306,7 @@ pub(super) fn apply_file_action(
         FileAction::Remove => app.open_remove(),
         FileAction::StashSelection => app.open_stash_selection(),
         FileAction::Rename => app.open_rename_dialog(),
+        FileAction::FixLineEndings => app.open_line_endings(),
         FileAction::Conflict(action) => app.open_conflict(index, action),
     }
 }

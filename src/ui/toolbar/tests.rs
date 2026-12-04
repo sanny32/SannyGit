@@ -554,6 +554,7 @@ mod menu_tests {
         assert_eq!(
             top_actions,
             vec![
+                MenuAction::FixLineEndings,
                 MenuAction::Stage,
                 MenuAction::Unstage,
                 MenuAction::Ignore,
@@ -606,7 +607,6 @@ mod menu_tests {
         assert_eq!(
             pending_keys,
             vec![
-                "local.fix_line_endings",
                 "local.index_editor",
                 "local.toggle_assume_unchanged",
                 "local.toggle_skip_worktree",

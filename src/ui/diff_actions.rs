@@ -4,9 +4,12 @@ use super::controls::tooltips::TooltipResponse;
 use crate::app::SannyGitApp;
 use eframe::egui::{self, RichText};
 
+mod line_endings;
+
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     show_discard(ctx, app);
     show_rename(ctx, app);
+    line_endings::show(ctx, app);
 }
 
 fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {

@@ -66,6 +66,7 @@ pub enum MenuAction {
     Ignore,
     EditIgnoreFile,
     MoveOrRename,
+    FixLineEndings,
     ResolveConflict,
     ResolveOurs,
     ResolveTheirs,

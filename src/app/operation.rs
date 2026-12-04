@@ -3,6 +3,7 @@
 pub(super) enum OperationKind {
     BranchRenamed,
     FileRenamed,
+    LineEndingsFixed,
     TagCreatedAndPushed,
     TagCreated,
     RefSwitched,
@@ -95,6 +96,7 @@ impl OperationKind {
         match self {
             Self::BranchRenamed => "Branch renamed",
             Self::FileRenamed => "File renamed",
+            Self::LineEndingsFixed => "Line endings converted",
             Self::TagCreatedAndPushed => "Tag created and pushed",
             Self::TagCreated => "Tag created",
             Self::RefSwitched => "Branch or tag switched",
@@ -173,6 +175,7 @@ impl OperationKind {
         match self {
             Self::BranchRenamed => "branch_renamed",
             Self::FileRenamed => "file_renamed",
+            Self::LineEndingsFixed => "line_endings_fixed",
             Self::TagCreatedAndPushed => "tag_created_and_pushed",
             Self::TagCreated => "tag_created",
             Self::RefSwitched => "ref_switched",

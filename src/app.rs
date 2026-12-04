@@ -13,6 +13,7 @@ mod errors;
 pub(crate) mod file_selection;
 mod frame;
 mod history;
+mod line_endings;
 mod llm_actions;
 mod llm_models;
 #[cfg(windows)]
@@ -368,6 +369,7 @@ impl SannyGitApp {
             || self.dialogs.discard_dialog.is_some()
             || self.dialogs.diff_discard.is_some()
             || self.dialogs.rename_dialog.is_some()
+            || self.dialogs.line_endings.is_some()
             || self.dialogs.ignore_dialog.is_some()
             || self.branches.ref_dialog.is_some()
             || self.dialogs.merge_dialog.is_some()

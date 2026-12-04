@@ -27,6 +27,7 @@ mod diff;
 mod helpers;
 mod ignore;
 pub(crate) mod index_files;
+pub(crate) mod line_endings;
 mod process;
 mod staging;
 mod status;

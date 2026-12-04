@@ -217,6 +217,7 @@ impl SannyGitApp {
             MenuAction::Ignore => self.open_ignore_dialog(),
             MenuAction::EditIgnoreFile => self.run_repository_job(RepositoryJob::EditIgnoreFile),
             MenuAction::MoveOrRename => self.open_rename_dialog(),
+            MenuAction::FixLineEndings => self.open_line_endings(),
             MenuAction::ResolveConflict | MenuAction::QueryConflictSolver => {
                 self.open_selected_conflict(crate::conflict::Action::Edit)
             }

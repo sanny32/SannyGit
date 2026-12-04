@@ -191,7 +191,7 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.local",
         items: &[
-            pending("local.fix_line_endings"),
+            action("local.fix_line_endings", MenuAction::FixLineEndings),
             action("local.stage", MenuAction::Stage),
             action("local.unstage", MenuAction::Unstage),
             pending("local.index_editor"),
