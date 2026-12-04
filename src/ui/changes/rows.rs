@@ -187,10 +187,7 @@ fn tracked_rows(app: &SannyGitApp) -> impl Iterator<Item = ChangeRow> + '_ {
         .into_iter()
         .flatten()
         .filter(move |&(path, flags)| {
-            prefs.shows_index_entry(*flags)
-                && !changed.contains(path.as_str())
-                && (prefs.show_subdirectory_files || !path.contains(['/', '\\']))
-                && (needle.is_empty() || path.to_lowercase().contains(&needle))
+            !changed.contains(path.as_str()) && app.index_file_matches_filter(path, *flags, &needle)
         })
         .map(|(path, flags)| ChangeRow::Tracked(path.clone(), *flags))
 }

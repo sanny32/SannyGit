@@ -1,5 +1,6 @@
 use crate::{
     app::{RepositoryJob, SannyGitApp},
+    git::index_files::IndexFlag,
     models::ChangeKind,
     ui::controls::popup_menu,
 };
@@ -32,7 +33,39 @@ pub(super) enum FileAction {
     Rename,
     FixLineEndings,
     FixCaseChange,
+    IndexFlag(IndexFlag, bool),
     Conflict(crate::conflict::Action),
+}
+
+pub(super) fn index_flag_menu(app: &SannyGitApp, flag: IndexFlag) -> popup_menu::Entry<FileAction> {
+    let (title, set, clear) = match flag {
+        IndexFlag::AssumeUnchanged => (
+            "local.assume_unchanged",
+            "local.set_assume_unchanged",
+            "local.clear_assume_unchanged",
+        ),
+        IndexFlag::SkipWorktree => (
+            "local.skip_worktree",
+            "local.set_skip_worktree",
+            "local.clear_skip_worktree",
+        ),
+    };
+    let enabled = app.can_set_selected_index_flag();
+    popup_menu::Entry::submenu(
+        crate::i18n::tr_key(title),
+        vec![
+            popup_menu::Entry::item(
+                crate::i18n::tr_key(set),
+                enabled,
+                FileAction::IndexFlag(flag, true),
+            ),
+            popup_menu::Entry::item(
+                crate::i18n::tr_key(clear),
+                enabled,
+                FileAction::IndexFlag(flag, false),
+            ),
+        ],
+    )
 }
 
 pub(super) fn file_context_menu(
@@ -237,6 +270,8 @@ pub(super) fn file_context_menu(
         .help("Select files that are not conflicted, then wait until the working tree is current"),
         E::item(crate::i18n::tr_key("local.fix_line_endings"), app.can_fix_line_endings(), FileAction::FixLineEndings),
         E::item(crate::i18n::tr_key("local.fix_case_change"), app.can_fix_case_change(), FileAction::FixCaseChange),
+        index_flag_menu(app, IndexFlag::AssumeUnchanged),
+        index_flag_menu(app, IndexFlag::SkipWorktree),
         E::item("Rename…", app.rename_path_allowed(), FileAction::Rename).help(
             "Select one file that is not deleted or conflicted, and wait until the working tree is current",
         ),
@@ -310,6 +345,7 @@ pub(super) fn apply_file_action(
         FileAction::Rename => app.open_rename_dialog(),
         FileAction::FixLineEndings => app.open_line_endings(),
         FileAction::FixCaseChange => app.open_case_change(),
+        FileAction::IndexFlag(flag, enabled) => app.set_selected_index_flag(flag, enabled),
         FileAction::Conflict(action) => app.open_conflict(index, action),
     }
 }

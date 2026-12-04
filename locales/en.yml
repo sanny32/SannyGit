@@ -242,6 +242,10 @@ Stage the case-only name changes found on disk for the selected files.: Stage th
 Stage renames: Stage renames
 Fixing file name case…: Fixing file name case…
 File name case fixed: File name case fixed
+Updating index flags…: Updating index flags…
+Index flags updated: Index flags updated
+Select at least one tracked file.: Select at least one tracked file.
+Select a tracked file without conflicts.: Select a tracked file without conflicts.
 Select an unambiguous regular file in the index.: Select an unambiguous regular file in the index.
 Clear assume-unchanged or skip-worktree before fixing the file name.: Clear assume-unchanged or skip-worktree before fixing the file name.
 No selected file has a case-only name change.: No selected file has a case-only name change.
@@ -958,8 +962,12 @@ local:
   stage: Stage
   stash_all: Stash All…
   stash_selection: Stash Selection…
-  toggle_assume_unchanged: Toggle ‘Assume Unchanged’
-  toggle_skip_worktree: Toggle ‘Skip Worktree’
+  assume_unchanged: Assume Unchanged
+  skip_worktree: Skip Worktree
+  set_assume_unchanged: Set Assume Unchanged
+  clear_assume_unchanged: Clear Assume Unchanged
+  set_skip_worktree: Set Skip Worktree
+  clear_skip_worktree: Clear Skip Worktree
   undo_last_commit: Undo Last Commit…
   unstage: Unstage
 menu:

@@ -7,7 +7,7 @@ mod tracked;
 use self::header::{changes_title, MERGE_BANNER_HEIGHT};
 use self::{
     header::{changes_header, file_filter_bar, merge_banner, status_color},
-    menu::{apply_file_action, file_context_menu, FileAction},
+    menu::{apply_file_action, file_context_menu, index_flag_menu, FileAction},
     rows::{
         change_rows, directory_key, keyboard_selection, paint_directory_header, sync_display_order,
         toggle_collapsed, ChangeRow,
@@ -37,7 +37,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let operations_enabled = app.allows(crate::app::Action::MutateOpen);
     let mut staging_request = None;
     let mut file_request = None;
-    let mut tracked_case_request = None;
+    let mut tracked_request = None;
     let sort_id = eframe::egui::Id::unique("files.status_sort");
     let index_sort_id = eframe::egui::Id::unique("files.index_sort");
     let status_sort = ui.data(|data| data.get_temp::<bool>(sort_id));
@@ -261,15 +261,27 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 let index = match &table_rows[row.index()] {
                     ChangeRow::File(index) => *index,
                     ChangeRow::Tracked(path, flags) => {
-                        let response = tracked::show(row, path, *flags, palette);
-                        if popup_menu::context(&response, palette, || {
-                            vec![popup_menu::Entry::item(
-                                crate::i18n::tr_key("local.fix_case_change"),
-                                app.case_change_available(),
-                                (),
-                            )]
-                        }).is_some() {
-                            tracked_case_request = Some(path.clone());
+                        let selected = app.workspace.selection.paths.contains(path);
+                        let response = tracked::show(row, path, *flags, palette, selected);
+                        if !click_handled && (response.clicked() || (response.secondary_clicked() && !selected)) {
+                            let toggle = response.clicked() && response.ctx.input(|input| input.modifiers.command);
+                            app.select_index_file(path, toggle);
+                            response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
+                            click_handled = true;
+                        }
+                        if let Some(action) = popup_menu::context(&response, palette, || {
+                            use crate::git::index_files::IndexFlag;
+                            vec![
+                                popup_menu::Entry::item(
+                                    crate::i18n::tr_key("local.fix_case_change"),
+                                    app.case_change_available(),
+                                    FileAction::FixCaseChange,
+                                ),
+                                index_flag_menu(app, IndexFlag::AssumeUnchanged),
+                                index_flag_menu(app, IndexFlag::SkipWorktree),
+                            ]
+                        }) {
+                            tracked_request = Some((path.clone(), action));
                         }
                         return;
                     }
@@ -416,8 +428,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if let Some((index, action)) = file_request {
         apply_file_action(ui, app, index, action, &visible);
     }
-    if let Some(path) = tracked_case_request {
-        app.review_case_change(vec![path]);
+    match tracked_request {
+        Some((path, FileAction::FixCaseChange)) => app.review_case_change(vec![path]),
+        Some((_, FileAction::IndexFlag(flag, enabled))) => {
+            app.set_selected_index_flag(flag, enabled)
+        }
+        _ => {}
     }
 }
 

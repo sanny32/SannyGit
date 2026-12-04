@@ -7,6 +7,20 @@ pub(crate) fn changes_filter_id() -> eframe::egui::Id {
 }
 
 impl SannyGitApp {
+    pub(crate) fn index_file_matches_filter(
+        &self,
+        path: &str,
+        flags: crate::git::index_files::IndexFlags,
+        needle: &str,
+    ) -> bool {
+        let prefs = &self.settings.preferences;
+        prefs.changes_scope == crate::preferences::ChangesScope::All
+            && self.workspace.change_filter == ChangeFilter::All
+            && prefs.shows_index_entry(flags)
+            && (prefs.show_subdirectory_files || !path.contains(['/', '\\']))
+            && (needle.is_empty() || path.to_lowercase().contains(needle))
+    }
+
     pub fn change_matches_filter(&self, change: &ChangeFile) -> bool {
         if !self.settings.preferences.show_subdirectory_files && change.path.contains(['/', '\\']) {
             return false;

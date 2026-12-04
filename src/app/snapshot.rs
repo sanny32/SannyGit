@@ -300,6 +300,7 @@ impl SannyGitApp {
                     | "File renamed"
                     | "Line endings converted"
                     | "File name case fixed"
+                    | "Index flags updated"
             )
         {
             self.workspace.status = "Loading diff…".into();

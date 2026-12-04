@@ -287,6 +287,42 @@ fn refresh(app: &mut SannyGitApp) {
 }
 
 #[test]
+fn selected_index_only_files_can_set_and_clear_skip_worktree_in_a_batch() {
+    use crate::git::index_files::IndexFlag;
+
+    let repo = TempRepo::new();
+    for path in ["first", "second"] {
+        repo.write(path, "base\n");
+    }
+    repo.git(&["add", "--all"]);
+    repo.git(&["commit", "-m", "base"]);
+    let mut app = opened(&repo);
+    app.settings.preferences.show_unchanged_files = true;
+    app.settings.preferences.show_skip_worktree_files = true;
+    refresh(&mut app);
+    app.select_index_file("first", false);
+    app.select_index_file("second", true);
+    assert!(app.selected_change_indices().is_empty());
+    for enabled in [true, false] {
+        assert!(app.can_set_selected_index_flag());
+        app.set_selected_index_flag(IndexFlag::SkipWorktree, enabled);
+        assert!(app.busy());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while app.busy() {
+            assert!(Instant::now() < deadline);
+            app.poll_worker();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        refresh(&mut app);
+        assert_eq!(app.workspace.selection.paths.len(), 2);
+        for path in ["first", "second"] {
+            assert_eq!(app.workspace.index_files[path].skip_worktree, enabled);
+        }
+        assert!(app.workspace.changes.is_empty());
+    }
+}
+
+#[test]
 fn index_files_visibility_reloads_flags_without_creating_changes() {
     use crate::menu::MenuAction;
 

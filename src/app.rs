@@ -14,6 +14,7 @@ mod errors;
 pub(crate) mod file_selection;
 mod frame;
 mod history;
+mod index_flags;
 mod line_endings;
 mod llm_actions;
 mod llm_models;

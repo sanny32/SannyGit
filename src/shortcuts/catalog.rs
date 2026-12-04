@@ -304,6 +304,10 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu_key("local.move_or_rename", LOCAL, MoveOrRename, NONE, F2),
         menu("local.fix_line_endings", LOCAL, FixLineEndings),
         menu("local.fix_case_change", LOCAL, FixCaseChange),
+        menu("local.set_assume_unchanged", LOCAL, SetAssumeUnchanged),
+        menu("local.clear_assume_unchanged", LOCAL, ClearAssumeUnchanged),
+        menu("local.set_skip_worktree", LOCAL, SetSkipWorktree),
+        menu("local.clear_skip_worktree", LOCAL, ClearSkipWorktree),
         menu_key(
             "local.resolve_conflict",
             LOCAL,

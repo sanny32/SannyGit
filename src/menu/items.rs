@@ -210,8 +210,23 @@ pub const MENUS: &[Menu] = &[
                 ],
             ),
             separator(),
-            pending("local.toggle_assume_unchanged"),
-            pending("local.toggle_skip_worktree"),
+            submenu(
+                "local.assume_unchanged",
+                &[
+                    action("local.set_assume_unchanged", MenuAction::SetAssumeUnchanged),
+                    action(
+                        "local.clear_assume_unchanged",
+                        MenuAction::ClearAssumeUnchanged,
+                    ),
+                ],
+            ),
+            submenu(
+                "local.skip_worktree",
+                &[
+                    action("local.set_skip_worktree", MenuAction::SetSkipWorktree),
+                    action("local.clear_skip_worktree", MenuAction::ClearSkipWorktree),
+                ],
+            ),
             action("local.fix_case_change", MenuAction::FixCaseChange),
             separator(),
             action("local.commit", MenuAction::Commit),

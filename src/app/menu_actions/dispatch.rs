@@ -219,6 +219,18 @@ impl SannyGitApp {
             MenuAction::MoveOrRename => self.open_rename_dialog(),
             MenuAction::FixLineEndings => self.open_line_endings(),
             MenuAction::FixCaseChange => self.open_case_change(),
+            MenuAction::SetAssumeUnchanged | MenuAction::ClearAssumeUnchanged => {
+                self.set_selected_index_flag(
+                    crate::git::index_files::IndexFlag::AssumeUnchanged,
+                    action == MenuAction::SetAssumeUnchanged,
+                );
+            }
+            MenuAction::SetSkipWorktree | MenuAction::ClearSkipWorktree => {
+                self.set_selected_index_flag(
+                    crate::git::index_files::IndexFlag::SkipWorktree,
+                    action == MenuAction::SetSkipWorktree,
+                );
+            }
             MenuAction::ResolveConflict | MenuAction::QueryConflictSolver => {
                 self.open_selected_conflict(crate::conflict::Action::Edit)
             }

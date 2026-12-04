@@ -242,6 +242,10 @@ Stage the case-only name changes found on disk for the selected files.: 'Доб�
 Stage renames: 'Добавить переименования в индекс'
 Fixing file name case…: 'Исправление регистра имён файлов…'
 File name case fixed: 'Регистр имён файлов исправлен'
+Updating index flags…: 'Обновление флагов индекса…'
+Index flags updated: 'Флаги индекса обновлены'
+Select at least one tracked file.: 'Выберите хотя бы один отслеживаемый файл.'
+Select a tracked file without conflicts.: 'Выберите отслеживаемый файл без конфликтов.'
 Select an unambiguous regular file in the index.: 'Выберите обычный файл, который однозначно определяется в индексе.'
 Clear assume-unchanged or skip-worktree before fixing the file name.: 'Снимите флаг assume-unchanged или skip-worktree перед исправлением имени.'
 No selected file has a case-only name change.: 'Регистр имён выбранных файлов не изменился.'
@@ -958,8 +962,12 @@ local:
   stage: Индексировать
   stash_all: Отложить все изменения…
   stash_selection: Отложить выбранное…
-  toggle_assume_unchanged: Переключить «Assume Unchanged»
-  toggle_skip_worktree: Переключить «Skip Worktree»
+  assume_unchanged: Assume Unchanged
+  skip_worktree: Skip Worktree
+  set_assume_unchanged: Установить Assume Unchanged
+  clear_assume_unchanged: Снять Assume Unchanged
+  set_skip_worktree: Установить Skip Worktree
+  clear_skip_worktree: Снять Skip Worktree
   undo_last_commit: Отменить последний коммит…
   unstage: Убрать из индекса
 menu:

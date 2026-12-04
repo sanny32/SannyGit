@@ -108,7 +108,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Changes view: side by side, compact, whitespace, line endings, separate index and working tree | Side-by-side, compact layout, ignore-whitespace, line-ending markers and conversion, and separate index and working-tree areas in the diff panel; directory grouping and staged/unstaged scope. `Fix Case-Change…` stages case-only file name changes |
 | Clean Working Tree | Absent (disabled stub) |
 | Move or Rename | Present inside the repository from `Local` and changes context menu |
-| Toggle Assume Unchanged, Toggle Skip Worktree | Absent (disabled stubs) |
+| Set or clear Assume Unchanged and Skip Worktree | Available for selected tracked files in Changes and the Local menu |
 | Undo Last Commit | Absent (disabled stub; Amend exists) |
 | Run Garbage Collector | Absent (disabled stub) |
 
@@ -219,7 +219,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Phase | Delivered | Still missing for SmartGit parity |
 | --- | --- | --- |
 | 1 | Toolbar Log → history window; tag FF merge; copy tag message | — |
-| 2 | Hunk, line, and fragment editing; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename and case-only name fixes; edit ignore file; Changes visibility options, including unchanged and index flags | Standalone Index Editor, setting and clearing index flags |
+| 2 | Hunk, line, and fragment editing; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename and case-only name fixes; edit ignore file; Changes visibility options, including unchanged and index flags; setting and clearing index flags | Standalone Index Editor |
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase continue/skip/abort + solver; optional cherry-pick/revert confirmation | Reveal commit |
 | 4 | Pull merge/rebase; Fetch All; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes | Fetch More; Set Depth; first-class remote Rename |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Toolbar customization; Conflict Solver inner-line/whitespace/find |
@@ -268,7 +268,9 @@ Fix Line-Endings converts selected files between LF and CRLF in the working tree
 
 Fix Case-Change stages the current on-disk spelling of selected names whose only change is letter case. Use the context menu on an unchanged tracked file if Git hides the rename.
 
-Remaining SmartGit gaps: standalone Index Editor; setting and clearing index flags; clean working tree (phase 6).
+Use the Changes context menu or Local to set and clear assume-unchanged or skip-worktree for selected tracked files.
+
+Remaining SmartGit gaps: standalone Index Editor; clean working tree (phase 6).
 
 Index Editor stays inside the existing diff panel. A separate three-pane HEAD / Index / working-tree window can wait.
 

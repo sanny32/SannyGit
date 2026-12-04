@@ -91,10 +91,15 @@ impl FileSelection {
                 .unwrap_or(usize::MAX)
         };
     }
-    fn retain(&mut self, changes: &[crate::models::ChangeFile]) {
+    fn retain(
+        &mut self,
+        changes: &[crate::models::ChangeFile],
+        tracked: &crate::git::index_files::IndexFiles,
+    ) {
         let active_path = changes.get(self.active).map(|change| change.path.clone());
-        self.paths
-            .retain(|path| changes.iter().any(|change| &change.path == path));
+        self.paths.retain(|path| {
+            tracked.contains_key(path) || changes.iter().any(|change| &change.path == path)
+        });
         if self
             .anchor
             .as_ref()
@@ -149,7 +154,31 @@ impl SannyGitApp {
     }
 
     pub(super) fn retain_change_selection(&mut self) {
-        self.workspace.selection.retain(&self.workspace.changes);
+        self.workspace
+            .selection
+            .retain(&self.workspace.changes, &self.workspace.index_files);
+    }
+
+    pub(crate) fn select_index_file(&mut self, path: &str, toggle: bool) {
+        let selection = &mut self.workspace.selection;
+        if !toggle {
+            selection.paths.clear();
+        } else if selection.paths.is_empty() {
+            if let Some(active) = self.workspace.changes.get(selection.active) {
+                selection.paths.insert(active.path.clone());
+            }
+        }
+        if !toggle || !selection.paths.remove(path) {
+            selection.paths.insert(path.to_owned());
+        }
+        selection.active = self
+            .workspace
+            .changes
+            .iter()
+            .position(|change| selection.paths.contains(&change.path))
+            .unwrap_or(usize::MAX);
+        selection.anchor = None;
+        self.workspace.clear_diff_selection();
     }
 
     pub fn can_ignore_selected_changes(&self) -> bool {

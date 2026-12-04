@@ -15,7 +15,9 @@ pub(super) fn show(
     path: &str,
     flags: IndexFlags,
     palette: Palette,
+    selected: bool,
 ) -> eframe::egui::Response {
+    row.set_selected(selected);
     row.col(|_| {});
     row.col(|ui| {
         ui.add_space(TABLE_CELL_PADDING);

@@ -580,7 +580,15 @@ mod menu_tests {
             .filter(|item| !item.children.is_empty())
             .map(|item| item.label_key)
             .collect();
-        assert_eq!(submenus, vec!["menu.resolve", "menu.lfs"]);
+        assert_eq!(
+            submenus,
+            vec![
+                "menu.resolve",
+                "local.assume_unchanged",
+                "local.skip_worktree",
+                "menu.lfs"
+            ]
+        );
         let resolve_actions: Vec<_> = local_menu
             .items
             .iter()
@@ -609,8 +617,6 @@ mod menu_tests {
             pending_keys,
             vec![
                 "local.index_editor",
-                "local.toggle_assume_unchanged",
-                "local.toggle_skip_worktree",
                 "local.undo_last_commit",
                 "local.clean_working_tree",
                 "local.run_gc",
