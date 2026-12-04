@@ -378,6 +378,7 @@ impl SannyGitApp {
                 .as_ref()
                 .is_some_and(|dialog| dialog.action != crate::conflict::Action::Edit)
             || self.dialogs.abort_merge_dialog.is_some()
+            || self.dialogs.commit_confirmation.is_some()
             || self.dialogs.revert_merge_dialog.is_some()
             || self.branches.remote_checkout.is_some()
             || self.branches.worktree_checkout.is_some()

@@ -196,8 +196,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         dispatch_stash_request(ui.ctx(), app, request);
     }
     if add_tag_requested {
-        app.branches.tag_dialog_open = true;
-        app.workspace.error = None;
+        app.open_tag_dialog(None);
     }
 }
 

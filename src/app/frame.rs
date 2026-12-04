@@ -107,9 +107,12 @@ impl SannyGitApp {
                 .as_ref()
                 .map_or_else(Vec::new, |menu| menu.take_actions());
             for action in actions {
-                self.handle_menu_action(action, ui.ctx());
+                if !ui::handle_native_journal_action(ui.ctx(), self, action) {
+                    self.handle_menu_action(action, ui.ctx());
+                }
             }
         }
+        ui::handle_journal_shortcut(ui.ctx(), self);
         #[cfg(not(target_os = "macos"))]
         self.handle_shortcuts(ui.ctx());
         ui::handle_branch_shortcuts(ui.ctx(), self);

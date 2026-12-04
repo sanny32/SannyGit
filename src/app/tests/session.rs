@@ -517,3 +517,97 @@ fn switching_to_branch_checked_out_in_another_worktree_offers_to_open_it() {
     );
     assert_eq!(app.branches.current_branch, "topic");
 }
+
+#[test]
+fn commit_confirmation_defers_cherry_pick_and_revert_until_accepted() {
+    use crate::app::commit_ops::PickOrRevert;
+    use crate::test_support::TempRepo;
+    use std::time::{Duration, Instant};
+
+    let repo = TempRepo::new();
+    repo.git(&["commit", "--allow-empty", "-m", "base"]);
+    repo.git(&["checkout", "-b", "topic"]);
+    repo.write("change", "content\n");
+    repo.git(&["add", "change"]);
+    repo.git(&["commit", "-m", "topic change"]);
+    let topic = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["checkout", "main"]);
+    let original = repo.git(&["rev-parse", "HEAD"]);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.settings.preferences.confirm_pick_or_revert = true;
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.branches.current = true;
+    app.branches.branch_head_exists = true;
+    app.cherry_pick_commit(topic.clone());
+    assert!(matches!(
+        app.dialogs
+            .commit_confirmation
+            .as_ref()
+            .map(|dialog| dialog.operation),
+        Some(PickOrRevert::CherryPick)
+    ));
+    assert!(app.modal_dialog_open());
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        app.settings.theme = theme;
+        let context = egui::Context::default();
+        context.set_theme(match theme {
+            ThemeChoice::Light => egui::Theme::Light,
+            ThemeChoice::Dark => egui::Theme::Dark,
+        });
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1100.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        context
+            .run_ui(input.clone(), |ui| crate::ui::show(ui, &mut app))
+            .textures_delta
+            .clear();
+        let mut output = context.run_ui(input, |ui| crate::ui::show(ui, &mut app));
+        output.textures_delta.clear();
+        assert!(visible_text(
+            &output.shapes,
+            "Apply this operation to the current branch?"
+        ));
+        assert!(visible_text(&output.shapes, "Cancel"));
+    }
+    assert!(!app.busy());
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), original);
+    app.dialogs.commit_confirmation = None;
+    app.confirm_commit_operation();
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), original);
+
+    let wait = |app: &mut SannyGitApp| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.busy() {
+            assert!(Instant::now() < deadline);
+            app.poll_worker();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    };
+    app.cherry_pick_commit(topic);
+    app.confirm_commit_operation();
+    wait(&mut app);
+    assert!(repo.0.join("change").is_file());
+
+    let picked = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    app.branches.current = true;
+    app.revert_commit(picked.clone());
+    wait(&mut app);
+    assert!(matches!(
+        app.dialogs
+            .commit_confirmation
+            .as_ref()
+            .map(|dialog| dialog.operation),
+        Some(PickOrRevert::Revert)
+    ));
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), picked);
+    app.confirm_commit_operation();
+    wait(&mut app);
+    assert!(!repo.0.join("change").exists());
+    assert!(app.dialogs.commit_confirmation.is_none());
+}

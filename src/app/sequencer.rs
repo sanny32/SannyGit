@@ -73,6 +73,33 @@ impl SannyGitApp {
         self.finish_operation_launch(launch, started);
     }
 
+    pub fn step_rebase(&mut self) {
+        if self.workspace.sequencing != Sequencing::Rebase || !self.sequencer_continue_allowed() {
+            return;
+        }
+        let Some(launch) = self.begin_operation(crate::i18n::tr_msg("Stepping rebase…"), false)
+        else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_worker(move |git| {
+            let root = Path::new(&root);
+            let result = crate::rebase::step(git, root);
+            let kind = match result {
+                Ok(true) => OperationKind::RebaseStepped,
+                Ok(false) => OperationKind::Rebase,
+                Err(_) => OperationKind::RebaseFailed,
+            };
+            WorkerResult::Operation {
+                committed: false,
+                kind,
+                outcome: result.map(|_| ()),
+                snapshot: crate::git::load(git, root),
+            }
+        });
+        self.finish_operation_launch(launch, started);
+    }
+
     pub fn skip_sequence(&mut self) {
         if !self.sequencer_skip_allowed() {
             return;

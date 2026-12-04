@@ -76,6 +76,14 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             );
             ui.add_space(4.0);
             group(ui, palette, &crate::i18n::tr_msg("Confirmations"), |ui| {
+                ui.checkbox(
+                    &mut app
+                        .settings
+                        .settings_window
+                        .preferences
+                        .confirm_pick_or_revert,
+                    crate::i18n::tr_msg("Confirm Cherry-Pick and Revert"),
+                );
                 let restore_enabled = app.settings.settings_window.skip_push_confirmation
                     || app
                         .settings

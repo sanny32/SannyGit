@@ -73,22 +73,22 @@ fn commit_menu_limits_head_operations_and_pushes_the_current_branch() {
             kind: RefKind::Local,
         },
     ];
-    let ambiguous = commit_menu(&app, 1);
-    assert!(!menu_item(&ambiguous, "Push").0);
+    let ambiguous = commit_menu(&app, 1, false);
+    assert!(!menu_item(&ambiguous, "Push Up To…").0);
     assert!(menu_item(&ambiguous, "Merge…").0);
     app.branches.entries[0].current = true;
-    assert!(!menu_item(&commit_menu(&app, 1), "Push").0);
+    assert!(!menu_item(&commit_menu(&app, 1, false), "Push Up To…").0);
     app.branches.entries[0].hash.clone_from(&head);
     app.branches.entries[0].upstream = Some("origin/main".into());
-    let menu = commit_menu(&app, 1);
+    let menu = commit_menu(&app, 1, false);
     assert!(menu_item(&menu, "Log").0);
     assert!(menu_item(&menu, "Merge…").0);
     assert!(menu_item(&menu, "Rebase…").0);
     assert!(menu_item(&menu, "Reset…").0);
     assert!(menu_item(&menu, "Reset Advanced…").0);
     assert!(matches!(
-        menu_item(&menu, "Push").1,
-        CommitAction::Push(hash) if hash == other
+        menu_item(&menu, "Push Up To…").1,
+        CommitAction::PushUpTo(hash) if hash == other
     ));
     assert!(matches!(
         menu_item(&menu, "Copy Message").1,
@@ -98,14 +98,167 @@ fn commit_menu_limits_head_operations_and_pushes_the_current_branch() {
         menu_item(&menu, "Copy ID").1,
         CommitAction::CopyId(hash) if hash == other
     ));
-    let head_menu = commit_menu(&app, 0);
+    assert!(matches!(
+        menu_item(&menu, "Add Tag…"),
+        (true, CommitAction::AddTag(hash)) if hash == other
+    ));
+    assert!(matches!(
+        menu_item(&menu, "Add Branch…"),
+        (true, CommitAction::AddBranch(hash)) if hash == other
+    ));
+    let head_menu = commit_menu(&app, 0, false);
     assert!(!menu_item(&head_menu, "Merge…").0);
     assert!(!menu_item(&head_menu, "Rebase…").0);
-    assert!(!menu_item(&head_menu, "Cherry-Pick").0);
-    assert!(!menu_item(&head_menu, "Revert").0);
-    assert!(menu_item(&head_menu, "Push").0);
+    assert!(!menu_item(&head_menu, "Cherry-Pick…").0);
+    assert!(!menu_item(&head_menu, "Revert…").0);
+    assert!(menu_item(&head_menu, "Push Up To…").0);
     assert!(menu_item(&head_menu, "Reset…").0);
     assert!(menu_item(&head_menu, "Copy ID").0);
+
+    let repo = crate::test_support::TempRepo::new();
+    app.repository_list.repositories[0].path = repo.0.to_string_lossy().into_owned();
+    app.open_push_up_to(other);
+    assert!(app.blocks_reads());
+    let blocked = commit_menu(&app, 1, false);
+    for label in ["Log", "Merge…", "Use Message for Commit", "Push Up To…"] {
+        assert!(!menu_item(&blocked, label).0, "{label}");
+    }
+    assert!(menu_item(&blocked, "Copy ID").0);
+}
+#[test]
+fn journal_menu_order_and_enablement_follow_commit_and_workspace_state() {
+    use crate::app::commit_actions::CommitAction;
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Repo".into(),
+            path: "/repo".into(),
+        });
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    app.branches.current = true;
+    app.branches.branch_head_exists = true;
+    app.branches.head_commit = "aa".repeat(20);
+    let mut merge = sample_commit(&"bb".repeat(20), "Merge");
+    merge.parents = vec!["aa".repeat(20), "cc".repeat(20)];
+    app.workspace.history.commits = vec![merge, sample_commit("abcdef12", "Short ID")];
+
+    let merge_menu = commit_menu(&app, 0, false);
+    let labels: Vec<_> = merge_menu
+        .iter()
+        .map(|entry| match entry {
+            Entry::Item { label, .. } => label.as_str(),
+            Entry::Separator => "",
+            _ => panic!("Unexpected submenu"),
+        })
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Log",
+            "",
+            "Merge…",
+            "Cherry-Pick…",
+            "Revert…",
+            "Rebase…",
+            "",
+            "Modify…",
+            "Split…",
+            "Squash…",
+            "Edit Message…",
+            "Edit Author…",
+            "Rebase Interactive From…",
+            "",
+            "Add Branch…",
+            "Add Tag…",
+            "",
+            "Reset…",
+            "Reset Advanced…",
+            "",
+            "Push Up To…",
+            "",
+            "Use Message for Commit",
+            "Copy Message",
+            "Copy ID",
+        ]
+    );
+    assert!(!menu_item(&merge_menu, "Cherry-Pick…").0);
+    assert!(menu_item(&merge_menu, "Revert…").0);
+    assert!(!menu_item(&merge_menu, "Modify…").0);
+    let short = commit_menu(&app, 1, false);
+    for label in ["Merge…", "Add Tag…", "Add Branch…", "Reset…", "Push Up To…"] {
+        assert!(!menu_item(&short, label).0, "{label}");
+    }
+    for label in ["Log", "Use Message for Commit", "Copy Message", "Copy ID"] {
+        assert!(menu_item(&short, label).0, "{label}");
+    }
+
+    app.workspace.commit.generating_message = true;
+    let generating = commit_menu(&app, 0, false);
+    assert!(menu_item(&generating, "Log").0);
+    assert!(!menu_item(&generating, "Merge…").0);
+    assert!(!menu_item(&generating, "Use Message for Commit").0);
+    assert!(menu_item(&generating, "Copy Message").0);
+    assert!(matches!(
+        menu_item(&generating, "Use Message for Commit").1,
+        CommitAction::UseMessage(_)
+    ));
+}
+
+#[test]
+fn focused_journal_uses_the_configured_message_shortcut() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Repo".into(),
+            path: "/repo".into(),
+        });
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    let hash = "aa".repeat(20);
+    app.workspace.history.commits = vec![sample_commit(&hash, "Subject\n\nBody")];
+    app.workspace.history.selected_commit = Some(hash);
+    let shortcut = egui::KeyboardShortcut::new(Modifiers::CTRL, egui::Key::F8);
+    app.settings
+        .preferences
+        .shortcuts
+        .assign("local.use_commit_message", Some(shortcut));
+    let entries = commit_menu(&app, 0, false);
+    assert!(entries.iter().any(|entry| matches!(entry,
+        Entry::Item { action: CommitAction::UseMessage(_), shortcut: Some(key), .. } if *key == shortcut
+    )));
+
+    for focused in [false, true] {
+        let ctx = Context::default();
+        let mut output = ctx.run_ui(
+            RawInput {
+                events: vec![Event::Key {
+                    key: shortcut.logical_key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: shortcut.modifiers,
+                }],
+                ..Default::default()
+            },
+            |ui| {
+                if focused {
+                    ui.memory_mut(|memory| {
+                        memory.request_focus(super::super::menu::focus_id(false))
+                    });
+                }
+                super::super::menu::handle_journal_shortcut(ui.ctx(), &mut app);
+            },
+        );
+        output.textures_delta.clear();
+        assert_eq!(
+            app.workspace.commit.message,
+            if focused { "Subject\n\nBody" } else { "" }
+        );
+    }
 }
 #[test]
 fn journal_context_menu_lists_commit_commands_and_copies_the_id() {
@@ -168,11 +321,11 @@ fn journal_context_menu_lists_commit_commands_and_copies_the_id() {
             "Log",
             "Merge…",
             "Rebase…",
-            "Cherry-Pick",
-            "Revert",
+            "Cherry-Pick…",
+            "Revert…",
             "Reset…",
             "Reset Advanced…",
-            "Push",
+            "Push Up To…",
             "Copy Message",
             "Copy ID",
         ] {

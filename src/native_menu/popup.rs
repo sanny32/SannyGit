@@ -112,11 +112,18 @@ fn popup_items<T: Clone>(
                     let key = match shortcut.logical_key {
                         Key::ArrowUp => "\u{f700}".into(),
                         Key::F2 => "\u{f705}".into(),
+                        Key::F7 => "\u{f70a}".into(),
                         key => key.name().to_ascii_lowercase(),
                     };
                     let mut modifiers = Flags::empty();
                     if shortcut.modifiers.command {
                         modifiers |= Flags::Command;
+                    }
+                    if shortcut.modifiers.ctrl {
+                        modifiers |= Flags::Control;
+                    }
+                    if shortcut.modifiers.alt {
+                        modifiers |= Flags::Option;
                     }
                     if shortcut.modifiers.shift {
                         modifiers |= Flags::Shift;
