@@ -119,6 +119,64 @@ pub fn remember_owner(
     Ok(())
 }
 
+pub(crate) fn prepare_root_presentation(
+    context: &eframe::CreationContext<'_>,
+    maximized: bool,
+    fullscreen: bool,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let requested: &[&[u8]] = if fullscreen {
+        &[b"_NET_WM_STATE_FULLSCREEN"]
+    } else if maximized {
+        &[
+            b"_NET_WM_STATE_MAXIMIZED_VERT",
+            b"_NET_WM_STATE_MAXIMIZED_HORZ",
+        ]
+    } else {
+        return Ok(());
+    };
+    let window = match context.window_handle()?.as_raw() {
+        RawWindowHandle::Xlib(handle) => handle.window as Window,
+        RawWindowHandle::Xcb(handle) => handle.window.get(),
+        // Wayland negotiates the initial size and state with the compositor.
+        _ => return Ok(()),
+    };
+    let (connection, _) = x11rb::connect(None)?;
+    if connection.get_window_attributes(window)?.reply()?.map_state != MapState::UNMAPPED {
+        return Ok(());
+    }
+    // Winit sends a state-change message while the window is still withdrawn.
+    // Publish the initial EWMH state so the WM can apply it at MapRequest.
+    let state_atom = connection
+        .intern_atom(false, b"_NET_WM_STATE")?
+        .reply()?
+        .atom;
+    let state = connection
+        .get_property(false, window, state_atom, AtomEnum::ATOM, 0, 64)?
+        .reply()?;
+    let mut additional = Vec::new();
+    for name in requested {
+        let atom = connection.intern_atom(false, name)?.reply()?.atom;
+        if !state
+            .value32()
+            .is_some_and(|mut existing| existing.any(|value| value == atom))
+        {
+            additional.push(atom);
+        }
+    }
+    if !additional.is_empty() {
+        connection
+            .change_property32(
+                PropMode::APPEND,
+                window,
+                state_atom,
+                AtomEnum::ATOM,
+                &additional,
+            )?
+            .check()?;
+    }
+    Ok(())
+}
+
 pub fn end_modal(context: &Context) {
     wayland::end_modal(context.viewport_id());
 }

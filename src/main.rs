@@ -77,6 +77,20 @@ fn main() -> eframe::Result<()> {
         .with_min_inner_size([MIN_WINDOW_SIZE.x, MIN_WINDOW_SIZE.y])
         .with_clamp_size_to_monitor_size(true);
 
+    #[cfg(target_os = "linux")]
+    let restored_mode = std::rc::Rc::new(std::cell::Cell::new((false, false)));
+    let window_builder = {
+        #[cfg(target_os = "linux")]
+        let restored_mode = restored_mode.clone();
+        move |viewport: egui::ViewportBuilder| {
+            #[cfg(target_os = "linux")]
+            restored_mode.set((
+                viewport.maximized.unwrap_or(false),
+                viewport.fullscreen.unwrap_or(false),
+            ));
+            initial_window_viewport(viewport, || cursor_monitor_window_geometry(window_size))
+        }
+    };
     let options = eframe::NativeOptions {
         viewport,
         #[cfg(target_os = "macos")]
@@ -99,9 +113,7 @@ fn main() -> eframe::Result<()> {
         },
         // The event loop has initialized native DPI handling by this point.
         // Place the window before eframe renders and reveals its first frame.
-        window_builder: Some(Box::new(move |viewport| {
-            initial_window_viewport(viewport, window_size)
-        })),
+        window_builder: Some(Box::new(window_builder)),
         ..Default::default()
     };
 
@@ -111,8 +123,25 @@ fn main() -> eframe::Result<()> {
         Box::new(|creation_context| {
             #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
             native_window::remember_owner(creation_context)?;
+            #[cfg(target_os = "linux")]
+            let placement = {
+                let (maximized, fullscreen) = restored_mode.get();
+                native_window::prepare_root_presentation(creation_context, maximized, fullscreen)
+            };
             #[allow(unused_mut)]
             let mut app = SannyGitApp::new(creation_context);
+            #[cfg(target_os = "linux")]
+            if let Err(error) = placement {
+                logging::emit(
+                    logging::Event::new(
+                        logging::Level::Warn,
+                        logging::Category::App,
+                        "window.restore_before_show_failed",
+                    )
+                    .outcome(logging::Outcome::Err)
+                    .detail(&error.to_string()),
+                );
+            }
             let repository = app
                 .repository_list
                 .repositories
@@ -156,13 +185,15 @@ fn main() -> eframe::Result<()> {
 
 fn initial_window_viewport(
     viewport: egui::ViewportBuilder,
-    window_size: egui::Vec2,
+    default_geometry: impl FnOnce() -> Option<(egui::Pos2, egui::Vec2)>,
 ) -> egui::ViewportBuilder {
-    // eframe inserts the persisted position before applying this hook.
-    if viewport.position.is_some() {
+    // eframe sets both mode flags when geometry was restored, even when the
+    // compositor cannot supply a position (Wayland) or the monitor is gone.
+    if viewport.position.is_some() || viewport.maximized.is_some() || viewport.fullscreen.is_some()
+    {
         return viewport;
     }
-    if let Some((position, fitted_size)) = cursor_monitor_window_geometry(window_size) {
+    if let Some((position, fitted_size)) = default_geometry() {
         viewport
             .with_inner_size(fitted_size)
             .with_position(position)
@@ -357,10 +388,40 @@ mod tests {
             .with_inner_size(size)
             .with_maximized(true);
 
-        let restored = initial_window_viewport(viewport, DEFAULT_WINDOW_SIZE);
+        let restored =
+            initial_window_viewport(viewport, || panic!("restored geometry takes precedence"));
 
         assert_eq!(restored.position, Some(position));
         assert_eq!(restored.inner_size, Some(size));
         assert_eq!(restored.maximized, Some(true));
+    }
+
+    #[test]
+    fn restored_size_without_a_position_survives_startup_placement() {
+        let size = egui::vec2(1280.0, 800.0);
+        for (maximized, fullscreen) in [(false, false), (true, false), (false, true)] {
+            let viewport = theme::native_viewport()
+                .with_inner_size(size)
+                .with_maximized(maximized)
+                .with_fullscreen(fullscreen);
+            let restored =
+                initial_window_viewport(viewport, || panic!("restored size takes precedence"));
+            assert_eq!(restored.position, None);
+            assert_eq!(restored.inner_size, Some(size));
+            assert_eq!(restored.maximized, Some(maximized));
+            assert_eq!(restored.fullscreen, Some(fullscreen));
+            assert_eq!(restored.visible, Some(false));
+        }
+    }
+
+    #[test]
+    fn new_window_uses_cursor_monitor_geometry_before_showing() {
+        let position = egui::pos2(120.0, 80.0);
+        let size = egui::vec2(1280.0, 800.0);
+        let viewport = theme::native_viewport().with_inner_size(DEFAULT_WINDOW_SIZE);
+        let initial = initial_window_viewport(viewport, || Some((position, size)));
+        assert_eq!(initial.position, Some(position));
+        assert_eq!(initial.inner_size, Some(size));
+        assert_eq!(initial.visible, Some(false));
     }
 }
