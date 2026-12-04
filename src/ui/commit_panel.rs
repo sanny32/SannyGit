@@ -1,9 +1,6 @@
 use super::controls::icons::{self, Icon};
 use super::controls::tooltips::TooltipResponse;
-use crate::{
-    app::SannyGitApp,
-    theme::{semibold_family, Palette},
-};
+use crate::{app::SannyGitApp, theme::Palette};
 use eframe::egui::{
     Align, Align2, Button, CursorIcon, FontId, Frame, Layout, Margin, Rect, RichText, ScrollArea,
     Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, Vec2,
@@ -26,7 +23,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             rect.center(),
             Align2::CENTER_CENTER,
             crate::i18n::tr_msg("Commit"),
-            FontId::new(crate::theme::ui_font_size(), semibold_family()),
+            eframe::egui::TextStyle::Heading.resolve(ui.style()),
             palette.text,
         );
         ui.add_enabled_ui(!app.busy(), |ui| {

@@ -326,7 +326,7 @@ fn paint_repository_drag_image(
     label: &str,
     palette: crate::theme::Palette,
 ) {
-    let font = eframe::egui::FontId::proportional(crate::theme::ui_font_size());
+    let font = eframe::egui::TextStyle::Body.resolve(ui.style());
     let text_width = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font, palette.text)

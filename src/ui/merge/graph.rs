@@ -71,7 +71,7 @@ pub(super) fn graph(
                 rect.center() + egui::vec2(0.0, 19.0),
                 egui::Align2::CENTER_CENTER,
                 crate::i18n::tr_msg("Loading commit graph…"),
-                egui::FontId::proportional(crate::theme::ui_font_size()),
+                egui::TextStyle::Body.resolve(ui.style()),
                 palette.muted,
             );
         }
@@ -212,7 +212,7 @@ pub(super) fn graph(
                                 .collect();
                             let mut text = egui::text::LayoutJob::default();
                             let badge = egui::TextFormat {
-                                font_id: egui::FontId::proportional(crate::theme::ui_font_size()),
+                                font_id: egui::TextStyle::Body.resolve(ui.style()),
                                 color: palette.accent,
                                 background: palette.selection,
                                 valign: Align::Center,
@@ -229,9 +229,7 @@ pub(super) fn graph(
                                 commit.subject(),
                                 4.0,
                                 egui::TextFormat {
-                                    font_id: egui::FontId::proportional(
-                                        crate::theme::ui_font_size(),
-                                    ),
+                                    font_id: egui::TextStyle::Body.resolve(ui.style()),
                                     color: palette.text,
                                     valign: Align::Center,
                                     ..Default::default()

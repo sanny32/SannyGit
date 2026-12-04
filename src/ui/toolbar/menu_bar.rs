@@ -1,9 +1,8 @@
 use crate::{
     app::SannyGitApp,
-    theme::ui_font_size,
     ui::controls::{popup_menu, tooltips::TooltipResponse},
 };
-use eframe::egui::{Button, FontId, Frame, Margin, Panel, Ui};
+use eframe::egui::{Button, Frame, Margin, Panel, Ui};
 pub(super) fn menu_bar(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     Panel::top("working_tree.menu")
@@ -24,7 +23,7 @@ pub(super) fn menu_bar(ui: &mut Ui, app: &mut SannyGitApp) {
                     style.spacing.item_spacing.x = 0.0;
                     style.spacing.button_padding.x = 8.0;
                     style.spacing.interact_size.y = 24.0;
-                    style.override_font_id = Some(FontId::proportional(ui_font_size()));
+                    style.override_font_id = Some(eframe::egui::TextStyle::Body.resolve(style));
                 })
                 .ui(ui, |ui| {
                     for menu in crate::menu::MENUS {

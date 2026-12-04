@@ -521,6 +521,7 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
         app.settings.interface_style = InterfaceStyle::Classic;
         app.settings.theme = ThemeChoice::Light;
+        app.settings.preferences.ui_font_size = Some(16);
         app.open_settings();
         app.settings.settings_window.interface_style = InterfaceStyle::Modern;
         app.settings.settings_window.theme = ThemeChoice::Dark;
@@ -582,6 +583,7 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         };
         assert_eq!(app.settings.interface_style, style);
         assert_eq!(app.settings.theme, theme);
+        assert_eq!(app.settings.preferences.ui_font_size, Some(16));
         assert_eq!(
             app.settings.preferences.git_executable,
             if button == "OK" {
@@ -620,6 +622,10 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         app.open_settings();
         assert_eq!(app.settings.settings_window.interface_style, style);
         assert_eq!(app.settings.settings_window.theme, theme);
+        assert_eq!(
+            app.settings.settings_window.preferences.ui_font_size,
+            Some(16)
+        );
         assert_eq!(
             app.settings
                 .settings_window

@@ -159,12 +159,17 @@ fn double_clicking_a_conflicted_file_opens_the_solver_in_both_modes() {
 }
 #[test]
 fn modern_layout_fits_both_sizes_and_color_themes_without_loading_jumps() {
-    for size in [Vec2::new(1100.0, 700.0), Vec2::new(1536.0, 1024.0)] {
+    for (size, scale, font_size) in [
+        (Vec2::new(1100.0, 700.0), 1.0, None),
+        (Vec2::new(1100.0, 700.0), 1.25, Some(20)),
+        (Vec2::new(1536.0, 1024.0), 1.0, None),
+    ] {
         for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
             let context = egui::Context::default();
             crate::theme::install_fonts(&context);
             egui_extras::install_image_loaders(&context);
             theme.apply_style(&context, InterfaceStyle::Modern);
+            crate::theme::typography::apply(&context, font_size);
             let mut app = SannyGitApp::with_theme(theme);
             app.settings.interface_style = InterfaceStyle::Modern;
             app.repository_list.repositories = crate::mock_data::repositories();
@@ -177,14 +182,17 @@ fn modern_layout_fits_both_sizes_and_color_themes_without_loading_jumps() {
             app.workspace.diff_preview = Some(crate::models::DiffPreview::new(
                 &app.workspace.changes[2].diff,
             ));
+            let mut input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
             let render = |app: &mut SannyGitApp| {
-                let mut output = context.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
-                        ..Default::default()
-                    },
-                    |ui| ui::show(ui, app),
-                );
+                let mut output = context.run_ui(input.clone(), |ui| ui::show(ui, app));
                 output.textures_delta.clear();
                 output
             };
@@ -203,7 +211,7 @@ fn modern_layout_fits_both_sizes_and_color_themes_without_loading_jumps() {
             ] {
                 assert!(
                     visible_text(&output.shapes, label),
-                    "Missing {label} at {size:?} in {theme:?}"
+                    "Missing {label} at {size:?}, scale {scale} in {theme:?}"
                 );
             }
             let label_rect = |label: &str| {

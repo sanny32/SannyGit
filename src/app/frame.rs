@@ -37,6 +37,7 @@ impl SannyGitApp {
             self.settings.interface_style.apply(ui.ctx());
             self.settings.applied_interface_style = self.settings.interface_style;
         }
+        crate::theme::typography::apply(ui.ctx(), self.settings.preferences.ui_font_size);
         self.settings
             .theme
             .select(ui.ctx(), self.settings.preferences.follow_system_theme);

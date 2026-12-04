@@ -3,12 +3,11 @@ use super::{
     tooltips::TooltipResponse,
 };
 #[cfg(any(not(target_os = "macos"), test))]
-use crate::theme::ui_font_size;
 use crate::theme::Palette;
 #[cfg(any(not(target_os = "macos"), test))]
 use eframe::egui::{
     containers::menu::{self, MenuButton, MenuConfig, SubMenuButton},
-    CornerRadius, FontId, Popup, Separator, Stroke, Style, TextWrapMode, UiKind, UiStackInfo,
+    CornerRadius, Popup, Separator, Stroke, Style, TextWrapMode, UiKind, UiStackInfo,
 };
 use eframe::egui::{Atom, Button, Response, Ui, Vec2};
 
@@ -184,7 +183,7 @@ pub(crate) fn separator(ui: &mut Ui) {
 #[cfg(any(not(target_os = "macos"), test))]
 fn apply_style(style: &mut Style, palette: Palette) {
     menu::menu_style(style);
-    style.override_font_id = Some(FontId::proportional(ui_font_size()));
+    style.override_font_id = Some(eframe::egui::TextStyle::Body.resolve(style));
     style.wrap_mode = Some(TextWrapMode::Extend);
     style.spacing.item_spacing = Vec2::ZERO;
     style.spacing.button_padding = Vec2::new(28.0, 2.0);

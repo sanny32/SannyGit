@@ -38,7 +38,7 @@ pub(super) fn toolbar(
     // Three dividers, the spacing within both groups and the gap before the right group.
     let space = 3.0 * DIVIDER + 18.0 * GAP + 4.0;
     let available = ((ui.available_width() - space) / BUTTONS).floor().max(38.0);
-    let font = egui::FontId::proportional(crate::theme::ui_font_size());
+    let font = egui::TextStyle::Body.resolve(ui.style());
     const CAPTION_PADDING: f32 = 4.0;
     let (full_text, compact_text) = ui.fonts_mut(|fonts| {
         let mut caption_width = |labels: &[&str]| {

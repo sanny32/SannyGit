@@ -1,27 +1,9 @@
-use eframe::egui::{self, Color32, Context, FontFamily, FontId, Stroke, Style, TextStyle, Visuals};
+use eframe::egui::{self, Color32, Context, FontFamily, Stroke, Style, Visuals};
 use serde::{Deserialize, Serialize};
 
+pub(crate) mod typography;
+
 pub const INTERFACE_STYLE_STORAGE_KEY: &str = "sannygit.interface_style";
-/// AppKit reports logical points; egui applies monitor scaling separately.
-/// Cache the system default so painting never calls into AppKit per frame.
-pub fn ui_font_size() -> f32 {
-    #[cfg(target_os = "macos")]
-    {
-        static SIZE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
-        *SIZE.get_or_init(|| {
-            let size = objc2_app_kit::NSFont::systemFontSize() as f32;
-            if size.is_finite() && size > 0.0 {
-                size
-            } else {
-                13.0
-            }
-        })
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        12.0
-    }
-}
 pub const DIALOG_TITLE_FONT_SIZE: f32 = 16.0;
 pub const SETTINGS_TITLE_FONT_SIZE: f32 = 18.0;
 pub const TOOLBAR_BRAND_FONT_SIZE: f32 = 24.0;
@@ -88,7 +70,8 @@ pub fn semibold_family() -> FontFamily {
 }
 
 pub fn install_fonts(context: &Context) {
-    context.set_fonts(font_definitions(cfg!(target_os = "windows")));
+    let prefer_inter = cfg!(any(target_os = "windows", target_os = "linux"));
+    context.set_fonts(font_definitions(prefer_inter));
 }
 
 fn font_definitions(prefer_inter: bool) -> egui::FontDefinitions {
@@ -290,7 +273,6 @@ impl ThemeChoice {
         visuals.selection.stroke = Stroke::new(1.0_f32, palette.accent);
         visuals.override_text_color = Some(palette.text);
         visuals.text_options.font_hinting = true;
-        // Snap glyph positions to whole pixels for sharper small text.
         visuals.text_options.subpixel_binning = false;
         visuals.widgets.noninteractive.weak_bg_fill = palette.panel_alt;
         visuals.widgets.inactive.weak_bg_fill = palette.panel_alt;
@@ -312,7 +294,7 @@ impl ThemeChoice {
 
         context.style_mut_of(theme, |style| {
             *style = Style {
-                text_styles: text_styles(),
+                text_styles: typography::text_styles(typography::platform_default()),
                 ..style.clone()
             };
             style.interaction.selectable_labels = false;
@@ -343,32 +325,6 @@ impl ThemeChoice {
             style.interaction.resize_grab_radius_side = 5.0;
         });
     }
-}
-
-fn text_styles() -> std::collections::BTreeMap<TextStyle, FontId> {
-    [
-        (
-            TextStyle::Small,
-            FontId::new(ui_font_size(), FontFamily::Proportional),
-        ),
-        (
-            TextStyle::Body,
-            FontId::new(ui_font_size(), FontFamily::Proportional),
-        ),
-        (
-            TextStyle::Button,
-            FontId::new(ui_font_size(), FontFamily::Proportional),
-        ),
-        (
-            TextStyle::Heading,
-            FontId::new(ui_font_size(), semibold_family()),
-        ),
-        (
-            TextStyle::Monospace,
-            FontId::new(ui_font_size(), FontFamily::Monospace),
-        ),
-    ]
-    .into()
 }
 
 #[derive(Clone, Copy)]

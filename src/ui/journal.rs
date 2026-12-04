@@ -14,9 +14,9 @@ use self::{
 #[cfg(test)]
 use super::controls::{icons, popup_menu::Entry};
 use super::controls::{popup_menu, tooltips::TooltipResponse};
+use crate::app::SannyGitApp;
 #[cfg(test)]
 use crate::{app::commit_actions::CommitAction, models::RefKind};
-use crate::{app::SannyGitApp, theme::ui_font_size};
 use eframe::egui::{
     self, Align, Button, ComboBox, Label, Layout, RichText, Sense, Ui, Vec2, ViewportCommand,
     ViewportId,
@@ -205,7 +205,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
                 app.settings.preferences.date_format.label(),
                 app.settings.preferences.time_format.label()
             ),
-            eframe::egui::FontId::proportional(ui_font_size()),
+            eframe::egui::TextStyle::Body.resolve(ui.style()),
             palette.muted,
         )
         .size()

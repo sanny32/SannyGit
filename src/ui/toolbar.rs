@@ -7,7 +7,7 @@ use super::controls::icons::{self, Icon};
 use super::controls::tooltips::TooltipResponse;
 use crate::{
     app::SannyGitApp,
-    theme::{semibold_family, ui_font_size, Palette, TOOLBAR_BRAND_FONT_SIZE},
+    theme::{semibold_family, Palette, TOOLBAR_BRAND_FONT_SIZE},
 };
 use eframe::egui::{Align, Button, FontId, Frame, Layout, Margin, Panel, Rect, Response, Ui, Vec2};
 
@@ -44,7 +44,11 @@ fn action_button(
 ) -> Response {
     toolbar_button(
         ui,
-        (label, ui_font_size(), Some(caption)),
+        (
+            label,
+            eframe::egui::TextStyle::Body.resolve(ui.style()).size,
+            Some(caption),
+        ),
         enabled,
         palette,
         width,
@@ -191,7 +195,7 @@ fn brand(ui: &mut Ui, palette: Palette) {
     let title = ui.fonts_mut(|fonts| fonts.layout_job(title));
     let subtitle = ui.painter().layout_no_wrap(
         crate::branding::APP_TAGLINE.to_owned(),
-        FontId::proportional(ui_font_size()),
+        eframe::egui::TextStyle::Body.resolve(ui.style()),
         palette.muted,
     );
     let icon_size = 44.0;
@@ -249,7 +253,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     brand(ui, palette);
                     ui.add_space(12.0);
                 }
-                let font_size = ui_font_size();
+                let font_size = eframe::egui::TextStyle::Body.resolve(ui.style()).size;
                 for (icon, label) in [
                     (Icon::Pull, "Pull"),
                     (Icon::Fetch, "Sync"),

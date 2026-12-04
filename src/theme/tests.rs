@@ -1,5 +1,6 @@
 use super::*;
 use egui::epaint::FontColorTransferFunction;
+use egui::{FontId, TextStyle};
 
 #[test]
 fn keyboard_symbols_render_in_ui_and_diff_fonts() {
@@ -136,7 +137,7 @@ fn switching_themes_preserves_palette_and_typography_across_frames() {
                 assert!(style
                     .text_styles
                     .values()
-                    .all(|font| font.size == ui_font_size()));
+                    .all(|font| font.size == typography::platform_default()));
                 assert!(style.visuals.text_options.font_hinting);
                 assert!(!style.visuals.text_options.subpixel_binning);
                 assert_eq!(
@@ -148,13 +149,23 @@ fn switching_themes_preserves_palette_and_typography_across_frames() {
                 );
                 ui.fonts(|fonts| {
                     let families = &fonts.definitions().families;
-                    let (regular, semibold) = if cfg!(target_os = "windows") {
-                        ("Inter", "Inter Semibold")
-                    } else {
-                        ("Source Sans 3", "Source Sans 3 Semibold")
-                    };
+                    let (regular, semibold) =
+                        if cfg!(any(target_os = "windows", target_os = "linux")) {
+                            ("Inter", "Inter Semibold")
+                        } else {
+                            ("Source Sans 3", "Source Sans 3 Semibold")
+                        };
                     assert_eq!(families[&FontFamily::Proportional][0], regular);
                     assert_eq!(families[&semibold_family()][0], semibold);
+                    if cfg!(target_os = "linux") {
+                        assert_eq!(style.text_styles[&TextStyle::Body].size, 14.0);
+                        for name in [regular, semibold] {
+                            assert_eq!(
+                                fonts.definitions().font_data[name].tweak.subpixel_binning,
+                                Some(true)
+                            );
+                        }
+                    }
                 });
             });
             output.textures_delta.clear();

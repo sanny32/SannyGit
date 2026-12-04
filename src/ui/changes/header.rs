@@ -9,7 +9,7 @@ use crate::{
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{Align, Align2, Color32, FontId, Key, Layout, Rect, RichText, Sense, Ui, Vec2};
+use eframe::egui::{Align, Align2, Color32, Key, Layout, Rect, RichText, Sense, Ui, Vec2};
 
 const FILTER_WIDTH: f32 = 366.0;
 pub(super) const MERGE_BANNER_HEIGHT: f32 = 36.0;
@@ -267,7 +267,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             rect.left_center() + Vec2::new(6.0, 0.0),
             Align2::LEFT_CENTER,
             &localized,
-            FontId::proportional(crate::theme::ui_font_size()),
+            eframe::egui::TextStyle::Body.resolve(ui.style()),
             text_color,
         );
         if filter != ChangeFilter::All {
@@ -288,7 +288,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 badge.center(),
                 Align2::CENTER_CENTER,
                 count,
-                FontId::proportional(crate::theme::ui_font_size()),
+                eframe::egui::TextStyle::Body.resolve(ui.style()),
                 palette.text,
             );
         }

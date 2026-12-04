@@ -53,11 +53,13 @@ const SIDEBAR_BRANCHES_SHARE: f32 = 1.0 / 3.0;
 const WORKSPACE_HEADER_HEIGHT: f32 = 34.0;
 
 fn sync_badge(
+    ui: &Ui,
     marks: &[crate::tracking::SyncMark],
     palette: Palette,
 ) -> eframe::egui::text::LayoutJob {
     use crate::tracking::SyncMark;
-    use eframe::egui::{text::LayoutJob, FontId, TextFormat};
+    use eframe::egui::{text::LayoutJob, TextFormat, TextStyle};
+    let font = TextStyle::Body.resolve(ui.style());
     let mut job = LayoutJob::default();
     for (index, mark) in marks.iter().enumerate() {
         if index > 0 {
@@ -65,7 +67,7 @@ fn sync_badge(
                 " ",
                 0.0,
                 TextFormat {
-                    font_id: FontId::proportional(crate::theme::ui_font_size()),
+                    font_id: font.clone(),
                     color: palette.muted,
                     ..Default::default()
                 },
@@ -80,7 +82,7 @@ fn sync_badge(
             &crate::tracking::format_marks(&[*mark]),
             0.0,
             TextFormat {
-                font_id: FontId::proportional(crate::theme::ui_font_size()),
+                font_id: font.clone(),
                 color,
                 ..Default::default()
             },

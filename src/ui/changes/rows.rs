@@ -1,9 +1,9 @@
 use crate::{
     app::SannyGitApp,
-    theme::{semibold_family, Palette},
+    theme::Palette,
     ui::controls::icons::{self, Icon},
 };
-use eframe::egui::{FontId, Rect, Ui, Vec2};
+use eframe::egui::{Rect, Ui, Vec2};
 
 pub(super) fn keyboard_selection(
     ui: &mut Ui,
@@ -252,7 +252,7 @@ pub(super) fn paint_directory_header(
         label,
         0.0,
         eframe::egui::TextFormat {
-            font_id: FontId::new(crate::theme::ui_font_size(), semibold_family()),
+            font_id: eframe::egui::TextStyle::Heading.resolve(ui.style()),
             color: palette.text,
             ..Default::default()
         },

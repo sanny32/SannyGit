@@ -44,7 +44,7 @@ fn repository_name_line(
         ui.painter()
             .layout_no_wrap(
                 text.to_owned(),
-                eframe::egui::FontId::proportional(crate::theme::ui_font_size()),
+                eframe::egui::TextStyle::Body.resolve(ui.style()),
                 palette.muted,
             )
             .size()
@@ -58,7 +58,7 @@ fn repository_name_line(
     let marker = merging.then(|| {
         ui.painter().layout_no_wrap(
             "<merging>".into(),
-            eframe::egui::FontId::proportional(crate::theme::ui_font_size()),
+            eframe::egui::TextStyle::Body.resolve(ui.style()),
             palette.outgoing,
         )
     });
@@ -329,7 +329,7 @@ pub(super) fn repository_row_in_section(
                 .painter()
                 .layout_no_wrap(
                     suffix.clone(),
-                    eframe::egui::FontId::proportional(crate::theme::ui_font_size()),
+                    eframe::egui::TextStyle::Body.resolve(ui.style()),
                     palette.muted,
                 )
                 .size()
@@ -399,7 +399,7 @@ pub(super) fn repository_row_in_section(
             );
             if !suffix.is_empty() {
                 ui.add(
-                    eframe::egui::Label::new(crate::ui::sync_badge(marks, palette))
+                    eframe::egui::Label::new(crate::ui::sync_badge(ui, marks, palette))
                         .sense(eframe::egui::Sense::hover()),
                 );
             }

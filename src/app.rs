@@ -128,6 +128,8 @@ pub(crate) fn copy_to_clipboard(ctx: &eframe::egui::Context, message: String) {
 impl SannyGitApp {
     pub fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
         crate::theme::install_fonts(&creation_context.egui_ctx);
+        #[cfg(target_os = "linux")]
+        crate::theme::typography::read_system_font_size(&creation_context.egui_ctx);
         egui_extras::install_image_loaders(&creation_context.egui_ctx);
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         crate::native_window::install_system_theme(&creation_context.egui_ctx);
@@ -149,6 +151,7 @@ impl SannyGitApp {
         };
         let interface_style = saved.interface_style;
         interface_style.apply(&creation_context.egui_ctx);
+        crate::theme::typography::apply(&creation_context.egui_ctx, preferences.ui_font_size);
         theme.select(&creation_context.egui_ctx, preferences.follow_system_theme);
 
         let mut app = Self::with_theme(theme);

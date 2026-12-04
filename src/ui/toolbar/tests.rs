@@ -39,7 +39,7 @@ mod caption_tests {
             "Merge",
             "Rebase",
         ];
-        let font_size = ui_font_size();
+        let font_size = crate::theme::typography::platform_default();
         for locale in ["en", "ru"] {
             for label in left_labels.into_iter().chain(["Settings"]) {
                 let caption =

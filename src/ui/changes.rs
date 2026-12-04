@@ -20,12 +20,8 @@ use super::controls::{
 };
 #[cfg(test)]
 use crate::app::ChangeFilter;
-use crate::{
-    app::SannyGitApp,
-    models::ChangeKind,
-    theme::{semibold_family, Palette},
-};
-use eframe::egui::{Align, Align2, Direction, FontId, Layout, Rect, RichText, Sense, Ui, Vec2};
+use crate::{app::SannyGitApp, models::ChangeKind, theme::Palette};
+use eframe::egui::{Align, Align2, Direction, Layout, Rect, RichText, Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
@@ -376,7 +372,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         rect.center(),
                         Align2::CENTER_CENTER,
                         change.kind.code(),
-                        FontId::new(crate::theme::ui_font_size(), semibold_family()),
+                        eframe::egui::TextStyle::Heading.resolve(ui.style()),
                         color,
                     );
                     response.help_text(change.kind.label());

@@ -44,7 +44,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 let marks = app.tracking.marks();
                 if !marks.is_empty() {
                     ui.add(
-                        eframe::egui::Label::new(super::sync_badge(&marks, palette))
+                        eframe::egui::Label::new(super::sync_badge(ui, &marks, palette))
                             .selectable(false),
                     )
                     .help_text(app.tracking.description());

@@ -434,6 +434,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 }
             }
             if page == SettingsPage::Appearance {
+                assert!(!visible_text(&output.shapes, "UI font size:"));
                 for label in ["Interface style:", "Color theme:"] {
                     assert_eq!(text_rows(&output.shapes, label), Some(1));
                 }

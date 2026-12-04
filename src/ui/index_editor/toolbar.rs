@@ -40,7 +40,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) -> Tool
     // Three dividers and gaps around the 11 buttons.
     let space = 3.0 * DIVIDER + 13.0 * GAP + 4.0;
     let available = ((ui.available_width() - space) / BUTTONS).floor().max(42.0);
-    let font = egui::FontId::proportional(crate::theme::ui_font_size());
+    let font = egui::TextStyle::Body.resolve(ui.style());
     const CAPTION_PADDING: f32 = 6.0;
     let (full_text, compact_text) = ui.fonts_mut(|fonts| {
         let mut measure = |text: String, max: &mut f32| {
