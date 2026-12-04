@@ -509,6 +509,25 @@ fn interface_style_dropdown_updates_the_draft_in_both_themes() {
             InterfaceStyle::Classic
         );
         assert_eq!(app.settings.interface_style, InterfaceStyle::Modern);
+
+        let output = render(&mut app, vec![]);
+        click(&mut app, text_center(&output.shapes, "System"));
+        let output = render(&mut app, vec![]);
+        click(&mut app, text_center(&output.shapes, "Source Sans 3"));
+        assert_eq!(
+            app.settings.settings_window.preferences.ui_font_family,
+            crate::theme::typography::UiFontFamily::SourceSans3
+        );
+        assert_eq!(app.settings.preferences.ui_font_family, Default::default());
+        let output = render(&mut app, vec![]);
+        click(&mut app, text_center(&output.shapes, "Auto"));
+        let output = render(&mut app, vec![]);
+        click(&mut app, text_center(&output.shapes, "14"));
+        assert_eq!(
+            app.settings.settings_window.preferences.ui_font_size,
+            Some(14)
+        );
+        assert_eq!(app.settings.preferences.ui_font_size, None);
     }
 }
 #[test]
@@ -523,6 +542,9 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         app.settings.theme = ThemeChoice::Light;
         app.settings.preferences.ui_font_size = Some(16);
         app.open_settings();
+        app.settings.settings_window.preferences.ui_font_family =
+            crate::theme::typography::UiFontFamily::Inter;
+        app.settings.settings_window.preferences.ui_font_size = Some(18);
         app.settings.settings_window.interface_style = InterfaceStyle::Modern;
         app.settings.settings_window.theme = ThemeChoice::Dark;
         app.settings.settings_window.preferences.git_executable = "/custom Git/git".into();
@@ -583,7 +605,19 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         };
         assert_eq!(app.settings.interface_style, style);
         assert_eq!(app.settings.theme, theme);
-        assert_eq!(app.settings.preferences.ui_font_size, Some(16));
+        let accepted = button == "OK";
+        assert_eq!(
+            app.settings.preferences.ui_font_size,
+            Some(if accepted { 18 } else { 16 })
+        );
+        assert_eq!(
+            app.settings.preferences.ui_font_family,
+            if accepted {
+                crate::theme::typography::UiFontFamily::Inter
+            } else {
+                crate::theme::typography::UiFontFamily::Default
+            }
+        );
         assert_eq!(
             app.settings.preferences.git_executable,
             if button == "OK" {
@@ -624,7 +658,7 @@ fn preferences_changes_apply_on_ok_and_cancel_discards_them() {
         assert_eq!(app.settings.settings_window.theme, theme);
         assert_eq!(
             app.settings.settings_window.preferences.ui_font_size,
-            Some(16)
+            Some(if accepted { 18 } else { 16 })
         );
         assert_eq!(
             app.settings

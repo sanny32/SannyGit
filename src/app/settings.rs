@@ -98,8 +98,18 @@ impl SannyGitApp {
                     .skip_sync_confirmation = false;
             }
             let clone_parent_directory = self.settings.preferences.clone_parent_directory.clone();
+            let current_font_family = self.settings.preferences.ui_font_family;
             self.settings.preferences = self.settings.settings_window.preferences.clone();
             self.settings.preferences.clone_parent_directory = clone_parent_directory;
+            let font_family = self.settings.preferences.ui_font_family;
+            if let Some(context) = self
+                .tasks
+                .index_repaint
+                .as_ref()
+                .filter(|_| font_family != current_font_family)
+            {
+                crate::theme::install_fonts_for(context, font_family);
+            }
             crate::i18n::activate(self.settings.preferences.language);
             self.settings.interface_style = self.settings.settings_window.interface_style;
             self.settings.skip_push_confirmation =

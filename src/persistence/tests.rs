@@ -91,6 +91,7 @@ fn json_round_trip_preferences() {
     let preferences = AppPreferences {
         file_double_click: FileDoubleClick::ToggleStage,
         git_executable: "git".into(),
+        ui_font_family: crate::theme::typography::UiFontFamily::SourceSans3,
         ui_font_size: Some(16),
         ..Default::default()
     };
@@ -107,6 +108,7 @@ fn json_round_trip_preferences() {
     let restored: AppPreferences = read_json(path).unwrap().unwrap();
     assert_eq!(restored, preferences);
     let legacy: AppPreferences = serde_json::from_str("{}").unwrap();
+    assert_eq!(legacy.ui_font_family, Default::default());
     assert_eq!(legacy.ui_font_size, None);
     fs::remove_dir_all(dir).ok();
 }

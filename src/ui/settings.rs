@@ -5,6 +5,7 @@ mod ai_usage;
 mod navigation;
 mod pages;
 mod shortcuts;
+mod typography;
 
 #[cfg(test)]
 use self::navigation::{

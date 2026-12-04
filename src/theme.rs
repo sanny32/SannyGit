@@ -69,9 +69,21 @@ pub fn semibold_family() -> FontFamily {
     FontFamily::Name("UI Semibold".into())
 }
 
+#[cfg(test)]
 pub fn install_fonts(context: &Context) {
-    let prefer_inter = cfg!(any(target_os = "windows", target_os = "linux"));
-    context.set_fonts(font_definitions(prefer_inter));
+    install_fonts_for(context, typography::UiFontFamily::Default);
+}
+
+pub(crate) fn install_fonts_for(context: &Context, family: typography::UiFontFamily) {
+    context.data_mut(|data| data.insert_temp(typography::active_family_key(), family));
+    let mut fonts = font_definitions(family.prefer_inter());
+    if let Some(system) = (family == typography::UiFontFamily::Default)
+        .then(|| typography::system_fonts(context))
+        .flatten()
+    {
+        system.prefer_in(&mut fonts);
+    }
+    context.set_fonts(fonts);
 }
 
 fn font_definitions(prefer_inter: bool) -> egui::FontDefinitions {

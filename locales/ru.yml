@@ -449,6 +449,10 @@ Initialize the selected submodule in Git config: Инициализироват�
 Initializing submodule…: Инициализация субмодуля…
 Interface: 'Интерфейс'
 'Interface style:': 'Стиль интерфейса:'
+'Font:': 'Шрифт:'
+Font size: 'Размер шрифта'
+System: Системный
+Auto: Авто
 Journal: 'Журнал'
 Keep Editing: 'Продолжить редактирование'
 Keep Others: 'Сохранить остальные'

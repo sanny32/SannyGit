@@ -3,6 +3,30 @@ use egui::epaint::FontColorTransferFunction;
 use egui::{FontId, TextStyle};
 
 #[test]
+fn chosen_ui_font_switches_regular_and_semibold_together() {
+    use typography::UiFontFamily;
+    let context = Context::default();
+    for (choice, regular, semibold) in [
+        (UiFontFamily::Inter, "Inter", "Inter Semibold"),
+        (
+            UiFontFamily::SourceSans3,
+            "Source Sans 3",
+            "Source Sans 3 Semibold",
+        ),
+    ] {
+        install_fonts_for(&context, choice);
+        let mut output = context.run_ui(Default::default(), |ui| {
+            ui.fonts(|fonts| {
+                let families = &fonts.definitions().families;
+                assert_eq!(families[&FontFamily::Proportional][0], regular);
+                assert_eq!(families[&semibold_family()][0], semibold);
+            });
+        });
+        output.textures_delta.clear();
+    }
+}
+
+#[test]
 fn keyboard_symbols_render_in_ui_and_diff_fonts() {
     for prefer_inter in [false, true] {
         let context = Context::default();

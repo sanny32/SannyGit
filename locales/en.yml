@@ -449,6 +449,10 @@ Initialize the selected submodule in Git config: Initialize the selected submodu
 Initializing submodule…: Initializing submodule…
 Interface: Interface
 'Interface style:': 'Interface style:'
+'Font:': 'Font:'
+Font size: Font size
+System: System
+Auto: Auto
 Journal: Journal
 Keep Editing: Keep Editing
 Keep Others: Keep Others

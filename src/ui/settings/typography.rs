@@ -1,0 +1,41 @@
+use super::form_label;
+use crate::{
+    preferences::Preferences,
+    theme::typography::{UiFontFamily, FONT_SIZES},
+};
+use eframe::egui::{self, Ui};
+
+pub(super) fn fields(ui: &mut Ui, preferences: &mut Preferences, width: f32) {
+    const SIZE_WIDTH: f32 = 86.0;
+    const GAP: f32 = 6.0;
+    form_label(ui, "Font:");
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = GAP;
+        let family = &mut preferences.ui_font_family;
+        egui::ComboBox::from_id_salt("preferences.ui_font_family")
+            .selected_text(crate::i18n::tr_msg(family.label()))
+            .width(width - SIZE_WIDTH - GAP)
+            .truncate()
+            .show_ui(ui, |ui| {
+                for choice in UiFontFamily::ALL {
+                    ui.selectable_value(family, choice, crate::i18n::tr_msg(choice.label()));
+                }
+            });
+
+        let size = &mut preferences.ui_font_size;
+        let auto = crate::i18n::tr_msg("Auto");
+        egui::ComboBox::from_id_salt("preferences.ui_font_size")
+            .selected_text(size.map_or_else(|| auto.clone(), |value| value.to_string()))
+            .width(SIZE_WIDTH)
+            .truncate()
+            .show_ui(ui, |ui| {
+                ui.selectable_value(size, None, auto);
+                for value in FONT_SIZES {
+                    ui.selectable_value(size, Some(value), value.to_string());
+                }
+            })
+            .response
+            .on_hover_text(crate::i18n::tr_msg("Font size"));
+    });
+    ui.end_row();
+}
