@@ -387,6 +387,55 @@ fn settings_pages_share_shell_geometry_and_background() {
     }
 }
 #[test]
+fn appearance_combos_align_and_fit_the_system_theme_at_large_text_size() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let context = egui::Context::default();
+        context.enable_accesskit();
+        crate::theme::install_fonts(&context);
+        theme.apply(&context);
+        crate::theme::typography::apply(&context, Some(20));
+        let mut app = SannyGitApp::with_theme(theme);
+        app.settings.settings_window.page = SettingsPage::Appearance;
+        app.settings.settings_window.preferences.follow_system_theme = true;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(680.0, 380.0))),
+            ..Default::default()
+        };
+        let mut output = context.run_ui(input, |ui| window_contents(ui, &mut app));
+        output.textures_delta.clear();
+        let combos: Vec<_> = output
+            .platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            .filter(|(_, node)| node.role() == egui::accesskit::Role::ComboBox)
+            .map(|(_, node)| node.bounds().unwrap())
+            .collect();
+        assert_eq!(combos.len(), 2);
+        assert_eq!(combos[0].x0, combos[1].x0);
+        assert_eq!(combos[0].x1, combos[1].x1);
+        assert_eq!(combos[0].height(), combos[1].height());
+        assert_eq!(
+            text_left(&output.shapes, "Interface style:"),
+            text_left(&output.shapes, "Color theme:")
+        );
+        let label = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == "Automatic (system)" => {
+                    Some(text)
+                }
+                _ => None,
+            })
+            .expect("system theme label");
+        assert_eq!(label.galley.rows.len(), 1);
+        assert!(!label.galley.elided);
+    }
+}
+
+#[test]
 fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let context = egui::Context::default();

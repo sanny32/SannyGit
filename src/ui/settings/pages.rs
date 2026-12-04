@@ -106,6 +106,7 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             });
         }
         SettingsPage::Appearance => {
+            const COMBO_WIDTH: f32 = 230.0;
             heading(ui, &crate::i18n::tr_msg("Appearance"));
             group(ui, palette, &crate::i18n::tr_msg("Interface"), |ui| {
                 egui::Grid::new("preferences.appearance")
@@ -115,7 +116,8 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                         let style = &mut app.settings.settings_window.interface_style;
                         egui::ComboBox::from_id_salt("preferences.interface_style")
                             .selected_text(crate::i18n::tr_msg(style.label()))
-                            .width(150.0)
+                            .width(COMBO_WIDTH)
+                            .truncate()
                             .show_ui(ui, |ui| {
                                 for choice in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
                                     ui.selectable_value(
@@ -135,7 +137,8 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                                     app.settings.settings_window.theme.label()
                                 },
                             ))
-                            .width(150.0)
+                            .width(COMBO_WIDTH)
+                            .truncate()
                             .show_ui(ui, |ui| {
                                 if ui
                                     .selectable_label(
