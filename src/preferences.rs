@@ -175,7 +175,16 @@ impl Default for Preferences {
             external_diff_tool: ExternalTool::default_diff(),
             external_merge_tool: ExternalTool::default_merge(),
             follow_system_theme: true,
-            ui_font_family: Default::default(),
+            ui_font_family: {
+                #[cfg(target_os = "windows")]
+                {
+                    crate::theme::typography::UiFontFamily::Inter
+                }
+                #[cfg(not(target_os = "windows"))]
+                {
+                    crate::theme::typography::UiFontFamily::default()
+                }
+            },
             ui_font_size: None,
             show_welcome: true,
             show_repository_path: true,

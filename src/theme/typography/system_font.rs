@@ -1,6 +1,7 @@
 use eframe::egui::{FontData, FontDefinitions, FontFamily};
 use std::sync::Arc;
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub(super) const MAX_FONT_BYTES: u64 = 64 * 1024 * 1024;
 const REGULAR: &str = "System UI";
 const SEMIBOLD: &str = "System UI Semibold";
@@ -46,6 +47,7 @@ pub(super) fn read_file(path: &std::path::Path) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= MAX_FONT_BYTES).then_some(bytes)
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", test))]
 pub(super) fn validated_face(bytes: Vec<u8>, index: u32) -> Option<FontData> {
     use skrifa::MetadataProvider as _;
 
@@ -58,6 +60,7 @@ pub(super) fn validated_face(bytes: Vec<u8>, index: u32) -> Option<FontData> {
     Some(font)
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub(super) fn prefer_semibold_weight(mut font: FontData) -> FontData {
     let weight = eframe::egui::epaint::text::Tag::new(b"wght");
     if let Some(axis) = font
