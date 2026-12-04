@@ -139,7 +139,7 @@ fn main() -> eframe::Result<()> {
                         "window.restore_before_show_failed",
                     )
                     .outcome(logging::Outcome::Err)
-                    .detail(&error.to_string()),
+                    .detail(error.to_string()),
                 );
             }
             let repository = app
