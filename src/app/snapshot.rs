@@ -162,6 +162,7 @@ impl SannyGitApp {
         self.dialogs.diff_discard = None;
         self.dialogs.rename_dialog = None;
         self.dialogs.line_endings = None;
+        self.dialogs.case_change = None;
         self.dialogs.ignore_dialog = None;
         self.branches.ref_dialog = None;
         self.dialogs.merge_dialog = None;
@@ -298,6 +299,7 @@ impl SannyGitApp {
                     | "Fragment discarded"
                     | "File renamed"
                     | "Line endings converted"
+                    | "File name case fixed"
             )
         {
             self.workspace.status = "Loading diff…".into();

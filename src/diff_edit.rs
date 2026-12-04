@@ -7,6 +7,7 @@
 
 mod fragment;
 mod untracked;
+pub(crate) use untracked::quote_git_path;
 
 pub use fragment::{fragment_blocker, fragment_patch, untracked_replacement, Fragment};
 

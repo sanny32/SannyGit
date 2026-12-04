@@ -91,7 +91,7 @@ pub(super) fn untracked_added(lines: &[DiffLine]) -> Vec<(usize, &str)> {
         .collect()
 }
 
-pub(super) fn quote_git_path(path: &str) -> String {
+pub(crate) fn quote_git_path(path: &str) -> String {
     if path
         .bytes()
         .all(|byte| matches!(byte, b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'@' | b'%' | b'+' | b'=' | b',' | b'~' | b'/' | b'-'))

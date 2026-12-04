@@ -237,6 +237,16 @@ Convert the selected text files in the working tree.: Convert the selected text 
 Convert: Convert
 Converting line endings…: Converting line endings…
 Line endings converted: Line endings converted
+Fix file name case: Fix file name case
+Stage the case-only name changes found on disk for the selected files.: Stage the case-only name changes found on disk for the selected files.
+Stage renames: Stage renames
+Fixing file name case…: Fixing file name case…
+File name case fixed: File name case fixed
+Select an unambiguous regular file in the index.: Select an unambiguous regular file in the index.
+Clear assume-unchanged or skip-worktree before fixing the file name.: Clear assume-unchanged or skip-worktree before fixing the file name.
+No selected file has a case-only name change.: No selected file has a case-only name change.
+Multiple files differ only by case in this directory.: Multiple files differ only by case in this directory.
+Select a regular file in the working tree.: Select a regular file in the working tree.
 Select a regular text file.: Select a regular text file.
 Line-ending conversion requires UTF-8 text.: Line-ending conversion requires UTF-8 text.
 The selected files exceed the 32 MiB batch limit.: The selected files exceed the 32 MiB batch limit.

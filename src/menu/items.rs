@@ -212,7 +212,7 @@ pub const MENUS: &[Menu] = &[
             separator(),
             pending("local.toggle_assume_unchanged"),
             pending("local.toggle_skip_worktree"),
-            pending("local.fix_case_change"),
+            action("local.fix_case_change", MenuAction::FixCaseChange),
             separator(),
             action("local.commit", MenuAction::Commit),
             separator(),

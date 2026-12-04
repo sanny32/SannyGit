@@ -1,4 +1,5 @@
 mod branches;
+mod case_change;
 pub(crate) mod clipboard;
 pub(crate) mod clone_wizard;
 mod commit;
@@ -370,6 +371,7 @@ impl SannyGitApp {
             || self.dialogs.diff_discard.is_some()
             || self.dialogs.rename_dialog.is_some()
             || self.dialogs.line_endings.is_some()
+            || self.dialogs.case_change.is_some()
             || self.dialogs.ignore_dialog.is_some()
             || self.branches.ref_dialog.is_some()
             || self.dialogs.merge_dialog.is_some()

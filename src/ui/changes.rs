@@ -37,6 +37,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let operations_enabled = app.allows(crate::app::Action::MutateOpen);
     let mut staging_request = None;
     let mut file_request = None;
+    let mut tracked_case_request = None;
     let sort_id = eframe::egui::Id::unique("files.status_sort");
     let index_sort_id = eframe::egui::Id::unique("files.index_sort");
     let status_sort = ui.data(|data| data.get_temp::<bool>(sort_id));
@@ -260,7 +261,16 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 let index = match &table_rows[row.index()] {
                     ChangeRow::File(index) => *index,
                     ChangeRow::Tracked(path, flags) => {
-                        tracked::show(row, path, *flags, palette);
+                        let response = tracked::show(row, path, *flags, palette);
+                        if popup_menu::context(&response, palette, || {
+                            vec![popup_menu::Entry::item(
+                                crate::i18n::tr_key("local.fix_case_change"),
+                                app.case_change_available(),
+                                (),
+                            )]
+                        }).is_some() {
+                            tracked_case_request = Some(path.clone());
+                        }
                         return;
                     }
                     ChangeRow::Directory { .. } => return,
@@ -405,6 +415,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     if let Some((index, action)) = file_request {
         apply_file_action(ui, app, index, action, &visible);
+    }
+    if let Some(path) = tracked_case_request {
+        app.review_case_change(vec![path]);
     }
 }
 

@@ -105,7 +105,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Discard, Remove, Delete | Partial. Multiple selected files with review (per-file 2 MiB cap); Remove for tracked files and Delete for untracked/ignored files. Directories, submodule gitlinks, and conflicts outside an active merge are refused |
 | Stash All / Selection / Apply / Rename / Drop | Present (plus pop), with a collapsible **Stashes** section in the Branches panel |
 | Index Editor: stage, unstage, or discard a hunk, line, inner-line change, or selection | Hunk, line, row range, and text fragment actions in the working-tree diff. Standalone `Local → Index Editor` is a disabled stub |
-| Changes view: side by side, compact, whitespace, line endings, separate index and working tree | Partial. Side-by-side, compact layout, ignore-whitespace, line-ending markers and conversion, and separate index and working-tree areas in the diff panel; directory grouping and staged/unstaged scope. `Fix Case-Change…` is absent |
+| Changes view: side by side, compact, whitespace, line endings, separate index and working tree | Side-by-side, compact layout, ignore-whitespace, line-ending markers and conversion, and separate index and working-tree areas in the diff panel; directory grouping and staged/unstaged scope. `Fix Case-Change…` stages case-only file name changes |
 | Clean Working Tree | Absent (disabled stub) |
 | Move or Rename | Present inside the repository from `Local` and changes context menu |
 | Toggle Assume Unchanged, Toggle Skip Worktree | Absent (disabled stubs) |
@@ -219,7 +219,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Phase | Delivered | Still missing for SmartGit parity |
 | --- | --- | --- |
 | 1 | Toolbar Log → history window; tag FF merge; copy tag message | — |
-| 2 | Hunk, line, and fragment editing; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename; edit ignore file; Changes visibility options, including unchanged and index flags | Standalone Index Editor, fix case-change, setting and clearing index flags |
+| 2 | Hunk, line, and fragment editing; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename and case-only name fixes; edit ignore file; Changes visibility options, including unchanged and index flags | Standalone Index Editor, setting and clearing index flags |
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase continue/skip/abort + solver; optional cherry-pick/revert confirmation | Reveal commit |
 | 4 | Pull merge/rebase; Fetch All; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes | Fetch More; Set Depth; first-class remote Rename |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Toolbar customization; Conflict Solver inner-line/whitespace/find |
@@ -266,7 +266,9 @@ Changes can include unchanged tracked files and files marked assume-unchanged or
 
 Fix Line-Endings converts selected files between LF and CRLF in the working tree.
 
-Remaining SmartGit gaps: standalone Index Editor; fix case-change; setting and clearing index flags; clean working tree (phase 6).
+Fix Case-Change stages the current on-disk spelling of selected names whose only change is letter case. Use the context menu on an unchanged tracked file if Git hides the rename.
+
+Remaining SmartGit gaps: standalone Index Editor; setting and clearing index flags; clean working tree (phase 6).
 
 Index Editor stays inside the existing diff panel. A separate three-pane HEAD / Index / working-tree window can wait.
 

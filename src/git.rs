@@ -22,6 +22,7 @@ use std::{
 };
 
 mod atomic_write;
+pub(crate) mod case_change;
 mod commit;
 mod diff;
 mod helpers;

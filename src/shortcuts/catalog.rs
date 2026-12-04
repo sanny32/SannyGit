@@ -303,6 +303,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu("local.edit_ignore_file", LOCAL, EditIgnoreFile),
         menu_key("local.move_or_rename", LOCAL, MoveOrRename, NONE, F2),
         menu("local.fix_line_endings", LOCAL, FixLineEndings),
+        menu("local.fix_case_change", LOCAL, FixCaseChange),
         menu_key(
             "local.resolve_conflict",
             LOCAL,

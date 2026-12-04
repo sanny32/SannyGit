@@ -10,7 +10,12 @@ use crate::{
 use eframe::egui::{Label, RichText, Ui};
 use egui_extras::TableRow;
 
-pub(super) fn show(mut row: TableRow<'_, '_>, path: &str, flags: IndexFlags, palette: Palette) {
+pub(super) fn show(
+    mut row: TableRow<'_, '_>,
+    path: &str,
+    flags: IndexFlags,
+    palette: Palette,
+) -> eframe::egui::Response {
     row.col(|_| {});
     row.col(|ui| {
         ui.add_space(TABLE_CELL_PADDING);
@@ -37,6 +42,7 @@ pub(super) fn show(mut row: TableRow<'_, '_>, path: &str, flags: IndexFlags, pal
             flag_labels(ui, flags, palette);
         }
     });
+    row.response()
 }
 
 pub(super) fn flag_labels(ui: &mut Ui, flags: IndexFlags, palette: Palette) {

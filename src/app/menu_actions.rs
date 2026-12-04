@@ -174,6 +174,7 @@ impl SannyGitApp {
             MenuAction::Ignore => self.can_ignore_selected_changes(),
             MenuAction::MoveOrRename => self.rename_path_allowed(),
             MenuAction::FixLineEndings => self.can_fix_line_endings(),
+            MenuAction::FixCaseChange => self.can_fix_case_change(),
             MenuAction::ResolveConflict | MenuAction::QueryConflictSolver => {
                 self.can_open_selected_conflict(crate::conflict::Action::Edit)
             }
