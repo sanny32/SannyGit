@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod system_font;
 #[cfg(target_os = "windows")]
 mod windows;
-mod system_font;
 pub(super) use system_font::SystemFonts;
 
 pub(crate) const FONT_SIZES: std::ops::RangeInclusive<u8> = 10..=20;
