@@ -293,21 +293,20 @@ fn file_tab_border_stays_inside_header() {
 }
 
 #[test]
-fn line_actions_are_labeled_and_pinned_to_the_right() {
-    use crate::theme::{install_fonts, ThemeChoice};
+fn read_only_diff_header_keeps_the_display_menu_without_edit_actions() {
+    use crate::theme::{install_fonts, InterfaceStyle, ThemeChoice};
     use eframe::egui::{Context, Event, Pos2, RawInput, Rect, Shape};
 
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+    for (theme, side_by_side, width) in [
+        (ThemeChoice::Light, false, 1100.0),
+        (ThemeChoice::Dark, true, 320.0),
+    ] {
         let ctx = Context::default();
         install_fonts(&ctx);
         egui_extras::install_image_loaders(&ctx);
-        theme.apply(&ctx);
-        ctx.all_styles_mut(|style| {
-            style.interaction.tooltip_delay = 0.0;
-            style.interaction.tooltip_grace_time = 0.0;
-            style.interaction.show_tooltips_only_when_still = false;
-        });
+        theme.apply_style(&ctx, InterfaceStyle::Modern);
         let mut app = SannyGitApp::with_theme(theme);
+        app.settings.interface_style = InterfaceStyle::Modern;
         app.repository_list
             .repositories
             .push(crate::models::Repository {
@@ -315,27 +314,27 @@ fn line_actions_are_labeled_and_pinned_to_the_right() {
                 path: "D:/demo".into(),
             });
         app.repository_list.selected_repository = 0;
+        app.branches.entries = crate::mock_data::refs();
+        app.branches.selected_branch = app.branches.entries[0].full_name.clone();
         app.set_view_current(true);
-        app.workspace.changes = crate::git::parse_status(b" M src/theme.rs\0").unwrap();
+        app.settings.preferences.diff_side_by_side = side_by_side;
+        app.workspace.changes = crate::git::parse_status(b" M src/file.rs\0").unwrap();
         app.workspace.selection.active = 0;
         let preview =
             crate::models::DiffPreview::new("Working tree changes\n@@ -1 +1 @@\n-old\n+new\n");
-        let added = preview
-            .lines
-            .iter()
-            .position(|line| line.kind == crate::models::DiffLineKind::Added)
-            .expect("added line");
-        app.workspace.diff_line_selection.insert(added);
         app.show_diff_preview_for_test(preview);
 
         let render = |app: &mut SannyGitApp, events| {
             let mut output = ctx.run_ui(
                 RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1100.0, 320.0))),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 320.0))),
                     events,
                     ..Default::default()
                 },
-                |ui| show(ui, app),
+                |ui| {
+                    crate::ui::handle_branch_shortcuts(ui.ctx(), app);
+                    show(ui, app);
+                },
             );
             output.textures_delta.clear();
             output
@@ -350,26 +349,19 @@ fn line_actions_are_labeled_and_pinned_to_the_right() {
                 _ => None,
             })
         };
-        let path = text(&output, "src/theme.rs").expect("path");
+        let path = text(&output, "src/file.rs").expect("path");
         let unified = text(&output, "Unified").expect("Unified");
-        let whitespace = text(&output, "Ignore whitespace").expect("Ignore whitespace");
-        let stage = text(&output, "Stage").expect("Stage");
-        let unstage = text(&output, "Unstage").expect("Unstage");
-        let discard = text(&output, "Discard").expect("Discard");
+        let side = text(&output, "Side by Side").expect("Side by Side");
+        for label in ["Stage", "Unstage", "Discard"] {
+            assert!(text(&output, label).is_none(), "{label} in {theme:?}");
+        }
         assert!(
             (path.center().y - unified.center().y).abs() < 2.0,
             "Path and view mode are on different rows in {theme:?}"
         );
-        assert!(
-            (path.center().y - whitespace.center().y).abs() < 2.0,
-            "Whitespace toggle left the path row in {theme:?}"
-        );
-        for (label, rect) in [("Stage", stage), ("Unstage", unstage), ("Discard", discard)] {
-            assert!(
-                (rect.center().y - path.center().y).abs() < 4.0,
-                "{label} left the path row in {theme:?}"
-            );
-        }
+        assert!((path.center().y - side.center().y).abs() < 2.0, "{theme:?}");
+        assert!(path.right() < unified.left(), "{theme:?}");
+        assert!(unified.right() < side.left(), "{theme:?}");
         let palette = app.palette();
         let header = output
             .shapes
@@ -386,84 +378,99 @@ fn line_actions_are_labeled_and_pinned_to_the_right() {
                 _ => None,
             })
             .expect("Single-row path header");
-        assert!(
-            output.shapes.iter().all(|shape| match &shape.shape {
-                Shape::Rect(rect) => {
-                    rect.fill != palette.header || (rect.rect.height() - 52.0).abs() > 0.1
-                }
-                _ => true,
-            }),
-            "Line actions still occupy a second header row in {theme:?}"
-        );
-        assert!(
-            stage.left() > whitespace.right() + 16.0,
-            "Actions sit against the view controls in {theme:?}: {whitespace:?} {stage:?}"
-        );
-        assert!(stage.right() < unstage.left(), "{theme:?}");
-        assert!(unstage.right() < discard.left(), "{theme:?}");
         let menu_left = header.right() - 8.0 - crate::ui::controls::icons::BUTTON_SIZE;
-        assert!(
-            menu_left - discard.right() < 24.0 && discard.right() < menu_left,
-            "Discard is not next to the display menu in {theme:?}: {discard:?} {header:?}"
-        );
-        let actions = stage.union(discard).expand(4.0);
-        let borders: Vec<_> = output
-            .shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                Shape::Rect(rect)
-                    if rect.stroke.width > 0.0
-                        && rect.stroke.color.a() > 0
-                        && actions.intersects(rect.rect) =>
-                {
-                    Some(rect.rect)
-                }
-                _ => None,
-            })
-            .collect();
-        assert!(
-            borders.is_empty(),
-            "Line actions still draw a border in {theme:?}: {borders:?}"
-        );
-        // Hover opens a tooltip on a sizing pass, which paints nothing.
-        // Leaving another tooltip can take one more frame. Two still frames
-        // are enough for the words to appear.
-        let expect_tooltip = |app: &mut SannyGitApp, at, tooltip: &str| {
-            render(app, vec![Event::PointerMoved(at)]);
-            render(app, vec![]);
-            let shown = render(app, vec![]);
-            assert!(
-                text(&shown, tooltip).is_some(),
-                "{tooltip} is missing in {theme:?}"
-            );
-        };
-        expect_tooltip(&mut app, stage.center(), "Stage the selected lines");
-        expect_tooltip(&mut app, discard.center(), "Discard the selected lines");
-        expect_tooltip(
-            &mut app,
-            unstage.center(),
-            "Select staged lines to unstage.",
-        );
-
-        let menu = Pos2::new(
-            menu_left + crate::ui::controls::icons::BUTTON_SIZE / 2.0,
-            header.center().y,
-        );
+        assert!(side.right() < menu_left, "{theme:?}");
         let click = |at, pressed| Event::PointerButton {
             pos: at,
             button: eframe::egui::PointerButton::Primary,
             pressed,
             modifiers: eframe::egui::Modifiers::NONE,
         };
+        let removed_line = text(&output, "old").expect("removed line");
+        let changed_line = text(&output, "new").expect("added line");
+        let (start, end, expected) = if side_by_side {
+            (
+                changed_line.left_center() + Vec2::new(changed_line.width() / 3.0, 0.0),
+                changed_line.right_center() - Vec2::new(1.0, 0.0),
+                "ew",
+            )
+        } else {
+            (
+                removed_line.left_center() + Vec2::new(removed_line.width() / 3.0, 0.0),
+                changed_line.right_center() - Vec2::new(changed_line.width() / 3.0, 0.0),
+                "ld\nne",
+            )
+        };
+        render(
+            &mut app,
+            vec![Event::PointerMoved(start), click(start, true)],
+        );
+        render(&mut app, vec![Event::PointerMoved(end)]);
+        render(&mut app, vec![click(end, false)]);
+        let copied = render(&mut app, vec![Event::Copy]);
+        assert_eq!(
+            copied.platform_output.commands,
+            [eframe::egui::OutputCommand::CopyText(expected.into())],
+            "{theme:?}",
+        );
+        assert!(app.workspace.diff_line_selection.is_empty(), "{theme:?}");
+        assert!(app.workspace.diff_fragment.is_none(), "{theme:?}");
+
+        let right_click = |app: &mut SannyGitApp, at| {
+            render(app, vec![Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                render(
+                    app,
+                    vec![Event::PointerButton {
+                        pos: at,
+                        button: eframe::egui::PointerButton::Secondary,
+                        pressed,
+                        modifiers: eframe::egui::Modifiers::NONE,
+                    }],
+                );
+            }
+            render(app, vec![])
+        };
+        let first_line = if side_by_side {
+            changed_line
+        } else {
+            removed_line
+        };
+        let outside = first_line.left_center() + Vec2::new(2.0, 0.0);
+        assert!(
+            text(&right_click(&mut app, outside), "Copy").is_none(),
+            "{theme:?}"
+        );
+        let inside = first_line.center();
+        let popup = right_click(&mut app, inside);
+        let copy = text(&popup, "Copy").expect("copy menu item").center();
+        render(&mut app, vec![Event::PointerMoved(copy), click(copy, true)]);
+        let copied = render(&mut app, vec![click(copy, false)]);
+        assert_eq!(
+            copied.platform_output.commands,
+            [eframe::egui::OutputCommand::CopyText(expected.into())],
+            "{theme:?}",
+        );
+
+        let menu = Pos2::new(
+            menu_left + crate::ui::controls::icons::BUTTON_SIZE / 2.0,
+            header.center().y,
+        );
         render(&mut app, vec![Event::PointerMoved(menu), click(menu, true)]);
         render(&mut app, vec![click(menu, false)]);
         let shown = render(&mut app, vec![]);
         let menu_row = |label| text(&shown, label).expect(label);
+        for mode in ["Unified", "Side by Side"] {
+            assert!(shown.shapes.iter().any(|shape| matches!(
+                &shape.shape,
+                Shape::Text(text) if text.galley.job.text == mode && text.pos.y > header.bottom()
+            )), "{mode} missing from Display in {theme:?}");
+        }
         let endings = menu_row("Show line endings");
         let compact = menu_row("Compact");
         assert!(endings.bottom() < compact.top(), "{theme:?}");
         assert!(header.bottom() <= endings.top(), "{theme:?}");
-        assert!(compact.right() < 1100.0, "{theme:?}");
+        assert!(compact.right() < width, "{theme:?}");
 
         render(
             &mut app,
@@ -474,6 +481,15 @@ fn line_actions_are_labeled_and_pinned_to_the_right() {
         );
         render(&mut app, vec![click(compact.center(), false)]);
         assert!(app.settings.preferences.diff_compact, "{theme:?}");
+        for (button, expected) in [(unified, false), (side, true)] {
+            let at = button.center();
+            render(&mut app, vec![Event::PointerMoved(at), click(at, true)]);
+            render(&mut app, vec![click(at, false)]);
+            assert_eq!(
+                app.settings.preferences.diff_side_by_side, expected,
+                "{theme:?}"
+            );
+        }
     }
 }
 
@@ -769,7 +785,7 @@ fn split_diff_routes_selection_to_the_correct_change_section() {
                     events,
                     ..Default::default()
                 },
-                |ui| show(ui, app),
+                |ui| show_changes(ui, app, "file", true),
             );
             output.textures_delta.clear();
             output

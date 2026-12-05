@@ -1,4 +1,4 @@
-use super::{render::Section, DiffClicks};
+use super::{DiffClicks, Section};
 use crate::{diff_edit::Fragment, theme::Palette};
 use eframe::egui::{Frame, Panel, RichText, Ui};
 

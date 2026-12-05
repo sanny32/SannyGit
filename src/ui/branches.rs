@@ -427,6 +427,11 @@ pub(crate) fn handle_branch_shortcuts(ctx: &egui::Context, app: &mut SannyGitApp
     }) else {
         return;
     };
+    let has_text_selection = super::diff_view::has_copy_selection(ctx)
+        || ctx
+            .plugin::<egui::text_selection::LabelSelectionState>()
+            .lock()
+            .has_selection();
     let request = ctx.input_mut(|input| {
         if !input.events.iter().any(|event| {
             matches!(
@@ -463,7 +468,8 @@ pub(crate) fn handle_branch_shortcuts(ctx: &egui::Context, app: &mut SannyGitApp
                         shortcut.logical_key == *key && modifiers.matches_exact(shortcut.modifiers)
                     }
                     egui::Event::Copy => {
-                        matches!(action, BranchRequest::CopyRefName(_))
+                        !has_text_selection
+                            && matches!(action, BranchRequest::CopyRefName(_))
                             && crate::shortcuts::chords_equivalent(
                                 *shortcut,
                                 egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::C),

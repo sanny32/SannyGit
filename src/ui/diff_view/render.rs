@@ -1,4 +1,4 @@
-use super::{DiffClicks, LineClick};
+use super::{text_selection::TextSelection, DiffClicks, DisplayOptions, LineClick};
 use crate::diff_edit::Fragment;
 use crate::models::{DiffLine, DiffLineEnding, DiffLineKind};
 use eframe::egui::{
@@ -7,46 +7,6 @@ use eframe::egui::{
 };
 use egui_extras::syntax_highlighting::{self, CodeTheme};
 use std::collections::BTreeSet;
-use std::ops::Range;
-
-#[derive(Clone, Copy, Default)]
-pub(super) enum Section {
-    #[default]
-    Combined,
-    Index,
-    WorkingTree,
-}
-
-#[derive(Clone, Copy, Default)]
-pub(super) struct DisplayOptions {
-    pub compact: bool,
-    pub line_endings: bool,
-    pub section: Section,
-}
-
-impl DisplayOptions {
-    fn rows(self, len: usize, boundary: Option<usize>) -> Range<usize> {
-        match (self.section, boundary) {
-            (Section::Index, Some(boundary)) => 1..boundary,
-            (Section::WorkingTree, Some(boundary)) => boundary + 1..len,
-            _ => 0..len,
-        }
-    }
-
-    fn row_height(self, ui: &Ui) -> f32 {
-        let minimum = if self.compact { 14.0 } else { 18.0 };
-        ui.text_style_height(&eframe::egui::TextStyle::Monospace)
-            .ceil()
-            .max(minimum)
-    }
-
-    fn code_width(self, ui: &mut Ui, preview: &crate::models::DiffPreview) -> f32 {
-        let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
-        let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
-        let columns = preview.max_columns + if self.line_endings { 8 } else { 0 };
-        columns as f32 * glyph_width + 72.0
-    }
-}
 
 pub fn render_preview(
     ui: &mut Ui,
@@ -87,6 +47,14 @@ pub(super) fn render_preview_with(
         preview.lines.len(),
         preview.section_split.as_ref().map(|split| split.line),
     );
+    let mut text_selection = selection.is_none().then(|| {
+        TextSelection::new(
+            ui,
+            ui.scope_id().with((id, display.section, false)),
+            preview,
+            false,
+        )
+    });
     ScrollArea::both()
         .id_salt(("diff_lines", id))
         .auto_shrink([false, false])
@@ -111,12 +79,17 @@ pub(super) fn render_preview_with(
                     (line, ending),
                     palette,
                     &code_theme,
-                    width,
-                    false,
+                    (width, false),
                     click,
+                    text_selection
+                        .as_mut()
+                        .map(|selection| (selection, index, 0)),
                 );
             }
         });
+    if let Some(selection) = text_selection {
+        selection.finish(ui, palette);
+    }
     clicks
 }
 
@@ -235,11 +208,20 @@ pub(super) fn render_side_by_side_with(
         preview.side_by_side.len(),
         preview.section_split.as_ref().map(|split| split.paired_row),
     );
+    let mut text_selection = selection.is_none().then(|| {
+        TextSelection::new(
+            ui,
+            ui.scope_id().with((id, display.section, true)),
+            preview,
+            true,
+        )
+    });
     ScrollArea::vertical()
         .id_salt(("diff_sides", id))
         .auto_shrink([false, false])
         .show_rows(ui, height, visible.len(), |ui, rows| {
-            for row in &preview.side_by_side[visible.start + rows.start..visible.start + rows.end] {
+            for row_index in visible.start + rows.start..visible.start + rows.end {
+                let row = preview.side_by_side[row_index];
                 ui.horizontal(|ui| {
                     for side in 0..2 {
                         if side == 1 {
@@ -275,9 +257,11 @@ pub(super) fn render_side_by_side_with(
                                 (&preview.lines[index], ending),
                                 palette,
                                 &code_theme,
-                                code_widths[side],
-                                side == 0,
+                                (code_widths[side], side == 0),
                                 click,
+                                text_selection
+                                    .as_mut()
+                                    .map(|selection| (selection, row_index, side)),
                             );
                         } else {
                             ui.painter().rect_filled(rect, 0, palette.panel_alt);
@@ -286,6 +270,9 @@ pub(super) fn render_side_by_side_with(
                 });
             }
         });
+    if let Some(selection) = text_selection {
+        selection.finish(ui, palette);
+    }
     clicks
 }
 struct DiffHighlighting<'a> {
@@ -310,9 +297,9 @@ fn show_line(
     (line, ending): (&DiffLine, Option<DiffLineEnding>),
     palette: crate::theme::Palette,
     code_theme: &DiffHighlighting<'_>,
-    width: f32,
-    old_side: bool,
+    (width, old_side): (f32, bool),
     click: Option<LineClick<'_>>,
+    text_selection: Option<(&mut TextSelection<'_>, usize, usize)>,
 ) {
     let height = ui.spacing().interact_size.y;
     let fill = match line.kind {
@@ -402,7 +389,7 @@ fn show_line(
                             palette.text
                         };
                     }
-                    ui.add(Label::new(job).wrap_mode(TextWrapMode::Extend));
+                    show_text(ui, Label::new(job), text_selection, color);
                 } else if selectable && line.kind != DiffLineKind::Hunk && !line.text.is_empty() {
                     let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
                     let galley = ui.painter().layout_no_wrap(line.text.clone(), font, color);
@@ -410,9 +397,11 @@ fn show_line(
                         ui.allocate_exact_size(galley.size(), eframe::egui::Sense::hover());
                     text = Some((rect, galley));
                 } else {
-                    ui.add(
-                        Label::new(RichText::new(&line.text).monospace().color(color))
-                            .wrap_mode(TextWrapMode::Extend),
+                    show_text(
+                        ui,
+                        Label::new(RichText::new(&line.text).monospace().color(color)),
+                        text_selection,
+                        color,
                     );
                 }
                 if let Some(ending) = ending {
@@ -473,4 +462,18 @@ fn show_line(
 
 pub(super) fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+fn show_text(
+    ui: &mut Ui,
+    label: Label,
+    selection: Option<(&mut TextSelection<'_>, usize, usize)>,
+    color: eframe::egui::Color32,
+) {
+    let label = label.selectable(false).wrap_mode(TextWrapMode::Extend);
+    if let Some((selection, row, column)) = selection {
+        selection.label(ui, label, row, column, color);
+    } else {
+        ui.add(label);
+    }
 }

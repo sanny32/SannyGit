@@ -2,11 +2,14 @@ mod fragment;
 mod header;
 mod render;
 mod sections;
+mod text_selection;
+
+pub(super) use text_selection::has_selection as has_copy_selection;
 
 pub use self::render::{render_preview, render_side_by_side};
 use self::{
     header::{conflict_bar, display_menu, file_header, line_action},
-    render::{render_preview_with, render_side_by_side_with, DisplayOptions},
+    render::{render_preview_with, render_side_by_side_with},
 };
 use super::controls::{icons::Icon, tooltips::TooltipResponse};
 use crate::{
@@ -15,7 +18,46 @@ use crate::{
     models::{ChangeKind, DiffLine},
 };
 use eframe::egui::{Align, Layout, RichText, Ui, Vec2};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::Range};
+
+#[derive(Clone, Copy, Debug, Default, Hash)]
+pub(super) enum Section {
+    #[default]
+    Combined,
+    Index,
+    WorkingTree,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct DisplayOptions {
+    pub compact: bool,
+    pub line_endings: bool,
+    pub section: Section,
+}
+
+impl DisplayOptions {
+    fn rows(self, len: usize, boundary: Option<usize>) -> Range<usize> {
+        match (self.section, boundary) {
+            (Section::Index, Some(boundary)) => 1..boundary,
+            (Section::WorkingTree, Some(boundary)) => boundary + 1..len,
+            _ => 0..len,
+        }
+    }
+
+    fn row_height(self, ui: &Ui) -> f32 {
+        let minimum = if self.compact { 14.0 } else { 18.0 };
+        ui.text_style_height(&eframe::egui::TextStyle::Monospace)
+            .ceil()
+            .max(minimum)
+    }
+
+    fn code_width(self, ui: &mut Ui, preview: &crate::models::DiffPreview) -> f32 {
+        let font = eframe::egui::TextStyle::Monospace.resolve(ui.style());
+        let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&font, 'M'));
+        let columns = preview.max_columns + if self.line_endings { 8 } else { 0 };
+        columns as f32 * glyph_width + 72.0
+    }
+}
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
@@ -64,10 +106,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if conflicted {
         conflict_bar(ui, app, index);
     }
-    show_changes(ui, app, &path, conflicted);
+    show_changes(ui, app, &path, false);
 }
 
-pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, conflicted: bool) {
+pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, editable: bool) {
     let palette = app.palette();
     if app.selected_diff().is_none() {
         if app.busy() {
@@ -85,10 +127,13 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
         .selected_diff()
         .map(|preview| preview.removed)
         .unwrap_or(0);
-    let hunk = app.diff_selection_is_hunk();
-    let stage_reason = (!conflicted).then(|| app.diff_edit_blocker(DiffEdit::Stage));
-    let unstage_reason = (!conflicted).then(|| app.diff_edit_blocker(DiffEdit::Unstage));
-    let discard_reason = (!conflicted).then(|| app.diff_edit_blocker(DiffEdit::Discard));
+
+    let modern = !editable && app.settings.interface_style == crate::theme::InterfaceStyle::Modern;
+    let count_label = |sign, count, color| {
+        RichText::new(format!("{sign}{count}"))
+            .family(crate::theme::semibold_family())
+            .color(color)
+    };
 
     super::header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
         ui.spacing_mut().interact_size.y = 20.0;
@@ -102,7 +147,29 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
                 .sense(eframe::egui::Sense::empty()),
             |ui| {
                 display_menu(ui, app);
-                if !conflicted {
+                if modern {
+                    if wide {
+                        header::ignore_whitespace(ui, app);
+                    }
+                    layout_option(ui, app, true);
+                    layout_option(ui, app, false);
+                    ui.label(count_label('−', removed, palette.removed_text));
+                    ui.label(count_label('+', added, palette.added_text));
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(
+                            eframe::egui::Label::new(RichText::new(path).color(palette.muted))
+                                .truncate()
+                                .show_tooltip_when_elided(false),
+                        )
+                        .help_text(path);
+                    });
+                    return;
+                }
+                if editable {
+                    let hunk = app.diff_selection_is_hunk();
+                    let stage_reason = Some(app.diff_edit_blocker(DiffEdit::Stage));
+                    let unstage_reason = Some(app.diff_edit_blocker(DiffEdit::Unstage));
+                    let discard_reason = Some(app.diff_edit_blocker(DiffEdit::Discard));
                     let noun = crate::i18n::tr_msg(if app.workspace.diff_fragment.is_some() {
                         "fragment"
                     } else if hunk {
@@ -149,8 +216,12 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
                     }
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let path_width =
-                        (ui.available_width() - if wide { 524.0 } else { 130.0 }).max(64.0);
+                    let controls_width = match (wide, editable) {
+                        (true, true) => 524.0,
+                        (true, false) => 360.0,
+                        (false, _) => 130.0,
+                    };
+                    let path_width = (ui.available_width() - controls_width).max(64.0);
                     ui.allocate_ui_with_layout(
                         Vec2::new(path_width, 22.0),
                         Layout::left_to_right(Align::Center),
@@ -163,26 +234,20 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
                             .help_text(path);
                         },
                     );
-                    ui.label(
-                        RichText::new(format!("+{added}"))
-                            .family(crate::theme::semibold_family())
-                            .color(palette.added_text),
-                    );
-                    ui.label(
-                        RichText::new(format!("−{removed}"))
-                            .family(crate::theme::semibold_family())
-                            .color(palette.removed_text),
-                    );
+                    ui.label(count_label('+', added, palette.added_text));
+                    ui.label(count_label('−', removed, palette.removed_text));
                     if wide {
-                        layout_options(ui, app);
+                        layout_option(ui, app, false);
+                        layout_option(ui, app, true);
+                        header::ignore_whitespace(ui, app);
                     }
                 });
             },
         );
     });
     let side_by_side = app.settings.preferences.diff_side_by_side;
-    let selection = app.workspace.diff_line_selection.clone();
-    let fragment = app.workspace.diff_fragment.as_ref();
+    let selection = editable.then(|| app.workspace.diff_line_selection.clone());
+    let fragment = app.workspace.diff_fragment.as_ref().filter(|_| editable);
     let display = DisplayOptions {
         compact: app.settings.preferences.diff_compact,
         line_endings: app.settings.preferences.diff_show_line_endings,
@@ -205,7 +270,7 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
                         preview,
                         palette,
                         path,
-                        Some(&selection),
+                        selection.as_ref(),
                         fragment,
                         DisplayOptions { section, ..display },
                     )
@@ -218,19 +283,18 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
                 preview,
                 palette,
                 path,
-                Some(&selection),
+                selection.as_ref(),
                 fragment,
                 display,
             )
         }
     };
-    if let Some(preview) = app.selected_diff() {
+    if let (Some(mut selection), Some(preview)) = (selection, app.selected_diff()) {
         let fragment = if !clicks.lines.is_empty() || !clicks.hunks.is_empty() {
             None
         } else {
             clicks.fragment.clone()
         };
-        let mut selection = selection;
         apply_diff_clicks(
             &mut selection,
             &preview.lines,
@@ -245,21 +309,18 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
     }
 }
 
-fn layout_options(ui: &mut Ui, app: &mut SannyGitApp) {
-    let prefs = &mut app.settings.preferences;
+fn layout_option(ui: &mut Ui, app: &mut SannyGitApp, side_by_side: bool) {
+    let (label, help) = if side_by_side {
+        ("Side by Side", "Show old and new lines in two columns")
+    } else {
+        ("Unified", "Show the diff as one column")
+    };
     ui.selectable_value(
-        &mut prefs.diff_side_by_side,
-        false,
-        crate::i18n::tr_msg("Unified"),
+        &mut app.settings.preferences.diff_side_by_side,
+        side_by_side,
+        crate::i18n::tr_msg(label),
     )
-    .help_text(crate::i18n::tr_msg("Show the diff as one column"));
-    ui.selectable_value(
-        &mut prefs.diff_side_by_side,
-        true,
-        crate::i18n::tr_msg("Side by Side"),
-    )
-    .help_text(crate::i18n::tr_msg("Show old and new lines in two columns"));
-    header::ignore_whitespace(ui, app);
+    .help_text(crate::i18n::tr_msg(help));
 }
 
 #[derive(Default)]

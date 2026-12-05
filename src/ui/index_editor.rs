@@ -293,7 +293,7 @@ fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, palette: Palette
     let conflicted = app.workspace.changes[index].kind == crate::models::ChangeKind::Conflicted;
     let had_discard = app.dialogs.diff_discard.is_some();
     ui.push_id("index_editor.changes", |ui| {
-        super::diff_view::show_changes(ui, app, path, conflicted)
+        super::diff_view::show_changes(ui, app, path, !conflicted)
     });
     if !had_discard && app.dialogs.diff_discard.is_some() {
         if let Some(editor) = &mut app.dialogs.index_editor {
