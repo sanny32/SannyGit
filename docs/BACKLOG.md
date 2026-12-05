@@ -111,3 +111,21 @@ breaks other platforms.
 `docs/ui-testing/help-about.md`.
 
 **Status:** Not started
+
+### Make dialog headers span the full dialog width
+
+**Problem:** On some dialogs the header band stops short of the right edge, leaving
+a visible strip of the dialog background beside the title/description/icon.
+Merge and Rebase show it clearly: the commit list and footer fill the width, but
+`header_with_icon` does not. Other dialogs that reuse the same header helper may
+share the gap.
+
+**Goal:** Header fill should reach both edges of the dialog content area (same
+width as the body/footer below), with no leftover side strip, on Merge, Rebase,
+and any other call site of the shared header.
+
+**Likely touch points:** `src/ui/controls/dialog_style.rs` (`header`,
+`header_with_icon`, `header_with_icon_and_gap`, `DialogScaffold`),
+`src/ui/merge.rs`.
+
+**Status:** Not started
