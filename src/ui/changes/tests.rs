@@ -24,6 +24,85 @@ fn files_header_displays_the_actual_count() {
 }
 
 #[test]
+fn files_header_keeps_the_view_menu_next_to_the_filters() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for (width, narrow) in [(310.0, true), (480.0, true), (650.0, false), (800.0, false)] {
+            let ctx = Context::default();
+            ctx.enable_accesskit();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            ctx.all_styles_mut(|style| {
+                style
+                    .text_styles
+                    .get_mut(&eframe::egui::TextStyle::Body)
+                    .unwrap()
+                    .size = 16.0;
+            });
+            let mut app = SannyGitApp::with_theme(theme);
+            let palette = app.palette();
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 200.0))),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    changes_header(ui, &mut app, palette);
+                },
+            );
+            output.textures_delta.clear();
+            let update = output.platform_output.accesskit_update.unwrap();
+            let bounds = |label| {
+                update
+                    .nodes
+                    .iter()
+                    .find_map(|(_, node)| {
+                        (node.label() == Some(label))
+                            .then(|| node.bounds())
+                            .flatten()
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label} at width {width}"))
+            };
+            let filters = ["All", "Modified", "Added", "Deleted", "Conflicted"].map(bounds);
+            if width >= 480.0 {
+                for label in ["All", "Modified", "Added", "Deleted", "Conflicted"] {
+                    assert!(
+                        output.shapes.iter().any(|shape| matches!(
+                            &shape.shape,
+                            eframe::egui::Shape::Text(text)
+                                if text.galley.job.text == label && !text.galley.elided
+                        )),
+                        "{label} was truncated at width {width}"
+                    );
+                }
+            }
+            assert!(filters
+                .windows(2)
+                .all(|pair| (pair[1].x0 - pair[0].x1).abs() < 1.0));
+            let last_filter = filters[4];
+            let menu = bounds("Changes view");
+            let gap = menu.x0 - last_filter.x1;
+            assert!((5.0..=7.0).contains(&gap), "Gap at width {width}: {gap}");
+            let menu_y = menu.y0.midpoint(menu.y1);
+            assert!((menu_y - last_filter.y0.midpoint(last_filter.y1)).abs() <= 1.0);
+            assert!(menu.x1 <= f64::from(width) - 8.0);
+            let title_y = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Text(text) if text.galley.job.text == "Files" => {
+                        Some(f64::from(text.pos.y + text.galley.size().y / 2.0))
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(menu_y - title_y > 10.0, narrow);
+        }
+    }
+}
+
+#[test]
 fn index_refresh_keeps_visible_row_positions() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = Context::default();

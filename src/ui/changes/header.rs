@@ -11,34 +11,70 @@ use crate::{
 };
 use eframe::egui::{Align, Align2, Color32, Key, Layout, Rect, RichText, Sense, Ui, Vec2};
 
-const FILTER_WIDTH: f32 = 366.0;
+const FILTER_MENU_GAP: f32 = 6.0;
+const FILTER_LABEL_INSET: f32 = 6.0;
+const FILTER_LABEL_GAP: f32 = 4.0;
+const FILTER_BADGE_WIDTH: f32 = 16.0;
+const FILTER_BADGE_INSET: f32 = 4.0;
 pub(super) const MERGE_BANNER_HEIGHT: f32 = 36.0;
 
 pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
-    let tight = ui.available_width() < FILTER_WIDTH + 150.0;
+    let font = eframe::egui::TextStyle::Body.resolve(ui.style());
+    let filters = [
+        (ChangeFilter::All, "All"),
+        (ChangeFilter::Modified, "Modified"),
+        (ChangeFilter::Added, "Added"),
+        (ChangeFilter::Deleted, "Deleted"),
+        (ChangeFilter::Conflicted, "Conflicted"),
+    ]
+    .map(|(filter, label)| {
+        let label = crate::i18n::tr_msg(label);
+        let label_width = ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(label.clone(), font.clone(), palette.text)
+                .size()
+                .x
+        });
+        let badge_width = if filter == ChangeFilter::All {
+            0.0
+        } else {
+            FILTER_BADGE_WIDTH + FILTER_BADGE_INSET
+        };
+        let width =
+            (label_width + FILTER_LABEL_INSET + FILTER_LABEL_GAP + badge_width).ceil() + 1.0;
+        (filter, label, width)
+    });
+    let filters_width: f32 = filters.iter().map(|(_, _, width)| width).sum();
+    let row_width = filters_width + FILTER_MENU_GAP + icons::BUTTON_SIZE;
+    let tight = ui.available_width() < row_width + 150.0;
     let filter_height = if tight { 50.0 } else { 30.0 };
     let mut view_action = None;
     crate::ui::header(ui, filter_height, palette, |ui| {
+        let mut filter_row = |ui: &mut Ui, app: &mut SannyGitApp| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let filter_width = (ui.available_width() - FILTER_MENU_GAP - icons::BUTTON_SIZE)
+                .clamp(0.0, filters_width);
+            ui.allocate_ui_with_layout(
+                Vec2::new(filter_width, 22.0),
+                Layout::left_to_right(Align::Center),
+                |ui| paint_filters(ui, app, palette, &filters, filter_width / filters_width),
+            );
+            ui.add_space(FILTER_MENU_GAP);
+            view_action = changes_view_button(ui, app);
+        };
         if tight {
             ui.vertical(|ui| {
                 ui.add_space(3.0);
-                ui.horizontal(|ui| {
-                    changes_title(ui, app.workspace.changes.len());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        view_action = changes_view_button(ui, app);
-                    });
-                });
-                ui.horizontal(|ui| filters(ui, app, palette));
+                changes_title(ui, app.workspace.changes.len());
+                ui.horizontal(|ui| filter_row(ui, app));
             });
         } else {
             changes_title(ui, app.workspace.changes.len());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                view_action = changes_view_button(ui, app);
-                ui.add_space(4.0);
                 ui.allocate_ui_with_layout(
-                    Vec2::new(FILTER_WIDTH, 22.0),
+                    Vec2::new(row_width, icons::BUTTON_SIZE),
                     Layout::left_to_right(Align::Center),
-                    |ui| filters(ui, app, palette),
+                    |ui| filter_row(ui, app),
                 );
             });
         }
@@ -201,36 +237,25 @@ pub(super) fn changes_title(ui: &mut Ui, count: usize) {
     });
 }
 
-fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
-    let width_scale = (ui.available_width() / FILTER_WIDTH).min(1.0);
+fn paint_filters(
+    ui: &mut Ui,
+    app: &mut SannyGitApp,
+    palette: Palette,
+    filters: &[(ChangeFilter, String, f32)],
+    width_scale: f32,
+) {
     ui.spacing_mut().item_spacing.x = 0.0;
     let counts = filter_counts(&app.workspace.changes);
-    for (filter, label, width) in [
-        (ChangeFilter::All, "All", 34.0),
-        (ChangeFilter::Modified, "Modified", 88.0),
-        (ChangeFilter::Added, "Added", 72.0),
-        (ChangeFilter::Deleted, "Deleted", 76.0),
-        (ChangeFilter::Conflicted, "Conflicted", 96.0),
-    ] {
+    for &(filter, ref label, width) in filters {
         let count = counts[filter_index(filter)];
         let selected = app.workspace.change_filter == filter;
-        let response = ui
-            .allocate_ui_with_layout(
-                Vec2::new(width * width_scale, 22.0),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    let rect = ui.available_rect_before_wrap();
-                    ui.interact(
-                        rect,
-                        ui.make_persistent_id(("files.status_filter", filter_index(filter))),
-                        Sense::click(),
-                    )
-                },
-            )
-            .inner;
-        let rect = response.rect;
-        let localized = crate::i18n::tr_msg(label);
-        let info = localized.clone();
+        let (_, rect) = ui.allocate_space(Vec2::new(width * width_scale, 22.0));
+        let response = ui.interact(
+            rect,
+            ui.make_persistent_id(("files.status_filter", filter_index(filter))),
+            Sense::click(),
+        );
+        let info = label.clone();
         response.widget_info(move || {
             eframe::egui::WidgetInfo::selected(
                 eframe::egui::Role::Button,
@@ -263,18 +288,29 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         } else {
             palette.text
         };
-        ui.painter().text(
-            rect.left_center() + Vec2::new(6.0, 0.0),
-            Align2::LEFT_CENTER,
-            &localized,
-            eframe::egui::TextStyle::Body.resolve(ui.style()),
+        let badge = (filter != ChangeFilter::All).then(|| {
+            Rect::from_center_size(
+                rect.right_center() - Vec2::new(FILTER_BADGE_INSET + FILTER_BADGE_WIDTH / 2.0, 0.0),
+                Vec2::new(FILTER_BADGE_WIDTH, 17.0),
+            )
+        });
+        let font = eframe::egui::TextStyle::Body.resolve(ui.style());
+        let label_start = rect.left_center() + Vec2::new(FILTER_LABEL_INSET, 0.0);
+        let label_end = badge.map_or(rect.right(), |badge| badge.left()) - FILTER_LABEL_GAP;
+        let mut job = eframe::egui::text::LayoutJob::simple(
+            label.clone(),
+            font.clone(),
             text_color,
+            (label_end - label_start.x).max(0.0),
         );
-        if filter != ChangeFilter::All {
-            let badge = Rect::from_center_size(
-                rect.right_center() - Vec2::new(12.0, 0.0),
-                Vec2::new(16.0, 17.0),
-            );
+        job.wrap.max_rows = 1;
+        let galley = ui.painter().layout_job(job);
+        if galley.elided {
+            response.clone().help_text(&galley.job.text);
+        }
+        let label_rect = Align2::LEFT_CENTER.anchor_size(label_start, galley.size());
+        ui.painter().galley(label_rect.min, galley, text_color);
+        if let Some(badge) = badge {
             ui.painter().rect_filled(
                 badge,
                 3.0,
@@ -288,7 +324,7 @@ fn filters(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 badge.center(),
                 Align2::CENTER_CENTER,
                 count,
-                eframe::egui::TextStyle::Body.resolve(ui.style()),
+                font,
                 palette.text,
             );
         }
