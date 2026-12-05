@@ -91,43 +91,14 @@ sites, `src/ui/ref_management/remote_editor.rs` selection override.
 
 **Status:** Not started
 
-### Fix About window frame and size on Ubuntu 26
+### Honor WindowButtons in Wayland window decorations
 
-**Problem:** On Ubuntu 26, Help → About SannyGit opens with a broken native
-frame and wrong window size. The client area clips the footer (OK button and
-bottom padding are cut off), and the decoration/border looks incorrect for a
-non-resizable dialog. The viewport is fixed at `620×305` with decorations on
-and minimize/maximize disabled in code, so the mismatch is likely Linux
-window-manager / DPI / client-vs-outer sizing rather than content layout alone.
+**Problem:** About requests that Minimize and Maximize be disabled, but winit
+ignores `WindowButtons` on Wayland. The Adwaita frame still shows both buttons
+on Ubuntu GNOME Wayland.
 
-**Goal:** On Ubuntu 26 (and other Linux desktops if they share the bug), About
-should open at a size that fully shows branding, details, copyright, and OK,
-with a correct dialog frame and no clipped chrome. Prefer fixing sizing against
-outer/client metrics or content measurement over hard-coding a larger guess that
-breaks other platforms. If native decorations stay wrong on Linux, consider
-using the `bevel-window` crate for the dialog frame instead of relying on the
-WM chrome alone.
+**Goal:** About shows only Close in its title bar. The main window keeps its
+usual controls. Verify both windows on Ubuntu GNOME Wayland.
 
-**Likely touch points:** `src/ui/about.rs` (`SIZE`, `ViewportBuilder`,
-`contents`), `src/theme.rs` (`native_viewport`), `src/native_window_linux.rs`,
-`Cargo.toml` (possible `bevel-window` dependency), `docs/ui-testing/help-about.md`.
-
-**Status:** Not started
-
-### Make dialog headers span the full dialog width
-
-**Problem:** On some dialogs the header band stops short of the right edge, leaving
-a visible strip of the dialog background beside the title/description/icon.
-Merge and Rebase show it clearly: the commit list and footer fill the width, but
-`header_with_icon` does not. Other dialogs that reuse the same header helper may
-share the gap.
-
-**Goal:** Header fill should reach both edges of the dialog content area (same
-width as the body/footer below), with no leftover side strip, on Merge, Rebase,
-and any other call site of the shared header.
-
-**Likely touch points:** `src/ui/controls/dialog_style.rs` (`header`,
-`header_with_icon`, `header_with_icon_and_gap`, `DialogScaffold`),
-`src/ui/merge.rs`.
-
-**Status:** Not started
+**Options:** Patch the pinned winit to honor `WindowButtons` in its client-side
+frame, or wait for upstream support in a version compatible with eframe.

@@ -32,10 +32,16 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         ctx.data_mut(|data| data.insert_temp(state_id, position));
         position
     });
+    // On Wayland, winit creates client-side decorations after applying the
+    // initial size constraints. Lock the client size once the frame exists.
+    #[cfg(target_os = "linux")]
+    let lock_size_after_configure = crate::native_window::uses_wayland();
+    #[cfg(not(target_os = "linux"))]
+    let lock_size_after_configure = false;
     let builder = crate::theme::native_viewport()
         .with_title(title.as_str())
         .with_inner_size(SIZE)
-        .with_resizable(false)
+        .with_resizable(lock_size_after_configure)
         .with_decorations(true)
         .with_taskbar(false)
         .with_minimize_button(false)
@@ -83,6 +89,11 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             if dismiss {
                 close(ui.ctx(), app);
             } else if first_frame && class == egui::ViewportClass::Immediate {
+                if lock_size_after_configure {
+                    ui.ctx().send_viewport_cmd(ViewportCommand::InnerSize(SIZE));
+                    ui.ctx()
+                        .send_viewport_cmd(ViewportCommand::Resizable(false));
+                }
                 #[cfg(target_os = "windows")]
                 if let Err(error) =
                     crate::native_window::prepare_child_presentation(ui.ctx(), &title)

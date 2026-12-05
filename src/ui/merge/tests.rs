@@ -49,6 +49,24 @@ fn commit_picker_layout_stays_stable_when_loading_filtering_and_reporting_errors
                         assert!(
                             egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect)
                         );
+                        let header = output
+                            .shapes
+                            .iter()
+                            .find_map(|shape| match &shape.shape {
+                                egui::Shape::Rect(shape)
+                                    if shape.corner_radius.nw == 7
+                                        && shape.corner_radius.sw == 0 =>
+                                {
+                                    Some(shape.rect)
+                                }
+                                _ => None,
+                            })
+                            .expect("commit picker header should be painted");
+                        let content = rect.shrink(2.0); // One point each for stroke and padding.
+                        assert_eq!(
+                            (header.left(), header.right()),
+                            (content.left(), content.right())
+                        );
                         if let Some(before) = baseline {
                             assert_eq!(rect, before, "stage {stage} {theme:?}");
                         } else {

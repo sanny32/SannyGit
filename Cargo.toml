@@ -52,7 +52,7 @@ x11rb = "0.14.0"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-winit = { version = "0.30", default-features = false, features = ["wayland"] }
+winit = { version = "0.30", default-features = false, features = ["wayland", "wayland-csd-adwaita"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
