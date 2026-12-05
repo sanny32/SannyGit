@@ -35,36 +35,3 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 `src/ui/branches.rs`).
 
 **Status:** Not started
-
-## UI — Diff view
-
-### Hide **External Diff** header button until an external diff tool is configured
-
-**Problem:** The diff panel file header always paints an **External Diff** control
-(icon + label) in `file_header` (`src/ui/diff_view/header.rs`), disabled with
-“Configure an external diff tool in Preferences” when
-`Preferences::external_diff_tool` has an empty **Command** (`is_configured()` in
-`src/preferences.rs`). That adds chrome when Settings → **External Tools** is still
-default/empty and does not match the Working Tree file context menu, which only
-shows **Open in External Diff Tool** when `diff_configured` is true
-(`src/ui/changes/menu.rs`). SmartGit shows the external-diff affordance only
-when a tool is set (screenshot 2026-12-04).
-
-**Goal:**
-
-- Render the **External Diff** header button only when
-  `external_diff_tool.is_configured()`; keep enable/disable for busy state and
-  missing repository as today.
-- Optionally apply the same rule to **External Merge** on conflicted files
-  (`external_merge_tool.is_configured()`), which is already conditional on
-  `conflicted` but still visible disabled when unconfigured.
-- Update `src/ui/diff_view/tests.rs`
-  (`external_tool_buttons_render_in_file_header_in_both_themes`) to cover
-  configured vs unconfigured headers.
-
-**Likely touch points:** `src/ui/diff_view.rs` (`external_diff_reason` /
-`external_merge_reason`), `src/ui/diff_view/header.rs` (`file_header`,
-`header_tool_button`), `src/preferences.rs` (`ExternalTool::is_configured`),
-`src/ui/changes/menu.rs` (parity reference).
-
-**Status:** Not started

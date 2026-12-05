@@ -830,6 +830,7 @@ fn split_diff_routes_selection_to_the_correct_change_section() {
 
 #[test]
 fn external_tool_buttons_render_in_file_header_in_both_themes() {
+    use super::*;
     use crate::theme::{install_fonts, ThemeChoice};
     use eframe::egui::{Context, Pos2, RawInput, Rect, Shape};
 
@@ -838,31 +839,54 @@ fn external_tool_buttons_render_in_file_header_in_both_themes() {
         install_fonts(&ctx);
         egui_extras::install_image_loaders(&ctx);
         theme.apply(&ctx);
-        let mut output = ctx.run_ui(
-            RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(620.0, 120.0))),
-                ..Default::default()
-            },
-            |ui| {
-                file_header(ui, "src/conflict.rs", theme.palette(), None, Some(None));
-            },
-        );
-        let texts: Vec<String> = output
-            .shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                Shape::Text(text) => Some(text.galley.job.text.clone()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            texts.iter().any(|text| text == "External Diff"),
-            "External Diff missing in {theme:?}: {texts:?}"
-        );
-        assert!(
-            texts.iter().any(|text| text == "External Merge"),
-            "External Merge missing in {theme:?}: {texts:?}"
-        );
-        output.textures_delta.clear();
+        let mut app = SannyGitApp::with_theme(theme);
+        app.workspace.selection.active = 0;
+
+        for (diff_command, merge_command, conflicted, expected) in [
+            ("", "", true, &[][..]),
+            ("diff-tool", "", true, &["External Diff"][..]),
+            ("", "merge-tool", true, &["External Merge"][..]),
+            (
+                "diff-tool",
+                "merge-tool",
+                true,
+                &["External Merge", "External Diff"][..],
+            ),
+            ("diff-tool", "merge-tool", false, &["External Diff"][..]),
+        ] {
+            app.settings.preferences.external_diff_tool.command = diff_command.into();
+            app.settings.preferences.external_merge_tool.command = merge_command.into();
+            let status = if conflicted {
+                b"UU src/conflict.rs\0"
+            } else {
+                b" M src/conflict.rs\0"
+            };
+            app.workspace.changes = crate::git::parse_status(status).unwrap();
+
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(620.0, 120.0))),
+                    ..Default::default()
+                },
+                |ui| show(ui, &mut app),
+            );
+            output.textures_delta.clear();
+            let buttons: Vec<_> = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    Shape::Text(text)
+                        if matches!(text.galley.text(), "External Diff" | "External Merge") =>
+                    {
+                        Some(text.galley.text())
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                buttons, expected,
+                "Theme: {theme:?}, conflicted: {conflicted}"
+            );
+        }
     }
 }

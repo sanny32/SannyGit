@@ -159,7 +159,7 @@ pub(super) fn file_header(
     ui: &mut Ui,
     path: &str,
     palette: crate::theme::Palette,
-    external_diff_reason: Option<&str>,
+    external_diff_reason: Option<Option<&str>>,
     external_merge_reason: Option<Option<&str>>,
 ) -> FileHeaderAction {
     let mut action = FileHeaderAction::default();
@@ -179,13 +179,15 @@ pub(super) fn file_header(
                         merge_reason,
                     );
                 }
-                action.external_diff = header_tool_button(
-                    ui,
-                    Icon::ExternalLink,
-                    "External Diff",
-                    "Compare this file using the configured external diff tool",
-                    external_diff_reason,
-                );
+                if let Some(diff_reason) = external_diff_reason {
+                    action.external_diff = header_tool_button(
+                        ui,
+                        Icon::ExternalLink,
+                        "External Diff",
+                        "Compare this file using the configured external diff tool",
+                        diff_reason,
+                    );
+                }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.label(
                         RichText::new(crate::i18n::tr_msg("Changes"))

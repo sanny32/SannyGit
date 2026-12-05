@@ -37,22 +37,14 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .repositories
         .get(app.repository_list.selected_repository)
         .is_some();
-    let external_diff_reason = if !app.settings.preferences.external_diff_tool.is_configured() {
-        Some("Configure an external diff tool in Preferences")
-    } else if !has_repository || app.blocks_reads() {
-        Some("Wait for the current operation to finish")
-    } else {
-        None
-    };
-    let external_merge_reason = conflicted.then(|| {
-        if !app.settings.preferences.external_merge_tool.is_configured() {
-            Some("Configure an external merge tool in Preferences")
-        } else if !has_repository || app.busy() {
-            Some("Wait for the current operation to finish")
-        } else {
-            None
-        }
-    });
+    let wait_reason = "Wait for the current operation to finish";
+    let preferences = &app.settings.preferences;
+    let external_diff_reason = preferences
+        .external_diff_tool
+        .is_configured()
+        .then(|| (!has_repository || app.blocks_reads()).then_some(wait_reason));
+    let external_merge_reason = (conflicted && preferences.external_merge_tool.is_configured())
+        .then(|| (!has_repository || app.busy()).then_some(wait_reason));
     let header_action = file_header(
         ui,
         &path,
