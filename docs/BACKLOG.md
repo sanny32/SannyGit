@@ -36,19 +36,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
-## UI — Linux (platform)
-
-### Verify Linux typography on X11 and Wayland
-
-Check the Inter UI with Glow at 100%, 125%, and 150% display scaling.
-Verify that the default uses the GNOME or Plasma font setting and that a saved
-font size override takes precedence.
-Capture the welcome dialog and the populated Working Tree at the 1100 × 700
-minimum size in both themes. Check text clarity and clipping in the toolbar,
-Changes list, and commit panel.
-
-**Status:** Not started
-
 ## UI — Diff view
 
 ### Hide **External Diff** header button until an external diff tool is configured
