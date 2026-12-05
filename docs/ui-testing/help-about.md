@@ -22,4 +22,14 @@ Always.
 
 ## Expected result
 
-- Version and description show; dialog closes with **OK**.
+- The title bar and close control are visible. The dialog cannot be resized.
+- Branding, version, description, links, copyright, and the entire **OK** button are visible.
+- Close with **OK**, reopen, and close with the title-bar close control.
+
+On Ubuntu 26, run this scenario in a Wayland session at 100% and fractional
+display scaling. GNOME Wayland uses the winit client-side frame. To compare
+with the window-manager frame, repeat via XWayland when available:
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET sannygit
+```

@@ -185,8 +185,12 @@ pub fn shutdown() {
     wayland::shutdown();
 }
 
+pub fn uses_wayland() -> bool {
+    wayland::has_owner()
+}
+
 pub fn begin_modal(context: &Context, title: &str) -> Result<(), Box<dyn Error + Send + Sync>> {
-    if wayland::has_owner() {
+    if uses_wayland() {
         return wayland::begin_modal(context);
     }
     let owner = context
