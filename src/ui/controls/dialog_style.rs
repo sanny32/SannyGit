@@ -152,7 +152,42 @@ pub fn frame(ctx: &egui::Context, palette: Palette) -> Frame {
         .inner_margin(1)
 }
 
-pub fn modal(ctx: &egui::Context, palette: Palette, id: &'static str) -> Modal {
+pub struct DialogModal(Modal);
+
+impl DialogModal {
+    pub fn show<T>(
+        self,
+        ctx: &egui::Context,
+        contents: impl FnOnce(&mut Ui) -> T,
+    ) -> egui::ModalResponse<T> {
+        self.0.show(ctx, |ui| {
+            let header_id = ui.layer_id().id.with("dialog.header");
+            ui.data_mut(|data| data.insert_temp(header_id, None::<DialogHeader>));
+            let inner = contents(ui);
+            let header = ui
+                .data_mut(|data| data.remove_temp::<Option<DialogHeader>>(header_id))
+                .flatten();
+            if let Some(header) = header {
+                let mut rect = header.rect;
+                rect.max.x = ui.min_rect().right();
+                header.paint(ui, rect);
+
+                let layer = ui.layer_id();
+                if ctx.memory(|memory| memory.top_modal_layer()) == Some(layer) {
+                    let drag = ui.interact(rect, layer.id.with("header_drag"), egui::Sense::drag());
+                    if drag.dragged_by(egui::PointerButton::Primary) {
+                        ctx.set_cursor_icon(egui::CursorIcon::Move);
+                    } else if drag.hovered() {
+                        ctx.set_cursor_icon(egui::CursorIcon::Default);
+                    }
+                }
+            }
+            inner
+        })
+    }
+}
+
+pub fn modal(ctx: &egui::Context, palette: Palette, id: &'static str) -> DialogModal {
     modal_with_order(ctx, palette, id, egui::Order::Foreground)
 }
 
@@ -161,7 +196,7 @@ fn modal_with_order(
     palette: Palette,
     id: &'static str,
     order: egui::Order,
-) -> Modal {
+) -> DialogModal {
     let id = Id::unique(id);
     let offset_id = id.with("header_offset");
     let drag_origin_id = id.with("header_drag_origin");
@@ -188,14 +223,16 @@ fn modal_with_order(
             offset
         }
     });
-    Modal::new(id)
-        .area(
-            Modal::default_area(id)
-                .order(order)
-                .anchor(egui::Align2::CENTER_CENTER, offset),
-        )
-        .frame(frame(ctx, palette))
-        .backdrop_color(egui::Color32::TRANSPARENT)
+    DialogModal(
+        Modal::new(id)
+            .area(
+                Modal::default_area(id)
+                    .order(order)
+                    .anchor(egui::Align2::CENTER_CENTER, offset),
+            )
+            .frame(frame(ctx, palette))
+            .backdrop_color(egui::Color32::TRANSPARENT),
+    )
 }
 
 pub fn prepare_keyboard(ui: &mut Ui) {
@@ -249,6 +286,53 @@ pub fn header_with_icon(
     header_with_icon_and_gap(ui, palette, title, description, icon, 6.0)
 }
 
+#[derive(Clone)]
+struct DialogHeader {
+    background: egui::layers::ShapeIdx,
+    rect: egui::Rect,
+    palette: Palette,
+    icon: Icon,
+}
+
+impl DialogHeader {
+    fn paint(&self, ui: &Ui, rect: egui::Rect) {
+        if !ui.is_visible() {
+            return;
+        }
+        ui.painter().set(
+            self.background,
+            egui::Shape::rect_filled(
+                rect,
+                egui::CornerRadius {
+                    nw: 7,
+                    ne: 7,
+                    sw: 0,
+                    se: 0,
+                },
+                self.palette.panel,
+            ),
+        );
+        let warning = self.icon == Icon::Warning;
+        let center = egui::pos2(
+            if warning {
+                rect.left() + 42.0
+            } else {
+                rect.right() - 42.0
+            },
+            rect.center().y,
+        );
+        let color = if warning {
+            self.palette.warning
+        } else {
+            self.palette.accent
+        };
+        icons::image(self.icon, color, 48.0).paint_at(
+            ui,
+            egui::Rect::from_center_size(center, egui::Vec2::splat(48.0)),
+        );
+    }
+}
+
 pub fn header_with_icon_and_gap(
     ui: &mut Ui,
     palette: Palette,
@@ -260,14 +344,8 @@ pub fn header_with_icon_and_gap(
     let title = crate::i18n::tr_msg(title);
     let description = crate::i18n::tr_msg(description);
     let width = ui.available_width();
+    let background = ui.painter().add(egui::Shape::Noop);
     let rect = Frame::new()
-        .fill(palette.panel)
-        .corner_radius(egui::CornerRadius {
-            nw: 7,
-            ne: 7,
-            sw: 0,
-            se: 0,
-        })
         .inner_margin(18)
         .show(ui, |ui| {
             ui.set_width(width - 36.0);
@@ -300,36 +378,28 @@ pub fn header_with_icon_and_gap(
             // Size the row from its text. A fixed 48px floor left a gap under a
             // title and one description line and pushed the action button down.
             let height = text.min_rect().height();
-            let (content_rect, _) =
-                ui.allocate_exact_size(egui::vec2(content_width, height), egui::Sense::hover());
-            let icon_rect = egui::Rect::from_center_size(
-                egui::pos2(
-                    if warning {
-                        content_rect.left() + 24.0
-                    } else {
-                        content_rect.right() - 24.0
-                    },
-                    content_rect.center().y,
-                ),
-                egui::Vec2::splat(48.0),
-            );
-            let color = if warning {
-                palette.warning
-            } else {
-                palette.accent
-            };
-            icons::image(icon, color, 48.0).paint_at(ui, icon_rect);
+            ui.allocate_exact_size(egui::vec2(content_width, height), egui::Sense::hover());
         })
         .response
         .rect;
-    let layer = ui.layer_id();
-    if ui.ctx().memory(|memory| memory.top_modal_layer()) == Some(layer) {
-        let drag = ui.interact(rect, layer.id.with("header_drag"), egui::Sense::drag());
-        if drag.dragged_by(egui::PointerButton::Primary) {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
-        } else if drag.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
+    let header = DialogHeader {
+        background,
+        rect,
+        palette,
+        icon,
+    };
+    let header_id = ui.layer_id().id.with("dialog.header");
+    // Keep the background behind the text, then fill it once the body has been laid out.
+    let deferred = ui.data_mut(|data| {
+        if data.get_temp::<Option<DialogHeader>>(header_id).is_some() {
+            data.insert_temp(header_id, Some(header.clone()));
+            true
+        } else {
+            false
         }
+    });
+    if !deferred {
+        header.paint(ui, rect);
     }
     rect
 }
