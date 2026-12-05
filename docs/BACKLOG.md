@@ -90,3 +90,24 @@ the outliers or document the intentional exceptions.
 sites, `src/ui/ref_management/remote_editor.rs` selection override.
 
 **Status:** Not started
+
+### Fix About window frame and size on Ubuntu 26
+
+**Problem:** On Ubuntu 26, Help → About SannyGit opens with a broken native
+frame and wrong window size. The client area clips the footer (OK button and
+bottom padding are cut off), and the decoration/border looks incorrect for a
+non-resizable dialog. The viewport is fixed at `620×305` with decorations on
+and minimize/maximize disabled in code, so the mismatch is likely Linux
+window-manager / DPI / client-vs-outer sizing rather than content layout alone.
+
+**Goal:** On Ubuntu 26 (and other Linux desktops if they share the bug), About
+should open at a size that fully shows branding, details, copyright, and OK,
+with a correct dialog frame and no clipped chrome. Prefer fixing sizing against
+outer/client metrics or content measurement over hard-coding a larger guess that
+breaks other platforms.
+
+**Likely touch points:** `src/ui/about.rs` (`SIZE`, `ViewportBuilder`,
+`contents`), `src/theme.rs` (`native_viewport`), `src/native_window_linux.rs`,
+`docs/ui-testing/help-about.md`.
+
+**Status:** Not started
