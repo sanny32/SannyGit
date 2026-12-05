@@ -91,13 +91,17 @@ sites, `src/ui/ref_management/remote_editor.rs` selection override.
 
 **Status:** Not started
 
-### Match the About window frame to GNOME on Wayland
+### Honor WindowButtons in Wayland window decorations
 
-**Problem:** On GNOME Wayland, Mutter leaves window decorations to the client.
-About uses winit's frame, which can look different from GNOME's GTK dialogs.
+**Problem:** About requests that Minimize and Maximize be disabled, but winit
+ignores `WindowButtons` on Wayland. The Adwaita frame still shows both buttons
+on Ubuntu GNOME Wayland.
 
-**Goal:** Evaluate GTK-style window decorations for About on GNOME Wayland.
-Verify the title bar, close control, and modal behavior on Ubuntu 26.
+**Goal:** About shows only Close in its title bar. The main window keeps its
+usual controls. Verify both windows on Ubuntu GNOME Wayland.
+
+**Options:** Patch the pinned winit to honor `WindowButtons` in its client-side
+frame, or wait for upstream support in a version compatible with eframe.
 
 ### Make dialog headers span the full dialog width
 
