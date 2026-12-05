@@ -315,7 +315,6 @@ pub fn circled_button(
     })
 }
 
-#[cfg(any(not(target_os = "macos"), test))]
 pub fn menu(ui: &mut Ui, icon: Icon, tooltip: &str, contents: impl FnOnce(&mut Ui)) -> Response {
     let tooltip = crate::i18n::tr_msg(tooltip);
     let spacing = ui.spacing().clone();

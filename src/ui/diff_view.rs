@@ -5,7 +5,7 @@ mod sections;
 
 pub use self::render::{render_preview, render_side_by_side};
 use self::{
-    header::{conflict_bar, file_header, line_action},
+    header::{conflict_bar, display_menu, file_header, line_action},
     render::{render_preview_with, render_side_by_side_with, DisplayOptions},
 };
 use super::controls::{icons::Icon, tooltips::TooltipResponse};
@@ -101,6 +101,7 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
                 .layout(Layout::right_to_left(Align::Center))
                 .sense(eframe::egui::Sense::empty()),
             |ui| {
+                display_menu(ui, app);
                 if !conflicted {
                     let noun = crate::i18n::tr_msg(if app.workspace.diff_fragment.is_some() {
                         "fragment"
@@ -175,18 +176,6 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, confl
                     if wide {
                         layout_options(ui, app);
                     }
-                    ui.menu_button(crate::i18n::tr_msg("Display"), |ui| {
-                        if !wide {
-                            layout_options(ui, app);
-                            ui.separator();
-                        }
-                        let prefs = &mut app.settings.preferences;
-                        ui.checkbox(&mut prefs.diff_compact, crate::i18n::tr_msg("Compact"));
-                        ui.checkbox(
-                            &mut prefs.diff_show_line_endings,
-                            crate::i18n::tr_msg("Show line endings"),
-                        );
-                    });
                 });
             },
         );
@@ -270,12 +259,7 @@ fn layout_options(ui: &mut Ui, app: &mut SannyGitApp) {
         crate::i18n::tr_msg("Side by Side"),
     )
     .help_text(crate::i18n::tr_msg("Show old and new lines in two columns"));
-    if ui.checkbox(&mut prefs.diff_ignore_whitespace, crate::i18n::tr_msg("Ignore whitespace"))
-        .help_text(crate::i18n::tr_msg("Hide changes that only add or remove whitespace. Line edits stay disabled while this is on."))
-        .changed()
-    {
-        app.reload_selected_diff();
-    }
+    header::ignore_whitespace(ui, app);
 }
 
 #[derive(Default)]

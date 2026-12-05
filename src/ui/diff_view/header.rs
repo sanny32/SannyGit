@@ -8,6 +8,48 @@ use crate::{
     },
 };
 use eframe::egui::{Align, Button, Label, Layout, RichText, TextWrapMode, Ui, Vec2};
+pub(super) fn display_menu(ui: &mut Ui, app: &mut SannyGitApp) {
+    icons::menu(ui, Icon::List, "Display", |ui| {
+        ui.set_min_width(180.0);
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.spacing_mut().interact_size.y = 22.0;
+
+        ignore_whitespace(ui, app);
+        ui.checkbox(
+            &mut app.settings.preferences.diff_show_line_endings,
+            crate::i18n::tr_msg("Show line endings"),
+        );
+        ui.separator();
+
+        let prefs = &mut app.settings.preferences;
+        ui.checkbox(&mut prefs.diff_compact, crate::i18n::tr_msg("Compact"));
+        for (side_by_side, label) in [(false, "Unified"), (true, "Side by Side")] {
+            let mut checked = prefs.diff_side_by_side == side_by_side;
+            if ui
+                .checkbox(&mut checked, crate::i18n::tr_msg(label))
+                .clicked()
+            {
+                prefs.diff_side_by_side = side_by_side;
+            }
+        }
+    });
+}
+
+pub(super) fn ignore_whitespace(ui: &mut Ui, app: &mut SannyGitApp) {
+    if ui
+        .checkbox(
+            &mut app.settings.preferences.diff_ignore_whitespace,
+            crate::i18n::tr_msg("Ignore whitespace"),
+        )
+        .help_text(crate::i18n::tr_msg(
+            "Hide changes that only add or remove whitespace. Line edits stay disabled while this is on.",
+        ))
+        .changed()
+    {
+        app.reload_selected_diff();
+    }
+}
+
 pub(super) fn conflict_bar(ui: &mut Ui, app: &mut SannyGitApp, index: usize) {
     let palette = app.palette();
     let state = app.workspace.changes[index].conflict_status.map_or_else(

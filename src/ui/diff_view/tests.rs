@@ -401,9 +401,10 @@ fn line_actions_are_labeled_and_pinned_to_the_right() {
         );
         assert!(stage.right() < unstage.left(), "{theme:?}");
         assert!(unstage.right() < discard.left(), "{theme:?}");
+        let menu_left = header.right() - 8.0 - crate::ui::controls::icons::BUTTON_SIZE;
         assert!(
-            header.right() - discard.right() < 32.0 && discard.right() < header.right(),
-            "Discard is not pinned to the right edge in {theme:?}: {discard:?} {header:?}"
+            menu_left - discard.right() < 24.0 && discard.right() < menu_left,
+            "Discard is not next to the display menu in {theme:?}: {discard:?} {header:?}"
         );
         let actions = stage.union(discard).expand(4.0);
         let borders: Vec<_> = output
@@ -443,6 +444,36 @@ fn line_actions_are_labeled_and_pinned_to_the_right() {
             unstage.center(),
             "Select staged lines to unstage.",
         );
+
+        let menu = Pos2::new(
+            menu_left + crate::ui::controls::icons::BUTTON_SIZE / 2.0,
+            header.center().y,
+        );
+        let click = |at, pressed| Event::PointerButton {
+            pos: at,
+            button: eframe::egui::PointerButton::Primary,
+            pressed,
+            modifiers: eframe::egui::Modifiers::NONE,
+        };
+        render(&mut app, vec![Event::PointerMoved(menu), click(menu, true)]);
+        render(&mut app, vec![click(menu, false)]);
+        let shown = render(&mut app, vec![]);
+        let menu_row = |label| text(&shown, label).expect(label);
+        let endings = menu_row("Show line endings");
+        let compact = menu_row("Compact");
+        assert!(endings.bottom() < compact.top(), "{theme:?}");
+        assert!(header.bottom() <= endings.top(), "{theme:?}");
+        assert!(compact.right() < 1100.0, "{theme:?}");
+
+        render(
+            &mut app,
+            vec![
+                Event::PointerMoved(compact.center()),
+                click(compact.center(), true),
+            ],
+        );
+        render(&mut app, vec![click(compact.center(), false)]);
+        assert!(app.settings.preferences.diff_compact, "{theme:?}");
     }
 }
 
