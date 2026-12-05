@@ -104,11 +104,13 @@ window-manager / DPI / client-vs-outer sizing rather than content layout alone.
 should open at a size that fully shows branding, details, copyright, and OK,
 with a correct dialog frame and no clipped chrome. Prefer fixing sizing against
 outer/client metrics or content measurement over hard-coding a larger guess that
-breaks other platforms.
+breaks other platforms. If native decorations stay wrong on Linux, consider
+using the `bevel-window` crate for the dialog frame instead of relying on the
+WM chrome alone.
 
 **Likely touch points:** `src/ui/about.rs` (`SIZE`, `ViewportBuilder`,
 `contents`), `src/theme.rs` (`native_viewport`), `src/native_window_linux.rs`,
-`docs/ui-testing/help-about.md`.
+`Cargo.toml` (possible `bevel-window` dependency), `docs/ui-testing/help-about.md`.
 
 **Status:** Not started
 
