@@ -350,7 +350,7 @@ fn push_uses_the_same_confirmation_while_loading_and_on_error() {
 #[test]
 fn push_confirmation_is_compact_in_both_themes_and_window_sizes() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for size in [egui::vec2(1100.0, 700.0), egui::vec2(1400.0, 900.0)] {
+        for size in [crate::MIN_WINDOW_SIZE, crate::DEFAULT_WINDOW_SIZE] {
             let ctx = egui::Context::default();
             install_fonts(&ctx);
             egui_extras::install_image_loaders(&ctx);
@@ -417,16 +417,23 @@ fn push_confirmation_is_compact_in_both_themes_and_window_sizes() {
                     .find(|(text, _)| *text == "Push")
                     .unwrap()
                     .1;
-                assert!(labels
+                let status = labels
                     .iter()
-                    .any(|(text, _)| *text == "1 branch will be pushed to 'origin'."));
+                    .find(|(text, _)| *text == "1 branch will be pushed to 'origin'.")
+                    .unwrap()
+                    .1;
+                assert!((status.x - title.x).abs() < 1.0, "Match the header inset");
                 assert!(labels.iter().any(|(text, _)| *text == "Don't show again"));
-                options_pos = labels
+                let options = labels
                     .iter()
                     .find(|(text, _)| *text == "Options")
                     .unwrap()
-                    .1
-                    + egui::vec2(4.0, 4.0);
+                    .1;
+                options_pos = options + egui::vec2(4.0, 4.0);
+                assert!(
+                    (0.0..36.0).contains(&(options.y - status.y)),
+                    "Status and Options are too far apart: {status:?}, {options:?}"
+                );
                 let max_height = if frame == 7 { 290.0 } else { 150.0 };
                 assert!(
                     push.y > title.y && push.y - title.y < max_height,

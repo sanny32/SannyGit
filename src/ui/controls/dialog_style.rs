@@ -246,6 +246,17 @@ pub fn header_with_icon(
     description: &str,
     icon: Icon,
 ) -> egui::Rect {
+    header_with_icon_and_gap(ui, palette, title, description, icon, 6.0)
+}
+
+pub fn header_with_icon_and_gap(
+    ui: &mut Ui,
+    palette: Palette,
+    title: &str,
+    description: &str,
+    icon: Icon,
+    title_gap: f32,
+) -> egui::Rect {
     let title = crate::i18n::tr_msg(title);
     let description = crate::i18n::tr_msg(description);
     let width = ui.available_width();
@@ -260,7 +271,7 @@ pub fn header_with_icon(
         .inner_margin(18)
         .show(ui, |ui| {
             ui.set_width(width - 36.0);
-            ui.spacing_mut().item_spacing = egui::vec2(16.0, 6.0);
+            ui.spacing_mut().item_spacing.y = title_gap;
             let origin = ui.next_widget_position();
             let content_width = ui.available_width();
             let warning = icon == Icon::Warning;

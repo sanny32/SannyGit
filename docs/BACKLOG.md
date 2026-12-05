@@ -68,26 +68,6 @@ strings, `docs/ui-testing/repository-settings.md`.
 
 ## UI
 
-### Fix spacing in the Push confirmation dialog
-
-**Problem:** In `Remote → Push…` (branch confirmation), vertical and horizontal
-margins have drifted relative to the dialog scaffold used elsewhere. The
-subtitle sits too tight under the title, a large empty gap appears before the
-collapsed **Options** row, the **Don't show again** checkbox does not share the
-same left inset as the body text, and the Cancel/Push footer sits too close to
-the bottom edge while the header keeps a larger top margin.
-
-**Goal:** Restore even, scaffold-aligned padding so header, status line,
-Options, and footer share one left inset and consistent vertical rhythm when
-Options is collapsed (and still look correct when expanded).
-
-**Likely touch points:** `src/ui/remote_dialog/branch.rs`
-(`branch_confirmation`), shared helpers in `src/ui/controls/dialog_style`
-(`header_with_icon`, `section`, button row), Sync confirmation if it reuses the
-same layout.
-
-**Status:** Not started
-
 ### Audit inconsistent text-selection colors
 
 **Problem:** Selected text is blue in some places and not in others. Theme
