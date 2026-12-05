@@ -1,11 +1,13 @@
-//! Bounded display diagnostics. Raw command arguments, stdin and failed stdout
-//! never enter an error; stderr is exposed only for selected operations.
+//! Bounded Git output for the error dialog. Command arguments and stdin are excluded.
 use std::fmt;
 
 pub(crate) mod recovery;
 mod switch;
 
 pub(crate) const SWITCH_DETAILS_SEPARATOR: &str = "\n\nGit switch diagnostic:\n";
+
+pub(crate) const DETAILS_SEPARATOR: &str = "\n\nGit diagnostic:\n";
+const STDOUT_SEPARATOR: &str = "\n\nstdout:\n";
 
 const DISPLAY_LIMIT: usize = 4_096;
 
@@ -20,7 +22,6 @@ pub(crate) enum FailureKind {
     OutputLimit,
 }
 
-#[derive(Debug)]
 pub(crate) struct CommandError {
     pub kind: FailureKind,
     pub exit_code: Option<i32>,
@@ -46,49 +47,11 @@ impl CommandError {
     }
 
     pub fn exited(operation: &'static str, code: Option<i32>, stderr: &[u8]) -> Self {
-        let mut reason = None;
-        let diagnostic = if operation.starts_with("worktree ") {
-            format!("Failed: {operation}")
-        } else if stderr.is_empty() {
-            String::new()
-        } else if stderr.len() > super::OUTPUT_LIMIT {
-            "[Git diagnostic hidden: output exceeds the capture limit]".into()
-        } else if !matches!(
-            operation,
-            "cat-file"
-                | "add"
-                | "check-ref-format"
-                | "config"
-                | "diff"
-                | "diff-tree"
-                | "for-each-ref"
-                | "format-patch"
-                | "fsck"
-                | "log"
-                | "ls-files"
-                | "rev-list"
-                | "rev-parse"
-                | "show"
-                | "status"
-                | "switch"
-                | "symbolic-ref"
-        ) {
-            HIDDEN_OPERATION_OUTPUT.into()
-        } else {
-            match decode_stderr(stderr) {
-                Some(text) => {
-                    if operation == "switch" {
-                        reason = switch::reason(&text);
-                    }
-                    if reason.is_some() {
-                        String::new()
-                    } else {
-                        redact(&text)
-                    }
-                }
-                None => "[Non-UTF-8 Git diagnostic hidden]".into(),
-            }
-        };
+        let reason = (operation == "switch" && stderr.len() <= super::OUTPUT_LIMIT)
+            .then(|| decode_stderr(stderr))
+            .flatten()
+            .and_then(|text| switch::reason(&text));
+        let diagnostic = display_output(stderr);
         Self {
             kind: FailureKind::Exit,
             exit_code: code,
@@ -97,14 +60,37 @@ impl CommandError {
             diagnostic,
         }
     }
-    pub(crate) fn log_diagnostic(&self) -> Option<String> {
-        // These commands may relay stderr from external filters or hooks.
-        if matches!(self.operation, "add" | "switch") || self.diagnostic.is_empty() {
-            None
-        } else {
-            Some(single_line_bounded(&self.diagnostic))
+    pub(super) fn with_stdout(mut self, stdout: &[u8]) -> Self {
+        let stdout = display_output(stdout);
+        if !stdout.is_empty() {
+            if self.diagnostic.is_empty() {
+                self.diagnostic.push_str("stderr: (empty)");
+            }
+            self.diagnostic.push_str(STDOUT_SEPARATOR);
+            self.diagnostic.push_str(&stdout);
         }
+        self
     }
+}
+
+impl fmt::Debug for CommandError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CommandError")
+            .field("kind", &self.kind)
+            .field("operation", &self.operation)
+            .field("exit_code", &self.exit_code)
+            .finish()
+    }
+}
+
+fn display_output(bytes: &[u8]) -> String {
+    if bytes.len() > super::OUTPUT_LIMIT {
+        return "[Git diagnostic hidden: output exceeds the capture limit]".into();
+    }
+    decode_stderr(bytes).map_or_else(
+        || "[Non-UTF-8 Git diagnostic hidden]".into(),
+        |text| redact(&text.replace("\r\n", "\n").replace('\r', "\n")),
+    )
 }
 
 impl fmt::Display for CommandError {
@@ -127,13 +113,18 @@ impl fmt::Display for CommandError {
                 self.operation
             )?;
         }
-        if !self.diagnostic.is_empty() {
+        if self.kind == FailureKind::Exit {
             let separator = if self.operation == "switch" {
                 SWITCH_DETAILS_SEPARATOR
             } else {
-                "\n\nGit diagnostic:\n"
+                DETAILS_SEPARATOR
             };
-            write!(f, "{separator}{}", self.diagnostic)?;
+            let diagnostic = if self.diagnostic.is_empty() {
+                "Git produced no output."
+            } else {
+                self.diagnostic.trim_start_matches('\n')
+            };
+            write!(f, "{separator}{diagnostic}")?;
         }
         Ok(())
     }
@@ -291,16 +282,12 @@ fn is_safe_flag_name(flag: &str) -> bool {
 }
 
 const LOG_SUMMARY_LIMIT: usize = 240;
-const HIDDEN_OPERATION_OUTPUT: &str =
-    "[Operation output hidden: it may contain hook output or credentials]";
-
 pub(crate) fn redact_for_log(text: &str) -> String {
-    let text = text
-        .split_once(SWITCH_DETAILS_SEPARATOR)
-        .map_or(text, |(summary, _)| summary);
-    if text == HIDDEN_OPERATION_OUTPUT {
-        return HIDDEN_OPERATION_OUTPUT.into();
-    }
+    let text = [SWITCH_DETAILS_SEPARATOR, DETAILS_SEPARATOR]
+        .into_iter()
+        .filter_map(|separator| text.find(separator))
+        .min()
+        .map_or(text, |index| &text[..index]);
     single_line_bounded(&redact(text))
 }
 

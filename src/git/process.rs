@@ -348,9 +348,6 @@ pub(super) fn execute(
             if let Some(code) = error.exit_code {
                 event = event.field("exit", code);
             }
-            if let Some(diagnostic) = error.log_diagnostic() {
-                event = event.field("stderr", diagnostic);
-            }
             logging::emit(event);
         }
     }

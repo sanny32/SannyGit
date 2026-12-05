@@ -421,7 +421,8 @@ fn commit_respects_rejecting_hook_and_keeps_index() {
     )
     .unwrap_err();
     assert!(error.contains("exit code: 1"));
-    assert!(!error.contains("unlabelled-hook"));
+    assert!(error.contains("unlabelled-hook-content"));
+    assert!(error.contains("unlabelled-hook-stdout"));
     assert!(amend_commit(
         &SYSTEM_GIT,
         &repo.0,

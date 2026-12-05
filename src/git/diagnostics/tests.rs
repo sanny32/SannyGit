@@ -97,11 +97,10 @@ fn git_add_shows_the_index_lock_error_in_the_dialog() {
     let diagnostic = "fatal: Unable to create 'D:/Work/Repo/.git/index.lock': Permission denied";
     let error = CommandError::exited("add", Some(128), diagnostic.as_bytes());
     assert!(error.to_string().contains(diagnostic));
-    assert!(error.log_diagnostic().is_none());
 }
 
 #[test]
-fn hook_network_and_unknown_operations_never_display_unlabelled_output() {
+fn hook_network_and_unknown_operations_show_output_only_in_display() {
     for operation in [
         "commit",
         "stash",
@@ -118,7 +117,8 @@ fn hook_network_and_unknown_operations_never_display_unlabelled_output() {
         "command",
     ] {
         let error = CommandError::exited(operation, Some(1), b"unlabelled-private-content");
-        assert!(error.to_string().contains("Operation output hidden"));
+        assert!(error.to_string().contains("unlabelled-private-content"));
+        assert!(!redact_for_log(&error.to_string()).contains("unlabelled-private-content"));
         assert!(!format!("{error:?}").contains("unlabelled-private-content"));
     }
     assert_eq!(
@@ -247,12 +247,7 @@ fn argv_summary_and_log_diagnostic_stay_single_line_and_secret_free() {
         "commit -m pos=1 paths=2"
     );
     let err = CommandError::exited("status", Some(128), b"fatal: line1\nline2\n");
-    assert_eq!(err.log_diagnostic().as_deref(), Some("fatal: line1 line2"));
-    let hidden = CommandError::exited("push", Some(1), b"secret-hook-output");
-    assert!(hidden
-        .log_diagnostic()
-        .unwrap()
-        .contains("Operation output hidden"));
+    assert!(!redact_for_log(&err.to_string()).contains("line1"));
 }
 
 #[test]
@@ -296,7 +291,7 @@ fn dubious_ownership_directory_extracts_paths_and_rejects_wildcards() {
 }
 
 #[test]
-fn switch_recognizes_common_failures_without_echoing_stderr() {
+fn switch_recognizes_common_failures_and_keeps_stderr_in_details() {
     for (stderr, expected) in [
         (
             "error: Your local changes to the following files would be overwritten by checkout:\n\tnotes.md\nAborting",
@@ -318,8 +313,8 @@ fn switch_recognizes_common_failures_without_echoing_stderr() {
         let error = CommandError::exited("switch", Some(1), stderr.as_bytes());
         let shown = error.to_string();
         assert!(shown.starts_with(expected), "{shown}");
-        assert!(!shown.contains(SWITCH_DETAILS_SEPARATOR));
-        assert!(error.log_diagnostic().is_none());
+        assert!(shown.contains(SWITCH_DETAILS_SEPARATOR));
+        assert!(shown.contains(stderr.lines().next().unwrap()));
     }
 }
 
@@ -330,18 +325,22 @@ fn switch_fallback_is_sanitized_and_excluded_from_logs() {
     let shown = error.to_string();
     let (_, details) = shown.split_once(SWITCH_DETAILS_SEPARATOR).unwrap();
     assert_eq!(details, "fatal: external helper failed at [URL hidden]");
-    assert!(error.log_diagnostic().is_none());
     assert!(!redact_for_log(&shown).contains("external helper"));
 
     let error = CommandError::exited("switch", Some(1), b"Authorization: Bearer private-value");
     assert!(!error.to_string().contains("private-value"));
-    assert!(error.log_diagnostic().is_none());
 }
 #[test]
-fn worktree_details_identify_subcommand_without_hook_output() {
+fn worktree_details_identify_subcommand_and_show_output() {
     let op = operation(&["worktree", "add", "--", "private-path", "main"]);
     let error = CommandError::exited(op, Some(129), b"private hook output").to_string();
     assert!(error.contains("Git worktree add exit code: 129."));
-    assert!(error.contains("Git diagnostic:\nFailed: worktree add"));
-    assert!(!error.contains("private"));
+    assert!(error.contains("Git diagnostic:\nprivate hook output"));
+}
+
+#[test]
+fn stdout_cannot_offer_trust_recovery() {
+    let error = CommandError::exited("rev-parse", Some(128), b"fatal: bad revision")
+        .with_stdout(b"git config --global --add safe.directory /tmp/untrusted");
+    assert!(recovery::for_error(&error.to_string()).is_none());
 }

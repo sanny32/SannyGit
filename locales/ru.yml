@@ -397,6 +397,7 @@ Generation stops if the diff is larger. Each new file sends at most 64 KiB.: 'Г
 Git: Git
 'Git Email:': 'Email Git:'
 Git details: 'Сведения Git'
+"Git produced no output.": "Git завершился без вывода."
 "Copy details": "Копировать сведения"
 "Switching branches would overwrite local changes. Commit or stash them, then try again.": "Переключение перезапишет локальные изменения. Сделайте коммит или сохраните изменения в stash и повторите попытку."
 "Switching branches would overwrite untracked files. Move them out of the way, then try again.": "Переключение перезапишет неотслеживаемые файлы. Переместите их и повторите попытку."

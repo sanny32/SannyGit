@@ -27,6 +27,16 @@ fn command_results_keep_exit_codes_and_distinguish_cancellation_from_git_failure
             .to_string()
             .contains(&format!("exit code: {expected}")));
     }
+    let silent = run_checked(
+        &SYSTEM_GIT,
+        &repo.0,
+        &["config", "--local", "--get", "sannygit.missing"],
+        None,
+        TIMEOUT,
+        None,
+    )
+    .unwrap_err();
+    assert!(silent.to_string().contains("Git produced no output."));
     let cancelled = AtomicBool::new(true);
     let error = run_checked(
         &SYSTEM_GIT,
@@ -67,12 +77,14 @@ fn structured_timeouts_output_limits_and_failed_symbolic_refs_keep_their_meaning
             let error = load(git, &repo.0).err().unwrap();
             assert!(error.contains("symbolic-ref exit code: 128"));
             assert!(!error.contains("Detached at"));
-            // Failed stdout and arbitrary stderr from hook-capable operations
-            // must not enter either Display or Debug diagnostics.
+            // Both streams reach the dialog, while Debug excludes command output.
             std::fs::write(&executable, "#!/bin/sh\necho 'raw-stdout-private-value'\necho 'raw-stderr-private-value' >&2\nexit 7\n").unwrap();
             let error = execute(git, &repo.0, &["push"], None, TIMEOUT, None, CommandMode::Normal).unwrap_err();
             assert_eq!(error.exit_code, Some(7));
-            assert!(!format!("{error:?} {error}").contains("private-value"));
+            let shown = error.to_string();
+            assert!(shown.contains("raw-stderr-private-value"));
+            assert!(shown.contains("stdout:\nraw-stdout-private-value"));
+            assert!(!format!("{error:?}").contains("private-value"));
             std::fs::write(&executable, "#!/bin/sh\nhead -c 2097153 /dev/zero\n").unwrap();
             let error = execute(git, &repo.0, &["status"], None, TIMEOUT, None, CommandMode::Normal).unwrap_err();
             assert_eq!(error.kind, FailureKind::OutputLimit);

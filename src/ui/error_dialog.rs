@@ -7,7 +7,7 @@ use super::controls::{
 use crate::app::SannyGitApp;
 use crate::git::diagnostics::{
     recovery::{self, Recovery},
-    SWITCH_DETAILS_SEPARATOR,
+    DETAILS_SEPARATOR, SWITCH_DETAILS_SEPARATOR,
 };
 use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Ui};
 
@@ -18,14 +18,18 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let Some(error) = app.workspace.error_dialogs.pending.front().cloned() else {
         return;
     };
-    let switch_details = error.split_once(SWITCH_DETAILS_SEPARATOR);
-    let (summary, details) = switch_details
-        .or_else(|| error.split_once("\n\nGit diagnostic:\n"))
-        .map_or((error.as_str(), None), |(summary, details)| {
-            (summary, Some(details.trim_end()))
-        });
-    let recovery = switch_details
-        .is_none()
+    let separator = [DETAILS_SEPARATOR, SWITCH_DETAILS_SEPARATOR]
+        .into_iter()
+        .filter_map(|separator| error.find(separator).map(|index| (index, separator)))
+        .min_by_key(|(index, _)| *index);
+    let (summary, details) = separator.map_or((error.as_str(), None), |(index, marker)| {
+        (
+            &error[..index],
+            Some(error[index + marker.len()..].trim_end()),
+        )
+    });
+    let switch_details = separator.is_some_and(|(_, marker)| marker == SWITCH_DETAILS_SEPARATOR);
+    let recovery = (!switch_details)
         .then(|| recovery::for_error(&error))
         .flatten();
     let summary = match summary.split_once('\n') {
@@ -68,6 +72,13 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }
                 if let Some(details) = details {
                     ui.add_space(12.0);
+                    let empty_output;
+                    let details = if details == "Git produced no output." {
+                        empty_output = crate::i18n::tr_msg(details);
+                        empty_output.as_str()
+                    } else {
+                        details
+                    };
                     let title = crate::i18n::tr_msg("Git details");
                     let show_details = |ui: &mut Ui| {
                         ui.add_space(4.0);
@@ -87,7 +98,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                     });
                             });
                     };
-                    if switch_details.is_some() {
+                    if switch_details {
                         let response = super::controls::section_header(title)
                             .id_salt("application.error.switch_details")
                             .open(Some(*details_open))
@@ -105,6 +116,10 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     } else {
                         ui.label(title);
                         show_details(ui);
+                        ui.add_space(6.0);
+                        if ui.add(dialog_style::button("Copy details")).clicked() {
+                            ui.ctx().copy_text(details.to_owned());
+                        }
                     }
                 }
             });

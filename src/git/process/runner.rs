@@ -223,7 +223,9 @@ pub(super) fn execute_command(
             .map_err(|_| fail(FailureKind::Worker, "Git input writer failed".into()))?;
         if !status.success() && !(matches!(mode, CommandMode::SyncPush) && push_needs_pull(&output))
         {
-            return Err(CommandError::exited(operation, status.code(), &errors));
+            return Err(
+                CommandError::exited(operation, status.code(), &errors).with_stdout(&output)
+            );
         }
         written.map_err(|error| fail(FailureKind::Io, error).with_exit_code(status.code()))?;
         if matches!(mode, CommandMode::Diagnostic) {

@@ -1,3 +1,4 @@
+use super::{DETAILS_SEPARATOR, STDOUT_SEPARATOR};
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -9,7 +10,10 @@ pub(crate) enum Recovery {
 }
 
 pub(crate) fn for_error(error: &str) -> Option<Recovery> {
-    let (summary, diagnostic) = error.split_once("\n\nGit diagnostic:\n")?;
+    let (summary, diagnostic) = error.split_once(DETAILS_SEPARATOR)?;
+    let diagnostic = diagnostic
+        .split_once(STDOUT_SEPARATOR)
+        .map_or(diagnostic, |(stderr, _)| stderr);
     if summary.starts_with("Git add failed.") {
         // Clean filters can write arbitrary stderr during add. Offer only advice.
         return diagnostic.lines().find_map(|line| {
@@ -23,7 +27,10 @@ pub(crate) fn for_error(error: &str) -> Option<Recovery> {
             }
         });
     }
-    let directory = dubious_ownership_directory(error)?;
+    if !summary.starts_with("Git rev-parse failed.") {
+        return None;
+    }
+    let directory = dubious_ownership_directory(diagnostic)?;
     // The global exception must name a single absolute directory.
     (Path::new(&directory).is_absolute() && !directory.contains('*'))
         .then_some(Recovery::TrustRepository(directory))
@@ -32,7 +39,7 @@ pub(crate) fn for_error(error: &str) -> Option<Recovery> {
 /// Extract the repository path from a Git `detected dubious ownership` error.
 pub(super) fn dubious_ownership_directory(error: &str) -> Option<String> {
     let details = error
-        .split_once("\n\nGit diagnostic:\n")
+        .split_once(DETAILS_SEPARATOR)
         .map_or(error, |(_, details)| details);
     let candidate = details
         .lines()
