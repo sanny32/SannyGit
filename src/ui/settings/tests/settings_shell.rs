@@ -388,26 +388,29 @@ fn settings_pages_share_shell_geometry_and_background() {
 }
 #[test]
 fn appearance_combos_align_and_fit_the_system_theme_at_large_text_size() {
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+    use crate::theme::typography::UiFontFamily;
+
+    for (theme, active_font, selected_font) in [
+        (
+            ThemeChoice::Light,
+            UiFontFamily::SourceSans3,
+            UiFontFamily::Default,
+        ),
+        (
+            ThemeChoice::Dark,
+            UiFontFamily::Inter,
+            UiFontFamily::SourceSans3,
+        ),
+    ] {
         let context = egui::Context::default();
         context.enable_accesskit();
-        crate::theme::install_fonts(&context);
+        crate::theme::install_fonts_for(&context, active_font);
         theme.apply(&context);
         crate::theme::typography::apply(&context, Some(20));
         let mut app = SannyGitApp::with_theme(theme);
         app.settings.settings_window.page = SettingsPage::Appearance;
         app.settings.settings_window.preferences.follow_system_theme = true;
-        let family = if theme == ThemeChoice::Light {
-            app.settings
-                .settings_window
-                .preferences
-                .ui_font_family
-                .label()
-        } else {
-            app.settings.settings_window.preferences.ui_font_family =
-                crate::theme::typography::UiFontFamily::SourceSans3;
-            "Source Sans 3"
-        };
+        app.settings.settings_window.preferences.ui_font_family = selected_font;
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(680.0, 380.0))),
             ..Default::default()
@@ -424,13 +427,13 @@ fn appearance_combos_align_and_fit_the_system_theme_at_large_text_size() {
             .map(|(_, node)| node.bounds().unwrap())
             .collect();
         combos.sort_by(|a, b| a.y0.total_cmp(&b.y0).then_with(|| a.x0.total_cmp(&b.x0)));
-        let [style, theme, font, size] = combos.as_slice() else {
+        let [style, color_theme, font, size] = combos.as_slice() else {
             panic!("expected four appearance combo boxes, got {combos:?}");
         };
-        assert_eq!(style.x0, theme.x0);
-        assert_eq!(style.x1, theme.x1);
+        assert_eq!(style.x0, color_theme.x0);
+        assert_eq!(style.x1, color_theme.x1);
         assert_eq!(style.x0, font.x0);
-        assert_eq!(style.x1, size.x1);
+        assert_eq!(style.x1, size.x1, "{theme:?}: {combos:?}");
         assert!(font.x1 < size.x0);
         assert_eq!((font.y0, font.y1), (size.y0, size.y1));
         assert_eq!(style.height(), font.height());
@@ -438,7 +441,7 @@ fn appearance_combos_align_and_fit_the_system_theme_at_large_text_size() {
         for caption in ["Color theme:", "Font:"] {
             assert_eq!(text_left(&output.shapes, caption), Some(left));
         }
-        for caption in ["Automatic (system)", family, "Size:", "Auto"] {
+        for caption in ["Automatic (system)", selected_font.label(), "Size:", "Auto"] {
             let label = output
                 .shapes
                 .iter()

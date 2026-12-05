@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_support::TempRepo;
 #[cfg(unix)]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[test]
 fn splits_and_expands_quoted_arguments_and_spaces_in_paths() {
@@ -237,16 +237,18 @@ fn launches_diff_tool_and_passes_head_and_working_files() {
     )
     .unwrap();
 
-    let mut captured = None;
-    for _ in 0..50 {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let captured = loop {
         if let Ok(content) = fs::read_to_string(&record_file) {
-            if !content.is_empty() {
-                captured = Some(content);
-                break;
+            if content.ends_with('\n') {
+                break Some(content);
             }
         }
+        if Instant::now() >= deadline {
+            break None;
+        }
         std::thread::sleep(Duration::from_millis(20));
-    }
-    assert_eq!(captured.as_deref(), Some("LEFT=v1|RIGHT=v2\n"));
+    };
     let _ = fs::remove_dir_all(&record_dir);
+    assert_eq!(captured.as_deref(), Some("LEFT=v1|RIGHT=v2\n"));
 }

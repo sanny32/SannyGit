@@ -6,7 +6,8 @@ use crate::{
 use eframe::egui::{self, Ui};
 
 pub(super) fn fields(ui: &mut Ui, preferences: &mut Preferences, width: f32) {
-    const SIZE_WIDTH: f32 = 86.0;
+    // Reserve more of the shared width for font names at the largest text size.
+    const SIZE_WIDTH: f32 = 72.0;
     const GAP: f32 = 6.0;
     form_label(ui, "Font:");
     ui.horizontal(|ui| {
