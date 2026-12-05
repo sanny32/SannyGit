@@ -438,7 +438,7 @@ fn appearance_combos_align_and_fit_the_system_theme_at_large_text_size() {
         for caption in ["Color theme:", "Font:"] {
             assert_eq!(text_left(&output.shapes, caption), Some(left));
         }
-        for caption in ["Automatic (system)", family, "Auto"] {
+        for caption in ["Automatic (system)", family, "Size:", "Auto"] {
             let label = output
                 .shapes
                 .iter()

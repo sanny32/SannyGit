@@ -84,6 +84,7 @@ pub(crate) fn install_fonts_for(context: &Context, family: typography::UiFontFam
         system.prefer_in(&mut fonts);
     }
     context.set_fonts(fonts);
+    context.request_repaint();
 }
 
 fn font_definitions(prefer_inter: bool) -> egui::FontDefinitions {

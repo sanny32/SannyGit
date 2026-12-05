@@ -4,7 +4,7 @@ use super::system_font::{prefer_semibold_weight, read_file, validated_face, Syst
 #[cfg(target_os = "linux")]
 pub(super) fn read() -> (Option<f32>, Option<SystemFonts>) {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    if desktop
+    let (size, fonts) = if desktop
         .split(':')
         .any(|name| name.eq_ignore_ascii_case("KDE"))
     {
@@ -24,25 +24,28 @@ pub(super) fn read() -> (Option<f32>, Option<SystemFonts>) {
                 )
                 .filter(|value| !value.trim().is_empty())
             });
-        return value.map_or((None, None), |value| {
-            let fonts = kde_family(&value).and_then(|family| read_fonts(family, false));
-            (kde_font_size(&value), fonts)
-        });
-    }
-    if !desktop
+        let size = value.as_deref().and_then(kde_font_size);
+        let fonts = value
+            .as_deref()
+            .and_then(kde_family)
+            .and_then(|family| read_fonts(family, false));
+        (size, fonts)
+    } else if desktop
         .split(':')
         .any(|name| name.eq_ignore_ascii_case("GNOME") || name.eq_ignore_ascii_case("Unity"))
     {
-        return (None, None);
-    }
-    let get = |key| read_setting("gsettings", &["get", "org.gnome.desktop.interface", key]);
-    let font = get("font-name");
-    let scale = get("text-scaling-factor");
-    let fonts = font
-        .as_deref()
-        .and_then(gnome_family)
-        .and_then(|family| read_fonts(family, true));
-    (gnome_font_size(font.as_deref(), scale.as_deref()), fonts)
+        let get = |key| read_setting("gsettings", &["get", "org.gnome.desktop.interface", key]);
+        let font = get("font-name");
+        let scale = get("text-scaling-factor");
+        let fonts = font
+            .as_deref()
+            .and_then(gnome_family)
+            .and_then(|family| read_fonts(family, true));
+        (gnome_font_size(font.as_deref(), scale.as_deref()), fonts)
+    } else {
+        (None, None)
+    };
+    (size, fonts.or_else(|| read_fonts("system-ui", false)))
 }
 
 #[cfg(target_os = "linux")]

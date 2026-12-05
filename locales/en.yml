@@ -451,6 +451,7 @@ Interface: Interface
 'Interface style:': 'Interface style:'
 'Font:': 'Font:'
 Font size: Font size
+'Size:': 'Size:'
 System: System
 Auto: Auto
 Journal: Journal

@@ -106,7 +106,7 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
             });
         }
         SettingsPage::Appearance => {
-            const COMBO_WIDTH: f32 = 260.0;
+            const COMBO_WIDTH: f32 = 300.0;
             heading(ui, &crate::i18n::tr_msg("Appearance"));
             group(ui, palette, &crate::i18n::tr_msg("Interface"), |ui| {
                 egui::Grid::new("preferences.appearance")
