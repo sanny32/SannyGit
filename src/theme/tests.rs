@@ -4,6 +4,7 @@ use egui::{FontId, TextStyle};
 
 #[test]
 fn chosen_ui_font_switches_regular_and_semibold_together() {
+    use crate::llm::CommitMessageLanguage;
     use typography::UiFontFamily;
     let context = Context::default();
     for (choice, regular, semibold) in [
@@ -13,6 +14,13 @@ fn chosen_ui_font_switches_regular_and_semibold_together() {
             "Source Sans 3",
             "Source Sans 3 Semibold",
         ),
+        (UiFontFamily::Roboto, "Roboto", "Roboto Semibold"),
+        (
+            UiFontFamily::IbmPlexSans,
+            "IBM Plex Sans",
+            "IBM Plex Sans Semibold",
+        ),
+        (UiFontFamily::NotoSans, "Noto Sans", "Noto Sans Semibold"),
     ] {
         install_fonts_for(&context, choice);
         let mut output = context.run_ui(Default::default(), |ui| {
@@ -21,6 +29,24 @@ fn chosen_ui_font_switches_regular_and_semibold_together() {
                 assert_eq!(families[&FontFamily::Proportional][0], regular);
                 assert_eq!(families[&semibold_family()][0], semibold);
             });
+            for family in [
+                FontFamily::Proportional,
+                semibold_family(),
+                FontFamily::Monospace,
+            ] {
+                let font = FontId::new(13.0, family);
+                for language in CommitMessageLanguage::ALL {
+                    let instructions = language.instructions();
+                    for character in language.label().chars().chain(instructions.chars()) {
+                        if !character.is_control() {
+                            assert!(
+                                ui.fonts_mut(|fonts| fonts.has_glyph(&font, character)),
+                                "{choice:?} is missing {character:?} for {language:?} in {font:?}",
+                            );
+                        }
+                    }
+                }
+            }
         });
         output.textures_delta.clear();
     }

@@ -19,16 +19,29 @@ pub(crate) enum UiFontFamily {
     Default,
     Inter,
     SourceSans3,
+    Roboto,
+    IbmPlexSans,
+    NotoSans,
 }
 
 impl UiFontFamily {
-    pub(crate) const ALL: [Self; 3] = [Self::Default, Self::Inter, Self::SourceSans3];
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Default,
+        Self::Inter,
+        Self::SourceSans3,
+        Self::Roboto,
+        Self::IbmPlexSans,
+        Self::NotoSans,
+    ];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Default => "System",
             Self::Inter => "Inter",
             Self::SourceSans3 => "Source Sans 3",
+            Self::Roboto => "Roboto",
+            Self::IbmPlexSans => "IBM Plex Sans",
+            Self::NotoSans => "Noto Sans",
         }
     }
 
@@ -36,7 +49,7 @@ impl UiFontFamily {
         match self {
             Self::Default => cfg!(any(target_os = "windows", target_os = "linux")),
             Self::Inter => true,
-            Self::SourceSans3 => false,
+            Self::SourceSans3 | Self::Roboto | Self::IbmPlexSans | Self::NotoSans => false,
         }
     }
 }

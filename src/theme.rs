@@ -77,6 +77,27 @@ pub fn install_fonts(context: &Context) {
 pub(crate) fn install_fonts_for(context: &Context, family: typography::UiFontFamily) {
     context.data_mut(|data| data.insert_temp(typography::active_family_key(), family));
     let mut fonts = font_definitions(family.prefer_inter());
+    use typography::UiFontFamily;
+    let variable_font: Option<&'static [u8]> = match family {
+        UiFontFamily::Roboto => Some(include_bytes!("../assets/fonts/Roboto.ttf")),
+        UiFontFamily::IbmPlexSans => Some(include_bytes!("../assets/fonts/IBMPlexSans.ttf")),
+        UiFontFamily::NotoSans => Some(include_bytes!("../assets/fonts/NotoSans.ttf")),
+        UiFontFamily::Default | UiFontFamily::Inter | UiFontFamily::SourceSans3 => None,
+    };
+    if let Some(bytes) = variable_font {
+        let name = family.label();
+        let regular = egui::FontData::from_static(bytes);
+        let mut semibold = regular.clone();
+        semibold.tweak.coords.push(b"wght", 600.0);
+        let semibold_name = format!("{name} Semibold");
+        for (family, name, data) in [
+            (FontFamily::Proportional, name.to_owned(), regular),
+            (semibold_family(), semibold_name, semibold),
+        ] {
+            fonts.font_data.insert(name.clone(), data.into());
+            fonts.families.entry(family).or_default().insert(0, name);
+        }
+    }
     if let Some(system) = (family == typography::UiFontFamily::Default)
         .then(|| typography::system_fonts(context))
         .flatten()

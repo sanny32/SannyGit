@@ -26,3 +26,10 @@ https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE
 
 Text uses egui's font hinting in both themes. Inter uses fractional horizontal
 glyph positions. Source Sans 3 uses horizontal grid fitting.
+
+The Appearance font picker also offers the unmodified variable TTFs below.
+SannyGit uses the default weight for body text and weight 600 for headings.
+
+- [Roboto](https://github.com/google/fonts/tree/main/ofl/roboto), see `OFL-Roboto.txt`.
+- [IBM Plex Sans](https://github.com/google/fonts/tree/main/ofl/ibmplexsans), see `OFL-IBMPlexSans.txt`.
+- [Noto Sans](https://github.com/google/fonts/tree/main/ofl/notosans), see `OFL-NotoSans.txt`.
