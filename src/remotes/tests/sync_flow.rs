@@ -148,7 +148,7 @@ fn sync_pushes_then_pulls_only_the_selected_branch_and_is_repeatable() {
     );
 }
 #[test]
-fn sync_refuses_dirty_diverged_stale_and_cancelled_operations_without_pushing() {
+fn sync_refuses_dirty_stale_and_cancelled_operations_and_stops_on_conflicts() {
     let (temp, source, other) = fixture();
     let cancel = AtomicBool::new(false);
     let remote = temp.0.join("remote.git");
@@ -203,7 +203,7 @@ fn sync_refuses_dirty_diverged_stale_and_cancelled_operations_without_pushing() 
         &cancel,
     )
     .unwrap();
-    let error = run(
+    run(
         &SYSTEM_GIT,
         &other,
         Operation::Sync,
@@ -212,14 +212,58 @@ fn sync_refuses_dirty_diverged_stale_and_cancelled_operations_without_pushing() 
         Some("main"),
         &cancel,
     )
-    .unwrap_err();
-    assert!(error.contains("Sync requires a fast-forward"));
+    .unwrap();
+    assert_eq!(
+        command(&other, &["rev-parse", "MERGE_HEAD"]),
+        command(&source, &["rev-parse", "HEAD"])
+    );
+    assert!(!command(&other, &["ls-files", "-u"]).is_empty());
     assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), local);
     assert_eq!(
         head(&SYSTEM_GIT, &remote).unwrap(),
         head(&SYSTEM_GIT, &source).unwrap()
     );
 }
+#[test]
+fn sync_merges_diverged_branches_and_pushes_the_result() {
+    let (temp, source, other) = fixture();
+    let cancel = AtomicBool::new(false);
+    fs::write(other.join("local-file"), "local change\n").unwrap();
+    command(&other, &["add", "local-file"]);
+    command(&other, &["commit", "-m", "Local change"]);
+    let local = command(&other, &["rev-parse", "HEAD"]);
+    commit(&source, "remote change\n");
+    command(&source, &["push", "origin", "main"]);
+    let upstream = command(&source, &["rev-parse", "HEAD"]);
+
+    for _ in 0..2 {
+        run(
+            &SYSTEM_GIT,
+            &other,
+            Operation::Sync,
+            "origin",
+            "main",
+            Some("main"),
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(command(&other, &["rev-parse", "HEAD^1"]), local);
+        assert_eq!(command(&other, &["rev-parse", "HEAD^2"]), upstream);
+        assert_eq!(
+            command(&other, &["rev-parse", "HEAD"]),
+            command(&temp.0.join("remote.git"), &["rev-parse", "HEAD"])
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(other.join("file")).unwrap(),
+        "remote change\n"
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("local-file")).unwrap(),
+        "local change\n"
+    );
+}
+
 #[test]
 fn sync_pushes_before_fetch_and_keeps_published_commits_on_fetch_failure() {
     let (temp, _, other) = fixture();

@@ -190,6 +190,11 @@ impl crate::app::SannyGitApp {
                     && self.workspace.sequencing == crate::git::Sequencing::Merge
                 {
                     "Pull started. Resolve conflicts in the working tree".into()
+                } else if success == OperationKind::Sync
+                    && refresh_error.is_none()
+                    && self.workspace.sequencing == crate::git::Sequencing::Merge
+                {
+                    OperationKind::MergeConflicted.message().into()
                 } else {
                     success.message().into()
                 };

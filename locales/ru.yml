@@ -1092,7 +1092,9 @@ remote:
   synchronize: Синхронизировать…
 remote repository: 'удалённый репозиторий'
 'remote %{name} repository': 'удалённый репозиторий %{name}'
-'Push local commits to the %{repository}, then pull possible remote changes (fast-forward only).': 'Отправить локальные коммиты и получить удалённые изменения (%{repository}, только fast-forward).'
+'%{branch} → %{remote}/%{target} · Clean working tree required.': '%{branch} → %{remote}/%{target} · Требуется чистое рабочее дерево.'
+'Sync local and remote commits, merging if needed.': 'Синхронизировать коммиты и при необходимости выполнить слияние.'
+'Sync with %{repository}. Merge and push if the branches diverge.': 'Синхронизировать с %{repository}. Если ветки разошлись, выполнить слияние и отправить результат.'
 'Fetch branches and tags from the %{repository}.': 'Получить ветки и теги (%{repository}).'
 'Pull remote commits from the %{repository} into the current branch.': 'Получить коммиты в текущую ветку (%{repository}).'
 'Push local commits to the %{repository}.': 'Отправить локальные коммиты (%{repository}).'

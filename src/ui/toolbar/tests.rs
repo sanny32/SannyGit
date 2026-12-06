@@ -15,10 +15,16 @@ mod caption_tests {
                 let text = remote_help(operation, Some("origin"));
                 assert!(text.contains("origin") && !text.contains('{'), "{text}");
                 let key = match operation {
-                    crate::remotes::Operation::Pull => "Pull remote commits from the %{repository} into the current branch.",
+                    crate::remotes::Operation::Pull => {
+                        "Pull remote commits from the %{repository} into the current branch."
+                    }
                     crate::remotes::Operation::Push => "Push local commits to the %{repository}.",
-                    crate::remotes::Operation::Fetch => "Fetch branches and tags from the %{repository}.",
-                    crate::remotes::Operation::Sync => "Push local commits to the %{repository}, then pull possible remote changes (fast-forward only).",
+                    crate::remotes::Operation::Fetch => {
+                        "Fetch branches and tags from the %{repository}."
+                    }
+                    crate::remotes::Operation::Sync => {
+                        "Sync with %{repository}. Merge and push if the branches diverge."
+                    }
                 };
                 assert!(crate::i18n::translate_for_test(locale, key).contains("%{repository}"));
             }

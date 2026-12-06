@@ -1092,7 +1092,9 @@ remote:
   synchronize: Synchronize…
 remote repository: remote repository
 'remote %{name} repository': 'remote %{name} repository'
-'Push local commits to the %{repository}, then pull possible remote changes (fast-forward only).': 'Push local commits to the %{repository}, then pull possible remote changes (fast-forward only).'
+'%{branch} → %{remote}/%{target} · Clean working tree required.': '%{branch} → %{remote}/%{target} · Clean working tree required.'
+'Sync local and remote commits, merging if needed.': 'Sync local and remote commits, merging if needed.'
+'Sync with %{repository}. Merge and push if the branches diverge.': 'Sync with %{repository}. Merge and push if the branches diverge.'
 'Fetch branches and tags from the %{repository}.': 'Fetch branches and tags from the %{repository}.'
 'Pull remote commits from the %{repository} into the current branch.': 'Pull remote commits from the %{repository} into the current branch.'
 'Push local commits to the %{repository}.': 'Push local commits to the %{repository}.'

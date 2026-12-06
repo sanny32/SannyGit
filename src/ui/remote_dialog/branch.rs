@@ -27,7 +27,7 @@ pub(super) fn branch_confirmation(
         palette,
         if sync { "Sync" } else { "Push" },
         if sync {
-            "Push local changes, then pull remote changes."
+            "Sync local and remote commits, merging if needed."
         } else {
             "Push the selected branch to a remote repository."
         },
@@ -117,7 +117,7 @@ pub(super) fn branch_confirmation(
             } else {
                 let mut message = if sync {
                     crate::i18n::tr_args(
-                        "%{branch} → %{remote}/%{target} · Fast-forward only; clean working tree required.",
+                        "%{branch} → %{remote}/%{target} · Clean working tree required.",
                         &[
                             ("branch", branch),
                             ("remote", &dialog.remote),

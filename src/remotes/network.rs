@@ -134,7 +134,7 @@ pub fn run_with_options(
     } else {
         PullStrategy::FastForward
     };
-    if operation == Operation::Sync {
+    let push_rejected = if operation == Operation::Sync {
         require_pull_ready(git, root, operation, strategy)?;
         // Only a non-fast-forward rejection permits continuing after a failed push.
         let rejected = git::run_sync_push(
@@ -155,7 +155,10 @@ pub fn run_with_options(
                 return Err("Sync push was rejected and the fetch and push URLs differ. Pull and push separately.".into());
             }
         }
-    }
+        rejected
+    } else {
+        false
+    };
     match operation {
         Operation::Fetch => {
             return Err("Fetch already completed before the branch update.".into());
@@ -236,10 +239,14 @@ pub fn run_with_options(
                 // the branches diverged, matching a normal `git pull` merge.
                 merge_fetched(git, root, remote, target, fetched.trim(), cancel)?;
             } else if diverged && strategy == PullStrategy::FastForward {
-                return Err(format!(
-                    "{} requires a fast-forward. The branches diverged; merge or rebase them separately.",
-                    operation.label()
-                ));
+                if !push_rejected {
+                    return Err("The fetched branch diverged after the initial push. Refresh before retrying Sync.".into());
+                }
+                if !merge_fetched(git, root, remote, target, fetched.trim(), cancel)? {
+                    return Ok(());
+                }
+                let merged = head(git, root)?;
+                return push_tip(git, root, remote, &destination, &merged, None, cancel);
             } else if remote_is_ahead || (diverged && strategy == PullStrategy::Rebase) {
                 let fetched = fetched.trim();
                 match strategy {
@@ -295,6 +302,7 @@ pub fn run_with_options(
     Ok(())
 }
 
+// Returns false when Git is waiting for conflict resolution.
 fn merge_fetched(
     git: &GitContext,
     root: &Path,
@@ -302,7 +310,7 @@ fn merge_fetched(
     target: &str,
     fetched: &str,
     cancel: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let message = format!("Merge remote-tracking branch '{remote}/{target}'");
     let error = match git::run_controlled(
         git,
@@ -323,12 +331,12 @@ fn merge_fetched(
         Duration::from_secs(600),
         Some(cancel),
     ) {
-        Ok(_) => return Ok(()),
+        Ok(_) => return Ok(true),
         Err(error) => error,
     };
     let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
     if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge) {
-        return Ok(());
+        return Ok(false);
     }
     if sequencing == git::Sequencing::Merge {
         git::run(git, root, &["merge", "--abort"]).map_err(|abort| {

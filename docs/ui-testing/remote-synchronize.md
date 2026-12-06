@@ -24,4 +24,6 @@ Open repository with remote operations allowed.
 
 ## Expected result
 
-- SannyGit pushes local commits and then runs a fast-forward-only pull; branch tracking counts update.
+- SannyGit attempts to push local commits first and fast-forwards if the remote branch is ahead.
+- If local and remote commits have diverged, SannyGit merges them and pushes the merge commit. If the merge stops on conflicts, resolve them, complete the merge, and run Sync again.
+- Branch tracking counts update after Sync.

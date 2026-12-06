@@ -63,7 +63,7 @@ are disabled SmartGit-parity stubs. Deliberate exclusions live under
 | Rebase | Replay the current clean branch onto one selected commit; Continue, Skip, and Abort on the Changes banner; text conflict solver while `Sequencing::Rebase` is active (no interactive rebase UI) |
 | Commit menu / push up to | Log, merge, rebase, reset, push up to on tracked branch, check out, new branch, compare with HEAD, two-commit compare via comparison commit, cherry-pick, revert, copy message and id on journal and history commits |
 | Reset | Reset and Reset Advanced from **Local** menu, remote branch, tag, journal commit, or local branch context |
-| Remote | Fetch, **Fetch All**; pull with fast-forward merge or rebase; push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates); **Push To…** and **Push Up To…**; **Synchronize…** (push then fast-forward pull); set upstream from push or branch menu; **Add…**, **Delete…**, and **Properties…** opening the redesigned table-view Manage Remotes dialog with form-based actions |
+| Remote | Fetch, **Fetch All**; pull with fast-forward merge or rebase; push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates); **Push To…** and **Push Up To…**; **Synchronize…** (push first, then fast-forward or merge and push); set upstream from push or branch menu; **Add…**, **Delete…**, and **Properties…** opening the redesigned table-view Manage Remotes dialog with form-based actions |
 | Git-Flow | **Branch → Git-Flow**: Light/Full naming, Start/Finish feature, release, hotfix, integrate develop, support branch, optional version tags, conflict solver integration |
 | LFS | Install, track/untrack, lock, unlock, prune (**Local → LFS** and Changes context menu, availability-gated) |
 | Submodule | Recursive clone; status lists gitlinks; **Remote → Submodule** for Add wizard, Initialize/Synchronize with optional Pull, Deactivate, Deinit, Unregister, Reset, and redesigned table-view **Submodules…** dialog with single-row actions |
@@ -137,7 +137,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Pull with merge | Present. Fast-forward when possible; otherwise a merge commit (uncommitted changes kept when incoming commits do not touch those files) |
 | Pull with rebase | Present on the Pull dialog (requires a clean working tree) |
 | Fetch More, Set Depth, Push Up To | Partial. `Push Up To…` is present from `Remote` and commit menus on tracked branches. `Fetch More…` and `Set Depth…` are disabled stubs |
-| Synchronize as pull-then-push and push-then-pull | Partial. `Remote → Synchronize…` runs push, then a fast-forward pull |
+| Synchronize as pull-then-push and push-then-pull | Partial. `Remote → Synchronize…` tries push first, then fast-forwards or merges and pushes if the branches diverged |
 | Remote rename as a first-class command | Absent (disabled stub; fetch/push URLs can be edited in Manage Remotes) |
 | Push to Gerrit | Absent (not a goal) |
 

@@ -363,7 +363,7 @@ fn remote_help(operation: crate::remotes::Operation, remote: Option<&str>) -> St
     );
     let key = match operation {
         crate::remotes::Operation::Sync => {
-            "Push local commits to the %{repository}, then pull possible remote changes (fast-forward only)."
+            "Sync with %{repository}. Merge and push if the branches diverge."
         }
         crate::remotes::Operation::Fetch => "Fetch branches and tags from the %{repository}.",
         crate::remotes::Operation::Pull => {
