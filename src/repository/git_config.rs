@@ -1,60 +1,203 @@
 //! repository git config implementation.
 use super::*;
 
+/// How `git push` treats a submodule commit that is not on the remote.
+/// `push.recurseSubmodules`: `no`, `check`, or `on-demand`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PushSubmodules {
+    #[default]
+    Ignore,
+    Check,
+    OnDemand,
+}
+
+impl PushSubmodules {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Ignore => "ignore submodules",
+            Self::Check => "abort if any needs to be pushed",
+            Self::OnDemand => "push submodules first",
+        }
+    }
+
+    fn as_config(self) -> &'static str {
+        match self {
+            Self::Ignore => "no",
+            Self::Check => "check",
+            Self::OnDemand => "on-demand",
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        match value.to_ascii_lowercase().as_str() {
+            "check" => Self::Check,
+            "on-demand" | "only" | "true" | "yes" | "on" | "1" => Self::OnDemand,
+            _ => Self::Ignore,
+        }
+    }
+}
+
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub name: String,
     pub email: String,
+    /// `pull.rebase`. `merges` and `interactive` load as rebase and stay until edited.
+    pub pull_rebase: bool,
+    /// `fetch.prune`.
+    pub prune: bool,
+    /// `fetch.recurseSubmodules` when it is boolean true. `on-demand` loads as off.
+    pub fetch_submodules: bool,
+    /// `pull.recurseSubmodules` when it is boolean true.
+    pub update_submodules: bool,
+    /// `sannygit.initializeSubmodules`. Git has no key for initializing new submodules.
+    pub initialize_submodules: bool,
+    pub push_submodules: PushSubmodules,
+    pub gpg_program: String,
+    pub signing_key: String,
+    /// `commit.gpgsign`.
+    pub sign_commits: bool,
+    /// `sannygit.textEncoding`. Empty is the system default. Git's `i18n.*` keys encode
+    /// commit messages, not the files this dialog is choosing.
+    pub encoding: String,
 }
 
 pub fn settings(git: &GitContext, root: &Path) -> Result<Settings, String> {
-    let output = git::text(git::run(
-        git,
-        root,
-        &["config", "--local", "--null", "--list"],
-    )?)?;
-    let mut settings = Settings::default();
-    for item in output.split('\0') {
-        if let Some((key, value)) = item.split_once('\n') {
-            match key {
-                "user.name" => settings.name = value.into(),
-                "user.email" => settings.email = value.into(),
-                _ => {}
-            }
-        }
-    }
-    Ok(settings)
+    Ok(parse_settings(&local_config(git, root)?))
 }
 
 pub fn save_settings(git: &GitContext, root: &Path, values: &Settings) -> Result<Settings, String> {
-    if [&values.name, &values.email]
-        .iter()
-        .any(|v| v.len() > 4096 || v.chars().any(char::is_control))
+    if [
+        &values.name,
+        &values.email,
+        &values.gpg_program,
+        &values.signing_key,
+        &values.encoding,
+    ]
+    .iter()
+    .any(|value| value.len() > 4096 || value.chars().any(char::is_control))
     {
-        return Err("Identity values must be single lines up to 4 KiB.".into());
+        return Err("Settings values must be single lines up to 4 KiB.".into());
     }
-    let existing = git::text(git::run(
+    let listed = local_config(git, root)?;
+    let current = parse_settings(&listed);
+    // Write only values that differ from the loaded local config. A no-op OK then
+    // leaves inherited and special values (`on-demand`, `merges`, `only`) in place.
+    for (key, value, previous) in [
+        ("user.name", &values.name, &current.name),
+        ("user.email", &values.email, &current.email),
+        ("gpg.program", &values.gpg_program, &current.gpg_program),
+        ("user.signingkey", &values.signing_key, &current.signing_key),
+        ("sannygit.textEncoding", &values.encoding, &current.encoding),
+    ] {
+        if value.is_empty() {
+            if key_present(&listed, key) {
+                unset_key(git, root, key)?;
+            }
+        } else if value != previous {
+            replace_key(git, root, key, value)?;
+        }
+    }
+    for (key, value, previous) in [
+        ("pull.rebase", values.pull_rebase, current.pull_rebase),
+        ("fetch.prune", values.prune, current.prune),
+        (
+            "fetch.recurseSubmodules",
+            values.fetch_submodules,
+            current.fetch_submodules,
+        ),
+        (
+            "pull.recurseSubmodules",
+            values.update_submodules,
+            current.update_submodules,
+        ),
+        (
+            "sannygit.initializeSubmodules",
+            values.initialize_submodules,
+            current.initialize_submodules,
+        ),
+        ("commit.gpgsign", values.sign_commits, current.sign_commits),
+    ] {
+        if value != previous {
+            replace_key(git, root, key, if value { "true" } else { "false" })?;
+        }
+    }
+    if values.push_submodules != current.push_submodules {
+        replace_key(
+            git,
+            root,
+            "push.recurseSubmodules",
+            values.push_submodules.as_config(),
+        )?;
+    }
+    settings(git, root)
+}
+
+fn local_config(git: &GitContext, root: &Path) -> Result<String, String> {
+    git::text(git::run(
         git,
         root,
         &["config", "--local", "--null", "--list"],
-    )?)?;
-    for (key, value) in [("user.name", &values.name), ("user.email", &values.email)] {
-        if value.is_empty() {
-            if existing
-                .split('\0')
-                .any(|item| item.split_once('\n').is_some_and(|(name, _)| name == key))
-            {
-                git::run(git, root, &["config", "--local", "--unset-all", key])?;
-            }
-        } else {
-            git::run(
-                git,
-                root,
-                &["config", "--local", "--replace-all", key, value],
-            )?;
+    )?)
+}
+
+fn parse_settings(listed: &str) -> Settings {
+    let mut settings = Settings::default();
+    for item in listed.split('\0') {
+        let Some((key, value)) = item.split_once('\n') else {
+            continue;
+        };
+        match key.to_ascii_lowercase().as_str() {
+            "user.name" => settings.name = value.into(),
+            "user.email" => settings.email = value.into(),
+            "pull.rebase" => settings.pull_rebase = rebase_enabled(value),
+            "fetch.prune" => settings.prune = config_bool(value),
+            "fetch.recursesubmodules" => settings.fetch_submodules = config_bool(value),
+            "pull.recursesubmodules" => settings.update_submodules = config_bool(value),
+            "sannygit.initializesubmodules" => settings.initialize_submodules = config_bool(value),
+            "push.recursesubmodules" => settings.push_submodules = PushSubmodules::parse(value),
+            "gpg.program" => settings.gpg_program = value.into(),
+            "user.signingkey" => settings.signing_key = value.into(),
+            "commit.gpgsign" => settings.sign_commits = config_bool(value),
+            "sannygit.textencoding" => settings.encoding = value.into(),
+            _ => {}
         }
     }
-    settings(git, root)
+    settings
+}
+
+fn rebase_enabled(value: &str) -> bool {
+    matches!(
+        value.to_ascii_lowercase().as_str(),
+        "true" | "yes" | "on" | "1" | "merges" | "interactive"
+    )
+}
+
+fn config_bool(value: &str) -> bool {
+    matches!(
+        value.to_ascii_lowercase().as_str(),
+        "true" | "yes" | "on" | "1"
+    )
+}
+
+fn key_present(listed: &str, key: &str) -> bool {
+    listed.split('\0').any(|item| {
+        item.split_once('\n')
+            .is_some_and(|(name, _)| name.eq_ignore_ascii_case(key))
+    })
+}
+
+fn replace_key(git: &GitContext, root: &Path, key: &str, value: &str) -> Result<(), String> {
+    git::run(
+        git,
+        root,
+        &["config", "--local", "--replace-all", "--", key, value],
+    )?;
+    Ok(())
+}
+
+fn unset_key(git: &GitContext, root: &Path, key: &str) -> Result<(), String> {
+    git::run(git, root, &["config", "--local", "--unset-all", "--", key])?;
+    Ok(())
 }
 
 pub fn config_path(git: &GitContext, root: &Path) -> Result<PathBuf, String> {

@@ -36,36 +36,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
-## Repository
-
-### Finish Repository → Settings… beyond User identity
-
-**Problem:** `Repository → Settings…` already opens “Edit the repository
-settings” with tabs User, Fetch and Pull, Push, Signing, and Encoding. Only
-**User** loads and saves real Git identity (`user.name` / `user.email`). The
-other four tabs are disabled placeholders with hardcoded controls, so OK cannot
-persist pull strategy, prune, submodule fetch/update/init, push submodule
-handling, GPG signing, or text encoding.
-
-**Goal:** Make every tab editable against local repository Git config (and any
-SannyGit-owned preferences the option requires), load current values when the
-dialog opens, and save changes on OK. Match the existing dialog layout:
-
-- **Fetch and Pull:** merge vs rebase; prune obsolete remote-tracked branches;
-  always fetch submodule commits/tags/branches; update registered submodules;
-  initialize new submodules.
-- **Push:** submodule handling when the commit references an unpushed submodule
-  commit (ignore / abort / push first).
-- **Signing:** GPG program, signing key, sign all commits.
-- **Encoding:** text file encoding (including system default).
-
-**Likely touch points:** `src/ui/repository_dialogs/search_settings.rs`
-(`settings_dialog`), `src/repository/git_config.rs` (`Settings`),
-`Job::LoadSettings` / `Job::SaveSettings` and their runners, related i18n
-strings, `docs/ui-testing/repository-settings.md`.
-
-**Status:** Not started
-
 ## UI
 
 ### Honor WindowButtons in Wayland window decorations

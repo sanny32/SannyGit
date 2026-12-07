@@ -343,6 +343,7 @@ The changed part of this line is too long to align.: The changed part of this li
 The diff changed. Refresh and select the fragment again.: The diff changed. Refresh and select the fragment again.
 Could not read the untracked file preview.: Could not read the untracked file preview.
 'Endpoint:': 'Endpoint:'
+'Email:': 'Email:'
 Enter a different relative path inside the repository.: Enter a different relative path inside the repository.
 Enter a filename pattern or wait for the working tree to refresh: Enter a filename pattern or wait for the working tree to refresh
 Enter the name of the tag to create. If entering a message, an annotated tag is created.: Enter the name of the tag to create. If entering a message, an annotated tag is created.
@@ -437,6 +438,7 @@ Ignore file: Ignore file
 Ignore selected files: Ignore selected files
 Ignore whitespace: Ignore whitespace
 Ignore…: Ignore…
+ignore submodules: ignore submodules
 Include Submodules: Include Submodules
 'Include nested submodules (--recursive)': 'Include nested submodules (--recursive)'
 Include the current branch name: Include the current branch name
@@ -460,7 +462,6 @@ Keep Editing: Keep Editing
 Keep Others: Keep Others
 Keyboard Shortcuts: Keyboard Shortcuts
 'Language:': 'Language:'
-Leave a field empty to use the inherited Git setting.: Leave a field empty to use the inherited Git setting.
 Leave unchanged to keep saved key: Leave unchanged to keep saved key
 Light: Light
 Line and column: Line and column
@@ -627,10 +628,13 @@ Preview unavailable: Preview unavailable
 Prune Obsolete Metadata: Prune Obsolete Metadata
 Prune obsolete remote tracked branches: Prune obsolete remote tracked branches
 Pull: Pull
+settings_tabs:
+  pull: Pull
 Pull commits from a remote repository: Pull commits from a remote repository
 Pull in progress…: Pull in progress…
 Pull incorporates fetched changes into the current branch. Expand the options below to configure.: Pull incorporates fetched changes into the current branch. Expand the options below to configure.
 Push: Push
+push submodules first: push submodules first
 Push Selected Tag: Push Selected Tag
 Push Tag: Push Tag
 Push To: Push To
@@ -859,6 +863,7 @@ Sync: Sync
 Synchronize: Synchronize
 Syncing with remote…: Syncing with remote…
 System Default (UTF-8): System Default (UTF-8)
+'System Default (%{name})': 'System Default (%{name})'
 Tag push cancelled: Tag push cancelled
 'Tag:': 'Tag:'
 Tags: Tags
@@ -914,6 +919,7 @@ Use Staged only when opening or staging files: Use Staged only when opening or s
 : Use only staged changes for commits and message generation when opening a repository with staged files or after staging a file. Switch back to All changes when the index is empty.
 Used only when generating a commit message.: Used only when generating a commit message.
 User Interface: User Interface
+'User & Encoding': 'User & Encoding'
 Wait for the current operation or refresh the repository: Wait for the current operation or refresh the repository
 Wait for the current operation or refresh the working tree: Wait for the current operation or refresh the working tree
 Wait for the current operation to finish: Wait for the current operation to finish

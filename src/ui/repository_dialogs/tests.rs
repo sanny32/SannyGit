@@ -73,7 +73,7 @@ mod settings_tests {
                 let mut app = SannyGitApp::with_theme(theme);
                 let mut expected_rect = None;
                 // Include the initial loading state and the return to the User tab.
-                for tab in [0usize, 0, 1, 2, 3, 4, 0] {
+                for tab in [0usize, 0, 1, 2, 3, 0] {
                     ctx.data_mut(|data| {
                         data.insert_temp(egui::Id::unique("repository.settings.tab"), tab);
                     });
@@ -109,12 +109,110 @@ mod settings_tests {
     }
 
     #[test]
+    fn fetch_tab_fits_without_clipping_and_signing_fields_share_a_right_edge() {
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            let mut app = SannyGitApp::with_theme(theme);
+            app.manager.settings = Some(crate::repository::Settings::default());
+            for (tab, label) in [(1usize, "Initialize new submodules"), (3, "Signing Key:")] {
+                ctx.data_mut(|data| {
+                    data.insert_temp(egui::Id::unique("repository.settings.tab"), tab);
+                });
+                let mut output = egui::FullOutput::default();
+                for _ in 0..4 {
+                    output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                egui::vec2(1100.0, 700.0),
+                            )),
+                            ..Default::default()
+                        },
+                        |ui| settings_dialog(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
+                }
+                let text = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(text) if text.galley.job.text == label => Some((
+                            shape.clip_rect,
+                            text.galley.rect.translate(text.pos.to_vec2()),
+                        )),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label}"));
+                assert!(
+                    text.0.contains_rect(text.1.shrink(0.5)),
+                    "{label} is clipped: {theme:?} text {:?} clip {:?}",
+                    text.1,
+                    text.0
+                );
+                if tab != 3 {
+                    continue;
+                }
+                let fields: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        egui::Shape::Rect(rect)
+                            if (rect.rect.height() - crate::theme::CONTROL_HEIGHT).abs() < 0.6
+                                && rect.rect.width() > 200.0 =>
+                        {
+                            Some(rect.rect)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(fields.len(), 2, "{theme:?} {fields:?}");
+                assert!(
+                    (fields[0].right() - fields[1].right()).abs() < 1.0,
+                    "{theme:?} {fields:?}"
+                );
+                let folder = output
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        egui::Shape::Rect(rect)
+                            if (rect.rect.width() - crate::ui::controls::icons::BUTTON_SIZE)
+                                .abs()
+                                < 0.6
+                                && (rect.rect.height()
+                                    - crate::ui::controls::icons::BUTTON_SIZE)
+                                    .abs()
+                                    < 0.6 =>
+                        {
+                            Some(rect.rect)
+                        }
+                        _ => None,
+                    })
+                    .next()
+                    .unwrap_or_else(|| panic!("Missing GPG folder button"));
+                assert!(
+                    folder.left() > fields[0].right() + 4.0,
+                    "Folder button overlaps the program field: {folder:?} {:?}",
+                    fields[0]
+                );
+                assert!(
+                    (folder.left() - fields[0].right() - 12.0).abs() < 2.0,
+                    "Folder button is not in its own column: {folder:?} {:?}",
+                    fields[0]
+                );
+            }
+        }
+    }
+
+    #[test]
     fn settings_labels_fit_one_line_in_both_themes_and_window_sizes() {
         for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
             for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
                 for (tab, labels) in [
-                    (0usize, ["Full Name:", "Git Email:"]),
-                    (3, ["GPG Program:", "Signing Key:"]),
+                    (0usize, &["Name:", "Email:", "Text File Encoding:"][..]),
+                    (3, &["GPG Program:", "Signing Key:"][..]),
                 ] {
                     let ctx = egui::Context::default();
                     install_fonts(&ctx);
@@ -144,7 +242,7 @@ mod settings_tests {
                                     .iter()
                                     .find_map(|shape| match &shape.shape {
                                         egui::Shape::Text(text)
-                                            if text.galley.job.text == label =>
+                                            if text.galley.job.text == *label =>
                                         {
                                             Some(text)
                                         }

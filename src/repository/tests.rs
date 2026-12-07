@@ -36,6 +36,8 @@ fn hosting_uses_origin_resolves_aliases_and_handles_removed_remotes() {
 use super::*;
 use crate::test_support::TempRepo;
 
+mod local_settings;
+
 #[cfg(target_os = "windows")]
 #[test]
 fn stored_windows_paths_match_git_paths_without_merging_distinct_repositories() {
@@ -489,6 +491,7 @@ fn settings_are_local_and_config_path_resolves_common_git_directory() {
     let values = Settings {
         name: "Name é".into(),
         email: "person@example.invalid".into(),
+        ..Settings::default()
     };
     assert_eq!(
         save_settings(&SYSTEM_GIT, &repo.0, &values).unwrap(),
@@ -500,7 +503,7 @@ fn settings_are_local_and_config_path_resolves_common_git_directory() {
         &repo.0,
         &Settings {
             name: "bad\nname".into(),
-            email: String::new()
+            ..Settings::default()
         }
     )
     .is_err());

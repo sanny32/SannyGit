@@ -1,5 +1,6 @@
 mod bookmarks;
 mod search_settings;
+mod settings_tabs;
 mod submodule_forms;
 mod submodules;
 

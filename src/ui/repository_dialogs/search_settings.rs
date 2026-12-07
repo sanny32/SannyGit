@@ -3,7 +3,7 @@ use crate::{
     app::{RepositoryJob as Job, SannyGitApp},
     ui::controls::dialog_style::DialogResponse,
 };
-use eframe::egui::{self, Button, ComboBox, RichText, ScrollArea};
+use eframe::egui::{self, Button, RichText, ScrollArea};
 pub(super) fn search_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
     use crate::ui::controls::dialog_style as style;
 
@@ -132,9 +132,15 @@ pub(super) fn settings_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for (index, label) in [
-                    "User", "Fetch and Pull", "Push", "Signing", "Encoding",
-                ].iter().enumerate() {
-                    if ui.selectable_label(tab == index, crate::i18n::tr_msg(label)).clicked() {
+                    crate::i18n::tr_msg("User & Encoding"),
+                    crate::i18n::tr_key("settings_tabs.pull"),
+                    crate::i18n::tr_msg("Push"),
+                    crate::i18n::tr_msg("Signing"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if ui.selectable_label(tab == index, label).clicked() {
                         tab = index;
                     }
                 }
@@ -152,98 +158,14 @@ pub(super) fn settings_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                         .max_height(160.0)
                         .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    if tab == 0 {
-                        if let Some(settings) = &mut app.manager.settings {
-                            ui.add_enabled_ui(!busy, |ui| {
-                                let field_width = ui.available_width() - 118.0;
-                                egui::Grid::new("repository.settings.identity")
-                                    .num_columns(2)
-                                    .min_col_width(110.0)
-                                    .spacing([8.0, 4.0])
-                                    .show(ui, |ui| {
-                                        ui.label(crate::i18n::tr_msg("Full Name:"));
-                                        ui.add(crate::ui::controls::singleline(&mut settings.name)
-                                            .desired_width(field_width));
-                                        ui.end_row();
-                                        ui.label(crate::i18n::tr_msg("Git Email:"));
-                                        ui.add(crate::ui::controls::singleline(&mut settings.email)
-                                            .desired_width(field_width));
-                                        ui.end_row();
-                                    });
-                            });
-                            ui.label(RichText::new(crate::i18n::tr_msg("Leave a field empty to use the inherited Git setting.")).small().color(palette.muted));
-                        } else if app.workspace.error.is_none() {
-                            ui.horizontal(|ui| {
-                                ui.spinner();
-                                ui.label(crate::i18n::tr_msg("Loading repository settings…"));
-                            });
-                        }
-                    } else {
-                        ui.add_enabled_ui(false, |ui| {
-                            match tab {
-                                1 => {
-                                    let _ = ui.radio(true, crate::i18n::tr_msg("Merge fetched remote changes"));
-                                    let _ = ui.radio(false, crate::i18n::tr_msg("Rebase local branch onto fetched changes"));
-                                    ui.add_space(4.0);
-                                    ui.checkbox(&mut true, crate::i18n::tr_msg("Prune obsolete remote tracked branches"));
-                                    ui.add_space(4.0);
-                                    ui.checkbox(&mut false, crate::i18n::tr_msg("Always fetch new commits, tags and branches from submodule"));
-                                    ui.checkbox(&mut true, crate::i18n::tr_msg("Update registered submodules"));
-                                    ui.checkbox(&mut true, crate::i18n::tr_msg("Initialize new submodules"));
-                                }
-                                2 => {
-                                    ui.horizontal(|ui| {
-                                        ui.label(crate::i18n::tr_msg("Submodule handling*:"));
-                                        ComboBox::from_id_salt("repository.settings.push")
-                                            .selected_text(crate::i18n::tr_msg("abort if any needs to be pushed"))
-                                            .show_ui(ui, |ui| {
-                                                for label in ["ignore submodules", "abort if any needs to be pushed", "push submodules first"] {
-                                                    ui.label(crate::i18n::tr_msg(label));
-                                                }
-                                            });
-                                    });
-                                    ui.label(crate::i18n::tr_msg("* if repository commit references non-pushed submodule commit"));
-                                }
-                                3 => {
-                                    let mut program = String::new();
-                                    let mut key = String::new();
-                                    let field_width = ui.available_width() - 118.0;
-                                    egui::Grid::new("repository.settings.signing")
-                                        .num_columns(2)
-                                        .min_col_width(110.0)
-                                        .spacing([8.0, 4.0])
-                                        .show(ui, |ui| {
-                                            ui.label(crate::i18n::tr_msg("GPG Program:"));
-                                            ui.horizontal(|ui| {
-                                                let width = field_width
-                                                    - crate::ui::controls::icons::BUTTON_SIZE
-                                                    - ui.spacing().item_spacing.x;
-                                                ui.add(crate::ui::controls::singleline(&mut program).desired_width(width));
-                                                crate::ui::controls::icons::button(
-                                                    ui, crate::ui::controls::icons::Icon::Folder,
-                                                    "Choose GPG program",
-                                                );
-                                            });
-                                            ui.end_row();
-                                            ui.label(crate::i18n::tr_msg("Signing Key:"));
-                                            ui.add(crate::ui::controls::singleline(&mut key)
-                                                .desired_width(field_width));
-                                            ui.end_row();
-                                            ui.label(crate::i18n::tr_msg(""));
-                                            ui.checkbox(&mut false, crate::i18n::tr_msg("Sign all commits"));
-                                            ui.end_row();
-                                        });
-                                }
-                                4 => {
-                                    ui.horizontal(|ui| {
-                                        ui.label(crate::i18n::tr_msg("Text File Encoding:"));
-                                        ComboBox::from_id_salt("repository.settings.encoding")
-                                            .selected_text(crate::i18n::tr_msg("System Default (UTF-8)"))
-                                            .show_ui(ui, |_| {});
-                                    });
-                                }
-                                _ => {}
-                            }
+                    if let Some(settings) = &mut app.manager.settings {
+                        ui.add_enabled_ui(!busy, |ui| {
+                            super::settings_tabs::show(ui, ctx, settings, tab);
+                        });
+                    } else if app.workspace.error.is_none() {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(crate::i18n::tr_msg("Loading repository settings…"));
                         });
                     }
                         });

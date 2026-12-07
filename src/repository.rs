@@ -72,6 +72,7 @@ pub use git_config::config_path;
 pub use git_config::save_settings;
 pub use git_config::settings;
 pub use git_config::user_config_path;
+pub use git_config::PushSubmodules;
 pub use git_config::Settings;
 pub use tools::apply_patch;
 pub use tools::git_config_list;
