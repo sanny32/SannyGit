@@ -68,29 +68,6 @@ strings, `docs/ui-testing/repository-settings.md`.
 
 ## UI
 
-### Audit inconsistent text-selection colors
-
-**Problem:** Selected text is blue in some places and not in others. Theme
-wiring already sets `visuals.selection.bg_fill` from `palette.selection`
-(gray in dark, pale blue in light) and `selection.stroke` from `accent`, but
-surfaces diverge: TextEdit / label selection, diff and conflict fragment
-highlights, list row selection (`selectable_row*`), and local overrides such
-as the remotes table greying `selection.bg_fill`. Without a pass it is unclear
-which are intentional (row vs caret selection) and which are leftover egui or
-per-widget defaults.
-
-**Goal:** Inventory every place that paints text or range selection, note where
-the highlight is blue vs gray/neutral vs accent, decide one consistent rule per
-kind (caret/range in editors, list/table row, diff fragment), and either align
-the outliers or document the intentional exceptions.
-
-**Likely touch points:** `src/theme.rs` (`configure_style`, `Palette::selection`),
-`src/ui/controls/mod.rs` (`selectable_row*`), `src/ui/diff_view/text_selection.rs`,
-`src/ui/diff_view/fragment.rs`, conflict/comparison editors, TextEdit call
-sites, `src/ui/ref_management/remote_editor.rs` selection override.
-
-**Status:** Not started
-
 ### Honor WindowButtons in Wayland window decorations
 
 **Problem:** About requests that Minimize and Maximize be disabled, but winit

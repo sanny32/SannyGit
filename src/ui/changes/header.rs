@@ -279,7 +279,7 @@ fn paint_filters(
             ui.painter().rect_stroke(
                 rect,
                 4.0,
-                ui.visuals().selection.stroke,
+                ui.visuals().widgets.hovered.bg_stroke,
                 eframe::egui::StrokeKind::Inside,
             );
         }

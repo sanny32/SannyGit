@@ -327,8 +327,10 @@ fn show_line(
         );
     let selected = selectable && click.as_ref().is_some_and(|click| click.selected);
     let line_index = click.as_ref().map(|click| click.index);
-    // Stroke stays inside the row. `Frame::stroke` grows the outer rect and
-    // pushes every following line down when selection toggles.
+    // The accent outline marks a selected diff line. Character ranges use the
+    // neutral caret highlight instead. Stroke stays inside the row.
+    // `Frame::stroke` grows the outer rect and pushes every following line
+    // down when selection toggles.
     let mut text = None;
     let response = Frame::new()
         .fill(if selected {

@@ -165,7 +165,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             .inner
                     });
                 let border = if editor.inner.has_focus() {
-                    ui.visuals().selection.stroke
+                    ui.visuals().widgets.hovered.bg_stroke
                 } else {
                     ui.style().interact(&editor.inner).bg_stroke
                 };

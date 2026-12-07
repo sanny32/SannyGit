@@ -303,8 +303,15 @@ impl ThemeChoice {
         visuals.text_edit_bg_color = Some(palette.editor);
         visuals.faint_bg_color = palette.panel_alt;
         visuals.hyperlink_color = palette.accent;
+        // Caret ranges (TextEdit, selectable labels, diff character and fragment
+        // drags) share this highlight. egui repaints the selected glyphs with
+        // `selection.stroke`, so that stays the normal text color instead of
+        // the accent. List and table rows use the same fill. Focus rings and
+        // selected diff or conflict lines take `accent` on their own; those
+        // are line selections, not caret ranges.
         visuals.selection.bg_fill = palette.selection;
-        visuals.selection.stroke = Stroke::new(1.0_f32, palette.accent);
+        visuals.selection.stroke = Stroke::new(1.0_f32, palette.text);
+        visuals.text_cursor.stroke.color = palette.text;
         visuals.override_text_color = Some(palette.text);
         visuals.text_options.font_hinting = true;
         visuals.text_options.subpixel_binning = false;

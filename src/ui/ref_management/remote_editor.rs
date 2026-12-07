@@ -251,9 +251,6 @@ fn remote_table(
     ui.shrink_clip_rect(table_rect);
     ui.spacing_mut().item_spacing = egui::vec2(4.0, 0.0);
     controls::table_resize_style(ui);
-    let selection = &mut ui.visuals_mut().selection;
-    selection.bg_fill = egui::Color32::from_gray(palette.selection.g());
-    selection.stroke.color = palette.text;
     let header_rect = egui::Rect::from_min_size(
         table_rect.min,
         egui::vec2(table_rect.width(), HEADER_HEIGHT),

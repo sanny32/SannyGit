@@ -166,7 +166,7 @@ pub fn selectable_row_with_outset(
         ui.painter().rect_stroke(
             rect,
             0.0,
-            ui.visuals().selection.stroke,
+            ui.visuals().widgets.hovered.bg_stroke,
             eframe::egui::StrokeKind::Inside,
         );
     }

@@ -77,6 +77,23 @@ fn keyboard_symbols_render_in_ui_and_diff_fonts() {
 }
 
 #[test]
+fn caret_ranges_keep_the_text_color_on_the_shared_highlight() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for interface in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
+            let context = Context::default();
+            theme.apply_style(&context, interface);
+            let visuals = &context.style_of(theme.egui_theme()).visuals;
+            let palette = interface.palette(theme);
+            assert_eq!(visuals.selection.bg_fill, palette.selection);
+            assert_eq!(visuals.selection.stroke.color, palette.text);
+            assert_eq!(visuals.text_cursor.stroke.color, palette.text);
+            assert_eq!(visuals.widgets.hovered.bg_stroke.color, palette.accent);
+            assert_ne!(palette.text, palette.accent);
+        }
+    }
+}
+
+#[test]
 fn automatic_theme_tracks_system_changes_and_keeps_a_fallback() {
     let context = Context::default();
     for (system, expected) in [
