@@ -498,13 +498,22 @@ fn automatic_errors_keep_rows_and_recover_without_clearing_other_errors() {
         .as_deref()
         .unwrap()
         .contains("Automatic refresh failed"));
+    assert_eq!(app.workspace.status, "Automatic refresh failed");
+    assert!(app.status_degraded_summary(&path).is_some());
+    // The next automatic tick must not ask Git again.
+    app.workspace.working_tree.next_read = Instant::now();
+    app.check_working_tree(&eframe::egui::Context::default());
+    assert!(app.workspace.working_tree.receiver.is_none());
+    app.refresh_working_tree();
     refresh(&mut app);
     assert!(app.workspace.error.is_none());
+    assert!(app.status_degraded_summary(&path).is_none());
+    assert_ne!(app.workspace.status, "Automatic refresh failed");
     app.workspace.error = Some("Explicit operation failed".into());
     deliver(
         &mut app,
         Update {
-            path,
+            path: path.clone(),
             snapshot: Err("Read failed".into()),
             diff: None,
             ignored: Vec::new(),
@@ -512,11 +521,103 @@ fn automatic_errors_keep_rows_and_recover_without_clearing_other_errors() {
             refs: None,
         },
     );
-    refresh(&mut app);
     assert_eq!(
         app.workspace.error.as_deref(),
         Some("Explicit operation failed")
     );
+    deliver(
+        &mut app,
+        Update::read(&SYSTEM_GIT, path.clone(), None, false, false, false),
+    );
+    assert_eq!(
+        app.workspace.error.as_deref(),
+        Some("Explicit operation failed")
+    );
+    assert!(app.status_degraded_summary(&path).is_none());
+}
+
+#[test]
+fn automatic_failure_opens_one_dialog_until_an_explicit_refresh_fails_again() {
+    let repo = TempRepo::new();
+    repo.write("file", "contents");
+    let mut app = opened(&repo);
+    let path = app.repository_list.repositories[0].path.clone();
+    app.branches.pending = false;
+    app.workspace.history.history_pending = false;
+    deliver(
+        &mut app,
+        Update {
+            path: path.clone(),
+            snapshot: Err("Cannot read repository".into()),
+            diff: None,
+            ignored: Vec::new(),
+            index_files: None,
+            refs: None,
+        },
+    );
+    app.collect_errors();
+    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(!app.branches.pending && !app.workspace.history.history_pending);
+    deliver(
+        &mut app,
+        Update {
+            path: path.clone(),
+            snapshot: Err("Cannot read repository: permission denied".into()),
+            diff: None,
+            ignored: Vec::new(),
+            index_files: None,
+            refs: None,
+        },
+    );
+    app.collect_errors();
+    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(app
+        .status_degraded_summary(&path)
+        .unwrap()
+        .contains("permission denied"));
+    app.dismiss_error();
+    app.collect_errors();
+    assert!(app.workspace.error_dialogs.pending.is_empty());
+    app.workspace.working_tree.refresh_requested = true;
+    deliver(
+        &mut app,
+        Update {
+            path: path.clone(),
+            snapshot: Err("Cannot read repository: permission denied".into()),
+            diff: None,
+            ignored: Vec::new(),
+            index_files: None,
+            refs: None,
+        },
+    );
+    app.collect_errors();
+    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(app.automatic_status_paused());
+}
+
+#[test]
+fn git_executable_change_clears_degraded_status() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list.repositories = vec![crate::models::Repository {
+        name: "repo".into(),
+        path: "/repo".into(),
+    }];
+    app.repository_list.selected_repository = 0;
+    app.mark_status_degraded(
+        "/repo",
+        "Automatic refresh failed; previous view retained: missing",
+    );
+    app.workspace.working_tree.error = Some("Automatic refresh failed".into());
+    app.workspace.error = app.workspace.working_tree.error.clone();
+    app.tracking.error = Some("fetch failed".into());
+    app.settings.settings_window.preferences = app.settings.preferences.clone();
+    app.settings.settings_window.preferences.git_executable = "other-git".into();
+    app.apply_settings().expect("settings apply");
+    assert!(app.status_degraded_summary("/repo").is_none());
+    assert!(app.workspace.working_tree.error.is_none());
+    assert!(app.workspace.error.is_none());
+    assert!(app.tracking.error.is_none());
+    assert!(!app.automatic_status_paused());
 }
 
 #[test]

@@ -240,6 +240,7 @@ impl SannyGitApp {
     pub(super) fn check_working_tree(&mut self, context: &eframe::egui::Context) {
         if self.blocks_reads()
             || (!self.view_is_current() && !self.workspace.working_tree.refresh_requested)
+            || (self.automatic_status_paused() && !self.workspace.working_tree.refresh_requested)
             || self.workspace.working_tree.receiver.is_some()
             || Instant::now() < self.workspace.working_tree.next_read
         {
@@ -298,13 +299,109 @@ impl SannyGitApp {
             "Automatic refresh"
         };
         let error = format!("{operation} failed; previous view retained: {error}");
+        let path = self.current_repo_path().map(str::to_owned);
+        let already = path
+            .as_deref()
+            .is_some_and(|path| self.status_degraded_summary(path).is_some());
+        if let Some(path) = &path {
+            self.mark_status_degraded(path, &error);
+        }
+        // Later automatic failures stay on the row. Repeating the modal, or
+        // changing `working_tree.error`, would queue Attention required again.
+        if !explicit && already {
+            return;
+        }
         // Do not replace an error from an explicit user operation.
         if self.workspace.error.is_none()
             || self.workspace.error == self.workspace.working_tree.error
         {
             self.workspace.error = Some(error.clone());
         }
-        self.workspace.working_tree.error = Some(error);
+        self.workspace.working_tree.error = Some(error.clone());
+        if explicit {
+            self.workspace.error_dialogs.reopen_source("working tree");
+            if self.workspace.error.as_deref() == Some(error.as_str()) {
+                self.workspace.error_dialogs.reopen_source("application");
+            }
+        } else if matches!(
+            self.workspace.status.as_str(),
+            "Ready" | "Working tree clean"
+        ) {
+            self.workspace.status = "Automatic refresh failed".into();
+        }
+    }
+
+    pub(crate) fn automatic_status_paused(&self) -> bool {
+        self.current_repo_path()
+            .is_some_and(|path| self.status_degraded_summary(path).is_some())
+    }
+
+    pub(crate) fn status_degraded_summary(&self, path: &str) -> Option<&str> {
+        self.repository_list
+            .status_degraded
+            .iter()
+            .find(|entry| crate::repository::same_path(&entry.path, path))
+            .map(|entry| entry.summary.as_str())
+    }
+
+    pub(super) fn mark_status_degraded(&mut self, path: &str, error: &str) {
+        let summary = error.lines().next().unwrap_or(error).to_owned();
+        if let Some(entry) = self
+            .repository_list
+            .status_degraded
+            .iter_mut()
+            .find(|entry| crate::repository::same_path(&entry.path, path))
+        {
+            entry.summary = summary;
+        } else {
+            self.repository_list
+                .status_degraded
+                .push(super::state::DegradedRepository {
+                    path: path.to_owned(),
+                    summary,
+                });
+        }
+    }
+
+    pub(super) fn clear_status_degraded(&mut self, path: &str) {
+        self.repository_list
+            .status_degraded
+            .retain(|entry| !crate::repository::same_path(&entry.path, path));
+    }
+
+    /// Drop the degraded flag together with the working-tree and tracking errors
+    /// when this repository was the one that failed.
+    pub(super) fn clear_status_failure(&mut self, path: &str) {
+        let current = self
+            .current_repo_path()
+            .is_some_and(|current| crate::repository::same_path(current, path));
+        let recovering = self.status_degraded_summary(path).is_some()
+            || (current && self.workspace.working_tree.error.is_some());
+        self.clear_status_degraded(path);
+        if !recovering || !current {
+            return;
+        }
+        if self.workspace.error.is_some()
+            && self.workspace.error == self.workspace.working_tree.error
+        {
+            self.workspace.error = None;
+        }
+        self.workspace.working_tree.error = None;
+        self.tracking.error = None;
+    }
+
+    /// Git executable changes are global, so every paused repository may retry.
+    pub(super) fn recover_automatic_status(&mut self) {
+        self.repository_list.status_degraded.clear();
+        if self.workspace.error.is_some()
+            && self.workspace.error == self.workspace.working_tree.error
+        {
+            self.workspace.error = None;
+        }
+        self.workspace.working_tree.error = None;
+        self.tracking.error = None;
+        self.workspace.working_tree.read_soon();
+        self.tracking.refresh();
     }
 
     pub(super) fn poll_working_tree(&mut self) {
@@ -336,12 +433,12 @@ impl SannyGitApp {
         }
         let show_ignored = self.settings.preferences.show_ignored_files;
         let Update {
+            path: update_path,
             snapshot,
             diff,
             ignored,
             index_files,
             refs,
-            ..
         } = update;
         let snapshot = match snapshot {
             Ok(mut snapshot) => {
@@ -354,14 +451,9 @@ impl SannyGitApp {
             }
         };
         let index_files = index_files.filter(|_| self.settings.preferences.shows_index_files());
-        if !matches!(index_files, Some(Err(_)))
-            && self.workspace.working_tree.error.is_some()
-            && self.workspace.error == self.workspace.working_tree.error
-        {
-            self.workspace.error = None;
-        }
         if !matches!(index_files, Some(Err(_))) {
-            self.workspace.working_tree.error = None;
+            let path = update_path.clone();
+            self.clear_status_failure(&path);
         }
         let head_moved = self.apply_working_tree_snapshot(snapshot);
         match index_files {
@@ -374,10 +466,12 @@ impl SannyGitApp {
                 self.working_tree_error(error, refresh_requested);
             }
         }
-        if matches!(
-            self.workspace.status.as_str(),
-            "Ready" | "Working tree clean"
-        ) {
+        if self.workspace.working_tree.error.is_none()
+            && matches!(
+                self.workspace.status.as_str(),
+                "Ready" | "Working tree clean" | "Automatic refresh failed"
+            )
+        {
             self.workspace.status = if self.workspace.changes.is_empty() {
                 "Working tree clean"
             } else {

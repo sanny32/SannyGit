@@ -360,6 +360,23 @@ mod tests {
     }
 
     #[test]
+    fn paused_callers_do_not_start_fast_or_full_reads() {
+        let mut monitor = Monitor {
+            root: Some(PathBuf::from("/repo")),
+            fast_pending: true,
+            next_read: Instant::now(),
+            ..Default::default()
+        };
+        let context = eframe::egui::Context::default();
+        monitor.update(Some(PathBuf::from("/repo")), false, false, "", &context);
+        assert!(monitor.receiver.is_none());
+        assert!(
+            monitor.fast_pending,
+            "a paused caller must leave the fast read pending"
+        );
+    }
+
+    #[test]
     fn failed_local_read_retains_previous_counts() {
         let mut monitor = Monitor {
             checked: true,

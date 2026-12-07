@@ -42,6 +42,7 @@ impl SannyGitApp {
         let refresh_error = match snapshot {
             Ok(snapshot) => {
                 let head_moved = self.apply_working_tree_snapshot(snapshot);
+                self.clear_status_failure(&path);
                 self.tasks.diff_refresh_pending |= head_moved && diff.is_none();
                 self.sync_external_history(head_moved, false, refs);
                 if outcome.is_ok() {
@@ -51,9 +52,11 @@ impl SannyGitApp {
             }
             Err(error) => {
                 self.set_view_current(false);
-                Some(format!(
+                let message = format!(
                     "Could not refresh repository: {error}. Refresh before further operations."
-                ))
+                );
+                self.mark_status_degraded(&path, &message);
+                Some(message)
             }
         };
         self.workspace.status = if outcome.is_ok() {

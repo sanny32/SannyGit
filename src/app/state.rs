@@ -236,6 +236,14 @@ pub(crate) struct RepositoryListState {
     pub(crate) repository_path: String,
     pub(crate) add_group: Option<String>,
     pub(crate) open_dialog: bool,
+    /// Automatic status refresh failed for these repositories. Polling stays
+    /// paused until a user action reloads that repository successfully.
+    pub(crate) status_degraded: Vec<DegradedRepository>,
+}
+
+pub(crate) struct DegradedRepository {
+    pub(crate) path: String,
+    pub(crate) summary: String,
 }
 
 impl RepositoryListState {
@@ -246,6 +254,7 @@ impl RepositoryListState {
             repository_path: String::new(),
             add_group: None,
             open_dialog: false,
+            status_degraded: Vec::new(),
         }
     }
 }

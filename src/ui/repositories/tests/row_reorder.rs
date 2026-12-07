@@ -119,6 +119,7 @@ fn drag_reorders_a_repository_before_the_row_under_the_pointer() {
                             &[],
                             draw_separator,
                             show_path,
+                            None,
                         );
                         tops[1] = ui.next_widget_position().y;
                         repository_row(
@@ -141,6 +142,7 @@ fn drag_reorders_a_repository_before_the_row_under_the_pointer() {
                             &[],
                             false,
                             show_path,
+                            None,
                         );
                     },
                 );

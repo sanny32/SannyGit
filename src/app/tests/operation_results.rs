@@ -72,6 +72,10 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                     );
                     assert_eq!(app.dialogs.network_dialog.is_some(), !skip && failed);
                     assert_eq!(app.workspace.error.is_some(), failed || refresh_failed);
+                    assert_eq!(
+                        app.status_degraded_summary("/test").is_some(),
+                        refresh_failed
+                    );
                     assert_eq!(app.modal_dialog_open(), failed || refresh_failed);
                     if !failed {
                         assert!(app

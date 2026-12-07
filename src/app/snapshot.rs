@@ -66,6 +66,7 @@ impl SannyGitApp {
             self.assign_group(&path, group);
         }
         let branch_path = self.repository_list.repositories[index].path.clone();
+        self.clear_status_failure(&branch_path);
         self.remember_repository_branch(&branch_path, &snapshot.branch);
         self.branches.current_branch = snapshot.branch;
         self.branches.head_commit = snapshot.head;

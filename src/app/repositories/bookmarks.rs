@@ -363,6 +363,7 @@ impl SannyGitApp {
             self.repository_list.selected_repository -= 1;
         }
         self.repository_list.repositories.remove(index);
+        self.clear_status_degraded(&path);
         self.assign_group(&path, None);
         self.manager
             .preferences

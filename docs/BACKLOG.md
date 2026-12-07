@@ -66,43 +66,6 @@ strings, `docs/ui-testing/repository-settings.md`.
 
 **Status:** Not started
 
-### Background status refresh: one error dialog, pause polling, red repo icon
-
-**Problem:** When automatic repository status refresh fails (working-tree poll
-every ~2s in `check_working_tree`, related snapshot/index reads, or comparable
-background updates), `working_tree_error` keeps setting `workspace.error` and
-`collect_errors` can surface **Attention required** modals again when the message
-changes slightly or sources flap (`src/app/working_tree.rs`, `src/app/errors.rs`).
-The repository list still shows the normal provider/folder icon with no degraded
-state (`src/ui/repositories.rs`), so users get repeated popups while the repo
-looks healthy.
-
-**Goal:** On the first failure of an **automatic** status refresh for a repository
-path, show the error **once** (modal or single queued dialog), mark that repo as
-**degraded**, and **stop** further automatic polls (working tree, tracking fast
-path, and any tied ref/history triggers) until the user recovers:
-
-- Mark the repository row with a **red** icon (or red-tinted provider icon) and
-  tooltip with the last error summary.
-- Do not re-open the modal for the same failure while degraded; keep the diagnostic
-  on the repo and in status/tooltip.
-- **Resume** automatic polling after an explicit user action succeeds: **Refresh**,
-  reopen/switch repository, successful manual reload, or fixing Git path/settings
-  (clear `working_tree.error` / tracking error and degraded flag together).
-
-Explicit user-initiated refresh may still show errors immediately; automatic
-background refresh must stay quiet after the first notice.
-
-**Likely touch points:** `src/app/working_tree.rs` (`working_tree_error`,
-`CHECK_INTERVAL`, `degraded` / pause flag on workspace or per-repo state),
-`src/app/errors.rs` (`collect_errors`, dedupe by repo + source),
-`src/app/tracking.rs` (`Monitor::update` — align with pause), `src/models.rs` or
-`repository_list` metadata for `health`, `src/ui/repositories.rs`
-(`repository_row_in_section` icon color `palette.removed_text`), `src/app/operation/result.rs`,
-tests in `src/app/tests/session.rs` and `src/app/working_tree/tests.rs`.
-
-**Status:** Not started
-
 ## UI
 
 ### Audit inconsistent text-selection colors

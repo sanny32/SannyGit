@@ -179,9 +179,13 @@ impl crate::app::SannyGitApp {
             }
             Err(error) => {
                 self.set_view_current(false);
-                Some(format!(
+                let message = format!(
                     "Could not refresh repository: {error}. Refresh before further operations."
-                ))
+                );
+                if let Some(path) = self.current_repo_path().map(str::to_owned) {
+                    self.mark_status_degraded(&path, &message);
+                }
+                Some(message)
             }
         };
         match outcome {

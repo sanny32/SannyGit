@@ -222,6 +222,7 @@ pub(super) fn repository_row(
     enabled: &[MenuAction],
     draw_separator: bool,
     show_path: bool,
+    status_error: Option<&str>,
 ) -> Option<RepositoryAction> {
     repository_row_in_section(
         ui,
@@ -244,6 +245,7 @@ pub(super) fn repository_row(
         draw_separator,
         show_path,
         false,
+        status_error,
     )
 }
 
@@ -269,6 +271,7 @@ pub(super) fn repository_row_in_section(
     draw_separator: bool,
     show_path: bool,
     in_favorites: bool,
+    status_error: Option<&str>,
 ) -> Option<RepositoryAction> {
     let active = selected == index;
     let favorite = preferences
@@ -283,14 +286,15 @@ pub(super) fn repository_row_in_section(
     let selected_row = highlighted.as_deref().map_or(active, |path| {
         crate::repository::same_path(path, &repository.path)
     });
-    let icon_color =
-        if active && branch_status.is_some_and(|(badge, _, _)| badge.contains(['↑', '↓'])) {
-            palette.accent
-        } else if active {
-            palette.text
-        } else {
-            inactive_repository_icon_color(palette)
-        };
+    let icon_color = if status_error.is_some() {
+        palette.removed_text
+    } else if active && branch_status.is_some_and(|(badge, _, _)| badge.contains(['↑', '↓'])) {
+        palette.accent
+    } else if active {
+        palette.text
+    } else {
+        inactive_repository_icon_color(palette)
+    };
     let mut path_elided = false;
     let response = crate::ui::controls::selectable_row_with_outset(
         ui,
@@ -302,7 +306,17 @@ pub(super) fn repository_row_in_section(
             if show_path {
                 ui.spacing_mut().item_spacing.y = REPOSITORY_PATH_GAP;
             }
-            let icon_response = repository_icon(ui, icon, icon_color);
+            let mut icon_response = repository_icon(ui, icon, icon_color);
+            if status_error.is_some() || (active && conflicted) {
+                let mut tip = status_error.unwrap_or("").to_owned();
+                if active && conflicted {
+                    if !tip.is_empty() {
+                        tip.push('\n');
+                    }
+                    tip.push_str(&crate::i18n::tr_msg("Unresolved conflicts"));
+                }
+                icon_response = icon_response.help_text(tip);
+            }
             if active && conflicted {
                 let badge = eframe::egui::Rect::from_min_size(
                     icon_response.rect.right_bottom() - eframe::egui::Vec2::splat(10.0),
@@ -420,22 +434,31 @@ pub(super) fn repository_row_in_section(
             label,
         )
     });
-    let response = if show_path {
+    let mut tip = if show_path {
         if path_elided {
-            response.help_text(repository.path.clone())
-        } else {
-            response
-        }
-    } else {
-        response.help_text(if active {
-            format!(
-                "{}\n{}",
-                repository.path,
-                branch_status.map(|(_, help, _)| help).unwrap_or("")
-            )
-        } else {
             repository.path.clone()
-        })
+        } else {
+            String::new()
+        }
+    } else if active {
+        format!(
+            "{}\n{}",
+            repository.path,
+            branch_status.map(|(_, help, _)| help).unwrap_or("")
+        )
+    } else {
+        repository.path.clone()
+    };
+    if let Some(error) = status_error {
+        if !tip.is_empty() {
+            tip.push('\n');
+        }
+        tip.push_str(error);
+    }
+    let response = if tip.is_empty() {
+        response
+    } else {
+        response.help_text(tip)
     };
     let response = repository_drag(
         ui,

@@ -37,6 +37,11 @@ impl ErrorDialogs {
         }
         self.observed = current;
     }
+
+    /// Forget a source so the next identical diagnostic is shown again.
+    pub(crate) fn reopen_source(&mut self, source: &str) {
+        self.observed.remove(source);
+    }
 }
 
 impl SannyGitApp {

@@ -84,20 +84,25 @@ impl SannyGitApp {
             && self.dialogs.abort_merge_dialog.is_none()
             && self.branches.remote_checkout.is_none()
             && self.branches.worktree_checkout.is_none();
+        let status_paused = self.automatic_status_paused();
         self.tracking.update(
             root,
-            allow_tracking,
-            self.allows(Action::MutateCurrent),
+            allow_tracking && !status_paused,
+            self.allows(Action::MutateCurrent) && !status_paused,
             &self.settings.preferences.git_executable,
             ui.ctx(),
         );
         if self.tracking.refs_changed {
             self.tracking.refs_changed = false;
-            self.branches.pending = true;
-            self.branches.loading = true;
-            self.branches.current = false;
-            if self.workspace.history.history_all_branches {
-                self.queue_history_reload();
+            // A degraded repository stays quiet: do not reload refs or history
+            // off the automatic tracking poll until the user recovers it.
+            if !status_paused {
+                self.branches.pending = true;
+                self.branches.loading = true;
+                self.branches.current = false;
+                if self.workspace.history.history_all_branches {
+                    self.queue_history_reload();
+                }
             }
         }
         ui.ctx()

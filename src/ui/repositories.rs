@@ -137,6 +137,18 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .iter()
         .any(|change| change.kind == crate::models::ChangeKind::Conflicted);
     let show_path = app.settings.preferences.show_repository_path;
+    let degraded_status: Vec<(String, String)> = app
+        .repository_list
+        .status_degraded
+        .iter()
+        .map(|entry| (entry.path.clone(), entry.summary.clone()))
+        .collect();
+    let status_error_for = |path: &str| {
+        degraded_status
+            .iter()
+            .find(|(stored, _)| crate::repository::same_path(stored, path))
+            .map(|(_, summary)| summary.as_str())
+    };
     let height = repository_row_height(ui, show_path);
     let ungrouped_exists = app.repository_list.repositories.iter().any(|repository| {
         !is_favorite(&app.manager.preferences, &repository.path)
@@ -209,6 +221,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                         .get(&repository.path)
                                         .map(String::as_str),
                                 );
+                                let status_error = status_error_for(&repository.path);
                                 if let Some(action) = repository_row_in_section(
                                     ui,
                                     index,
@@ -234,6 +247,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                     draw_separator,
                                     show_path,
                                     true,
+                                    status_error,
                                 ) {
                                     context_action = Some((repository.path.clone(), action));
                                 }
@@ -292,6 +306,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                             .get(&repository.path)
                                             .map(String::as_str),
                                     );
+                                    let status_error = status_error_for(&repository.path);
                                     if let Some(action) = repository_row(
                                         ui,
                                         index,
@@ -316,6 +331,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                         &enabled_actions,
                                         draw_separator,
                                         show_path,
+                                        status_error,
                                     ) {
                                         context_action = Some((repository.path.clone(), action));
                                     }
@@ -364,6 +380,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         .get(&repository.path)
                         .map(String::as_str),
                 );
+                let status_error = status_error_for(&repository.path);
                 if let Some(action) = repository_row(
                     ui,
                     index,
@@ -388,6 +405,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     &enabled_actions,
                     draw_separator,
                     show_path,
+                    status_error,
                 ) {
                     context_action = Some((repository.path.clone(), action));
                 }

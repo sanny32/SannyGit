@@ -99,7 +99,11 @@ impl SannyGitApp {
             }
             let clone_parent_directory = self.settings.preferences.clone_parent_directory.clone();
             let current_font_family = self.settings.preferences.ui_font_family;
+            let previous_git = self.settings.preferences.git_executable.clone();
             self.settings.preferences = self.settings.settings_window.preferences.clone();
+            if self.settings.preferences.git_executable != previous_git {
+                self.recover_automatic_status();
+            }
             self.settings.preferences.clone_parent_directory = clone_parent_directory;
             let font_family = self.settings.preferences.ui_font_family;
             if let Some(context) = self

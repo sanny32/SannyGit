@@ -51,6 +51,7 @@ fn tab_and_enter_open_a_repository_row() {
                     &[],
                     false,
                     false,
+                    None,
                 );
             },
         )
@@ -126,6 +127,122 @@ fn repository_icons_remain_centered_in_a_shared_gutter() {
     }
 }
 #[test]
+fn degraded_repository_icon_is_red_and_names_the_error() {
+    use crate::theme::ThemeChoice;
+
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    let theme = ThemeChoice::Light;
+    theme.apply(&ctx);
+    let palette = theme.palette();
+    let repository = crate::models::Repository {
+        name: "Broken".into(),
+        path: "/repos/broken".into(),
+    };
+    let summary = "Automatic refresh failed; previous view retained: missing git";
+    let mut highlighted = None;
+    let mut requested = None;
+    let mut move_to = None;
+    let mut output = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(320.0, 80.0))),
+            ..Default::default()
+        },
+        |ui| {
+            repository_row(
+                ui,
+                0,
+                &repository,
+                Some("main"),
+                Icon::Repository,
+                usize::MAX,
+                false,
+                false,
+                None,
+                &mut highlighted,
+                palette,
+                &[],
+                &crate::repository::BookmarkPreferences::default(),
+                &mut requested,
+                &mut move_to,
+                24.0,
+                &[],
+                false,
+                false,
+                Some(summary),
+            );
+        },
+    );
+    output.textures_delta.clear();
+    assert!(
+        output.shapes.iter().any(|shape| match &shape.shape {
+            eframe::egui::Shape::Rect(rect) if rect.fill == palette.removed_text => {
+                rect.rect.width() >= 13.0 && rect.rect.width() <= 16.0
+            }
+            _ => false,
+        }),
+        "degraded repository icon should use the removed-text color"
+    );
+    let pointer = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            eframe::egui::Shape::Rect(rect) if rect.fill == palette.removed_text => {
+                Some(rect.rect.center())
+            }
+            _ => None,
+        })
+        .expect("icon rect");
+    let mut time = 0.0_f64;
+    let mut render = |events: Vec<Event>, dt: f64| {
+        time += dt;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(320.0, 80.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                repository_row(
+                    ui,
+                    0,
+                    &repository,
+                    Some("main"),
+                    Icon::Repository,
+                    usize::MAX,
+                    false,
+                    false,
+                    None,
+                    &mut highlighted,
+                    palette,
+                    &[],
+                    &crate::repository::BookmarkPreferences::default(),
+                    &mut requested,
+                    &mut move_to,
+                    24.0,
+                    &[],
+                    false,
+                    false,
+                    Some(summary),
+                );
+            },
+        );
+        output.textures_delta.clear();
+        output
+    };
+    render(vec![Event::PointerMoved(pointer)], 0.1);
+    render(vec![], 1.0);
+    output = render(vec![], 0.1);
+    let shows_summary = output.shapes.iter().any(|shape| match &shape.shape {
+        eframe::egui::Shape::Text(text) => text.galley.job.text.contains("missing git"),
+        _ => false,
+    });
+    assert!(shows_summary, "tooltip should include the status error");
+}
+
+#[test]
 fn inactive_repository_icons_are_paler_than_muted_text() {
     use crate::theme::{InterfaceStyle, ThemeChoice};
 
@@ -198,6 +315,7 @@ fn classic_unopened_repository_uses_regular_text_color() {
                 &[],
                 false,
                 false,
+                None,
             );
             repository_row(
                 ui,
@@ -219,6 +337,7 @@ fn classic_unopened_repository_uses_regular_text_color() {
                 &[],
                 false,
                 false,
+                None,
             );
         },
     );
@@ -312,6 +431,7 @@ fn name_stays_next_to_icon_with_tracking_counts() {
                                 &[],
                                 false,
                                 show_path,
+                                None,
                             );
                         },
                     );
@@ -480,6 +600,7 @@ fn rows_draw_inset_separators_only_when_paths_are_shown() {
                             &[],
                             true,
                             show_path,
+                            None,
                         );
                         repository_row(
                             ui,
@@ -501,6 +622,7 @@ fn rows_draw_inset_separators_only_when_paths_are_shown() {
                             &[],
                             false,
                             show_path,
+                            None,
                         );
                     },
                 );
@@ -596,6 +718,7 @@ fn single_click_selects_and_double_click_requests_activation() {
                         &[],
                         false,
                         false,
+                        None,
                     );
                 },
             );
