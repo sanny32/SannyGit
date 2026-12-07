@@ -133,6 +133,10 @@ fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
             "Copy details belongs on the dialog footer"
         );
         assert!(copy.x < ok.x);
+        assert!(
+            ok.x - copy.x < 180.0,
+            "Copy details sits beside OK, like the other output dialogs"
+        );
         let copied = click(&mut app, copy);
         assert!(copied.platform_output.commands.iter().any(|command| {
             matches!(command, egui::OutputCommand::CopyText(text) if text == details)

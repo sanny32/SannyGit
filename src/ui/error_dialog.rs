@@ -142,14 +142,9 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         dismiss = true;
                     }
                     if let Some(text) = copy_text.take() {
-                        ui.with_layout(
-                            eframe::egui::Layout::left_to_right(eframe::egui::Align::Center),
-                            |ui| {
-                                if ui.add(dialog_style::button("Copy details")).clicked() {
-                                    ui.ctx().copy_text(text);
-                                }
-                            },
-                        );
+                        if ui.add(dialog_style::button("Copy details")).clicked() {
+                            ui.ctx().copy_text(text);
+                        }
                     }
                 });
             });
