@@ -55,6 +55,7 @@ impl SannyGitApp {
         if !same_repository {
             self.remember_commit_draft();
             self.workspace.working_tree.refs_token = None;
+            self.workspace.history.auxiliary_branch = None;
         }
         self.repository_list.selected_repository = index;
         if !same_repository {

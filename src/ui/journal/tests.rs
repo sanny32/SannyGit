@@ -5,3 +5,4 @@ use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rec
 mod journal_files;
 mod journal_menu;
 mod journal_scroll;
+mod journal_view;

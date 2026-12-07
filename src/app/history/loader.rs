@@ -60,7 +60,10 @@ impl SannyGitApp {
                 .as_ref()
                 .is_some_and(|cursor| {
                     cursor.has_more()
-                        && cursor.all_branches() == self.workspace.history.history_all_branches
+                        && cursor.accepts_walk(
+                            self.workspace.history.history_all_branches,
+                            &self.journal_walk(),
+                        )
                         && cursor.loaded() == self.workspace.history.commits.len()
                 })
     }
@@ -138,6 +141,7 @@ impl SannyGitApp {
         };
         let path = repository.path.clone();
         let all = self.workspace.history.history_all_branches;
+        let walk = self.journal_walk();
         let tag = self.workspace.history.tag.clone();
         let generation = self.workspace.history.history_session.generation;
         let append = self.workspace.history.history_session.append;
@@ -189,8 +193,10 @@ impl SannyGitApp {
                     } else {
                         backend::reload_tag(git, &root, tag, requested, &keep, &cancel)
                     }
+                } else if all {
+                    backend::reload(git, &root, true, requested, &keep, &cancel)
                 } else {
-                    backend::reload(git, &root, all, requested, &keep, &cancel)
+                    backend::reload_walk(git, &root, &walk, requested, &keep, &cancel)
                 };
                 WorkerResult::History {
                     path,
@@ -273,6 +279,16 @@ impl SannyGitApp {
             .cursor
             .as_ref()
             .is_some_and(|cursor| cursor.all_branches() && cursor.listed_refs() == refs)
+    }
+
+    pub(crate) fn journal_walk(&self) -> backend::JournalWalk {
+        let preferences = &self.settings.preferences;
+        backend::JournalWalk {
+            incoming: preferences.journal_show_incoming,
+            rewritten: preferences.journal_show_rewritten,
+            common: preferences.journal_show_common,
+            auxiliary: self.workspace.history.auxiliary_branch.clone(),
+        }
     }
 
     pub(crate) fn remember_history_scroll(&mut self, hash: String, offset: f32) {

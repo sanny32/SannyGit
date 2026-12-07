@@ -6,8 +6,9 @@ use super::{
 use crate::{
     app::conflict::{Dialog, Layout},
     theme::Palette,
+    ui::controls::menu_rows,
 };
-use eframe::egui::{self, Button, Id, Key, ScrollArea, Ui};
+use eframe::egui::{self, Id, Key, ScrollArea, Ui};
 #[derive(Clone, Copy)]
 pub(super) struct ToolbarStyle {
     pub(super) palette: Palette,
@@ -208,16 +209,18 @@ pub(super) fn working_tree_menu(ui: &Ui, dialog: &mut Dialog, header: egui::Rect
         egui::Sense::click(),
     );
     response.context_menu(|ui| {
+        menu_rows::metrics(ui);
         if let Some(draft) = &dialog.draft {
             let clean = dialog
                 .comparison
                 .as_ref()
                 .is_some_and(|comparison| *draft == comparison.result);
-            if ui
-                .add_enabled(clean, Button::new(crate::i18n::tr_msg("Return to Merge")))
-                .on_disabled_hover_text(crate::i18n::tr_msg(
-                    "Save the result or undo manual edits to return to block selection.",
-                ))
+            let label = crate::i18n::tr_msg("Return to Merge");
+            let help = crate::i18n::tr_msg(
+                "Save the result or undo manual edits to return to block selection.",
+            );
+            if menu_rows::row(ui, &label, clean, false, None)
+                .on_disabled_hover_text(&help)
                 .clicked()
             {
                 dialog.draft = None;
@@ -225,9 +228,14 @@ pub(super) fn working_tree_menu(ui: &Ui, dialog: &mut Dialog, header: egui::Rect
                 dialog.draft_undo.clear();
                 ui.close();
             }
-        } else if ui
-            .button(crate::i18n::tr_msg("Edit Working Tree"))
-            .clicked()
+        } else if menu_rows::row(
+            ui,
+            &crate::i18n::tr_msg("Edit Working Tree"),
+            true,
+            false,
+            None,
+        )
+        .clicked()
         {
             dialog.begin_draft(0);
             ui.close();

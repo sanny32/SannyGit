@@ -4,6 +4,7 @@ use crate::{
     conflict::Action,
     ui::controls::{
         icons::{self, Icon},
+        menu_rows,
         tooltips::TooltipResponse,
     },
 };
@@ -11,25 +12,48 @@ use eframe::egui::{Align, Button, Label, Layout, RichText, TextWrapMode, Ui, Vec
 pub(super) fn display_menu(ui: &mut Ui, app: &mut SannyGitApp) {
     icons::menu(ui, Icon::List, "Display", |ui| {
         ui.set_min_width(180.0);
-        ui.spacing_mut().item_spacing.y = 4.0;
-        ui.spacing_mut().interact_size.y = 22.0;
-
-        ignore_whitespace(ui, app);
-        ui.checkbox(
-            &mut app.settings.preferences.diff_show_line_endings,
-            crate::i18n::tr_msg("Show line endings"),
+        menu_rows::metrics(ui);
+        let ignore = app.settings.preferences.diff_ignore_whitespace;
+        let ignore_label = crate::i18n::tr_msg("Ignore whitespace");
+        let ignore_help = crate::i18n::tr_msg(
+            "Hide changes that only add or remove whitespace. Line edits stay disabled while this is on.",
         );
-        ui.separator();
-
-        let prefs = &mut app.settings.preferences;
-        ui.checkbox(&mut prefs.diff_compact, crate::i18n::tr_msg("Compact"));
-        for (side_by_side, label) in [(false, "Unified"), (true, "Side by Side")] {
-            let mut checked = prefs.diff_side_by_side == side_by_side;
-            if ui
-                .checkbox(&mut checked, crate::i18n::tr_msg(label))
-                .clicked()
+        if menu_rows::row(ui, &ignore_label, true, ignore, None)
+            .help_text(&ignore_help)
+            .clicked()
+        {
+            app.settings.preferences.diff_ignore_whitespace = !ignore;
+            app.reload_selected_diff();
+        }
+        let endings = app.settings.preferences.diff_show_line_endings;
+        if menu_rows::row(
+            ui,
+            &crate::i18n::tr_msg("Show line endings"),
+            true,
+            endings,
+            None,
+        )
+        .clicked()
+        {
+            app.settings.preferences.diff_show_line_endings = !endings;
+        }
+        menu_rows::separator(ui);
+        let compact = app.settings.preferences.diff_compact;
+        if menu_rows::row(ui, &crate::i18n::tr_msg("Compact"), true, compact, None).clicked() {
+            app.settings.preferences.diff_compact = !compact;
+        }
+        let side_by_side = app.settings.preferences.diff_side_by_side;
+        for (value, label) in [(false, "Unified"), (true, "Side by Side")] {
+            if menu_rows::row(
+                ui,
+                &crate::i18n::tr_msg(label),
+                true,
+                side_by_side == value,
+                None,
+            )
+            .clicked()
             {
-                prefs.diff_side_by_side = side_by_side;
+                app.settings.preferences.diff_side_by_side = value;
             }
         }
     });
@@ -94,8 +118,19 @@ pub(super) fn conflict_bar(ui: &mut Ui, app: &mut SannyGitApp, index: usize) {
                     .clicked();
                 if compact {
                     ui.menu_button(crate::i18n::tr_msg("Resolve"), |ui| {
+                        menu_rows::metrics(ui);
                         for action in secondary {
-                            if conflict_button(ui, action) {
+                            let enabled = app.can_open_conflict(index, action);
+                            let label = crate::i18n::tr_msg(action.label());
+                            let help = crate::i18n::tr_msg(action.description());
+                            let blocked = crate::i18n::tr_msg(
+                                "Select a single file and wait for the working tree to be current",
+                            );
+                            if menu_rows::row(ui, &label, enabled, false, None)
+                                .help_text(&help)
+                                .disabled_help_text(&blocked)
+                                .clicked()
+                            {
                                 requested = Some(action);
                                 ui.close();
                             }

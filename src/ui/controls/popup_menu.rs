@@ -1,12 +1,13 @@
 use super::{
     icons::{self, Icon},
+    menu_rows,
     tooltips::TooltipResponse,
 };
 use crate::theme::Palette;
 #[cfg(any(not(target_os = "macos"), test))]
 use eframe::egui::{
-    containers::menu::{self, MenuButton, MenuConfig, SubMenuButton},
-    CornerRadius, Popup, Separator, Stroke, Style, TextWrapMode, UiKind, UiStackInfo,
+    containers::menu::{self, MenuButton, MenuConfig},
+    CornerRadius, Popup, Stroke, Style, TextWrapMode, UiKind, UiStackInfo,
 };
 use eframe::egui::{Atom, Button, Response, Ui, Vec2};
 
@@ -22,6 +23,7 @@ pub(crate) enum Entry<T> {
     Item {
         label: String,
         enabled: bool,
+        checked: bool,
         action: T,
         help: String,
         shortcut: Option<eframe::egui::KeyboardShortcut>,
@@ -38,10 +40,17 @@ impl<T> Entry<T> {
         Self::Item {
             label: crate::i18n::tr_msg(&label.into()),
             enabled,
+            checked: false,
             action,
             help: String::new(),
             shortcut: None,
         }
+    }
+    pub(crate) fn checked(mut self, checked: bool) -> Self {
+        if let Self::Item { checked: value, .. } = &mut self {
+            *value = checked;
+        }
+        self
     }
     pub(crate) fn help(mut self, text: impl Into<String>) -> Self {
         if let Self::Item { help, .. } = &mut self {
@@ -125,23 +134,19 @@ pub(crate) fn context<T: Clone>(
 
 #[cfg(any(not(target_os = "macos"), test))]
 fn show_entries<T: Clone>(ui: &mut Ui, entries: &[Entry<T>]) -> Option<T> {
+    menu_rows::metrics(ui);
     let mut selected = None;
     for entry in entries {
         match entry {
             Entry::Item {
                 label,
                 enabled,
+                checked,
                 action,
                 help,
                 shortcut,
             } => {
-                let mut button = Button::new(label);
-                if let Some(shortcut) = shortcut {
-                    button = button
-                        .shortcut_text(crate::shortcuts::format_shortcut_text(ui.ctx(), *shortcut));
-                }
-                if ui
-                    .add_enabled(*enabled, button)
+                if menu_rows::row(ui, label, *enabled, *checked, shortcut.as_ref())
                     .on_disabled_hover_text(help)
                     .clicked()
                 {
@@ -149,34 +154,15 @@ fn show_entries<T: Clone>(ui: &mut Ui, entries: &[Entry<T>]) -> Option<T> {
                     ui.close();
                 }
             }
-            Entry::Submenu { label, entries } => submenu(ui, label, |ui| {
+            Entry::Submenu { label, entries } => menu_rows::submenu(ui, label, |ui| {
                 if let Some(action) = show_entries(ui, entries) {
                     selected = Some(action);
                 }
             }),
-            Entry::Separator => separator(ui),
+            Entry::Separator => menu_rows::separator(ui),
         }
     }
     selected
-}
-
-#[cfg(any(not(target_os = "macos"), test))]
-pub(crate) fn submenu(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
-    let arrow_size = Vec2::splat(12.0);
-    let arrow = Atom::paint(arrow_size, move |ui, args| {
-        // Keep the shared text inset while bringing the arrow toward the right edge.
-        let offset = ui.spacing().button_padding.x - 6.0;
-        let rect = args.rect.translate(Vec2::new(offset, 0.0));
-        icons::image(Icon::Chevron, args.fallback_text_color, arrow_size.x)
-            .rotate(-std::f32::consts::FRAC_PI_2, Vec2::splat(0.5))
-            .paint_at(ui, rect);
-    });
-    SubMenuButton::from_button(Button::new(label).right_text(arrow)).ui(ui, content);
-}
-
-#[cfg(any(not(target_os = "macos"), test))]
-pub(crate) fn separator(ui: &mut Ui) {
-    ui.add(Separator::default().spacing(10.0));
 }
 
 #[cfg(any(not(target_os = "macos"), test))]
@@ -185,8 +171,8 @@ fn apply_style(style: &mut Style, palette: Palette) {
     style.override_font_id = Some(eframe::egui::TextStyle::Body.resolve(style));
     style.wrap_mode = Some(TextWrapMode::Extend);
     style.spacing.item_spacing = Vec2::ZERO;
-    style.spacing.button_padding = Vec2::new(28.0, 2.0);
-    style.spacing.interact_size.y = 24.0;
+    style.spacing.button_padding = Vec2::new(menu_rows::TEXT_INSET, 2.0);
+    style.spacing.interact_size.y = menu_rows::ROW_HEIGHT;
     style.visuals.window_fill = palette.menu_background;
     style.visuals.window_stroke = Stroke::new(1.0, palette.border);
     style.visuals.menu_corner_radius = CornerRadius::same(4);
@@ -391,6 +377,37 @@ mod tests {
                 });
             assert!(selected.is_none());
         });
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn checked_plain_and_submenu_rows_share_one_text_origin() {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        let entries = [
+            Entry::item("Plain", true, 1),
+            Entry::item("Checked", true, 2).checked(true),
+            Entry::submenu("More", vec![Entry::item("Inner", true, 3)]),
+        ];
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            ui.set_min_width(240.0);
+            let _ = show_entries(ui, &entries);
+        });
+        let x_of = |label: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Text(text) if text.galley.job.text == label => {
+                        Some(text.pos.x)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {label}"))
+        };
+        let plain = x_of("Plain");
+        assert!((x_of("Checked") - plain).abs() <= 1.0);
+        assert!((x_of("More") - plain).abs() <= 1.0);
         output.textures_delta.clear();
     }
 }

@@ -350,54 +350,24 @@ fn changes_view_button(ui: &mut Ui, app: &SannyGitApp) -> Option<ViewAction> {
 fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
     use crate::preferences::ChangesScope;
     use popup_menu::Entry as E;
-    let mark = |on| if on { "✓ " } else { "" };
     let scope = app.settings.preferences.changes_scope;
     let mut entries = vec![
-        E::item(
-            crate::i18n::tr_args(
-                "%{mark}Group by Directory",
-                &[(
-                    "mark",
-                    mark(app.settings.preferences.changes_group_directories),
-                )],
-            ),
-            true,
-            ViewAction::Group,
-        ),
+        E::item("Group by Directory", true, ViewAction::Group)
+            .checked(app.settings.preferences.changes_group_directories),
         E::Separator,
+        E::item("Show All", true, ViewAction::Scope(ChangesScope::All))
+            .checked(scope == ChangesScope::All),
+        E::item("Only Staged", true, ViewAction::Scope(ChangesScope::Staged))
+            .checked(scope == ChangesScope::Staged),
         E::item(
-            crate::i18n::tr_args(
-                "%{mark}Show All",
-                &[("mark", mark(scope == ChangesScope::All))],
-            ),
-            true,
-            ViewAction::Scope(ChangesScope::All),
-        ),
-        E::item(
-            crate::i18n::tr_args(
-                "%{mark}Only Staged",
-                &[("mark", mark(scope == ChangesScope::Staged))],
-            ),
-            true,
-            ViewAction::Scope(ChangesScope::Staged),
-        ),
-        E::item(
-            crate::i18n::tr_args(
-                "%{mark}Only Unstaged",
-                &[("mark", mark(scope == ChangesScope::Unstaged))],
-            ),
+            "Only Unstaged",
             true,
             ViewAction::Scope(ChangesScope::Unstaged),
-        ),
+        )
+        .checked(scope == ChangesScope::Unstaged),
         E::Separator,
-        E::item(
-            crate::i18n::tr_args(
-                "%{mark}Show Ignored Files",
-                &[("mark", mark(app.settings.preferences.show_ignored_files))],
-            ),
-            true,
-            ViewAction::Ignored,
-        ),
+        E::item("Show Ignored Files", true, ViewAction::Ignored)
+            .checked(app.settings.preferences.show_ignored_files),
     ];
     let prefs = &app.settings.preferences;
     for (key, checked, action) in [
@@ -417,11 +387,14 @@ fn view_menu(app: &SannyGitApp) -> Vec<popup_menu::Entry<ViewAction>> {
             MenuAction::ShowSkipWorktreeFiles,
         ),
     ] {
-        entries.push(E::item(
-            format!("{}{}", mark(checked), crate::i18n::tr_key(key)),
-            app.menu_action_enabled(action),
-            ViewAction::IndexFiles(action),
-        ));
+        entries.push(
+            E::item(
+                crate::i18n::tr_key(key),
+                app.menu_action_enabled(action),
+                ViewAction::IndexFiles(action),
+            )
+            .checked(checked),
+        );
     }
     entries
 }

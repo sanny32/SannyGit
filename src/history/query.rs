@@ -1,6 +1,6 @@
 use super::{
     parse::{parse, prepare},
-    Basis, Cursor, Page, Scope, HISTORY_LIMIT, PAGE_SIZE, REF_LIMIT,
+    Basis, Cursor, JournalWalk, Page, Scope, HISTORY_LIMIT, PAGE_SIZE, REF_LIMIT,
 };
 use crate::git::{self, is_object_id as valid_hash, GitContext};
 use crate::models::Commit;
@@ -131,6 +131,129 @@ fn verify(
     Ok(())
 }
 
+const REWRITTEN_LIMIT: &str = "--max-count=30";
+
+fn fatal_git(error: &str) -> bool {
+    error.contains("Operation cancelled")
+        || error.contains("Cannot start Git")
+        || error.contains("Git operation timed out")
+}
+
+fn optional_commit(
+    git: &GitContext,
+    root: &Path,
+    revision: &str,
+    cancel: &AtomicBool,
+) -> Result<Option<String>, String> {
+    check_cancel(cancel)?;
+    match run(
+        git,
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            revision,
+        ],
+        cancel,
+    ) {
+        Ok(bytes) => {
+            let text = git::text(bytes)?.trim().to_owned();
+            Ok(valid_hash(&text).then_some(text))
+        }
+        Err(error) if fatal_git(&error) => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+
+fn revision_name(name: &str) -> Option<String> {
+    let suffix = name
+        .strip_prefix("refs/heads/")
+        .or_else(|| name.strip_prefix("refs/remotes/"))?;
+    if suffix.is_empty()
+        || suffix.ends_with('/')
+        || suffix.contains([' ', '\n', '\t', '\\', '^', '~', ':', '?', '*', '['])
+        || suffix.contains("..")
+        || suffix.contains("@{")
+    {
+        return None;
+    }
+    Some(format!("{name}^{{commit}}"))
+}
+
+fn reflog_tips(git: &GitContext, root: &Path, cancel: &AtomicBool) -> Result<Vec<String>, String> {
+    check_cancel(cancel)?;
+    match run(
+        git,
+        root,
+        &["rev-list", "-g", REWRITTEN_LIMIT, "HEAD"],
+        cancel,
+    ) {
+        Ok(bytes) => commit_ids(&git::text(bytes)?),
+        Err(error) if fatal_git(&error) => Err(error),
+        Err(_) => Ok(Vec::new()),
+    }
+}
+
+fn commit_ids(text: &str) -> Result<Vec<String>, String> {
+    let mut ids = Vec::new();
+    for id in text.lines() {
+        let id = id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        if !valid_hash(id) {
+            return Err("Invalid history commit".into());
+        }
+        ids.push(id.to_owned());
+    }
+    Ok(ids)
+}
+
+fn extra_tips(
+    git: &GitContext,
+    root: &Path,
+    head: &str,
+    walk: &JournalWalk,
+    cancel: &AtomicBool,
+) -> Result<Vec<String>, String> {
+    let mut tips = Vec::new();
+    if walk.incoming {
+        if let Some(hash) = optional_commit(git, root, "@{upstream}", cancel)? {
+            tips.push(hash);
+        }
+    }
+    if walk.rewritten {
+        tips.extend(reflog_tips(git, root, cancel)?);
+    }
+    if let Some(name) = walk.auxiliary.as_deref().and_then(revision_name) {
+        if let Some(hash) = optional_commit(git, root, &name, cancel)? {
+            tips.push(hash);
+        }
+    }
+    tips.retain(|hash| hash != head);
+    tips.sort();
+    tips.dedup();
+    Ok(tips)
+}
+
+fn merge_bases(
+    git: &GitContext,
+    root: &Path,
+    head: &str,
+    extras: &[String],
+    cancel: &AtomicBool,
+) -> Result<Vec<String>, String> {
+    let mut args = vec!["merge-base", "--all", head];
+    args.extend(extras.iter().map(String::as_str));
+    match run(git, root, &args, cancel) {
+        Ok(bytes) => commit_ids(&git::text(bytes)?),
+        Err(error) if fatal_git(&error) => Err(error),
+        Err(_) => Ok(Vec::new()),
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "pass the worker Git context explicitly"
@@ -148,10 +271,11 @@ pub(super) fn first_with_limits(
     if page_size == 0 || page_size > PAGE_SIZE || limit == 0 || limit > HISTORY_LIMIT {
         return Err("Invalid history page limits".into());
     }
-    let (all, tag, file) = match scope {
-        Scope::Branches(all) => (all, None, None),
-        Scope::Tag(tag) => (false, Some(tag), None),
-        Scope::File(file) => (false, None, Some(file)),
+    let (all, tag, file, walk) = match scope {
+        Scope::Branches(all) => (all, None, None, None),
+        Scope::Tag(tag) => (false, Some(tag), None, None),
+        Scope::File(file) => (false, None, Some(file), None),
+        Scope::Walk(walk) => (false, None, None, Some(walk)),
     };
     let initial = basis(git, root, all, tag, cancel)?;
     let tag_commit = tag
@@ -177,6 +301,18 @@ pub(super) fn first_with_limits(
         })
         .transpose()?;
     let count = format!("--max-count={}", limit + 1);
+    let extras = match walk {
+        Some(walk) => extra_tips(git, root, &initial.head, walk, cancel)?,
+        None => Vec::new(),
+    };
+    let excluded = if walk.is_some_and(|walk| !walk.common)
+        && !extras.is_empty()
+        && !initial.head.is_empty()
+    {
+        merge_bases(git, root, &initial.head, &extras, cancel)?
+    } else {
+        Vec::new()
+    };
     let output = if let Some(file) = file {
         if initial.head.is_empty() {
             String::new()
@@ -202,16 +338,21 @@ pub(super) fn first_with_limits(
             )?)?
         }
     } else {
-        let mut args = vec!["rev-list", "--topo-order", &count];
+        let mut args = vec!["rev-list", "--topo-order", count.as_str()];
         if all {
             args.push("--all");
         }
         if !initial.head.is_empty() {
             args.push(&initial.head);
         }
+        args.extend(extras.iter().map(String::as_str));
         args.extend(tag_commit.as_deref());
+        if !excluded.is_empty() {
+            args.push("--not");
+            args.extend(excluded.iter().map(String::as_str));
+        }
         args.push("--");
-        if initial.head.is_empty() && !all && tag_commit.is_none() {
+        if initial.head.is_empty() && !all && tag_commit.is_none() && extras.is_empty() {
             String::new()
         } else {
             git::text(run(git, root, &args, cancel)?)?
@@ -253,6 +394,8 @@ pub(super) fn first_with_limits(
         next: 0,
         capped,
         page_size,
+        walk: walk.cloned().unwrap_or_default(),
+        walk_applied: walk.is_some(),
     };
     read_to(git, root, cursor, Vec::new(), end, cancel)
 }

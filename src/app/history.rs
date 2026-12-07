@@ -18,6 +18,8 @@ pub struct View {
     pub history_loading: bool,
     pub history_error: Option<String>,
     pub history_all_branches: bool,
+    /// Full ref added beside the current branch, such as `refs/heads/topic`.
+    pub auxiliary_branch: Option<String>,
     pub journal_filter: String,
     pub selected_commit: Option<String>,
     pub commit_details_open: bool,

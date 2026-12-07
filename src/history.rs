@@ -26,6 +26,29 @@ struct Basis {
     grafts: Vec<u8>,
 }
 
+/// Extra tips for the current-branch log.
+/// `Default` is the plain HEAD walk used by callers that do not offer the journal menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JournalWalk {
+    pub incoming: bool,
+    pub rewritten: bool,
+    /// When another tip is included, also keep commits reachable from every tip.
+    pub common: bool,
+    /// Full ref name, such as `refs/heads/topic`.
+    pub auxiliary: Option<String>,
+}
+
+impl Default for JournalWalk {
+    fn default() -> Self {
+        Self {
+            incoming: false,
+            rewritten: false,
+            common: true,
+            auxiliary: None,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Cursor {
     basis: Basis,
@@ -36,6 +59,9 @@ pub struct Cursor {
     next: usize,
     capped: bool,
     page_size: usize,
+    walk: JournalWalk,
+    /// Set when this snapshot was built from [`JournalWalk`], not from a plain HEAD or `--all` walk.
+    walk_applied: bool,
 }
 
 impl Cursor {
@@ -61,6 +87,11 @@ impl Cursor {
     pub(crate) fn listed_refs(&self) -> &[u8] {
         &self.basis.refs
     }
+
+    /// More pages are valid when the branch scope matches and a walk-specific snapshot still matches that walk.
+    pub fn accepts_walk(&self, all_branches: bool, walk: &JournalWalk) -> bool {
+        self.all_branches == all_branches && (!self.walk_applied || &self.walk == walk)
+    }
 }
 
 pub struct Page {
@@ -80,6 +111,26 @@ pub fn reload(
         git,
         root,
         Scope::Branches(all),
+        requested,
+        keep,
+        PAGE_SIZE,
+        HISTORY_LIMIT,
+        cancel,
+    )
+}
+
+pub fn reload_walk(
+    git: &GitContext,
+    root: &Path,
+    walk: &JournalWalk,
+    requested: usize,
+    keep: &[String],
+    cancel: &AtomicBool,
+) -> Result<Page, String> {
+    run_first_with_limits(
+        git,
+        root,
+        Scope::Walk(walk),
         requested,
         keep,
         PAGE_SIZE,
@@ -156,6 +207,7 @@ enum Scope<'a> {
     Branches(bool),
     Tag(&'a str),
     File(&'a str),
+    Walk(&'a JournalWalk),
 }
 
 pub fn more(

@@ -685,3 +685,111 @@ fn commit_file_parser_rejects_invalid_records_and_bounds_file_counts() {
     assert!(parse_files(&b"M\0file\0".repeat(5_000)).is_ok());
     assert!(parse_files(&b"M\0file\0".repeat(5_001)).is_err());
 }
+
+#[test]
+fn journal_walk_adds_upstream_auxiliary_and_rewritten_commits() {
+    let repo = linear_repo(3);
+    repo.git(&["config", "core.logAllRefUpdates", "true"]);
+    repo.git(&["checkout", "-B", "main"]);
+    let root = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["checkout", "-b", "topic"]);
+    repo.git(&["commit", "--allow-empty", "-m", "Incoming only"]);
+    let incoming = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["checkout", "main"]);
+    repo.git(&["branch", "--set-upstream-to=topic"]);
+    let load = |walk: &JournalWalk| {
+        reload_walk(
+            &SYSTEM_GIT,
+            &repo.0,
+            walk,
+            HISTORY_LIMIT,
+            &[],
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+    };
+    let plain = reload(
+        &SYSTEM_GIT,
+        &repo.0,
+        false,
+        HISTORY_LIMIT,
+        &[],
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert!(plain
+        .history
+        .commits
+        .iter()
+        .all(|commit| commit.hash != incoming));
+    assert!(plain.cursor.accepts_walk(false, &JournalWalk::default()));
+    assert!(!plain.cursor.accepts_walk(true, &JournalWalk::default()));
+
+    let walk = JournalWalk {
+        incoming: true,
+        common: true,
+        ..JournalWalk::default()
+    };
+    let with_incoming = load(&walk);
+    assert!(with_incoming
+        .history
+        .commits
+        .iter()
+        .any(|commit| commit.hash == incoming));
+    assert!(with_incoming
+        .history
+        .commits
+        .iter()
+        .any(|commit| commit.hash == root));
+    assert!(with_incoming.cursor.accepts_walk(false, &walk));
+    assert!(!with_incoming
+        .cursor
+        .accepts_walk(false, &JournalWalk::default()));
+
+    let unique = load(&JournalWalk {
+        incoming: true,
+        common: false,
+        ..JournalWalk::default()
+    });
+    assert_eq!(unique.history.commits.len(), 1);
+    assert_eq!(unique.history.commits[0].hash, incoming);
+
+    repo.git(&["branch", "--unset-upstream"]);
+    let auxiliary = load(&JournalWalk {
+        auxiliary: Some("refs/heads/topic".into()),
+        ..JournalWalk::default()
+    });
+    assert!(auxiliary
+        .history
+        .commits
+        .iter()
+        .any(|commit| commit.hash == incoming));
+    let ignored = load(&JournalWalk {
+        auxiliary: Some("not a ref".into()),
+        ..JournalWalk::default()
+    });
+    assert!(ignored
+        .history
+        .commits
+        .iter()
+        .all(|commit| commit.hash != incoming));
+
+    repo.git(&["commit", "--allow-empty", "-m", "Replace me"]);
+    let old = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["commit", "--amend", "--allow-empty", "-m", "Replaced"]);
+    let rewritten = load(&JournalWalk {
+        rewritten: true,
+        ..JournalWalk::default()
+    });
+    assert!(rewritten
+        .history
+        .commits
+        .iter()
+        .any(|commit| commit.hash == old));
+    let hidden = load(&JournalWalk::default());
+    assert!(hidden
+        .history
+        .commits
+        .iter()
+        .all(|commit| commit.hash != old));
+}

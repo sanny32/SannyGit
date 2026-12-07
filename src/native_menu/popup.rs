@@ -93,6 +93,7 @@ fn popup_items<T: Clone>(
             Entry::Item {
                 label,
                 enabled,
+                checked,
                 action,
                 help,
                 shortcut,
@@ -134,6 +135,9 @@ fn popup_items<T: Clone>(
                 item.setTag(actions.len() as isize);
                 actions.push(action.clone());
                 item.setEnabled(*enabled);
+                if *checked {
+                    item.setState(1);
+                }
                 if !help.is_empty() {
                     item.setToolTip(Some(&NSString::from_str(help)));
                 }

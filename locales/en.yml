@@ -308,6 +308,27 @@ Index changes: Index changes
 Working tree changes: Working tree changes
 Compact: Compact
 Show line endings: Show line endings
+View options: View options
+Show Auxiliary Branch: Show Auxiliary Branch
+None: 'None'
+No other branches: No other branches
+Show More Commits (Temporarily): Show More Commits (Temporarily)
+Show Incoming Commits: Show Incoming Commits
+Show Rewritten Behind Commits: Show Rewritten Behind Commits
+Show Common Commits: Show Common Commits
+Show Branch Labels: Show Branch Labels
+Columns: Columns
+Author: Author
+Date: Date
+Hash: Hash
+Message: Message
+Author Avatar: Author Avatar
+These filters apply to the current branch.: These filters apply to the current branch.
+Include commits from the upstream that are not on this branch.: Include commits from the upstream that are not on this branch.
+Include recent commits replaced by rebase or amend.: Include recent commits replaced by rebase or amend.
+Also show commits shared with the other branches. The current branch alone stays complete.: Also show commits shared with the other branches. The current branch alone stays complete.
+Draw branch and tag names before the commit message.: Draw branch and tag names before the commit message.
+Show a colored initial in the Author column.: Show a colored initial in the Author column.
 No EOL: No EOL
 LF: LF
 CRLF: CRLF

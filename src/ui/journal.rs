@@ -1,16 +1,15 @@
+mod columns;
 mod commit_files;
 mod details;
 mod menu;
+mod view_menu;
 
 #[cfg(test)]
 use self::{
     commit_files::{files, metadata},
     details::{history_contents, history_position},
 };
-use self::{
-    details::{details, graph},
-    menu::commit_menu,
-};
+use self::{details::details, menu::commit_menu};
 #[cfg(test)]
 use super::controls::{icons, popup_menu::Entry};
 use super::controls::{popup_menu, tooltips::TooltipResponse};
@@ -167,12 +166,16 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         };
         // One clipped status in the header keeps controls, rows and scroll IDs
         // stationary during loading, errors and retries, including narrow panels.
-        super::controls::dialog_style::text_line(
-            ui,
-            RichText::new(status).small().color(color),
-            20.0,
-        )
-        .help_text(help);
+        let remaining = ui.available_size();
+        ui.allocate_ui_with_layout(remaining, Layout::right_to_left(Align::Center), |ui| {
+            view_menu::show(ui, app, history_window);
+            super::controls::dialog_style::text_line(
+                ui,
+                RichText::new(status).small().color(color),
+                20.0,
+            )
+            .help_text(help);
+        });
     });
     let restore = if history_window {
         None
@@ -254,18 +257,21 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     author_width = author_width.clamp(50.0, 260.0);
     date_column_width = date_column_width.clamp(96.0, 240.0);
     hash_width = hash_width.clamp(48.0, 200.0);
+    let columns = columns::visible(history_window, &app.settings.preferences);
     let mut table = TableBuilder::new(ui)
         .id_salt("journal.commits")
         .striped(true)
         .sense(Sense::click())
         .cell_layout(Layout::left_to_right(Align::Center))
-        .column(Column::initial(graph_width).clip(true))
-        .column(Column::remainder().at_least(80.0))
-        .column(Column::initial(author_width).clip(true))
-        .column(Column::initial(date_column_width).clip(true))
         .min_scrolled_height(0.0);
-    if !history_window {
-        table = table.column(Column::initial(hash_width).clip(true));
+    for kind in &columns {
+        table = table.column(match kind {
+            columns::Kind::Graph => Column::initial(graph_width).clip(true),
+            columns::Kind::Message => Column::remainder().at_least(80.0).clip(true),
+            columns::Kind::Author => Column::initial(author_width).clip(true),
+            columns::Kind::Date => Column::initial(date_column_width).clip(true),
+            columns::Kind::Hash => Column::initial(hash_width).clip(true),
+        });
     }
     if let Some((row, _)) = offset {
         table = table.scroll_to_row(row, Some(Align::Min));
@@ -277,15 +283,10 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     }
     let mut resize = None;
     let table = table.header(24.0, |mut header| {
-        let columns: &[&str] = if history_window {
-            &["Graph", "Message", "Author", "Date"]
-        } else {
-            &["Graph", "Message", "Author", "Date", "Hash"]
-        };
-        for (index, title) in columns.iter().enumerate() {
+        for (index, kind) in columns.iter().enumerate() {
             header.col(|ui| {
                 ui.add_space(super::controls::TABLE_CELL_PADDING);
-                ui.label(*title);
+                ui.label(crate::i18n::tr_msg(kind.title()));
                 if index + 1 < columns.len() {
                     if let Some(delta) = super::controls::table_header_cell_splitter(
                         ui,
@@ -310,44 +311,10 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         body.rows(20.0, visible.len(), |mut row| {
             let (original, commit) = visible[row.index()];
             row.set_selected(app.workspace.history.selected_commit.as_ref() == Some(&commit.hash));
-            row.col(|ui| {
-                ui.add_space(super::controls::TABLE_CELL_PADDING);
-                graph(ui, app, original, filter.is_empty(), palette);
-            });
-            row.col(|ui| {
-                ui.add_space(super::controls::TABLE_CELL_PADDING);
-                ui.add(Label::new(commit.subject()).show_tooltip_when_elided(false))
-                    .help_text(&commit.message);
-            });
-            row.col(|ui| {
-                ui.add_space(super::controls::TABLE_CELL_PADDING);
-                ui.add(
-                    Label::new(RichText::new(&commit.author).color(palette.muted))
-                        .show_tooltip_when_elided(false),
-                )
-                .help_text(&commit.email);
-            });
-            row.col(|ui| {
-                ui.add_space(super::controls::TABLE_CELL_PADDING);
-                let date = app.settings.preferences.commit_date(&commit.date);
-                ui.add(
-                    Label::new(RichText::new(date).color(palette.muted))
-                        .show_tooltip_when_elided(false),
-                )
-                .help_text(&commit.date);
-            });
-            if !history_window {
+            for kind in &columns {
                 row.col(|ui| {
                     ui.add_space(super::controls::TABLE_CELL_PADDING);
-                    ui.add(
-                        Label::new(
-                            RichText::new(commit.hash.get(..8).unwrap_or(&commit.hash))
-                                .monospace()
-                                .color(palette.muted),
-                        )
-                        .show_tooltip_when_elided(false),
-                    )
-                    .help_text(&commit.hash);
+                    columns::cell(ui, app, *kind, original, filter.is_empty(), palette);
                 });
             }
             let response = row.response();
@@ -380,35 +347,17 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         focus.request_focus();
     }
     if let Some((index, delta)) = resize {
-        match index {
-            0 => {
-                graph_width = (graph_width + delta).clamp(*graph_range.start(), *graph_range.end())
-            }
-            1 => author_width = (author_width - delta).clamp(50.0, 260.0),
-            2 => {
-                let delta = pair_drag_delta(
-                    author_width,
-                    date_column_width,
-                    50.0..=260.0,
-                    96.0..=240.0,
-                    delta,
-                );
-                author_width += delta;
-                date_column_width -= delta;
-            }
-            3 => {
-                let delta = pair_drag_delta(
-                    date_column_width,
-                    hash_width,
-                    96.0..=240.0,
-                    48.0..=200.0,
-                    delta,
-                );
-                date_column_width += delta;
-                hash_width -= delta;
-            }
-            _ => {}
-        }
+        let mut widths = columns::Widths {
+            graph: graph_width,
+            author: author_width,
+            date: date_column_width,
+            hash: hash_width,
+        };
+        columns::apply_resize(index, delta, &columns, &mut widths, graph_range);
+        graph_width = widths.graph;
+        author_width = widths.author;
+        date_column_width = widths.date;
+        hash_width = widths.hash;
         ui.data_mut(|data| {
             data.insert_persisted(
                 widths_id,
@@ -449,24 +398,6 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             });
             focus_history(ui.ctx());
         }
-    }
-}
-
-fn pair_drag_delta(
-    left: f32,
-    right: f32,
-    left_range: std::ops::RangeInclusive<f32>,
-    right_range: std::ops::RangeInclusive<f32>,
-    delta: f32,
-) -> f32 {
-    // Dragging a divider moves the boundary: the left column grows by the
-    // returned delta and the right column shrinks by the same amount.
-    let min = (*left_range.start() - left).max(right - *right_range.end());
-    let max = (*left_range.end() - left).min(right - *right_range.start());
-    if min > max {
-        0.0
-    } else {
-        delta.clamp(min, max)
     }
 }
 
