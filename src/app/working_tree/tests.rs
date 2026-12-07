@@ -1,3 +1,5 @@
+mod external_index;
+
 use super::*;
 use crate::test_support::SYSTEM_GIT;
 use crate::{

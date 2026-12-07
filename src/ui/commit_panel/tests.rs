@@ -180,3 +180,44 @@ fn commit_modes_and_generation_preserve_layout_and_draft_in_both_themes() {
         }
     }
 }
+
+#[test]
+fn commit_panel_counts_staged_files_without_listing_paths() {
+    use crate::models::{ChangeFile, ChangeKind};
+    use eframe::egui::{Context, RawInput, Shape};
+
+    let context = Context::default();
+    crate::theme::install_fonts(&context);
+    ThemeChoice::Light.apply(&context);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.workspace.changes.push(ChangeFile {
+        path: "src/main.rs".into(),
+        original_path: None,
+        kind: ChangeKind::Modified,
+        conflict_status: None,
+        staged: true,
+        unstaged: false,
+        diff: String::new(),
+    });
+    app.workspace.commit.contents = crate::git::CommitContents::Staged;
+    app.workspace.commit.message = "Draft".into();
+    let mut output = context.run_ui(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(420.0, 280.0))),
+            ..Default::default()
+        },
+        |ui| {
+            ui.set_width(420.0);
+            ui.set_height(280.0);
+            show(ui, &mut app);
+        },
+    );
+    output.textures_delta.clear();
+    let shows = |text: &str| {
+        output.shapes.iter().any(
+            |shape| matches!(&shape.shape, Shape::Text(painted) if painted.galley.job.text == text),
+        )
+    };
+    assert!(shows("1 staged"));
+    assert!(!shows("src/main.rs"));
+}

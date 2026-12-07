@@ -104,6 +104,7 @@ impl SannyGitApp {
             self.refresh_index_editor();
         }
         self.set_view_current(true);
+        let had_staged = self.workspace.changes.iter().any(|change| change.staged);
         let selected = self
             .workspace
             .changes
@@ -135,6 +136,7 @@ impl SannyGitApp {
                 .iter()
                 .position(|change| &change.path == path)
         });
+        self.adopt_external_staging(had_staged);
         self.update_commit_contents_after_refresh(false);
         // Row indices and file contents may have changed during the read.
         self.tasks.diff_refresh_pending |= self.tasks.diff_worker.take().is_some() && previous_diff;
@@ -158,6 +160,17 @@ impl SannyGitApp {
             self.tasks.diff_refresh_pending = false;
         }
         head_moved
+    }
+
+    /// The first external stage switches to staged contents when that preference
+    /// is on. A later refresh leaves an explicit All choice alone.
+    fn adopt_external_staging(&mut self, had_staged: bool) {
+        if had_staged || !self.settings.preferences.staged_only_after_staging {
+            return;
+        }
+        if self.workspace.changes.iter().any(|change| change.staged) {
+            self.workspace.commit.contents = git::CommitContents::Staged;
+        }
     }
 
     /// Reload the journal when another program moves HEAD or any ref.

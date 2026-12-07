@@ -27,6 +27,7 @@ There are committable changes, a non-empty commit message, and no active commit 
 
 - A new commit appears at HEAD in Journal/History.
 - Default Commit includes all changes; **Staged only** preserves unstaged changes.
+- The **N staged** count follows the index after an external `git add` or `git restore --staged`, including when the window regains focus, without pressing Refresh. The staged paths stay in the Changes list.
 
 ## Additional / negative checks
 

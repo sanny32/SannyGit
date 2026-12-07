@@ -1,5 +1,6 @@
 //! Periodic, read-only working-tree checks, independent of interactive operations.
 mod apply;
+mod external;
 
 use self::apply::attach_ignored;
 use super::SannyGitApp;
@@ -159,6 +160,7 @@ pub(super) struct Monitor {
     /// Last full ref identity. Not cleared when a read is cancelled.
     pub(super) refs_token: Option<Vec<u8>>,
     pub(super) error: Option<String>,
+    index_watch: external::IndexWatch,
 }
 
 impl Default for Monitor {
@@ -169,6 +171,7 @@ impl Default for Monitor {
             refresh_requested: false,
             refs_token: None,
             error: None,
+            index_watch: external::IndexWatch::default(),
         }
     }
 }
@@ -242,8 +245,11 @@ impl SannyGitApp {
             || (!self.view_is_current() && !self.workspace.working_tree.refresh_requested)
             || (self.automatic_status_paused() && !self.workspace.working_tree.refresh_requested)
             || self.workspace.working_tree.receiver.is_some()
-            || Instant::now() < self.workspace.working_tree.next_read
         {
+            return;
+        }
+        self.note_external_repository_changes(context);
+        if Instant::now() < self.workspace.working_tree.next_read {
             return;
         }
         let Some(repository) = self
@@ -417,12 +423,14 @@ impl SannyGitApp {
             Some(Err(())) => {
                 let explicit = self.workspace.working_tree.refresh_requested;
                 self.workspace.working_tree.invalidate();
+                self.remember_index_stamp();
                 self.working_tree_error("Background worker stopped unexpectedly".into(), explicit);
                 return;
             }
         };
         let refresh_requested = self.workspace.working_tree.refresh_requested;
         self.workspace.working_tree.invalidate();
+        self.remember_index_stamp();
         if !self
             .repository_list
             .repositories
