@@ -149,3 +149,31 @@ fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
         assert!(text_position(&reopened, "Copy details").is_none());
     }
 }
+
+#[test]
+fn empty_git_details_omit_the_copy_button() {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.workspace.error =
+        Some("Git rev-parse failed.\n\nGit diagnostic:\nGit produced no output.".into());
+    let mut output = FullOutput::default();
+    for _ in 0..3 {
+        output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                ..Default::default()
+            },
+            |ui| show(ui, &mut app),
+        );
+        output.textures_delta.clear();
+    }
+    let text = |label: &str| {
+        output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(painted) if painted.galley.job.text == label)
+        })
+    };
+    assert!(text("Git produced no output."));
+    assert!(text("OK"));
+    assert!(!text("Copy details"));
+}

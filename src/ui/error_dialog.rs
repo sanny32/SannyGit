@@ -115,7 +115,10 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             true
                         }
                     };
-                    if revealed {
+                    if revealed
+                        && details != "Git produced no output."
+                        && !details.trim().is_empty()
+                    {
                         copy_text = Some(shown);
                     }
                 }

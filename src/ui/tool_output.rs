@@ -150,12 +150,8 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
                         if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
                             dismiss = true;
                         }
-                        if ui
-                            .add_enabled(
-                                !dialog.output.trim().is_empty(),
-                                dialog_style::button("Copy"),
-                            )
-                            .clicked()
+                        if !dialog.output.trim().is_empty()
+                            && ui.add(dialog_style::button("Copy")).clicked()
                         {
                             copy_output = true;
                         }
@@ -335,14 +331,17 @@ mod tests {
         let (empty_rect, empty_shapes) = paint(&mut app);
         let empty_rect = empty_rect.unwrap();
         assert!(visible_text(&empty_shapes, "(no output)"));
+        assert!(!visible_text(&empty_shapes, "Copy"));
 
         app.dialogs.tool_output = Some(ToolOutputDialog::finished(
             "tools.git_version",
             "tools.git_version_desc",
             "git version 2.45.1.windows.1\n".into(),
         ));
-        let short_rect = paint(&mut app).0.unwrap();
+        let (short_rect, short_shapes) = paint(&mut app);
+        let short_rect = short_rect.unwrap();
         assert_eq!(short_rect.height(), empty_rect.height());
+        assert!(visible_text(&short_shapes, "Copy"));
 
         let medium = (0..8)
             .map(|index| format!("core.setting{index}=value"))
