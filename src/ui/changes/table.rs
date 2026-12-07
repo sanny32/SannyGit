@@ -266,19 +266,25 @@ pub(super) fn show(
                     ui.spacing_mut().interact_size.y = row_height;
                     let mut checked = checked;
                     let tooltip = if conflicted {
-                        crate::i18n::tr_msg("Double-click the file to open Conflict Solver")
+                        Some(crate::i18n::tr_msg(
+                            "Double-click the file to open Conflict Solver",
+                        ))
                     } else if !operations_enabled {
-                        crate::i18n::tr_msg("Wait for the current operation or refresh the repository")
+                        Some(crate::i18n::tr_msg(
+                            "Wait for the current operation or refresh the repository",
+                        ))
                     } else if change.staged && app.workspace.merging {
-                        crate::i18n::tr_msg("Use Discard to restore the pre-merge version of this file")
+                        Some(crate::i18n::tr_msg(
+                            "Use Discard to restore the pre-merge version of this file",
+                        ))
                     } else if change.staged && change.unstaged {
-                        crate::i18n::tr_msg("Some changes are staged. Click to unstage; use Stage to include the remaining changes")
-                    } else if checked {
-                        crate::i18n::tr_msg("Unstage this file (preserve working-tree contents)")
+                        Some(crate::i18n::tr_msg(
+                            "Some changes are staged. Click to unstage; use Stage to include the remaining changes",
+                        ))
                     } else {
-                        crate::i18n::tr_msg("Stage all changes in this file")
+                        None
                     };
-                    let response = ui
+                    let mut response = ui
                         .allocate_ui_with_layout(
                             Vec2::new(ui.available_width(), row_height),
                             Layout::centered_and_justified(Direction::LeftToRight),
@@ -289,9 +295,12 @@ pub(super) fn show(
                                 )
                             },
                         )
-                        .inner
-                        .help_text(&tooltip)
-                        .disabled_help_text(&tooltip);
+                        .inner;
+                    if let Some(tooltip) = &tooltip {
+                        response = response
+                            .help_text(tooltip)
+                            .disabled_help_text(tooltip);
+                    }
                     if response.changed() {
                         staging_request = Some((index, toggle_staged));
                     }

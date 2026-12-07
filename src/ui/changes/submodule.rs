@@ -42,27 +42,25 @@ pub(super) fn show(
         ChangesScope::Unstaged => false,
     };
     let allowed = app.submodule_staging_allowed(index, !stage);
-    let hint = if kind == crate::models::ChangeKind::Conflicted {
-        "Resolve this conflict in the submodule first"
-    } else if stage {
-        "Unstage this file (preserve working-tree contents)"
-    } else {
-        "Stage all changes in this file"
-    };
+    let hint = (kind == crate::models::ChangeKind::Conflicted)
+        .then_some("Resolve this conflict in the submodule first");
     let mut toggle = None;
     let mut checkbox_clicked = false;
     row.col(|ui| {
         let size = Vec2::new(ui.available_width(), ui.available_height());
-        let tooltip = crate::i18n::tr_msg(hint);
-        let response = ui
+        let mut response = ui
             .allocate_ui_with_layout(
                 size,
                 Layout::centered_and_justified(Direction::LeftToRight),
                 |ui| ui.add_enabled(allowed, Checkbox::without_text(&mut stage)),
             )
-            .inner
-            .help_text(&tooltip)
-            .disabled_help_text(&tooltip);
+            .inner;
+        if let Some(hint) = hint {
+            let tooltip = crate::i18n::tr_msg(hint);
+            response = response
+                .help_text(&tooltip)
+                .disabled_help_text(&tooltip);
+        }
         if response.changed() {
             toggle = Some(stage);
         }
