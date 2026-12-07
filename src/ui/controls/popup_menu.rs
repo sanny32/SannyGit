@@ -1,6 +1,7 @@
+#[cfg(any(not(target_os = "macos"), test))]
+use super::menu_rows;
 use super::{
     icons::{self, Icon},
-    menu_rows,
     tooltips::TooltipResponse,
 };
 use crate::theme::Palette;
