@@ -40,6 +40,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let details_open = &mut app.workspace.error_dialogs.switch_details_open;
     let mut dismiss = false;
     let mut trust = None;
+    let mut copy_text = None;
     dialog_style::DialogScaffold::new("application.error", 460.0)
         .above_dialogs()
         .header(
@@ -72,54 +73,50 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }
                 if let Some(details) = details {
                     ui.add_space(12.0);
-                    let empty_output;
-                    let details = if details == "Git produced no output." {
-                        empty_output = crate::i18n::tr_msg(details);
-                        empty_output.as_str()
+                    let shown = if details == "Git produced no output." {
+                        crate::i18n::tr_msg(details)
                     } else {
-                        details
+                        details.to_owned()
                     };
                     let title = crate::i18n::tr_msg("Git details");
-                    let show_details = |ui: &mut Ui| {
-                        ui.add_space(4.0);
-                        Frame::new()
-                            .fill(palette.header)
-                            .stroke((1.0, palette.border))
-                            .inner_margin(8)
-                            .show(ui, |ui| {
-                                ScrollArea::vertical()
-                                    .id_salt("application.error.details")
-                                    .min_scrolled_height(200.0)
-                                    .max_height(200.0)
-                                    .auto_shrink([false, true])
-                                    .show(ui, |ui| {
-                                        let text = RichText::new(details).monospace();
-                                        ui.add(Label::new(text).wrap().selectable(true));
-                                    });
-                            });
+                    let revealed = {
+                        let show_details = |ui: &mut Ui| {
+                            ui.add_space(4.0);
+                            Frame::new()
+                                .fill(palette.header)
+                                .stroke((1.0, palette.border))
+                                .inner_margin(8)
+                                .show(ui, |ui| {
+                                    ScrollArea::vertical()
+                                        .id_salt("application.error.details")
+                                        .min_scrolled_height(200.0)
+                                        .max_height(200.0)
+                                        .auto_shrink([false, true])
+                                        .show(ui, |ui| {
+                                            let text = RichText::new(&shown).monospace();
+                                            ui.add(Label::new(text).wrap().selectable(true));
+                                        });
+                                });
+                        };
+                        if switch_details {
+                            let open = *details_open;
+                            let response = super::controls::section_header(title)
+                                .id_salt("application.error.switch_details")
+                                .open(Some(open))
+                                .show(ui, show_details);
+                            if response.header_response.clicked() {
+                                *details_open = !open;
+                                ui.ctx().request_repaint();
+                            }
+                            open
+                        } else {
+                            ui.label(title);
+                            show_details(ui);
+                            true
+                        }
                     };
-                    if switch_details {
-                        let response = super::controls::section_header(title)
-                            .id_salt("application.error.switch_details")
-                            .open(Some(*details_open))
-                            .show(ui, |ui| {
-                                show_details(ui);
-                                ui.add_space(6.0);
-                                if ui.add(dialog_style::button("Copy details")).clicked() {
-                                    ui.ctx().copy_text(details.to_owned());
-                                }
-                            });
-                        if response.header_response.clicked() {
-                            *details_open = !*details_open;
-                            ui.ctx().request_repaint();
-                        }
-                    } else {
-                        ui.label(title);
-                        show_details(ui);
-                        ui.add_space(6.0);
-                        if ui.add(dialog_style::button("Copy details")).clicked() {
-                            ui.ctx().copy_text(details.to_owned());
-                        }
+                    if revealed {
+                        copy_text = Some(shown);
                     }
                 }
             });
@@ -143,6 +140,16 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         }
                     } else if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
                         dismiss = true;
+                    }
+                    if let Some(text) = copy_text.take() {
+                        ui.with_layout(
+                            eframe::egui::Layout::left_to_right(eframe::egui::Align::Center),
+                            |ui| {
+                                if ui.add(dialog_style::button("Copy details")).clicked() {
+                                    ui.ctx().copy_text(text);
+                                }
+                            },
+                        );
                     }
                 });
             });

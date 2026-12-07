@@ -127,6 +127,12 @@ fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
         let expanded = render(&mut app, vec![]);
         assert!(text_position(&expanded, details).is_some());
         let copy = text_position(&expanded, "Copy details").unwrap();
+        let ok = text_position(&expanded, "OK").unwrap();
+        assert!(
+            (copy.y - ok.y).abs() < 8.0,
+            "Copy details belongs on the dialog footer"
+        );
+        assert!(copy.x < ok.x);
         let copied = click(&mut app, copy);
         assert!(copied.platform_output.commands.iter().any(|command| {
             matches!(command, egui::OutputCommand::CopyText(text) if text == details)
