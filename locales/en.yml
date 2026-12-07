@@ -1179,6 +1179,7 @@ tools:
   git_lfs_version_desc: Installed Git LFS version reported by the configured Git executable.
   git_version: Git Version
   git_version_desc: Installed Git version reported by the configured Git executable.
+  no_output: (no output)
   open_file: Open File
   open_in_file_manager: Open in File Manager
   open_in_git_shell: Open in Git-Shell

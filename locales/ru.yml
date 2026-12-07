@@ -1179,6 +1179,7 @@ tools:
   git_lfs_version_desc: Установленная версия Git LFS, возвращаемая настроенным исполняемым файлом Git.
   git_version: Версия Git
   git_version_desc: Установленная версия Git, возвращаемая настроенным исполняемым файлом Git.
+  no_output: (нет вывода)
   open_file: Открыть файл
   open_in_file_manager: Открыть в файловом менеджере
   open_in_git_shell: Открыть в Git-Shell

@@ -42,7 +42,29 @@ pub(super) fn pick_pending_apply_patch(ctx: &egui::Context, app: &mut SannyGitAp
     }
 }
 
-const OUTPUT_HEIGHT: f32 = 220.0;
+/// Output well grows with the text and never drops below this height.
+const OUTPUT_MIN_HEIGHT: f32 = 48.0;
+/// Long command output scrolls instead of growing past this height.
+const OUTPUT_MAX_HEIGHT: f32 = 220.0;
+
+fn displayed_output(output: &str) -> (bool, String) {
+    if output.trim().is_empty() {
+        (true, crate::i18n::tr_key("tools.no_output"))
+    } else {
+        (false, output.trim_end_matches(['\r', '\n']).to_owned())
+    }
+}
+
+fn output_area_height(ui: &egui::Ui, text: &str) -> f32 {
+    let font_id = egui::TextStyle::Monospace.resolve(ui.style());
+    let text_height = ui.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(text.to_owned(), font_id, egui::Color32::PLACEHOLDER)
+            .rect
+            .height()
+    });
+    text_height.clamp(OUTPUT_MIN_HEIGHT, OUTPUT_MAX_HEIGHT)
+}
 
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let _ = render(ctx, app);
@@ -74,12 +96,12 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
                                 dialog.status_key
                             });
                             ui.allocate_ui_with_layout(
-                                egui::vec2(ui.available_width(), OUTPUT_HEIGHT),
+                                egui::vec2(ui.available_width(), OUTPUT_MIN_HEIGHT),
                                 egui::Layout::top_down(egui::Align::Min),
                                 |ui| {
                                     ui.set_min_size(egui::vec2(
                                         ui.available_width(),
-                                        OUTPUT_HEIGHT,
+                                        OUTPUT_MIN_HEIGHT,
                                     ));
                                     ui.horizontal(|ui| {
                                         ui.spinner();
@@ -91,13 +113,18 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
                                 },
                             );
                         } else {
+                            let (placeholder, shown) = displayed_output(&dialog.output);
+                            let height = output_area_height(ui, &shown);
+                            let mut text = RichText::new(shown).monospace();
+                            if placeholder {
+                                text = text.color(palette.muted);
+                            }
                             let output = ScrollArea::both()
                                 .id_salt(("tools.output.scroll", dialog.session_id))
-                                .min_scrolled_height(OUTPUT_HEIGHT)
-                                .max_height(OUTPUT_HEIGHT)
+                                .min_scrolled_height(height)
+                                .max_height(height)
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| {
-                                    let text = RichText::new(&dialog.output).monospace();
                                     ui.add(Label::new(text).selectable(true));
                                 });
                             scroll_id = Some(output.id);
@@ -124,7 +151,10 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
                             dismiss = true;
                         }
                         if ui
-                            .add_enabled(!dialog.output.is_empty(), dialog_style::button("Copy"))
+                            .add_enabled(
+                                !dialog.output.trim().is_empty(),
+                                dialog_style::button("Copy"),
+                            )
                             .clicked()
                         {
                             copy_output = true;
@@ -223,7 +253,7 @@ mod tests {
                 let _ = run_frame(&ctx, &mut app, Vec::new());
             }
             let loading_rect = run_frame(&ctx, &mut app, Vec::new()).0.unwrap();
-            assert!(loading_rect.height() > OUTPUT_HEIGHT);
+            assert!(loading_rect.height() > OUTPUT_MIN_HEIGHT);
 
             let _ = run_frame(&ctx, &mut app, escape_events());
             assert!(cancel.load(Ordering::Relaxed));
@@ -248,6 +278,98 @@ mod tests {
             assert!(app.dialogs.tool_output.is_none());
             assert!(!app.modal_dialog_open());
         }
+    }
+
+    fn shape_contains_text(shape: &egui::Shape, expected: &str) -> bool {
+        match shape {
+            egui::Shape::Text(text) => text.galley.job.text == expected,
+            egui::Shape::Vec(shapes) => shapes
+                .iter()
+                .any(|shape| shape_contains_text(shape, expected)),
+            _ => false,
+        }
+    }
+
+    fn visible_text(shapes: &[egui::epaint::ClippedShape], expected: &str) -> bool {
+        shapes
+            .iter()
+            .any(|shape| shape_contains_text(&shape.shape, expected))
+    }
+
+    #[test]
+    fn tool_output_dialog_sizes_to_content_and_shows_empty_placeholder() {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        ThemeChoice::Light.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+
+        let paint = |app: &mut SannyGitApp| {
+            let mut settled = (None, Vec::new());
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1100.0, 700.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let _ = render(ui.ctx(), app);
+                    },
+                );
+                let shapes = std::mem::take(&mut output.shapes);
+                output.textures_delta.clear();
+                let rect = ctx.memory(|memory| memory.area_rect(egui::Id::unique("tools.output")));
+                settled = (rect, shapes);
+            }
+            settled
+        };
+
+        app.dialogs.tool_output = Some(ToolOutputDialog::finished(
+            "tools.git_version",
+            "tools.git_version_desc",
+            " \n".into(),
+        ));
+        let (empty_rect, empty_shapes) = paint(&mut app);
+        let empty_rect = empty_rect.unwrap();
+        assert!(visible_text(&empty_shapes, "(no output)"));
+
+        app.dialogs.tool_output = Some(ToolOutputDialog::finished(
+            "tools.git_version",
+            "tools.git_version_desc",
+            "git version 2.45.1.windows.1\n".into(),
+        ));
+        let short_rect = paint(&mut app).0.unwrap();
+        assert_eq!(short_rect.height(), empty_rect.height());
+
+        let medium = (0..8)
+            .map(|index| format!("core.setting{index}=value"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        app.dialogs.tool_output = Some(ToolOutputDialog::finished(
+            "tools.git_config",
+            "tools.git_config_desc",
+            medium,
+        ));
+        let medium_rect = paint(&mut app).0.unwrap();
+        assert!(medium_rect.height() > short_rect.height());
+
+        let long_output = (0..60)
+            .map(|index| format!("dangling commit {index:040x}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        app.dialogs.tool_output = Some(ToolOutputDialog::finished(
+            "tools.verify_database",
+            "tools.verify_database_desc",
+            long_output,
+        ));
+        let long_rect = paint(&mut app).0.unwrap();
+        assert!(long_rect.height() > medium_rect.height());
+        assert!(
+            long_rect.height() - short_rect.height() <= OUTPUT_MAX_HEIGHT - OUTPUT_MIN_HEIGHT + 1.0
+        );
     }
 
     #[test]
