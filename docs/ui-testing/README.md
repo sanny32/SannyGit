@@ -63,7 +63,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Next Change](view-next-change.md) — `view.next_change`
 - [Refresh](view-refresh.md) — `view.refresh`
 - [Show Toolbar](view-show-toolbar.md) — `view.show_toolbar`
-- [Separate Working Tree and Index](view-separate-wt-index.md) *(stub)* — `view.separate_wt_index`
+- [Separate Working Tree and Index](view-separate-wt-index.md) — `view.separate_wt_index`
 - [Files from Subdirectories](view-files-from-subdirectories.md) — `view.files_from_subdirectories`
 - [Show Unchanged Files](view-show-unchanged.md) *(stub)* — `view.show_unchanged`
 - [Show Unversioned Files](view-show-unversioned.md) — `view.show_unversioned`

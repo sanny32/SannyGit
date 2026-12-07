@@ -52,6 +52,7 @@ pub enum MenuAction {
     ShowSkipWorktreeFiles,
     ShowOnlyStagedFiles,
     ShowRenameSource,
+    SeparateWorkingTreeAndIndex,
     Fetch,
     FetchAll,
     Pull,

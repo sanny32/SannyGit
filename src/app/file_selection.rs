@@ -17,6 +17,7 @@ pub struct IgnoreDialog {
 
 pub struct FileSelection {
     pub active: usize,
+    pub(crate) scope: crate::preferences::ChangesScope,
     pub paths: std::collections::BTreeSet<String>,
     pub anchor: Option<String>,
 }
@@ -25,6 +26,7 @@ impl Default for FileSelection {
     fn default() -> Self {
         Self {
             active: usize::MAX,
+            scope: Default::default(),
             paths: Default::default(),
             anchor: None,
         }
@@ -149,6 +151,7 @@ impl SannyGitApp {
             .selection
             .select(&self.workspace.changes, index, toggle, extend, visible);
         if self.workspace.selection.active != previous {
+            self.workspace.selection.scope = Default::default();
             self.workspace.clear_diff_selection();
         }
     }
@@ -178,6 +181,7 @@ impl SannyGitApp {
             .position(|change| selection.paths.contains(&change.path))
             .unwrap_or(usize::MAX);
         selection.anchor = None;
+        selection.scope = Default::default();
         self.workspace.clear_diff_selection();
     }
 

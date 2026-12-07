@@ -56,7 +56,7 @@ pub(super) fn render_preview_with(
         )
     });
     ScrollArea::both()
-        .id_salt(("diff_lines", id))
+        .id_salt(("diff_lines", id, display.section))
         .auto_shrink([false, false])
         .show_rows(ui, height, visible.len(), |ui, rows| {
             ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
@@ -185,7 +185,7 @@ pub(super) fn render_side_by_side_with(
                         Layout::top_down(Align::Min),
                         |ui| {
                             let output = ScrollArea::horizontal()
-                                .id_salt(("diff_side_horizontal", id, side))
+                                .id_salt(("diff_side_horizontal", id, display.section, side))
                                 .scroll_bar_visibility(
                                     eframe::egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
                                 )
@@ -217,7 +217,7 @@ pub(super) fn render_side_by_side_with(
         )
     });
     ScrollArea::vertical()
-        .id_salt(("diff_sides", id))
+        .id_salt(("diff_sides", id, display.section))
         .auto_shrink([false, false])
         .show_rows(ui, height, visible.len(), |ui, rows| {
             for row_index in visible.start + rows.start..visible.start + rows.end {

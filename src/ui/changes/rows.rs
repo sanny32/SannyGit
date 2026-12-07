@@ -1,5 +1,6 @@
 use crate::{
     app::SannyGitApp,
+    preferences::ChangesScope,
     theme::Palette,
     ui::controls::icons::{self, Icon},
 };
@@ -8,12 +9,11 @@ use eframe::egui::{Rect, Ui, Vec2};
 pub(super) fn keyboard_selection(
     ui: &mut Ui,
     app: &mut SannyGitApp,
+    targets: &[(usize, ChangesScope)],
     visible: &[usize],
-    focused: bool,
-) -> Option<usize> {
+) -> Option<(usize, ChangesScope)> {
     use eframe::egui::{Event, Key};
-    if !focused
-        || eframe::egui::Popup::is_any_open(ui.ctx())
+    if eframe::egui::Popup::is_any_open(ui.ctx())
         || ui.memory(|memory| memory.top_modal_layer().is_some())
     {
         return None;
@@ -42,10 +42,16 @@ pub(super) fn keyboard_selection(
     });
     let mut reveal = None;
     for (key, extend) in keys {
-        let active = visible
+        let selection = &app.workspace.selection;
+        let active = targets
             .iter()
-            .position(|&index| index == app.workspace.selection.active);
-        let last = visible.len().saturating_sub(1);
+            .position(|&(index, scope)| index == selection.active && scope == selection.scope)
+            .or_else(|| {
+                targets
+                    .iter()
+                    .position(|&(index, _)| index == selection.active)
+            });
+        let last = targets.len().saturating_sub(1);
         let position = match key {
             Key::ArrowUp => active
                 .map(|position| position.saturating_sub(1))
@@ -54,21 +60,89 @@ pub(super) fn keyboard_selection(
             Key::End => last,
             _ => 0,
         };
-        if let Some(&index) = visible.get(position) {
-            app.select_change(index, false, extend, visible);
-            reveal = Some(position);
+        if let Some(&(index, scope)) = targets.get(position) {
+            select_row(app, index, scope, false, extend, visible);
+            reveal = Some((index, scope));
         }
     }
     reveal
 }
 
+pub(super) fn select_row(
+    app: &mut SannyGitApp,
+    index: usize,
+    scope: ChangesScope,
+    toggle: bool,
+    extend: bool,
+    visible: &[usize],
+) {
+    if extend && scope != ChangesScope::All {
+        let section: Vec<_> = visible
+            .iter()
+            .copied()
+            .filter(|&index| in_scope(app, index, scope))
+            .collect();
+        app.select_change(index, toggle, extend, &section);
+    } else {
+        app.select_change(index, toggle, extend, visible);
+    }
+    let scope = if app.workspace.selection.active == index {
+        scope
+    } else {
+        ChangesScope::All
+    };
+    set_scope(app, scope);
+}
+
+pub(super) fn sync_scope(app: &mut SannyGitApp) {
+    let scope = app.workspace.selection.scope;
+    if !app.settings.preferences.separate_working_tree_and_index {
+        set_scope(app, ChangesScope::All);
+        return;
+    }
+    let index = app.workspace.selection.active;
+    if index >= app.workspace.changes.len() {
+        set_scope(app, ChangesScope::All);
+        return;
+    }
+    let filter = app.settings.preferences.changes_scope;
+    if filter != ChangesScope::All && in_scope(app, index, filter) {
+        set_scope(app, filter);
+    } else if scope != ChangesScope::All && !in_scope(app, index, scope) {
+        let other = if scope == ChangesScope::Staged {
+            ChangesScope::Unstaged
+        } else {
+            ChangesScope::Staged
+        };
+        set_scope(app, other);
+    }
+}
+
+pub(super) fn set_scope(app: &mut SannyGitApp, scope: ChangesScope) {
+    if app.workspace.selection.scope != scope {
+        app.workspace.selection.scope = scope;
+        app.workspace.clear_diff_selection();
+    }
+}
+
+fn in_scope(app: &SannyGitApp, index: usize, scope: ChangesScope) -> bool {
+    let change = &app.workspace.changes[index];
+    match scope {
+        ChangesScope::All => true,
+        ChangesScope::Staged => change.staged,
+        ChangesScope::Unstaged => change.unstaged || !change.staged,
+    }
+}
+
 pub(super) enum ChangeRow {
+    Section(ChangesScope),
     Directory {
         key: String,
         label: String,
         files: Vec<usize>,
+        scope: ChangesScope,
     },
-    File(usize),
+    File(usize, ChangesScope),
     Tracked(String, crate::git::index_files::IndexFlags),
 }
 
@@ -122,20 +196,61 @@ pub(super) fn change_rows(
     visible: &[usize],
     collapsed: &[String],
 ) -> Vec<ChangeRow> {
-    let tracked = tracked_rows(app);
+    if !app.settings.preferences.separate_working_tree_and_index {
+        return section_rows(app, visible, collapsed, ChangesScope::All);
+    }
+
+    let mut rows = Vec::new();
+    let filter = app.settings.preferences.changes_scope;
+    for scope in [ChangesScope::Unstaged, ChangesScope::Staged] {
+        if filter != ChangesScope::All && filter != scope {
+            continue;
+        }
+        let section = section_rows(app, visible, collapsed, scope);
+        if !section.is_empty() {
+            rows.push(ChangeRow::Section(scope));
+            rows.extend(section);
+        }
+    }
+    rows
+}
+
+pub(super) fn collapse_key(scope: ChangesScope, directory: &str) -> String {
+    match scope {
+        ChangesScope::All => directory.to_owned(),
+        ChangesScope::Staged => format!("staged:{directory}"),
+        ChangesScope::Unstaged => format!("unstaged:{directory}"),
+    }
+}
+
+fn section_rows(
+    app: &SannyGitApp,
+    visible: &[usize],
+    collapsed: &[String],
+    scope: ChangesScope,
+) -> Vec<ChangeRow> {
+    let files = visible
+        .iter()
+        .copied()
+        .filter(|&index| in_scope(app, index, scope));
+    let tracked = (scope != ChangesScope::Staged)
+        .then(|| tracked_rows(app))
+        .into_iter()
+        .flatten();
     if !app.settings.preferences.changes_group_directories {
-        return visible
-            .iter()
-            .copied()
-            .map(ChangeRow::File)
+        return files
+            .map(|index| ChangeRow::File(index, scope))
             .chain(tracked)
             .collect();
     }
     let mut groups: std::collections::BTreeMap<String, Vec<ChangeRow>> =
         std::collections::BTreeMap::new();
-    for &index in visible {
+    for index in files {
         let key = directory_key(&app.workspace.changes[index].path);
-        groups.entry(key).or_default().push(ChangeRow::File(index));
+        groups
+            .entry(key)
+            .or_default()
+            .push(ChangeRow::File(index, scope));
     }
     for row in tracked {
         if let ChangeRow::Tracked(path, _) = &row {
@@ -143,20 +258,22 @@ pub(super) fn change_rows(
         }
     }
     let mut rows = Vec::new();
-    for (key, files) in groups {
-        let label = if key.is_empty() {
+    for (directory, files) in groups {
+        let key = collapse_key(scope, &directory);
+        let label = if directory.is_empty() {
             crate::i18n::tr_msg("Repository root")
         } else {
-            key.clone()
+            directory
         };
         let expanded = !collapsed.iter().any(|item| item == &key);
         rows.push(ChangeRow::Directory {
             key,
             label,
+            scope,
             files: files
                 .iter()
                 .filter_map(|row| match row {
-                    ChangeRow::File(index) => Some(*index),
+                    ChangeRow::File(index, _) => Some(*index),
                     _ => None,
                 })
                 .collect(),
@@ -264,4 +381,39 @@ pub(super) fn paint_directory_header(
         palette.text,
     );
     chevron
+}
+
+pub(super) fn column_separator(
+    ui: &mut Ui,
+    id: &str,
+    width: &mut f32,
+    direction: f32,
+    range: std::ops::RangeInclusive<f32>,
+    palette: Palette,
+) {
+    let rect = ui.max_rect();
+    let x = rect.right() - 0.5;
+    if let Some(delta) = crate::ui::controls::table_header_splitter(
+        ui,
+        ("files.header.resize", id),
+        x,
+        rect,
+        palette,
+    ) {
+        *width = (*width + direction * delta).clamp(*range.start(), *range.end());
+    }
+}
+
+pub(super) fn ui_line(response: &eframe::egui::Response, row: Rect, clip: Rect, palette: Palette) {
+    response
+        .ctx
+        .layer_painter(response.layer_id)
+        .with_clip_rect(clip)
+        .line_segment(
+            [
+                row.left_bottom() - Vec2::new(0.0, 0.5),
+                row.right_bottom() - Vec2::new(0.0, 0.5),
+            ],
+            (1.0, palette.border.gamma_multiply(0.6)),
+        );
 }

@@ -1,25 +1,15 @@
-# Separate Working Tree and Index (not implemented)
+# Separate Working Tree and Index
 
-## Metadata
+- **Menu** — View
+- **Action ID** — `view.separate_wt_index`
 
-- **Menu:** View
-- **Action ID:** `view.separate_wt_index`
-- **Scenario file:** `view-separate-wt-index.md`
-- **Product status:** stub (disabled menu item)
-
-## When the item is enabled
-
-Menu item is visible for SmartGit parity but not implemented — always disabled.
-
-## Preconditions
-
-- A SannyGit build is installed on the target OS (macOS: system menu bar; Windows/Linux: in-window menu bar).
-- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/working`.
-
-## Tester actions
-
-1. Open the **View** menu and inspect **Separate Working Tree and Index**.
-
-## Expected result
-
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+1. In a disposable repository, stage a change to a tracked file, then edit that
+   file again. Create another file and leave it untracked.
+2. Enable **View → Separate Working Tree and Index**.
+3. Select each row for the partially staged file. The **Staged** row shows the
+   HEAD-to-index diff, and the **Unstaged** row shows the index-to-working-tree
+   diff. The untracked file appears only under **Unstaged**.
+4. Verify the **Unstaged** table is above the **Staged** table. Drag the divider
+   and scroll each table independently. Each table keeps its column headers.
+5. Enable **Show Only Staged Files**. The **Staged** table fills the list area.
+6. Turn off both options. The file list returns to one row per file.

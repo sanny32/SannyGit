@@ -180,6 +180,12 @@ impl SannyGitApp {
             MenuAction::ShowToolbar => {
                 self.settings.preferences.show_toolbar = !self.settings.preferences.show_toolbar;
             }
+            MenuAction::SeparateWorkingTreeAndIndex => {
+                let split = &mut self.settings.preferences.separate_working_tree_and_index;
+                *split = !*split;
+                self.workspace.selection.scope = Default::default();
+                self.workspace.clear_diff_selection();
+            }
             MenuAction::ShowSubdirectoryFiles => {
                 self.settings.preferences.show_subdirectory_files =
                     !self.settings.preferences.show_subdirectory_files;

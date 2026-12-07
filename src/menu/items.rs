@@ -112,7 +112,10 @@ pub const MENUS: &[Menu] = &[
             action("view.refresh", MenuAction::Refresh),
             action("view.show_toolbar", MenuAction::ShowToolbar),
             separator(),
-            pending("view.separate_wt_index"),
+            action(
+                "view.separate_wt_index",
+                MenuAction::SeparateWorkingTreeAndIndex,
+            ),
             action(
                 "view.files_from_subdirectories",
                 MenuAction::ShowSubdirectoryFiles,

@@ -126,7 +126,8 @@ impl SannyGitApp {
                 .is_some_and(|commit| !commit.hash.is_empty()),
             MenuAction::PreviousChange => self.can_step_change(-1),
             MenuAction::NextChange => self.can_step_change(1),
-            MenuAction::ShowSubdirectoryFiles
+            MenuAction::SeparateWorkingTreeAndIndex
+            | MenuAction::ShowSubdirectoryFiles
             | MenuAction::ShowUnversionedFiles
             | MenuAction::ShowOnlyStagedFiles
             | MenuAction::ShowRenameSource => {
@@ -254,6 +255,9 @@ impl SannyGitApp {
             MenuAction::ShowOnlyStagedFiles => Some(
                 self.settings.preferences.changes_scope == crate::preferences::ChangesScope::Staged,
             ),
+            MenuAction::SeparateWorkingTreeAndIndex => {
+                Some(self.settings.preferences.separate_working_tree_and_index)
+            }
             MenuAction::ShowRenameSource => Some(self.settings.preferences.show_rename_source),
             MenuAction::FullScreen => {
                 Some(context.input(|input| input.viewport().fullscreen.unwrap_or(false)))

@@ -111,22 +111,48 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 
 pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, editable: bool) {
     let palette = app.palette();
-    if app.selected_diff().is_none() {
+    let Some(preview) = app.selected_diff() else {
         if app.busy() {
             ui.centered_and_justified(|ui| {
                 ui.label(RichText::new(crate::i18n::tr_msg("Loading diff…")).color(palette.muted));
             });
         }
         return;
-    }
-    let added = app
-        .selected_diff()
-        .map(|preview| preview.added)
-        .unwrap_or(0);
-    let removed = app
-        .selected_diff()
-        .map(|preview| preview.removed)
-        .unwrap_or(0);
+    };
+    let section = if !editable
+        && app.settings.preferences.separate_working_tree_and_index
+        && preview.section_split.is_some()
+    {
+        match app.workspace.selection.scope {
+            crate::preferences::ChangesScope::All => Section::Combined,
+            crate::preferences::ChangesScope::Staged => Section::Index,
+            crate::preferences::ChangesScope::Unstaged => Section::WorkingTree,
+        }
+    } else {
+        Section::Combined
+    };
+    let display = DisplayOptions {
+        compact: app.settings.preferences.diff_compact,
+        line_endings: app.settings.preferences.diff_show_line_endings,
+        section,
+    };
+    let (added, removed) = if matches!(section, Section::Combined) {
+        (preview.added, preview.removed)
+    } else {
+        let rows = display.rows(
+            preview.lines.len(),
+            preview.section_split.as_ref().map(|split| split.line),
+        );
+        preview.lines[rows]
+            .iter()
+            .fold((0, 0), |(added, removed), line| {
+                use crate::models::DiffLineKind;
+                (
+                    added + usize::from(line.kind == DiffLineKind::Added),
+                    removed + usize::from(line.kind == DiffLineKind::Removed),
+                )
+            })
+    };
 
     let modern = !editable && app.settings.interface_style == crate::theme::InterfaceStyle::Modern;
     let count_label = |sign, count, color| {
@@ -248,11 +274,6 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, edita
     let side_by_side = app.settings.preferences.diff_side_by_side;
     let selection = editable.then(|| app.workspace.diff_line_selection.clone());
     let fragment = app.workspace.diff_fragment.as_ref().filter(|_| editable);
-    let display = DisplayOptions {
-        compact: app.settings.preferences.diff_compact,
-        line_endings: app.settings.preferences.diff_show_line_endings,
-        ..Default::default()
-    };
     let clicks = {
         let Some(preview) = app.selected_diff() else {
             return;
@@ -262,7 +283,7 @@ pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, edita
         } else {
             render_preview_with
         };
-        if preview.section_split.is_some() {
+        if preview.section_split.is_some() && matches!(section, Section::Combined) {
             ui.scope(|ui| {
                 sections::show(ui, palette, fragment, |ui, section, fragment| {
                     render(

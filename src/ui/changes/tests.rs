@@ -1,7 +1,10 @@
 mod index_files;
+mod split_index;
 
+use super::menu::{file_context_menu, FileAction};
 use super::*;
 use crate::theme::{install_fonts, ThemeChoice};
+use crate::ui::controls::popup_menu;
 use eframe::egui::{Context, Pos2, RawInput};
 
 #[test]

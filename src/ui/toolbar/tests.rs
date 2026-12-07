@@ -287,6 +287,7 @@ mod menu_tests {
                 MenuAction::NextChange,
                 MenuAction::Refresh,
                 MenuAction::ShowToolbar,
+                MenuAction::SeparateWorkingTreeAndIndex,
                 MenuAction::ShowSubdirectoryFiles,
                 MenuAction::ShowUnchangedFiles,
                 MenuAction::ShowUnversionedFiles,
@@ -304,10 +305,7 @@ mod menu_tests {
             .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
             .map(|item| item.label_key)
             .collect();
-        assert_eq!(
-            pending_keys,
-            vec!["view.separate_wt_index", "view.show_submodule_files",]
-        );
+        assert_eq!(pending_keys, vec!["view.show_submodule_files"]);
 
         let ctx = Context::default();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);

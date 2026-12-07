@@ -126,6 +126,7 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         ShowIgnoredFiles,
         ShowOnlyStagedFiles,
         ShowRenameSource,
+        SeparateWorkingTreeAndIndex,
         Fetch,
         FetchAll,
         Pull,

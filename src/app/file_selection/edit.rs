@@ -100,6 +100,7 @@ impl SannyGitApp {
         }
         self.workspace.selection.anchor = None;
         if self.workspace.selection.active != previous {
+            self.workspace.selection.scope = Default::default();
             self.workspace.clear_diff_selection();
         }
     }

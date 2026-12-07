@@ -304,6 +304,8 @@ Unchanged: 'Без изменений'
 Assume unchanged: 'Флаг assume-unchanged'
 Skip worktree: 'Флаг skip-worktree'
 Could not read the Git index file list.: 'Не удалось прочитать список файлов из индекса Git.'
+Staged: В индексе
+Unstaged: В рабочем дереве
 Index changes: 'Изменения в индексе'
 Working tree changes: 'Изменения в рабочей копии'
 Compact: 'Компактно'
