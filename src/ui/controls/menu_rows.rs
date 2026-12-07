@@ -3,9 +3,13 @@
 //! Text starts at [`TEXT_INSET`]. A check is painted in that gutter only when the item is on.
 //! Submenu arrows stay on the right. Call [`metrics`] at the start of a popup: toolbar menu
 //! buttons copy the parent spacing in and would otherwise undo this inset.
+#[cfg(any(not(target_os = "macos"), test))]
 use super::icons::{self, Icon};
+#[cfg(any(not(target_os = "macos"), test))]
 use eframe::egui::containers::menu::SubMenuButton;
-use eframe::egui::{Atom, Button, Response, Stroke, TextWrapMode, Ui, Vec2};
+#[cfg(any(not(target_os = "macos"), test))]
+use eframe::egui::Atom;
+use eframe::egui::{Button, Response, Stroke, TextWrapMode, Ui, Vec2};
 
 pub(crate) const TEXT_INSET: f32 = 28.0;
 pub(crate) const ROW_HEIGHT: f32 = 24.0;
@@ -21,6 +25,7 @@ pub(crate) fn separator(ui: &mut Ui) {
     ui.add(eframe::egui::Separator::default().spacing(10.0));
 }
 
+#[cfg(any(not(target_os = "macos"), test))]
 pub(crate) fn submenu(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
     let arrow_size = Vec2::splat(12.0);
     let arrow = Atom::paint(arrow_size, move |ui, args| {

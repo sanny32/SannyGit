@@ -1,101 +1,123 @@
 use crate::{
-    app::SannyGitApp, models::RefKind, ui::controls::menu_rows,
-    ui::controls::tooltips::TooltipResponse,
+    app::SannyGitApp,
+    models::RefKind,
+    ui::controls::{
+        icons::Icon,
+        popup_menu::{self, Entry},
+    },
 };
 use eframe::egui::Ui;
 
-pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
-    let current =
-        !app.workspace.history.history_all_branches && app.workspace.history.ref_name().is_none();
-    crate::ui::controls::icons::menu(
-        ui,
-        crate::ui::controls::icons::Icon::List,
-        "View options",
-        |ui| {
-            ui.set_min_width(300.0);
-            menu_rows::metrics(ui);
-            auxiliary(ui, app, current);
-            more(ui, app);
-            menu_rows::separator(ui);
-            walk_flags(ui, app, current);
-            menu_rows::separator(ui);
-            columns(ui, app, history_window);
-            let mut avatar = app.settings.preferences.journal_show_author_avatar;
-            if checkbox(
-                ui,
-                &mut avatar,
-                "Author Avatar",
-                true,
-                "Show a colored initial in the Author column.",
-            ) {
-                app.settings.preferences.journal_show_author_avatar = avatar;
-            }
-        },
-    );
+#[derive(Clone)]
+enum Action {
+    Auxiliary(Option<String>),
+    More,
+    Incoming,
+    Rewritten,
+    Common,
+    Labels,
+    Author,
+    Date,
+    Hash,
+    Avatar,
+    Unavailable,
 }
 
-fn auxiliary(ui: &mut Ui, app: &mut SannyGitApp, current: bool) {
-    let choices = auxiliary_choices(app);
-    let mut choice = app.workspace.history.auxiliary_branch.clone();
-    let mut changed = false;
-    menu_rows::submenu(ui, &crate::i18n::tr_msg("Show Auxiliary Branch"), |ui| {
-        ui.set_min_width(220.0);
-        if !current {
-            let _ = menu_rows::row(
-                ui,
-                &crate::i18n::tr_msg("These filters apply to the current branch."),
-                false,
-                false,
-                None,
-            );
-            return;
-        }
-        if menu_rows::row(
-            ui,
-            &crate::i18n::tr_msg("None"),
-            true,
-            choice.is_none(),
-            None,
-        )
-        .clicked()
-            && choice.is_some()
-        {
-            choice = None;
-            changed = true;
-            ui.close();
-        }
-        if let Some(full) = choice.clone() {
-            if !choices.iter().any(|(_, name)| name == &full) {
-                let label = full
-                    .strip_prefix("refs/heads/")
-                    .or_else(|| full.strip_prefix("refs/remotes/"))
-                    .unwrap_or(full.as_str())
-                    .to_owned();
-                let _ = menu_rows::row(ui, &label, true, true, None);
-            }
-        }
-        if choices.is_empty() {
-            let _ = menu_rows::row(
-                ui,
-                &crate::i18n::tr_msg("No other branches"),
-                false,
-                false,
-                None,
-            );
-        }
-        for (name, full) in &choices {
-            let selected = choice.as_deref() == Some(full.as_str());
-            if menu_rows::row(ui, name, true, selected, None).clicked() && !selected {
-                choice = Some(full.clone());
-                changed = true;
-                ui.close();
-            }
-        }
-    });
-    if changed {
-        app.workspace.history.auxiliary_branch = choice;
-        app.reload_history();
+pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
+    if let Some(action) = popup_menu::button(ui, Icon::List, "View options", || {
+        entries(app, history_window)
+    }) {
+        apply(app, action);
     }
+}
+
+fn entries(app: &SannyGitApp, history_window: bool) -> Vec<Entry<Action>> {
+    let history = &app.workspace.history;
+    let current = !history.history_all_branches && history.ref_name().is_none();
+    let preferences = &app.settings.preferences;
+    let more = app.history_can_load_more();
+    let more_help = if more {
+        "Load up to 500 more commits from the same snapshot. Search covers loaded commits only."
+    } else if app.history_at_limit() {
+        "The 10,000-commit safety limit is reached. Search covers loaded commits only."
+    } else {
+        "No more history is available yet; wait for loading or use Reload."
+    };
+    let filter = |label, checked, action, help| {
+        Entry::item(label, current, action)
+            .checked(checked)
+            .help(if current {
+                help
+            } else {
+                "These filters apply to the current branch."
+            })
+    };
+    let toggle = |label, checked, action| Entry::item(label, true, action).checked(checked);
+    let mut columns = vec![
+        toggle("Author", preferences.journal_column_author, Action::Author),
+        toggle("Date", preferences.journal_column_date, Action::Date),
+    ];
+    if !history_window {
+        columns.push(toggle(
+            "Hash",
+            preferences.journal_column_hash,
+            Action::Hash,
+        ));
+    }
+
+    vec![
+        Entry::submenu("Show Auxiliary Branch", auxiliary(app, current)),
+        Entry::item("Show More Commits (Temporarily)", more, Action::More).help(more_help),
+        Entry::Separator,
+        filter("Show Incoming Commits", preferences.journal_show_incoming, Action::Incoming,
+            "Include commits from the upstream that are not on this branch."),
+        filter("Show Rewritten Behind Commits", preferences.journal_show_rewritten, Action::Rewritten,
+            "Include recent commits replaced by rebase or amend."),
+        filter("Show Common Commits", preferences.journal_show_common, Action::Common,
+            "Also show commits shared with the other branches. The current branch alone stays complete."),
+        toggle("Show Branch Labels", preferences.journal_show_branch_labels, Action::Labels)
+            .help("Draw branch and tag names before the commit message."),
+        Entry::Separator,
+        Entry::submenu("Columns", columns),
+        toggle("Author Avatar", preferences.journal_show_author_avatar, Action::Avatar)
+            .help("Show a colored initial in the Author column."),
+    ]
+}
+
+fn auxiliary(app: &SannyGitApp, current: bool) -> Vec<Entry<Action>> {
+    if !current {
+        return vec![Entry::item(
+            "These filters apply to the current branch.",
+            false,
+            Action::Unavailable,
+        )];
+    }
+    let choices = auxiliary_choices(app);
+    let choice = app.workspace.history.auxiliary_branch.as_deref();
+    let mut entries =
+        vec![Entry::item("None", true, Action::Auxiliary(None)).checked(choice.is_none())];
+    let branch = |label, full: String| Entry::Item {
+        label,
+        enabled: true,
+        checked: choice == Some(full.as_str()),
+        action: Action::Auxiliary(Some(full)),
+        help: String::new(),
+        shortcut: None,
+    };
+    if let Some(full) = choice {
+        if !choices.iter().any(|(_, name)| name == full) {
+            let label = full
+                .strip_prefix("refs/heads/")
+                .or_else(|| full.strip_prefix("refs/remotes/"))
+                .unwrap_or(full);
+            entries.push(branch(label.to_owned(), full.to_owned()));
+        }
+    }
+    if choices.is_empty() {
+        entries.push(Entry::item("No other branches", false, Action::Unavailable));
+    }
+    entries.extend(choices.into_iter().map(|(label, full)| branch(label, full)));
+    entries
 }
 
 fn auxiliary_choices(app: &SannyGitApp) -> Vec<(String, String)> {
@@ -110,111 +132,33 @@ fn auxiliary_choices(app: &SannyGitApp) -> Vec<(String, String)> {
     choices
 }
 
-fn more(ui: &mut Ui, app: &mut SannyGitApp) {
-    let enabled = app.history_can_load_more();
-    let response = menu_rows::row(
-        ui,
-        &crate::i18n::tr_msg("Show More Commits (Temporarily)"),
-        enabled,
-        false,
-        None,
-    );
-    let help = if enabled {
-        "Load up to 500 more commits from the same snapshot. Search covers loaded commits only."
-    } else if app.history_at_limit() {
-        "The 10,000-commit safety limit is reached. Search covers loaded commits only."
-    } else {
-        "No more history is available yet; wait for loading or use Reload."
-    };
-    let response = if enabled {
-        response.help_text(crate::i18n::tr_msg(help))
-    } else {
-        response.disabled_help_text(crate::i18n::tr_msg(help))
-    };
-    if response.clicked() {
-        app.load_more_history();
-        ui.close();
-    }
-}
-
-fn walk_flags(ui: &mut Ui, app: &mut SannyGitApp, current: bool) {
-    let mut incoming = app.settings.preferences.journal_show_incoming;
-    if checkbox(
-        ui,
-        &mut incoming,
-        "Show Incoming Commits",
-        current,
-        "Include commits from the upstream that are not on this branch.",
-    ) {
-        app.settings.preferences.journal_show_incoming = incoming;
-        app.reload_history();
-    }
-    let mut rewritten = app.settings.preferences.journal_show_rewritten;
-    if checkbox(
-        ui,
-        &mut rewritten,
-        "Show Rewritten Behind Commits",
-        current,
-        "Include recent commits replaced by rebase or amend.",
-    ) {
-        app.settings.preferences.journal_show_rewritten = rewritten;
-        app.reload_history();
-    }
-    let mut common = app.settings.preferences.journal_show_common;
-    if checkbox(
-        ui,
-        &mut common,
-        "Show Common Commits",
-        current,
-        "Also show commits shared with the other branches. The current branch alone stays complete.",
-    ) {
-        app.settings.preferences.journal_show_common = common;
-        app.reload_history();
-    }
-    let mut labels = app.settings.preferences.journal_show_branch_labels;
-    if checkbox(
-        ui,
-        &mut labels,
-        "Show Branch Labels",
-        true,
-        "Draw branch and tag names before the commit message.",
-    ) {
-        app.settings.preferences.journal_show_branch_labels = labels;
-    }
-}
-
-fn columns(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
-    let mut author = app.settings.preferences.journal_column_author;
-    let mut date = app.settings.preferences.journal_column_date;
-    let mut hash = app.settings.preferences.journal_column_hash;
-    menu_rows::submenu(ui, &crate::i18n::tr_msg("Columns"), |ui| {
-        ui.set_min_width(140.0);
-        if checkbox(ui, &mut author, "Author", true, "") {
-            app.settings.preferences.journal_column_author = author;
+fn apply(app: &mut SannyGitApp, action: Action) {
+    let preferences = &mut app.settings.preferences;
+    match action {
+        Action::Auxiliary(branch) => {
+            if app.workspace.history.auxiliary_branch != branch {
+                app.workspace.history.auxiliary_branch = branch;
+                app.reload_history();
+            }
         }
-        if checkbox(ui, &mut date, "Date", true, "") {
-            app.settings.preferences.journal_column_date = date;
+        Action::More => app.load_more_history(),
+        Action::Incoming => {
+            preferences.journal_show_incoming ^= true;
+            app.reload_history();
         }
-        if !history_window && checkbox(ui, &mut hash, "Hash", true, "") {
-            app.settings.preferences.journal_column_hash = hash;
+        Action::Rewritten => {
+            preferences.journal_show_rewritten ^= true;
+            app.reload_history();
         }
-    });
-}
-
-fn checkbox(ui: &mut Ui, value: &mut bool, label: &str, enabled: bool, help: &str) -> bool {
-    let response = menu_rows::row(ui, &crate::i18n::tr_msg(label), enabled, *value, None);
-    let response = if help.is_empty() {
-        response
-    } else if enabled {
-        response.help_text(crate::i18n::tr_msg(help))
-    } else {
-        response.disabled_help_text(crate::i18n::tr_msg(
-            "These filters apply to the current branch.",
-        ))
-    };
-    let toggled = enabled && response.clicked();
-    if toggled {
-        *value = !*value;
+        Action::Common => {
+            preferences.journal_show_common ^= true;
+            app.reload_history();
+        }
+        Action::Labels => preferences.journal_show_branch_labels ^= true,
+        Action::Author => preferences.journal_column_author ^= true,
+        Action::Date => preferences.journal_column_date ^= true,
+        Action::Hash => preferences.journal_column_hash ^= true,
+        Action::Avatar => preferences.journal_show_author_avatar ^= true,
+        Action::Unavailable => {}
     }
-    toggled
 }
