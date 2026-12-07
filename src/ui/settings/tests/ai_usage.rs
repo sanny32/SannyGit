@@ -27,6 +27,7 @@ fn token_usage_page_renders_summary_and_model_table_widgets_in_both_themes() {
             crate::theme::install_fonts(&context);
             egui_extras::install_image_loaders(&context);
             theme.apply(&context);
+            context.all_styles_mut(|style| style.animation_time = 0.0);
             let mut app = SannyGitApp::with_theme(theme);
             let palette = app.palette();
             app.repository_list.repositories = vec![
@@ -225,6 +226,24 @@ fn token_usage_page_renders_summary_and_model_table_widgets_in_both_themes() {
                     out.textures_delta.clear();
                     out
                 };
+                let summary = summary_rect.center();
+                for expanded in [false, true] {
+                    for pressed in [true, false] {
+                        render_global(vec![
+                            Event::PointerMoved(summary),
+                            Event::PointerButton {
+                                pos: summary,
+                                button: PointerButton::Primary,
+                                pressed,
+                                modifiers: Modifiers::NONE,
+                            },
+                        ]);
+                    }
+                    let updated = render_global(vec![]);
+                    assert_eq!(visible_text(&updated.shapes, "Last generation"), expanded);
+                    assert!(visible_text(&updated.shapes, "Summary"));
+                    assert!(visible_text(&updated.shapes, "gpt-5.4-mini"));
+                }
                 render_global(vec![
                     Event::PointerMoved(pos2(420.0, 180.0)),
                     Event::MouseWheel {

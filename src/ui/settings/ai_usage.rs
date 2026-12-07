@@ -1,17 +1,16 @@
-use super::group;
 use crate::{
     app::SannyGitApp,
     llm::{format_token_count_u64, provider_usage_label, TokenTotals},
     theme::{semibold_family, Palette},
     ui::controls::{
         icons::{self, Icon},
-        table_header_divider, table_resize_style,
+        section_header, table_header_divider, table_resize_style,
         tooltips::TooltipResponse,
         TABLE_CELL_PADDING,
     },
 };
 use eframe::egui::{
-    Align, Button, Frame, Label, Layout, Rect, RichText, ScrollArea, Sense, Ui, Vec2,
+    Align, Button, Frame, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense, Ui, Vec2,
 };
 use egui_extras::{Column, TableBuilder};
 
@@ -45,9 +44,15 @@ fn usage_section(
     rows: &[UsageRow],
 ) {
     let column_title = crate::i18n::tr_msg(column_title);
-    group(ui, palette, title, |ui| {
-        usage_table(ui, palette, id, &column_title, rows);
-    });
+    section_header(RichText::new(crate::i18n::tr_msg(title)).family(semibold_family()))
+        .id_salt(id)
+        .default_open(true)
+        .show_unindented(ui, |ui| {
+            ui.add_space(6.0);
+            Frame::new()
+                .inner_margin(Margin::symmetric(6, 0))
+                .show(ui, |ui| usage_table(ui, palette, id, &column_title, rows));
+        });
 }
 
 fn usage_page_shell(
