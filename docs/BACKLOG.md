@@ -36,6 +36,37 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started
 
+### Review newer crate versions (harfrust, skrifa, wgpu, windows-sys)
+
+**Problem:** Recent dependency resolution pins versions with newer releases on
+crates.io. `cargo` / `cargo-outdated` (or equivalent lock refresh) reported:
+
+| Crate | Locked | Latest (noted) |
+|-------|--------|----------------|
+| `harfrust` | 0.15.0 | 0.16.2 |
+| `skrifa` | 0.49.0 | 0.50.0 |
+| `wgpu` | 30.0.2 | 31.0.1 |
+| `windows-sys` | 0.61.2 | 0.101.0 |
+
+Direct pins live in `Cargo.toml` (`harfrust`, `skrifa`, `wgpu` with `metal`,
+`windows-sys` Win32 features). `eframe` 0.37 and the egui fork also constrain
+`wgpu` / transitive `windows-sys` lines in the lockfile. Bumping without a plan
+risks breaking graphics, font shaping, or Windows native window code.
+
+**Goal:** Audit each upgrade path: read changelogs, check `eframe`/`egui-wgpu`
+compatibility for **wgpu 31**, run full CI (`fmt`, `clippy`, tests) and manual
+smoke on macOS, Windows, and Linux/Wayland. Prefer incremental bumps (harfrust
+0.16, skrifa 0.50) when semver allows; treat **windows-sys** 0.101 as a separate
+decision (feature set, duplicate versions in the lockfile). Document blockers
+(e.g. wait for official eframe + wgpu 31) in this backlog item or close when
+merged.
+
+**Likely touch points:** `Cargo.toml`, `Cargo.lock`, `src/theme.rs` /
+font/shaping call sites using `harfrust`/`skrifa`, `src/native_window.rs` and
+Windows helpers using `windows-sys`, GPU/backend tests.
+
+**Status:** Not started
+
 ## UI
 
 ### Honor WindowButtons in Wayland window decorations
