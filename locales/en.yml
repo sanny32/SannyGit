@@ -306,6 +306,12 @@ Skip worktree: Skip worktree
 Could not read the Git index file list.: Could not read the Git index file list.
 Staged: Staged
 Unstaged: Unstaged
+Staging submodule file…: Staging submodule file…
+Unstaging submodule file…: Unstaging submodule file…
+Submodule file staged: Submodule file staged
+Submodule file unstaged: Submodule file unstaged
+Resolve this conflict in the submodule first: Resolve this conflict in the submodule first
+Could not read submodule files: Could not read submodule files
 Index changes: Index changes
 Working tree changes: Working tree changes
 Compact: Compact

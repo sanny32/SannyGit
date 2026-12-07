@@ -1,11 +1,11 @@
 use super::{
-    header::status_color,
+    header::{status_badge, status_color},
     menu::{apply_file_action, file_context_menu, index_flag_menu, FileAction},
     rows::{
         column_separator, paint_directory_header, select_row, set_scope, toggle_collapsed, ui_line,
         ChangeRow,
     },
-    tracked,
+    submodule, tracked,
 };
 use crate::{
     app::SannyGitApp,
@@ -18,7 +18,7 @@ use crate::{
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{Align, Align2, Direction, Id, Layout, Rect, RichText, Sense, Ui, Vec2};
+use eframe::egui::{Align, Direction, Id, Layout, Rect, RichText, Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
 
 pub(super) struct Options<'a> {
@@ -56,6 +56,7 @@ pub(super) fn show(
     let index_sort = ui.data(|data| data.get_temp::<bool>(index_sort_id));
     let operations_enabled = app.allows(crate::app::Action::MutateOpen);
     let mut staging_request = None;
+    let mut submodule_staging = None;
     let mut file_request = None;
     let mut tracked_request = None;
     let row_height = 23.0;
@@ -174,6 +175,7 @@ pub(super) fn show(
                         if toggle || files.is_empty() {
                             toggle_collapsed(&response.ctx, collapsed_id, &key);
                         } else {
+                            app.clear_submodule_file_selection();
                             app.workspace.selection.paths = files
                                 .iter()
                                 .map(|&index| app.workspace.changes[index].path.clone())
@@ -198,6 +200,20 @@ pub(super) fn show(
                 }
                 let (index, scope) = match &table_rows[row.index()] {
                     ChangeRow::File(index, scope) => (*index, *scope),
+                    ChangeRow::Submodule(index, scope) => {
+                        let (response, toggle, checkbox_clicked) = submodule::show(row, app, *index, *scope, palette);
+                        if !click_handled && toggle.is_some() {
+                            submodule_staging = toggle.map(|stage| (*index, stage));
+                            response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
+                            click_handled = true;
+                        } else if !click_handled && response.clicked() && !checkbox_clicked {
+                            app.select_submodule_file(*index, *scope, &response.ctx);
+                            response.ctx.memory_mut(|memory| memory.request_focus(list_region_id));
+                            response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
+                            click_handled = true;
+                        }
+                        return;
+                    }
                     ChangeRow::Tracked(path, flags) => {
                         let selected = app.workspace.selection.paths.contains(path);
                         let response = tracked::show(row, path, *flags, palette, selected);
@@ -308,24 +324,7 @@ pub(super) fn show(
                 row.col(|ui| {
                     ui.add_space(controls::TABLE_CELL_PADDING);
                     row_rect = row_rect.union(ui.max_rect());
-                    let color = status_color(change.kind, palette);
-                    let fill = match change.kind {
-                        ChangeKind::Modified | ChangeKind::Renamed => palette.modified_background,
-                        ChangeKind::Added | ChangeKind::Untracked => palette.status_added,
-                        ChangeKind::Ignored => palette.border,
-                        ChangeKind::Deleted | ChangeKind::Conflicted => palette.status_removed,
-                    };
-                    let (rect, response) =
-                        ui.allocate_exact_size(Vec2::new(19.0, 18.0), Sense::hover());
-                    ui.painter().rect_filled(rect, 4.0, fill);
-                    ui.painter().text(
-                        rect.center(),
-                        Align2::CENTER_CENTER,
-                        change.kind.code(),
-                        eframe::egui::TextStyle::Heading.resolve(ui.style()),
-                        color,
-                    );
-                    response.help_text(change.kind.label());
+                    status_badge(ui, change.kind, palette);
                     if let Some(&flags) = app.workspace.index_files.get(&change.path) {
                         let prefs = &app.settings.preferences;
                         if prefs.shows_index_entry(flags) {
@@ -373,6 +372,9 @@ pub(super) fn show(
             });
         });
     ui.data_mut(|data| data.insert_persisted(widths_id, [index_width, status_width]));
+    if let Some((index, staged)) = submodule_staging {
+        app.stage_submodule_file(index, staged);
+    }
     if let Some((index, staged)) = staging_request {
         if !app.change_is_selected(index) {
             app.select_change(index, false, false, visible);

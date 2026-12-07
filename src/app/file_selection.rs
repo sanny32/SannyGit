@@ -146,6 +146,7 @@ impl SannyGitApp {
     }
 
     pub fn select_change(&mut self, index: usize, toggle: bool, extend: bool, visible: &[usize]) {
+        self.clear_submodule_file_selection();
         let previous = self.workspace.selection.active;
         self.workspace
             .selection
@@ -163,6 +164,7 @@ impl SannyGitApp {
     }
 
     pub(crate) fn select_index_file(&mut self, path: &str, toggle: bool) {
+        self.clear_submodule_file_selection();
         let selection = &mut self.workspace.selection;
         if !toggle {
             selection.paths.clear();

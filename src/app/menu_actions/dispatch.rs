@@ -186,6 +186,11 @@ impl SannyGitApp {
                 self.workspace.selection.scope = Default::default();
                 self.workspace.clear_diff_selection();
             }
+            MenuAction::ShowSubmoduleFiles => {
+                self.settings.preferences.show_submodule_files =
+                    !self.settings.preferences.show_submodule_files;
+                self.update_submodule_files(context);
+            }
             MenuAction::ShowSubdirectoryFiles => {
                 self.settings.preferences.show_subdirectory_files =
                     !self.settings.preferences.show_subdirectory_files;

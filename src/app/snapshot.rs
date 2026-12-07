@@ -6,6 +6,7 @@ use crate::git;
 impl SannyGitApp {
     pub fn refresh(&mut self) {
         self.refresh_working_tree();
+        self.refresh_submodule_files();
     }
 
     pub(super) fn apply_snapshot(&mut self, snapshot: git::Snapshot) {

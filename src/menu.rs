@@ -45,6 +45,7 @@ pub enum MenuAction {
     ReviewConfigure,
     ShowToolbar,
     ShowSubdirectoryFiles,
+    ShowSubmoduleFiles,
     ShowUnversionedFiles,
     ShowIgnoredFiles,
     ShowUnchangedFiles,

@@ -1,6 +1,7 @@
 mod header;
 mod menu;
 mod rows;
+mod submodule;
 mod table;
 mod tracked;
 
@@ -10,7 +11,7 @@ use self::{
     header::{changes_header, file_filter_bar, merge_banner},
     rows::{
         change_rows, collapse_key, directory_key, keyboard_selection, set_scope,
-        sync_display_order, ChangeRow,
+        sync_display_order, ChangeRow, FileTarget,
     },
 };
 #[cfg(test)]
@@ -62,6 +63,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         visible.sort_by_key(|&index| path_rank(index));
     }
     let list_region_id = eframe::egui::Id::unique("files.list.region");
+    app.sync_submodule_file_selection();
     rows::sync_scope(app);
     let focused = ui.memory(|memory| memory.has_focus(list_region_id));
     let split = app.settings.preferences.separate_working_tree_and_index;
@@ -79,30 +81,29 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut reveal = None;
     let mut table_rows = change_rows(app, &visible, &collapsed);
     if focused && !ui.ctx().text_edit_focused() {
-        let targets = if split {
+        let targets = if split || app.settings.preferences.show_submodule_files {
             table_rows
                 .iter()
-                .filter_map(|row| match row {
-                    ChangeRow::File(index, scope) => Some((*index, *scope)),
-                    _ => None,
-                })
+                .filter_map(ChangeRow::target)
                 .collect::<Vec<_>>()
         } else {
             visible
                 .iter()
-                .map(|&index| (index, ChangesScope::All))
+                .map(|&index| (FileTarget::Parent(index), ChangesScope::All))
                 .collect()
         };
-        if let Some((index, scope)) = keyboard_selection(ui, app, &targets, &visible) {
-            let key = collapse_key(scope, &directory_key(&app.workspace.changes[index].path));
-            if app.settings.preferences.changes_group_directories && collapsed.contains(&key) {
-                collapsed.retain(|item| item != &key);
-                ui.data_mut(|data| data.insert_persisted(collapsed_id, collapsed.clone()));
-                table_rows = change_rows(app, &visible, &collapsed);
+        if let Some((file, scope)) = keyboard_selection(ui, app, &targets, &visible) {
+            if let FileTarget::Parent(index) = file {
+                let key = collapse_key(scope, &directory_key(&app.workspace.changes[index].path));
+                if app.settings.preferences.changes_group_directories && collapsed.contains(&key) {
+                    collapsed.retain(|item| item != &key);
+                    ui.data_mut(|data| data.insert_persisted(collapsed_id, collapsed.clone()));
+                    table_rows = change_rows(app, &visible, &collapsed);
+                }
             }
-            reveal = table_rows.iter().position(|row| {
-                matches!(row, ChangeRow::File(file, side) if *file == index && *side == scope)
-            });
+            reveal = table_rows
+                .iter()
+                .position(|row| row.target() == Some((file, scope)));
         }
     }
     if (focused || ui.rect_contains_pointer(ui.max_rect()))
@@ -111,6 +112,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             input.consume_key(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::A)
         })
     {
+        app.clear_submodule_file_selection();
         app.workspace.selection.paths = visible
             .iter()
             .map(|&i| app.workspace.changes[i].path.clone())

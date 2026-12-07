@@ -72,7 +72,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Show 'Skip Worktree' Files](view-show-skip-worktree.md) *(stub)* — `view.show_skip_worktree`
 - [Show Only Staged Files](view-show-only-staged.md) — `view.show_only_staged`
 - [Show Rename Source](view-show-rename-source.md) — `view.show_rename_source`
-- [Show Files From Submodules](view-show-submodule-files.md) *(stub)* — `view.show_submodule_files`
+- [Show Files From Submodules](view-show-submodule-files.md) — `view.show_submodule_files`
 - [Enter Full Screen](window-full-screen.md) — `view.enter_full_screen`
 
 ### Remote

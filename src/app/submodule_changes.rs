@@ -1,0 +1,300 @@
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
+
+use eframe::egui::Context;
+
+use super::{tasks::TaskHandle, Action, SannyGitApp, WorkerResult};
+use crate::{
+    git::GitContext,
+    models::DiffPreview,
+    preferences::ChangesScope,
+    submodules::changes::{self, Entry, Key},
+};
+
+struct Read {
+    entries: Vec<Entry>,
+    preview: Option<Result<DiffPreview, String>>,
+}
+
+#[derive(Default)]
+pub(crate) struct View {
+    root: Option<String>,
+    task: Option<TaskHandle<Result<Read, String>>>,
+    next: Option<Instant>,
+    options: (bool, bool),
+    error: Option<String>,
+    index_refresh_pending: bool,
+    pub(crate) entries: Vec<Entry>,
+    pub(crate) selected: Option<(Key, ChangesScope)>,
+    pub(crate) preview: Option<DiffPreview>,
+}
+
+impl View {
+    fn read_soon(&mut self) {
+        self.task = None;
+        self.next = None;
+    }
+}
+
+impl SannyGitApp {
+    pub(crate) fn submodule_staging_allowed(&self, index: usize, stage: bool) -> bool {
+        let view = &self.workspace.submodule_changes;
+        self.allows(Action::MutateOpen)
+            && !view.index_refresh_pending
+            && view.root.as_deref() == self.current_repo_path()
+            && view.entries.get(index).is_some_and(|entry| {
+                self.submodule_file_visible(entry)
+                    && entry.change.kind != crate::models::ChangeKind::Conflicted
+                    && if stage {
+                        entry.change.unstaged
+                    } else {
+                        entry.change.staged
+                    }
+            })
+    }
+
+    pub(crate) fn stage_submodule_file(&mut self, index: usize, stage: bool) {
+        if !self.submodule_staging_allowed(index, stage) {
+            return;
+        }
+        let Some(root) = self.current_repo_path().map(std::path::PathBuf::from) else {
+            return;
+        };
+        let key = self.workspace.submodule_changes.entries[index].key.clone();
+        if self.start_background_operation(move |git| WorkerResult::SubmoduleIndex {
+            staged: stage,
+            outcome: changes::set_staged(git, &root, &key, stage),
+        }) {
+            self.workspace.error = None;
+            self.workspace.status = if stage {
+                "Staging submodule file…"
+            } else {
+                "Unstaging submodule file…"
+            }
+            .into();
+            self.workspace.submodule_changes.index_refresh_pending = true;
+            self.refresh_submodule_files();
+        }
+    }
+
+    pub(super) fn finish_submodule_index(&mut self, staged: bool, outcome: Result<(), String>) {
+        self.refresh_submodule_files();
+        self.workspace.working_tree.read_soon();
+        match outcome {
+            Ok(()) => {
+                self.workspace.status = if staged {
+                    "Submodule file staged"
+                } else {
+                    "Submodule file unstaged"
+                }
+                .into();
+            }
+            Err(error) => {
+                self.workspace.status = "Operation failed".into();
+                self.workspace.error = Some(error);
+            }
+        }
+    }
+
+    pub(crate) fn submodule_file_visible(&self, entry: &Entry) -> bool {
+        self.settings.preferences.show_submodule_files
+            && (self.settings.preferences.show_ignored_files
+                || entry.change.kind != crate::models::ChangeKind::Ignored)
+            && self.change_matches_display_path(&entry.change, &entry.display_path)
+    }
+
+    pub(crate) fn sync_submodule_file_selection(&mut self) {
+        let view = &self.workspace.submodule_changes;
+        let Some((key, side)) = &view.selected else {
+            return;
+        };
+        let Some(entry) = view
+            .entries
+            .iter()
+            .find(|entry| &entry.key == key)
+            .filter(|entry| self.submodule_file_visible(entry))
+        else {
+            self.clear_submodule_file_selection();
+            return;
+        };
+        let prefs = &self.settings.preferences;
+        let scope = match (
+            prefs.separate_working_tree_and_index,
+            prefs.changes_scope,
+            *side,
+        ) {
+            (false, _, _) => ChangesScope::All,
+            (true, ChangesScope::All, ChangesScope::Staged) if !entry.change.staged => {
+                ChangesScope::Unstaged
+            }
+            (true, ChangesScope::All, ChangesScope::Unstaged)
+                if !entry.change.unstaged && entry.change.staged =>
+            {
+                ChangesScope::Staged
+            }
+            (true, ChangesScope::All, ChangesScope::All) => {
+                if !entry.change.staged || entry.change.unstaged {
+                    ChangesScope::Unstaged
+                } else {
+                    ChangesScope::Staged
+                }
+            }
+            (true, ChangesScope::All, current) => current,
+            (true, filter, _) => filter,
+        };
+        if scope != *side {
+            self.workspace.submodule_changes.selected = Some((key.clone(), scope));
+        }
+    }
+
+    pub(crate) fn select_submodule_file(
+        &mut self,
+        index: usize,
+        scope: ChangesScope,
+        ctx: &Context,
+    ) {
+        let view = &mut self.workspace.submodule_changes;
+        let Some(entry) = view.entries.get(index) else {
+            return;
+        };
+        let selection = (entry.key.clone(), scope);
+        if view.selected.as_ref() != Some(&selection) {
+            let same_file = view
+                .selected
+                .as_ref()
+                .is_some_and(|(key, _)| key == &selection.0);
+            view.selected = Some(selection);
+            if !same_file {
+                view.preview = None;
+                view.read_soon();
+            }
+        }
+        self.workspace.selection = Default::default();
+        self.workspace.clear_diff_selection();
+        ctx.request_repaint();
+    }
+
+    pub(crate) fn clear_submodule_file_selection(&mut self) {
+        let view = &mut self.workspace.submodule_changes;
+        if view.selected.take().is_some() {
+            view.preview = None;
+            view.read_soon();
+        }
+    }
+
+    pub(super) fn refresh_submodule_files(&mut self) {
+        self.workspace.submodule_changes.read_soon();
+    }
+
+    pub(super) fn update_submodule_files(&mut self, ctx: &Context) {
+        let root = self
+            .settings
+            .preferences
+            .show_submodule_files
+            .then(|| self.current_repo_path().map(str::to_owned))
+            .flatten();
+        let blocked = self.blocks_reads();
+        let options = (
+            self.settings.preferences.show_ignored_files,
+            self.settings.preferences.diff_ignore_whitespace,
+        );
+        let view = &mut self.workspace.submodule_changes;
+        if view.root != root {
+            *view = View {
+                root,
+                ..View::default()
+            };
+        }
+        if view.root.is_none() {
+            return;
+        }
+        if view.selected.is_some() {
+            self.workspace.selection = Default::default();
+        }
+        if blocked {
+            if view.task.is_some() {
+                view.read_soon();
+            }
+            return;
+        }
+        if view.options != options {
+            view.options = options;
+            view.read_soon();
+        }
+        if let Some(result) = TaskHandle::poll(&mut view.task) {
+            view.index_refresh_pending = false;
+            let result = result.and_then(|result| result);
+            let error = match result {
+                Ok(read) => {
+                    view.entries = read.entries;
+                    if let Some((key, _)) = &view.selected {
+                        if !view.entries.iter().any(|entry| &entry.key == key) {
+                            view.selected = None;
+                            view.preview = None;
+                        }
+                    }
+                    match read.preview {
+                        Some(Ok(preview)) => {
+                            view.preview = Some(preview);
+                            None
+                        }
+                        Some(Err(error)) => Some(error),
+                        None => None,
+                    }
+                }
+                Err(error) => Some(error),
+            };
+            if let Some(error) = &error {
+                if view.error.as_ref() != Some(error) && self.workspace.error.is_none() {
+                    self.workspace.error = Some(format!(
+                        "{}\n{error}",
+                        crate::i18n::tr_msg("Could not read submodule files")
+                    ));
+                }
+            }
+            view.error = error;
+            ctx.request_repaint();
+        }
+        if view.task.is_some() || view.next.is_some_and(|next| Instant::now() < next) {
+            return;
+        }
+        let Some(root) = view.root.clone() else {
+            return;
+        };
+        let selected = view.selected.as_ref().map(|(key, _)| key.clone());
+        let git = GitContext::new(self.settings.preferences.git_executable.clone());
+        view.next = Some(Instant::now() + Duration::from_secs(3));
+        match TaskHandle::spawn(
+            "sannygit-submodule-files",
+            Some(ctx.clone()),
+            None,
+            move |cancel| {
+                let git = git.with_cancel(cancel);
+                let root = Path::new(&root);
+                let entries = changes::read(&git, root, options.0)?;
+                let preview = selected.and_then(|key| {
+                    entries
+                        .iter()
+                        .find(|entry| entry.key == key)
+                        .map(|entry| changes::diff(&git, root, entry, options.1))
+                });
+                Ok(Read { entries, preview })
+            },
+        ) {
+            Ok(task) => view.task = Some(task),
+            Err(error) if self.workspace.error.is_none() => {
+                view.index_refresh_pending = false;
+                self.workspace.error = Some(format!(
+                    "{}\n{error}",
+                    crate::i18n::tr_msg("Could not read submodule files")
+                ));
+            }
+            Err(_) => view.index_refresh_pending = false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -205,3 +205,109 @@ fn adds_initializes_updates_and_resets_submodule_gitlink_in_temp_repo() {
         SubmoduleStatus::Uninitialized
     );
 }
+
+#[test]
+fn lists_changed_files_in_initialized_nested_submodules_and_reads_the_owning_diff() {
+    let source = TempRepo::new();
+    source.write("tracked.txt", "original\n");
+    source.git(&["add", "tracked.txt"]);
+    source.git(&["commit", "-m", "source"]);
+    let parent = TempRepo::new();
+    parent.write("tracked.txt", "parent\n");
+    parent.git(&["add", "tracked.txt"]);
+    parent.git(&["commit", "-m", "parent"]);
+    let git = GitContext::new(String::new());
+    let source_url = source.0.to_string_lossy().replace('\\', "/");
+    let add = |root: &Path, path| {
+        git::run(
+            &git,
+            root,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "--",
+                &source_url,
+                path,
+            ],
+        )
+        .unwrap();
+    };
+    add(&parent.0, "libs/first child");
+    add(&parent.0, "libs/uninitialized");
+    parent.git(&["commit", "-am", "register modules"]);
+    parent.git(&["submodule", "deinit", "--", "libs/uninitialized"]);
+    let child = parent.0.join("libs/first child");
+    add(&child, "nested");
+    std::fs::write(child.join("tracked.txt"), "staged change\n").unwrap();
+    git::run(&git, &child, &["add", "tracked.txt"]).unwrap();
+    std::fs::write(child.join("tracked.txt"), "working change\n").unwrap();
+    std::fs::write(child.join("nested/new.txt"), "nested content\n").unwrap();
+
+    let rows = changes::read(&git, &parent.0, false).unwrap();
+    let partial = rows
+        .iter()
+        .find(|row| row.display_path == "libs/first child/tracked.txt")
+        .unwrap();
+    assert_eq!(partial.key.module, "libs/first child");
+    assert_eq!(partial.key.path, "tracked.txt");
+    assert!(partial.change.staged && partial.change.unstaged);
+    assert!(rows
+        .iter()
+        .any(|row| row.display_path == "libs/first child/nested/new.txt"
+            && row.key.module == "libs/first child/nested"));
+    assert!(rows
+        .iter()
+        .all(|row| !row.display_path.starts_with("libs/uninitialized/")));
+    let diff = changes::diff(&git, &parent.0, partial, false).unwrap();
+    assert!(diff.section_split.is_some());
+    for line in ["original", "staged change", "working change"] {
+        assert!(diff.lines.iter().any(|row| row.text == line));
+    }
+    let parent_index = parent.git(&["ls-files", "--stage"]);
+    changes::set_staged(&git, &parent.0, &partial.key, false).unwrap();
+    assert!(
+        git::run(&git, &child, &["diff", "--cached", "--", "tracked.txt"])
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        std::fs::read_to_string(child.join("tracked.txt")).unwrap(),
+        "working change\n"
+    );
+    changes::set_staged(&git, &parent.0, &partial.key, true).unwrap();
+    assert_eq!(
+        git::run(&git, &child, &["show", ":tracked.txt"]).unwrap(),
+        b"working change\n"
+    );
+
+    let nested = rows
+        .iter()
+        .find(|row| row.display_path == "libs/first child/nested/new.txt")
+        .unwrap();
+    let child_index = git::run(&git, &child, &["ls-files", "--stage"]).unwrap();
+    changes::set_staged(&git, &parent.0, &nested.key, true).unwrap();
+    let nested_root = child.join("nested");
+    assert_eq!(
+        git::run(&git, &nested_root, &["show", ":new.txt"]).unwrap(),
+        b"nested content\n"
+    );
+    changes::set_staged(&git, &parent.0, &nested.key, false).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(nested_root.join("new.txt")).unwrap(),
+        "nested content\n"
+    );
+    assert_eq!(parent.git(&["ls-files", "--stage"]), parent_index);
+    assert_eq!(
+        git::run(&git, &child, &["ls-files", "--stage"]).unwrap(),
+        child_index
+    );
+
+    parent.git(&["update-index", "--force-remove", "--", "libs/first child"]);
+    assert!(changes::set_staged(&git, &parent.0, &partial.key, false).is_err());
+    assert_eq!(
+        git::run(&git, &child, &["ls-files", "--stage"]).unwrap(),
+        child_index
+    );
+}

@@ -6,12 +6,18 @@ use crate::{
 };
 use eframe::egui::{Rect, Ui, Vec2};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileTarget {
+    Parent(usize),
+    Submodule(usize),
+}
+
 pub(super) fn keyboard_selection(
     ui: &mut Ui,
     app: &mut SannyGitApp,
-    targets: &[(usize, ChangesScope)],
+    targets: &[(FileTarget, ChangesScope)],
     visible: &[usize],
-) -> Option<(usize, ChangesScope)> {
+) -> Option<(FileTarget, ChangesScope)> {
     use eframe::egui::{Event, Key};
     if eframe::egui::Popup::is_any_open(ui.ctx())
         || ui.memory(|memory| memory.top_modal_layer().is_some())
@@ -43,14 +49,22 @@ pub(super) fn keyboard_selection(
     let mut reveal = None;
     for (key, extend) in keys {
         let selection = &app.workspace.selection;
+        let submodules = &app.workspace.submodule_changes;
+        let (file, scope) = submodules
+            .selected
+            .as_ref()
+            .and_then(|(key, scope)| {
+                submodules
+                    .entries
+                    .iter()
+                    .position(|entry| &entry.key == key)
+                    .map(|index| (FileTarget::Submodule(index), *scope))
+            })
+            .unwrap_or((FileTarget::Parent(selection.active), selection.scope));
         let active = targets
             .iter()
-            .position(|&(index, scope)| index == selection.active && scope == selection.scope)
-            .or_else(|| {
-                targets
-                    .iter()
-                    .position(|&(index, _)| index == selection.active)
-            });
+            .position(|&target| target == (file, scope))
+            .or_else(|| targets.iter().position(|&(target, _)| target == file));
         let last = targets.len().saturating_sub(1);
         let position = match key {
             Key::ArrowUp => active
@@ -60,9 +74,12 @@ pub(super) fn keyboard_selection(
             Key::End => last,
             _ => 0,
         };
-        if let Some(&(index, scope)) = targets.get(position) {
-            select_row(app, index, scope, false, extend, visible);
-            reveal = Some((index, scope));
+        if let Some(&(file, scope)) = targets.get(position) {
+            match file {
+                FileTarget::Parent(index) => select_row(app, index, scope, false, extend, visible),
+                FileTarget::Submodule(index) => app.select_submodule_file(index, scope, ui.ctx()),
+            }
+            reveal = Some((file, scope));
         }
     }
     reveal
@@ -126,7 +143,10 @@ pub(super) fn set_scope(app: &mut SannyGitApp, scope: ChangesScope) {
 }
 
 fn in_scope(app: &SannyGitApp, index: usize, scope: ChangesScope) -> bool {
-    let change = &app.workspace.changes[index];
+    change_in_scope(&app.workspace.changes[index], scope)
+}
+
+fn change_in_scope(change: &crate::models::ChangeFile, scope: ChangesScope) -> bool {
     match scope {
         ChangesScope::All => true,
         ChangesScope::Staged => change.staged,
@@ -143,7 +163,18 @@ pub(super) enum ChangeRow {
         scope: ChangesScope,
     },
     File(usize, ChangesScope),
+    Submodule(usize, ChangesScope),
     Tracked(String, crate::git::index_files::IndexFlags),
+}
+
+impl ChangeRow {
+    pub(super) fn target(&self) -> Option<(FileTarget, ChangesScope)> {
+        match *self {
+            Self::File(index, scope) => Some((FileTarget::Parent(index), scope)),
+            Self::Submodule(index, scope) => Some((FileTarget::Submodule(index), scope)),
+            _ => None,
+        }
+    }
 }
 
 pub(super) fn directory_key(path: &str) -> String {
@@ -237,10 +268,21 @@ fn section_rows(
         .then(|| tracked_rows(app))
         .into_iter()
         .flatten();
+    let submodules = app
+        .workspace
+        .submodule_changes
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| {
+            app.submodule_file_visible(entry) && change_in_scope(&entry.change, scope)
+        })
+        .map(|(index, _)| ChangeRow::Submodule(index, scope));
     if !app.settings.preferences.changes_group_directories {
         return files
             .map(|index| ChangeRow::File(index, scope))
             .chain(tracked)
+            .chain(submodules)
             .collect();
     }
     let mut groups: std::collections::BTreeMap<String, Vec<ChangeRow>> =
@@ -254,6 +296,12 @@ fn section_rows(
     }
     for row in tracked {
         if let ChangeRow::Tracked(path, _) = &row {
+            groups.entry(directory_key(path)).or_default().push(row);
+        }
+    }
+    for row in submodules {
+        if let ChangeRow::Submodule(index, _) = row {
+            let path = &app.workspace.submodule_changes.entries[index].display_path;
             groups.entry(directory_key(path)).or_default().push(row);
         }
     }

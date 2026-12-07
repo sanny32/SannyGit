@@ -126,6 +126,7 @@ impl SannyGitApp {
                 .is_some_and(|commit| !commit.hash.is_empty()),
             MenuAction::PreviousChange => self.can_step_change(-1),
             MenuAction::NextChange => self.can_step_change(1),
+            MenuAction::ShowSubmoduleFiles => self.current_repo_path().is_some(),
             MenuAction::SeparateWorkingTreeAndIndex
             | MenuAction::ShowSubdirectoryFiles
             | MenuAction::ShowUnversionedFiles
@@ -238,6 +239,7 @@ impl SannyGitApp {
         use crate::menu::MenuAction;
         match action {
             MenuAction::ShowToolbar => Some(self.settings.preferences.show_toolbar),
+            MenuAction::ShowSubmoduleFiles => Some(self.settings.preferences.show_submodule_files),
             MenuAction::ShowSubdirectoryFiles => {
                 Some(self.settings.preferences.show_subdirectory_files)
             }

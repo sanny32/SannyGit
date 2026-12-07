@@ -122,6 +122,7 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
         ReviewConfigure,
         ShowToolbar,
         ShowSubdirectoryFiles,
+        ShowSubmoduleFiles,
         ShowUnversionedFiles,
         ShowIgnoredFiles,
         ShowOnlyStagedFiles,

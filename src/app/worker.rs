@@ -27,6 +27,10 @@ pub(super) enum WorkerResult {
         staged: bool,
         outcome: Result<(), String>,
     },
+    SubmoduleIndex {
+        staged: bool,
+        outcome: Result<(), String>,
+    },
     DiscardBatchPrepared {
         root: String,
         paths: Vec<String>,
@@ -292,6 +296,12 @@ impl SannyGitApp {
                     // Reconcile a clean worktree without blocking the checkbox.
                     self.refresh_working_tree();
                 }
+            }
+            WorkerResult::SubmoduleIndex { staged, outcome } => {
+                if outcome.is_ok() {
+                    log_index(self, staged);
+                }
+                self.finish_submodule_index(staged, outcome);
             }
             WorkerResult::DiscardBatchPrepared {
                 root,

@@ -296,6 +296,7 @@ mod menu_tests {
                 MenuAction::ShowSkipWorktreeFiles,
                 MenuAction::ShowOnlyStagedFiles,
                 MenuAction::ShowRenameSource,
+                MenuAction::ShowSubmoduleFiles,
                 MenuAction::FullScreen,
             ]
         );
@@ -305,7 +306,7 @@ mod menu_tests {
             .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
             .map(|item| item.label_key)
             .collect();
-        assert_eq!(pending_keys, vec!["view.show_submodule_files"]);
+        assert!(pending_keys.is_empty());
 
         let ctx = Context::default();
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);

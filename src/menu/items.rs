@@ -131,7 +131,7 @@ pub const MENUS: &[Menu] = &[
             action("view.show_skip_worktree", MenuAction::ShowSkipWorktreeFiles),
             action("view.show_only_staged", MenuAction::ShowOnlyStagedFiles),
             action("view.show_rename_source", MenuAction::ShowRenameSource),
-            pending("view.show_submodule_files"),
+            action("view.show_submodule_files", MenuAction::ShowSubmoduleFiles),
             separator(),
             action("view.enter_full_screen", MenuAction::FullScreen),
         ],

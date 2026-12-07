@@ -19,6 +19,10 @@ const FILTER_BADGE_INSET: f32 = 4.0;
 pub(super) const MERGE_BANNER_HEIGHT: f32 = 36.0;
 
 pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
+    let mut file_count = app.workspace.changes.len();
+    if app.settings.preferences.show_submodule_files {
+        file_count += app.workspace.submodule_changes.entries.len();
+    }
     let font = eframe::egui::TextStyle::Body.resolve(ui.style());
     let filters = [
         (ChangeFilter::All, "All"),
@@ -65,11 +69,11 @@ pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palett
         if tight {
             ui.vertical(|ui| {
                 ui.add_space(3.0);
-                changes_title(ui, app.workspace.changes.len());
+                changes_title(ui, file_count);
                 ui.horizontal(|ui| filter_row(ui, app));
             });
         } else {
-            changes_title(ui, app.workspace.changes.len());
+            changes_title(ui, file_count);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.allocate_ui_with_layout(
                     Vec2::new(row_width, icons::BUTTON_SIZE),
@@ -450,4 +454,23 @@ pub(super) fn status_color(kind: ChangeKind, palette: Palette) -> Color32 {
         ChangeKind::Deleted | ChangeKind::Conflicted => palette.removed_text,
         ChangeKind::Modified | ChangeKind::Renamed => palette.modified,
     }
+}
+
+pub(super) fn status_badge(ui: &mut Ui, kind: ChangeKind, palette: Palette) {
+    let fill = match kind {
+        ChangeKind::Modified | ChangeKind::Renamed => palette.modified_background,
+        ChangeKind::Added | ChangeKind::Untracked => palette.status_added,
+        ChangeKind::Ignored => palette.border,
+        ChangeKind::Deleted | ChangeKind::Conflicted => palette.status_removed,
+    };
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(19.0, 18.0), Sense::hover());
+    ui.painter().rect_filled(rect, 4.0, fill);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        kind.code(),
+        eframe::egui::TextStyle::Heading.resolve(ui.style()),
+        status_color(kind, palette),
+    );
+    response.help_text(kind.label());
 }

@@ -36,6 +36,7 @@ mod settings_window;
 mod snapshot;
 pub mod stash;
 mod state;
+mod submodule_changes;
 mod tag_actions;
 mod tasks;
 pub(crate) mod tools;

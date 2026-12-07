@@ -60,6 +60,10 @@ impl DisplayOptions {
 }
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
+    if app.workspace.submodule_changes.selected.is_some() {
+        show_submodule_file(ui, app);
+        return;
+    }
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
     let index = app.workspace.selection.active;
@@ -107,6 +111,61 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         conflict_bar(ui, app, index);
     }
     show_changes(ui, app, &path, false);
+}
+
+fn show_submodule_file(ui: &mut Ui, app: &mut SannyGitApp) {
+    use crate::preferences::ChangesScope;
+    let palette = app.palette();
+    let Some((key, scope)) = app.workspace.submodule_changes.selected.clone() else {
+        return;
+    };
+    let Some(entry) = app
+        .workspace
+        .submodule_changes
+        .entries
+        .iter()
+        .find(|entry| entry.key == key)
+    else {
+        return;
+    };
+    let path = entry.display_path.clone();
+    if file_header(ui, &path, palette, None, None).close {
+        app.clear_submodule_file_selection();
+        return;
+    }
+    let Some(preview) = app.workspace.submodule_changes.preview.as_ref() else {
+        return;
+    };
+    let render = if app.settings.preferences.diff_side_by_side {
+        render_side_by_side_with
+    } else {
+        render_preview_with
+    };
+    let section = match scope {
+        ChangesScope::All => Section::Combined,
+        ChangesScope::Staged => Section::Index,
+        ChangesScope::Unstaged => Section::WorkingTree,
+    };
+    let display = DisplayOptions {
+        compact: app.settings.preferences.diff_compact,
+        line_endings: app.settings.preferences.diff_show_line_endings,
+        section,
+    };
+    if preview.section_split.is_some() && matches!(section, Section::Combined) {
+        sections::show(ui, palette, None, |ui, section, fragment| {
+            render(
+                ui,
+                preview,
+                palette,
+                &path,
+                None,
+                fragment,
+                DisplayOptions { section, ..display },
+            )
+        });
+    } else {
+        render(ui, preview, palette, &path, None, None, display);
+    }
 }
 
 pub(super) fn show_changes(ui: &mut Ui, app: &mut SannyGitApp, path: &str, editable: bool) {

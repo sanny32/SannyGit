@@ -7,6 +7,7 @@ use std::{
 
 use crate::git::{self, GitContext};
 
+pub(crate) mod changes;
 mod management;
 pub use management::{add_registered, manage, ManagementAction};
 

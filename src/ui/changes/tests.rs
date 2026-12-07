@@ -1,5 +1,6 @@
 mod index_files;
 mod split_index;
+mod submodule;
 
 use super::menu::{file_context_menu, FileAction};
 use super::*;

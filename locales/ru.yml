@@ -306,6 +306,12 @@ Skip worktree: 'Флаг skip-worktree'
 Could not read the Git index file list.: 'Не удалось прочитать список файлов из индекса Git.'
 Staged: В индексе
 Unstaged: В рабочем дереве
+Staging submodule file…: Индексирование файла подмодуля…
+Unstaging submodule file…: Удаление файла из индекса подмодуля…
+Submodule file staged: Файл подмодуля добавлен в индекс
+Submodule file unstaged: Файл подмодуля удалён из индекса
+Resolve this conflict in the submodule first: Сначала разрешите конфликт в подмодуле
+Could not read submodule files: Не удалось прочитать файлы подмодулей
 Index changes: 'Изменения в индексе'
 Working tree changes: 'Изменения в рабочей копии'
 Compact: 'Компактно'

@@ -22,7 +22,16 @@ impl SannyGitApp {
     }
 
     pub fn change_matches_filter(&self, change: &ChangeFile) -> bool {
-        if !self.settings.preferences.show_subdirectory_files && change.path.contains(['/', '\\']) {
+        self.change_matches_display_path(change, &change.path)
+    }
+
+    pub(crate) fn change_matches_display_path(
+        &self,
+        change: &ChangeFile,
+        display_path: &str,
+    ) -> bool {
+        if !self.settings.preferences.show_subdirectory_files && display_path.contains(['/', '\\'])
+        {
             return false;
         }
         if !self.settings.preferences.show_unversioned_files && change.kind == ChangeKind::Untracked
@@ -51,7 +60,7 @@ impl SannyGitApp {
         if needle.is_empty() {
             return true;
         }
-        change.path.to_lowercase().contains(&needle)
+        display_path.to_lowercase().contains(&needle)
             || change
                 .original_path
                 .as_deref()
@@ -69,6 +78,10 @@ impl SannyGitApp {
     }
 
     pub fn sync_visible_change_selection(&mut self) {
+        if self.workspace.submodule_changes.selected.is_some() {
+            self.sync_submodule_file_selection();
+            return;
+        }
         let previous = self.workspace.selection.active;
         let visible: Vec<String> = self
             .workspace
@@ -144,6 +157,7 @@ impl SannyGitApp {
         if committable.is_empty() {
             return;
         }
+        self.clear_submodule_file_selection();
         let previous = self.workspace.selection.active;
         let active = if committable.contains(&previous) {
             previous
@@ -176,9 +190,11 @@ impl SannyGitApp {
         else {
             return;
         };
+        let anchor = change.path.clone();
+        self.clear_submodule_file_selection();
         let previous = self.workspace.selection.active;
         self.workspace.selection.active = index;
-        self.workspace.selection.anchor = Some(change.path.clone());
+        self.workspace.selection.anchor = Some(anchor);
         self.workspace.selection.paths = visible
             .iter()
             .map(|&item| &self.workspace.changes[item].path)
@@ -194,6 +210,7 @@ impl SannyGitApp {
         if visible.is_empty() {
             return;
         }
+        self.clear_submodule_file_selection();
         let previous = self.workspace.selection.active;
         let active = anchor_index
             .filter(|index| visible.contains(index))

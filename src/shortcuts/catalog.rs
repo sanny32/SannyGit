@@ -278,6 +278,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             EDIT_PRIMARY,
             Num7,
         ),
+        menu("view.show_submodule_files", VIEW, ShowSubmoduleFiles),
         menu("view.separate_wt_index", VIEW, SeparateWorkingTreeAndIndex),
         menu("window.maximize", WINDOW, MaximizeWindow),
         menu("window.minimize", WINDOW, MinimizeWindow),

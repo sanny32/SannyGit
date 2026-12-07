@@ -1,25 +1,18 @@
-# Show Files From Submodules (not implemented)
+# Show Files From Submodules
 
-## Metadata
+- **Menu** — View
+- **Action ID** — `view.show_submodule_files`
 
-- **Menu:** View
-- **Action ID:** `view.show_submodule_files`
-- **Scenario file:** `view-show-submodule-files.md`
-- **Product status:** stub (disabled menu item)
-
-## When the item is enabled
-
-Menu item is visible for SmartGit parity but not implemented — always disabled.
-
-## Preconditions
-
-- A SannyGit build is installed on the target OS (macOS: system menu bar; Windows/Linux: in-window menu bar).
-- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/working`.
-
-## Tester actions
-
-1. Open the **View** menu and inspect **Show Files From Submodules**.
-
-## Expected result
-
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+1. In a disposable superproject, initialize a submodule. Stage a change in the
+   submodule, make another edit to that file, and create an untracked file.
+2. Enable **View → Show Files From Submodules**. Wait for the background read.
+   The child files appear with paths relative to the superproject. The parent
+   gitlink still has its own row.
+3. Select a child file. Its preview shows changes from the submodule. With
+   **Separate Working Tree and Index** enabled, the partially staged file
+   appears in both tables and each row opens its own side of the diff.
+4. Click the child row’s **Index** checkbox to stage or unstage it. Verify the
+   owning submodule’s index changes and the parent index stays the same.
+   Unstaging preserves the file’s working-tree contents.
+5. Turn off the option. Child rows and the child preview disappear. An
+   uninitialized submodule contributes no child files.
