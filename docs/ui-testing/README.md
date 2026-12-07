@@ -55,8 +55,6 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Copy Relative Path](edit-copy-relative-path.md) — `edit.copy_relative_path`
 - [Copy Message](edit-copy-message.md) — `edit.copy_message`
 - [Copy ID](edit-copy-id.md) — `edit.copy_id`
-- [Clear Output](edit-clear-output.md) *(stub)* — `edit.clear_output`
-- [Configure Toolbar…](edit-configure-toolbar.md) *(stub)* — `edit.configure_toolbar`
 - [Preferences…](edit-preferences.md) — `edit.preferences`
 
 ### View

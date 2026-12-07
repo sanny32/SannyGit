@@ -228,7 +228,7 @@ mod caption_tests {
 #[cfg(not(target_os = "macos"))]
 mod menu_tests {
     #[test]
-    fn edit_menu_matches_smartgit_structure() {
+    fn edit_menu_contains_only_supported_commands() {
         use crate::menu::{MenuAction, MENUS};
 
         let edit_menu = MENUS
@@ -255,16 +255,10 @@ mod menu_tests {
                 MenuAction::Preferences,
             ]
         );
-        let pending_keys: Vec<_> = edit_menu
+        assert!(edit_menu
             .items
             .iter()
-            .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
-            .map(|item| item.label_key)
-            .collect();
-        assert_eq!(
-            pending_keys,
-            vec!["edit.clear_output", "edit.configure_toolbar"]
-        );
+            .all(|item| item.separator || item.action.is_some()));
         assert!(edit_menu.items.iter().all(|item| item.children.is_empty()));
     }
 
