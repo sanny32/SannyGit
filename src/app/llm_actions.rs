@@ -268,11 +268,19 @@ impl SannyGitApp {
 
     pub(crate) fn clear_all_token_usage(&mut self) {
         self.workspace.commit.last_generation_tokens = None;
+        if let Some(dialog) = &mut self.dialogs.conflict_dialog {
+            dialog.last_ai_tokens = None;
+        }
         self.settings.llm_session_usage.clear();
         self.settings.llm_usage.clear();
     }
 
     pub(crate) fn clear_repository_token_usage(&mut self, path: &str) {
+        if let Some(dialog) = &mut self.dialogs.conflict_dialog {
+            if crate::repository::same_path(&dialog.root.to_string_lossy(), path) {
+                dialog.last_ai_tokens = None;
+            }
+        }
         self.settings.llm_session_usage.clear_repository(path);
         self.settings.llm_usage.clear_repository(path);
     }

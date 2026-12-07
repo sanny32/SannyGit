@@ -243,11 +243,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 const TOKEN_BADGE_INSET: Vec2 = Vec2::new(6.0, 6.0);
 
 fn token_badge_label(usage: crate::llm::TokenUsage) -> String {
-    format!(
-        "↑{} ↓{}",
-        crate::llm::format_token_count(usage.input),
-        crate::llm::format_token_count(usage.output),
-    )
+    super::ai_status::token_summary_label(usage)
 }
 
 fn token_badge_size(ui: &Ui, usage: crate::llm::TokenUsage, palette: Palette) -> Vec2 {
@@ -304,16 +300,7 @@ fn draw_token_usage_badge(
 }
 
 fn token_usage_tooltip(usage: crate::llm::TokenUsage, session_tokens: u64) -> String {
-    format!(
-        "↑ {} input tokens\n↓ {} output tokens\nSession: {} tokens",
-        crate::llm::format_token_count(usage.input),
-        crate::llm::format_token_count(usage.output),
-        format_session_tokens(session_tokens),
-    )
-}
-
-fn format_session_tokens(tokens: u64) -> String {
-    crate::llm::format_token_count_u64(tokens)
+    super::ai_status::token_summary_tooltip(usage, session_tokens)
 }
 
 fn draw_generation_animation(ui: &Ui, rect: Rect, time: f64, palette: Palette) {

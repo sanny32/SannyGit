@@ -2,6 +2,7 @@ use self::controls::dialog_style::DialogResponse;
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use controls::popup_menu::Entry as PopupMenuEntry;
 mod about;
+mod ai_status;
 mod branches;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use branches::branch_shortcut_handles;

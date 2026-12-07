@@ -14,7 +14,6 @@ fn token_badge_marks_sent_tokens_up_and_received_tokens_down() {
         token_usage_tooltip(usage, 5_000),
         "↑ 2.0k input tokens\n↓ 35 output tokens\nSession: 5k tokens"
     );
-    assert_eq!(format_session_tokens(u64::from(u32::MAX) + 1), "4295.0M");
 }
 
 #[test]

@@ -453,7 +453,11 @@ fn solver_controls_fit_in_both_themes() {
                 status.x < 70.0 && status.y > size.y - 55.0,
                 "status at {status:?} in {size:?}"
             );
-            assert!(caret.x > size.x - 65.0, "coordinates at {caret:?}");
+            // Line and column stay with the status message. The provider icon owns the right edge.
+            assert!(
+                caret.x > status.x + 8.0 && caret.x < size.x * 0.55,
+                "coordinates at {caret:?} in {size:?}"
+            );
             let save = position("Save", None, false);
             let compact = output.shapes.iter().any(|shape| {
                 shape.clip_rect == toolbar_clip

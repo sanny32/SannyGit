@@ -1,7 +1,6 @@
 use super::controls::icons::{self, Icon};
 use super::controls::tooltips::TooltipResponse;
-use crate::app::{AiConnectionStatus, SannyGitApp, SettingsPage};
-use crate::llm::{Config, SubscriptionProvider};
+use crate::app::{SannyGitApp, SettingsPage};
 use eframe::egui::{
     Align, CursorIcon, Frame, Id, Label, Layout, Margin, Panel, RichText, Sense, Ui, Vec2,
 };
@@ -134,12 +133,8 @@ fn open_ai_settings(app: &mut SannyGitApp) {
         .repositories
         .get(app.repository_list.selected_repository)
         .map(|repository| repository.path.clone());
-    let overrides = path.as_ref().is_some_and(|path| {
-        app.settings.repository_llm_configs.contains_key(path)
-            || app.settings.repository_llm_instructions.contains_key(path)
-    });
-    if overrides {
-        app.open_repository_llm_settings();
+    if let Some(path) = path {
+        super::ai_status::open_ai_settings(app, &path);
     } else {
         app.open_settings();
         app.settings.settings_window.page = SettingsPage::Llm;
@@ -152,45 +147,7 @@ fn connection_indicator(app: &SannyGitApp) -> Option<(Icon, String)> {
         .repositories
         .get(app.repository_list.selected_repository)?
         .path;
-    // The chosen provider is already in the saved settings. Startup must not
-    // read the API key or the provider session to decide which icon to show.
-    // An open settings dialog may already have copied its draft into the live
-    // config. The icon stays on the connection that was applied with OK.
-    let mut config = app.effective_generation_config(path);
-    if let Some((subscription, provider)) = app.applied_ai_connection() {
-        config.chatgpt_subscription = subscription;
-        config.subscription_provider = provider;
-    }
-    if config.chatgpt_subscription {
-        // Login, logout, and the one-shot session check own this state.
-        // Painting must not read the credential store to decide the icon.
-        let signed_in = match config.subscription_provider {
-            SubscriptionProvider::ChatGpt => app.settings.settings_window.chatgpt_status,
-            SubscriptionProvider::Copilot => app.settings.settings_window.copilot_status,
-        } == AiConnectionStatus::Connected;
-        if !signed_in {
-            return None;
-        }
-        return Some(match config.subscription_provider {
-            SubscriptionProvider::ChatGpt => (Icon::OpenAi, "OpenAI (ChatGPT)".into()),
-            SubscriptionProvider::Copilot => (Icon::GitHub, "GitHub Copilot".into()),
-        });
-    }
-    Some((Icon::Code, api_tooltip(&config)))
-}
-
-fn api_tooltip(config: &Config) -> String {
-    let name = crate::llm::PROVIDER_PRESETS
-        .iter()
-        .find(|preset| preset.endpoint == crate::llm::base_endpoint(&config.endpoint))
-        .map(|preset| preset.name.as_str())
-        .unwrap_or("OpenAI-compatible API");
-    let model = config.model.trim();
-    if model.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{name} ({model})")
-    }
+    super::ai_status::provider_indicator(app, path)
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::AiConnectionStatus;
+use crate::llm::{Config, SubscriptionProvider};
 use crate::models::Repository;
 use crate::theme::ThemeChoice;
 use eframe::egui::{

@@ -2,6 +2,8 @@ mod comparison;
 mod icons;
 mod navigation;
 mod resolution;
+#[cfg(test)]
+mod tests;
 mod toolbar;
 
 use self::{
@@ -141,38 +143,42 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     let external_merge_configured = app.settings.preferences.external_merge_tool.is_configured();
     let ai_solver_blocker = app.conflict_ai_solver_blocker();
-    let repository = app
+    let repository_path = app
         .repository_list
         .repositories
-        .get(app.repository_list.selected_repository);
-    let Some(dialog) = &mut app.dialogs.conflict_dialog else {
+        .get(app.repository_list.selected_repository)
+        .map(|repository| repository.path.clone());
+    let Some(dialog) = app.dialogs.conflict_dialog.as_ref() else {
         return;
     };
-    let repository_active = repository.is_some_and(|repository| {
+    let repository_active = repository_path.as_ref().is_some_and(|root| {
         dialog
             .root
             .to_str()
-            .is_some_and(|root| crate::repository::same_path(root, &repository.path))
+            .is_some_and(|dialog_root| crate::repository::same_path(dialog_root, root))
     });
+    let ready = dialog.ready();
+    let blocked = dialog.confirm_close
+        || app.workspace.error.is_some()
+        || !app.workspace.error_dialogs.pending.is_empty();
     let mut save = false;
     let mut external_merge = false;
     let mut ai_solve = false;
     let mut cancel_ai = false;
     let mut discard = false;
-    let blocked = dialog.confirm_close
-        || app.workspace.error.is_some()
-        || !app.workspace.error_dialogs.pending.is_empty();
 
     if !busy && !blocked && !egui::Popup::is_any_open(ui.ctx()) {
         let shortcut = egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
-        save = repository_active
-            && dialog.ready()
-            && ui.input_mut(|input| input.consume_shortcut(&shortcut));
+        save =
+            repository_active && ready && ui.input_mut(|input| input.consume_shortcut(&shortcut));
     }
     ui.add_enabled_ui(!blocked, |ui| {
         Panel::top("conflict.toolbar")
             .frame(super::comparison_style::toolbar(palette))
             .show(ui, |ui| {
+                let Some(dialog) = &mut app.dialogs.conflict_dialog else {
+                    return;
+                };
                 let action = toolbar(
                     ui,
                     dialog,
@@ -186,7 +192,7 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
                 external_merge |= action.external_merge;
                 ai_solve |= action.ai_solve;
             });
-        cancel_ai = status_bar(ui, dialog, palette, busy);
+        cancel_ai = status_bar(ui, app, palette, busy);
         CentralPanel::default()
             .frame(
                 Frame::new()
@@ -194,11 +200,21 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
                     .inner_margin(Margin::same(8)),
             )
             .show(ui, |ui| {
-                ui.add_enabled_ui(!busy, |ui| documents(ui, dialog, palette));
+                ui.add_enabled_ui(!busy, |ui| {
+                    let Some(dialog) = &mut app.dialogs.conflict_dialog else {
+                        return;
+                    };
+                    documents(ui, dialog, palette);
+                });
             });
     });
 
-    if dialog.confirm_close {
+    let confirm_close = app
+        .dialogs
+        .conflict_dialog
+        .as_ref()
+        .is_some_and(|dialog| dialog.confirm_close);
+    if confirm_close {
         dialog_style::modal(ui.ctx(), palette, "conflict.discard_draft").show(ui.ctx(), |ui| {
             ui.set_width(420.0);
             dialog_style::setup(ui);
@@ -213,7 +229,9 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
                 dialog_style::button_row(ui, |ui| {
                     discard = ui.add(dialog_style::button("Discard Draft")).clicked();
                     if ui.add(dialog_style::button("Keep Editing")).dialog_cancel() {
-                        dialog.confirm_close = false;
+                        if let Some(dialog) = &mut app.dialogs.conflict_dialog {
+                            dialog.confirm_close = false;
+                        }
                     }
                 });
             });
@@ -225,9 +243,15 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     } else if cancel_ai {
         app.cancel_conflict_ai_solver();
     } else if external_merge {
-        let path = dialog.path.clone();
+        let path = app
+            .dialogs
+            .conflict_dialog
+            .as_ref()
+            .map(|dialog| dialog.path.clone());
         close(ui.ctx(), app);
-        app.open_external_merge(path);
+        if let Some(path) = path {
+            app.open_external_merge(path);
+        }
     } else if ai_solve {
         app.solve_conflict_with_ai();
     } else if save {
@@ -235,7 +259,35 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
     }
 }
 
-fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) -> bool {
+pub(crate) fn ai_cancel_id() -> Id {
+    Id::unique("conflict.status.ai_cancel")
+}
+
+struct StatusSnapshot {
+    path: String,
+    ai_solving: bool,
+    review_loaded: bool,
+    cursor: Option<(usize, usize)>,
+    ai_status: Option<String>,
+    tokens: Option<crate::llm::TokenUsage>,
+}
+
+fn status_bar(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, busy: bool) -> bool {
+    let Some(snapshot) = app
+        .dialogs
+        .conflict_dialog
+        .as_ref()
+        .map(|dialog| StatusSnapshot {
+            path: dialog.root.to_string_lossy().into_owned(),
+            ai_solving: dialog.ai_solving,
+            review_loaded: dialog.review.is_some(),
+            cursor: dialog.cursor_position,
+            ai_status: dialog.ai_status.clone(),
+            tokens: dialog.last_ai_tokens,
+        })
+    else {
+        return false;
+    };
     let mut cancel_ai = false;
     Panel::bottom("conflict.status")
         .exact_size(22.0)
@@ -245,38 +297,39 @@ fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) -> boo
             ui.painter()
                 .hline(ui.clip_rect().x_range(), rect.top(), (1.0, palette.border));
             ui.horizontal_centered(|ui| {
-                let state = if dialog.ai_solving {
+                let state = if snapshot.ai_solving {
                     crate::i18n::tr_msg("Resolving conflict with AI…")
                 } else if busy {
-                    if dialog.review.is_some() {
+                    if snapshot.review_loaded {
                         crate::i18n::tr_msg("Saving...")
                     } else {
                         crate::i18n::tr_msg("Loading conflict...")
                     }
-                } else if let Some(status) = dialog.ai_status.as_deref() {
+                } else if let Some(status) = snapshot.ai_status.as_deref() {
                     crate::i18n::tr_msg(status)
                 } else {
                     crate::i18n::tr_msg("Ready")
                 };
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(90.0, rect.height()),
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            if let Some((line, column)) = dialog.cursor_position {
-                                ui.label(format!("{line}:{column}"))
-                                    .on_hover_text(crate::i18n::tr_msg("Line and column"));
-                            }
-                        },
-                    );
-                    ui.separator();
+                    if super::ai_status::show_dialog_cluster(
+                        ui,
+                        app,
+                        &snapshot.path,
+                        snapshot.tokens,
+                        Id::unique("conflict.status.provider"),
+                    ) {
+                        ui.separator();
+                    }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         let cancel_size = egui::Vec2::splat(14.0);
-                        let reserve = if dialog.ai_solving {
+                        let mut reserve = if snapshot.ai_solving {
                             8.0 + cancel_size.x
                         } else {
                             0.0
                         };
+                        if snapshot.cursor.is_some() {
+                            reserve += 8.0 + 90.0;
+                        }
                         let text_width = (ui.available_width() - reserve).max(0.0);
                         ui.scope(|ui| {
                             ui.set_max_width(text_width);
@@ -287,19 +340,31 @@ fn status_bar(ui: &mut Ui, dialog: &Dialog, palette: Palette, busy: bool) -> boo
                             )
                             .on_hover_text(&state);
                         });
-                        if dialog.ai_solving {
+                        if snapshot.ai_solving {
                             ui.add_space(8.0);
-                            if super::controls::icons::circled_button(
+                            let response = super::controls::icons::circled_button(
                                 ui,
                                 super::controls::icons::Icon::Cancel,
                                 palette.muted,
                                 "Cancel AI conflict resolution",
                                 cancel_size,
-                            )
-                            .clicked()
-                            {
+                            );
+                            ui.ctx()
+                                .data_mut(|data| data.insert_temp(ai_cancel_id(), response.rect));
+                            if response.clicked() {
                                 cancel_ai = true;
                             }
+                        }
+                        if let Some((line, column)) = snapshot.cursor {
+                            ui.separator();
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(90.0, rect.height()),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.label(format!("{line}:{column}"))
+                                        .on_hover_text(crate::i18n::tr_msg("Line and column"));
+                                },
+                            );
                         }
                     });
                 });

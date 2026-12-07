@@ -250,6 +250,7 @@ impl SannyGitApp {
                 if let Some(dialog) = &mut self.dialogs.conflict_dialog {
                     dialog.ai_solving = true;
                     dialog.ai_status = None;
+                    dialog.last_ai_tokens = None;
                 }
             }
             Err(error) => {
@@ -328,6 +329,7 @@ impl SannyGitApp {
                         if let Some(dialog) = &mut self.dialogs.conflict_dialog {
                             if dialog.root == message.root && dialog.path == message.path {
                                 dialog.apply_ai_draft(solved.draft);
+                                dialog.last_ai_tokens = solved.usage;
                             }
                         }
                         self.workspace.status = "Conflict draft proposed by AI".into();

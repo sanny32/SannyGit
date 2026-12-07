@@ -66,6 +66,8 @@ pub struct Dialog {
     pub confirm_close: bool,
     pub ai_solving: bool,
     pub ai_status: Option<String>,
+    /// Tokens from the last successful AI solve in this dialog. Cleared when the next run starts.
+    pub last_ai_tokens: Option<crate::llm::TokenUsage>,
 }
 
 pub struct ConflictUndo {
@@ -115,6 +117,7 @@ impl Dialog {
             confirm_close: false,
             ai_solving: false,
             ai_status: None,
+            last_ai_tokens: None,
         }
     }
 

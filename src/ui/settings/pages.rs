@@ -381,7 +381,7 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 crate::i18n::tr_msg("Show token counts after generation"),
             )
             .help_text(crate::i18n::tr_msg(
-                "On the commit message, show input and output tokens for the last generation and the total for this session.",
+                "On the commit message and in AI dialogs, show input and output tokens for the last generation and the total for this session.",
             ));
             ui.add_space(6.0);
             instructions_form(ui, &mut app.settings.settings_window.llm, palette, true);

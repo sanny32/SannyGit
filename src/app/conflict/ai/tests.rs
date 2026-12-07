@@ -201,9 +201,21 @@ fn solve_conflict_with_ai_applies_draft_only_without_modifying_disk_or_commit_la
         ..Config::default()
     };
 
+    app.dialogs.conflict_dialog.as_mut().unwrap().last_ai_tokens = Some(TokenUsage {
+        input: 1,
+        output: 1,
+        total: 2,
+    });
     app.solve_conflict_with_ai();
     assert!(app.busy());
     assert!(app.dialogs.conflict_dialog.as_ref().unwrap().ai_solving);
+    assert!(app
+        .dialogs
+        .conflict_dialog
+        .as_ref()
+        .unwrap()
+        .last_ai_tokens
+        .is_none());
     wait_for_conflict_ai(&mut app);
     server.join().unwrap();
 
@@ -217,6 +229,14 @@ fn solve_conflict_with_ai_applies_draft_only_without_modifying_disk_or_commit_la
     assert_eq!(
         dialog.ai_status.as_deref(),
         Some("AI draft applied. Review and save when ready.")
+    );
+    assert_eq!(
+        dialog.last_ai_tokens,
+        Some(TokenUsage {
+            input: 80,
+            output: 20,
+            total: 100,
+        })
     );
     // Token usage totals updated, commit panel's last_generation_tokens preserved.
     assert_eq!(app.session_generation_tokens(), 100);
@@ -260,6 +280,11 @@ fn solve_conflict_with_ai_error_shows_modal_and_preserves_existing_draft() {
         ..Config::default()
     };
 
+    app.dialogs.conflict_dialog.as_mut().unwrap().last_ai_tokens = Some(TokenUsage {
+        input: 9,
+        output: 9,
+        total: 18,
+    });
     app.solve_conflict_with_ai();
     wait_for_conflict_ai(&mut app);
     server.join().unwrap();
@@ -271,6 +296,7 @@ fn solve_conflict_with_ai_error_shows_modal_and_preserves_existing_draft() {
         .is_some_and(|e| e.contains("HTTP 500")));
     let dialog = app.dialogs.conflict_dialog.as_ref().unwrap();
     assert!(!dialog.ai_solving);
+    assert!(dialog.last_ai_tokens.is_none());
     assert_eq!(dialog.draft.as_deref(), Some(existing_draft.as_str()));
 }
 

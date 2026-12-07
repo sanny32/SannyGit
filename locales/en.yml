@@ -557,7 +557,7 @@ Not available: Not available
 Not implemented yet: Not implemented yet
 Not yet verified: Not yet verified
 'Off': 'Off'
-On the commit message, show input and output tokens for the last generation and the total for this session.: On the commit message, show input and output tokens for the last generation and the total for this session.
+On the commit message and in AI dialogs, show input and output tokens for the last generation and the total for this session.: On the commit message and in AI dialogs, show input and output tokens for the last generation and the total for this session.
 One pattern per line. Matching files are left out.: One pattern per line. Matching files are left out.
 Only available when pushing this commit requires rewriting the reviewed remote branch.: Only available when pushing this commit requires rewriting the reviewed remote branch.
 Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.: Only available when the reviewed remote branch is not an ancestor of the local branch. Fetch first if the remote changed.
