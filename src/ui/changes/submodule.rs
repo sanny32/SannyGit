@@ -57,9 +57,7 @@ pub(super) fn show(
             .inner;
         if let Some(hint) = hint {
             let tooltip = crate::i18n::tr_msg(hint);
-            response = response
-                .help_text(&tooltip)
-                .disabled_help_text(&tooltip);
+            response = response.help_text(&tooltip).disabled_help_text(&tooltip);
         }
         if response.changed() {
             toggle = Some(stage);
