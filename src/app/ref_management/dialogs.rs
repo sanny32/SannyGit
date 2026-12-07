@@ -63,7 +63,11 @@ impl SannyGitApp {
             .get(self.repository_list.selected_repository)
             .is_some_and(|r| crate::repository::same_path(&r.path, &path))
         {
+            let recovered = result.is_ok();
             self.branches.apply(result);
+            if recovered {
+                self.clear_status_degraded(&path);
+            }
         }
     }
 

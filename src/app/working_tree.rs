@@ -243,7 +243,6 @@ impl SannyGitApp {
     pub(super) fn check_working_tree(&mut self, context: &eframe::egui::Context) {
         if self.blocks_reads()
             || (!self.view_is_current() && !self.workspace.working_tree.refresh_requested)
-            || (self.automatic_status_paused() && !self.workspace.working_tree.refresh_requested)
             || self.workspace.working_tree.receiver.is_some()
         {
             return;
@@ -314,7 +313,7 @@ impl SannyGitApp {
         }
         // Later automatic failures stay on the row. Repeating the modal, or
         // changing `working_tree.error`, would queue Attention required again.
-        if !explicit && already {
+        if !explicit && (already || self.workspace.working_tree.error.is_some()) {
             return;
         }
         // Do not replace an error from an explicit user operation.

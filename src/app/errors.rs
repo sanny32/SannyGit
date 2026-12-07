@@ -52,7 +52,9 @@ impl SannyGitApp {
                 self.workspace.error_dialogs.pending.push_back(error);
             }
         }
+        let quiet_background = self.automatic_status_paused();
         let mut current = BTreeMap::new();
+        let mut quiet = BTreeMap::new();
         for (source, error) in [
             ("application", self.workspace.error.as_deref()),
             ("branches", self.branches.error.as_deref()),
@@ -112,7 +114,12 @@ impl SannyGitApp {
             ),
         ] {
             if let Some(error) = error {
-                current.insert(source.to_owned(), error.to_owned());
+                let background = matches!(source, "branches" | "history" | "working tree");
+                if quiet_background && background {
+                    quiet.insert(source.to_owned(), error.to_owned());
+                } else {
+                    current.insert(source.to_owned(), error.to_owned());
+                }
             }
         }
         for (path, draft) in &self.settings.settings_window.llm_repositories {
@@ -125,6 +132,10 @@ impl SannyGitApp {
         self.workspace
             .error_dialogs
             .observe(current, repo.as_deref(), branch.as_deref());
+        // Remember the suppressed text so recovery does not open a stale dialog.
+        for (source, error) in quiet {
+            self.workspace.error_dialogs.observed.insert(source, error);
+        }
     }
 
     pub fn dismiss_error(&mut self) {
@@ -228,6 +239,31 @@ mod tests {
         app.settings.settings_window.llm.secret_error = Some("Another credential error".into());
         app.collect_errors();
         assert_eq!(app.workspace.error_dialogs.pending.len(), 3);
+    }
+
+    #[test]
+    fn degraded_repository_keeps_background_errors_out_of_the_dialog() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.repository_list.repositories = vec![crate::models::Repository {
+            name: "repo".into(),
+            path: "/repo".into(),
+        }];
+        app.repository_list.selected_repository = 0;
+        app.mark_status_degraded("/repo", "Automatic refresh failed");
+        app.branches.error = Some("Cannot load branches".into());
+        app.workspace.history.history_error = Some("Cannot load history".into());
+        app.workspace.working_tree.error = Some("Automatic refresh failed".into());
+        app.collect_errors();
+        assert!(app.workspace.error_dialogs.pending.is_empty());
+        app.clear_status_degraded("/repo");
+        app.collect_errors();
+        assert!(
+            app.workspace.error_dialogs.pending.is_empty(),
+            "recovery must not open the errors that were kept quiet"
+        );
+        app.branches.error = Some("Cannot load branches again".into());
+        app.collect_errors();
+        assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
     }
 
     #[test]

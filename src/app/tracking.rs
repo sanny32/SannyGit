@@ -121,6 +121,7 @@ impl Monitor {
         }
         text
     }
+    /// Returns whether this call finished a read that did not fail.
     pub fn update(
         &mut self,
         root: Option<PathBuf>,
@@ -128,7 +129,8 @@ impl Monitor {
         allow_fast: bool,
         git_executable: &str,
         context: &eframe::egui::Context,
-    ) {
+    ) -> bool {
+        let mut recovered = false;
         if self.root != root {
             self.invalidate();
             self.root = root;
@@ -140,6 +142,8 @@ impl Monitor {
         if let Some(receiver) = &self.receiver {
             match receiver.poll_next() {
                 Some(Ok((result, error, fetched))) => {
+                    let read_ok = result.is_ok();
+                    let fetch_failed = error.is_some();
                     let fast = self.fast_worker;
                     self.receiver = None;
                     self.cancel = None;
@@ -191,6 +195,7 @@ impl Monitor {
                             self.error = Some(error);
                         }
                     }
+                    recovered = read_ok && !fetch_failed;
                 }
                 Some(Err(())) => {
                     self.receiver = None;
@@ -203,14 +208,14 @@ impl Monitor {
             }
         }
         if self.receiver.is_some() || Instant::now() < self.next_read {
-            return;
+            return recovered;
         }
         let fast = self.fast_pending;
         if if fast { !allow_fast } else { !allow_start } {
-            return;
+            return recovered;
         }
         let Some(root) = self.root.clone() else {
-            return;
+            return recovered;
         };
         let fetch = !fast && self.auto_fetch && Instant::now() >= self.next_fetch;
         self.next_read = Instant::now() + Duration::from_secs(5);
@@ -263,6 +268,7 @@ impl Monitor {
             }
             Err(error) => self.error = Some(format!("Cannot check upstream: {error}")),
         }
+        recovered
     }
 }
 

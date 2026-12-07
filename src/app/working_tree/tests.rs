@@ -502,10 +502,10 @@ fn automatic_errors_keep_rows_and_recover_without_clearing_other_errors() {
         .contains("Automatic refresh failed"));
     assert_eq!(app.workspace.status, "Automatic refresh failed");
     assert!(app.status_degraded_summary(&path).is_some());
-    // The next automatic tick must not ask Git again.
+    // The red icon does not stop the next automatic read.
     app.workspace.working_tree.next_read = Instant::now();
     app.check_working_tree(&eframe::egui::Context::default());
-    assert!(app.workspace.working_tree.receiver.is_none());
+    assert!(app.workspace.working_tree.receiver.is_some());
     app.refresh_working_tree();
     refresh(&mut app);
     assert!(app.workspace.error.is_none());
@@ -595,6 +595,22 @@ fn automatic_failure_opens_one_dialog_until_an_explicit_refresh_fails_again() {
     app.collect_errors();
     assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
     assert!(app.automatic_status_paused());
+    app.clear_status_degraded(&path);
+    assert!(app.workspace.working_tree.error.is_some());
+    deliver(
+        &mut app,
+        Update {
+            path: path.clone(),
+            snapshot: Err("Cannot read repository: still failing".into()),
+            diff: None,
+            ignored: Vec::new(),
+            index_files: None,
+            refs: None,
+        },
+    );
+    app.collect_errors();
+    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(app.status_degraded_summary(&path).is_some());
 }
 
 #[test]

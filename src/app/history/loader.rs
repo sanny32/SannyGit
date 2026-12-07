@@ -251,6 +251,7 @@ impl SannyGitApp {
                 }
                 self.workspace.history.history_error = None;
                 self.workspace.history.history_session.notice = None;
+                self.clear_status_degraded(&path);
                 if !self.workspace.history.commits.iter().any(|commit| {
                     Some(&commit.hash) == self.workspace.history.selected_commit.as_ref()
                 }) {
