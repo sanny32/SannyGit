@@ -1,4 +1,7 @@
+#[cfg(target_os = "macos")]
+mod keychain;
 mod oauth;
+mod session;
 
 #[cfg(test)]
 use self::oauth::{
@@ -6,6 +9,7 @@ use self::oauth::{
     result_page, valid_auth_code, valid_client_secret, Callback,
 };
 use self::oauth::{client_secret, connect, github_client, github_post};
+use self::session::access_token;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -21,11 +25,11 @@ use tokio::{
     time::Instant,
 };
 
+#[cfg(not(target_os = "macos"))]
+use super::load_secret;
 #[cfg(test)]
 use super::{generation_user_content, Config};
-use super::{
-    load_secret, save_secret, token_usage_from_json, GenerationResult, COPILOT_KEYRING_USER,
-};
+use super::{save_secret, token_usage_from_json, GenerationResult, COPILOT_KEYRING_USER};
 
 const AUTHORIZE_URL: &str = "https://github.com/login/oauth/authorize";
 const OAUTH_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
@@ -310,10 +314,12 @@ impl Credential {
         Ok(credential)
     }
 
+    fn encode(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|_| "Cannot encode the GitHub credential.".into())
+    }
+
     fn save(&self) -> Result<(), String> {
-        let secret =
-            serde_json::to_string(self).map_err(|_| "Cannot encode the GitHub credential.")?;
-        save_secret(COPILOT_KEYRING_USER, Some(&secret))
+        save_secret(COPILOT_KEYRING_USER, Some(&self.encode()?))
     }
 
     fn needs_refresh(&self, now: u64) -> bool {
@@ -339,40 +345,6 @@ fn unix_time() -> Result<u64, String> {
         .duration_since(UNIX_EPOCH)
         .map(|time| time.as_secs())
         .map_err(|_| "Check the system clock before signing in to GitHub.".into())
-}
-
-async fn access_token() -> Result<String, String> {
-    let mut session = SESSION.lock().await;
-    if session.is_none() {
-        let secret = load_secret(COPILOT_KEYRING_USER, false)?
-            .filter(|value| !value.is_empty())
-            .ok_or("Sign in to GitHub Copilot in Settings → AI.")?;
-        *session = Some(Credential::decode(secret)?);
-    }
-    let credential = session.as_ref().ok_or(SIGN_IN_AGAIN)?;
-    let now = unix_time()?;
-    if !credential.needs_refresh(now) {
-        return Ok(credential.access_token.clone());
-    }
-    let client_id = credential
-        .client_id
-        .as_deref()
-        .filter(|id| client_id().as_deref() == Some(*id))
-        .ok_or(SIGN_IN_AGAIN)?;
-    let secret = client_secret();
-    let rotated = refresh_token(
-        &github_client()?,
-        OAUTH_TOKEN_URL,
-        client_id,
-        credential,
-        now,
-        secret.as_deref(),
-    )
-    .await?;
-    rotated.save()?;
-    let token = rotated.access_token.clone();
-    *session = Some(rotated);
-    Ok(token)
 }
 
 async fn refresh_token(

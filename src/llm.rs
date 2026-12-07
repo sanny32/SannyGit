@@ -49,6 +49,7 @@ use credentials::credential_user;
 #[cfg(any(target_os = "macos", test))]
 use credentials::load_api_key_from_stores;
 pub use credentials::load_api_key_if_needed;
+#[cfg(not(target_os = "macos"))]
 use credentials::load_secret;
 #[cfg(target_os = "macos")]
 use credentials::macos_credentials;
