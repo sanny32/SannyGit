@@ -82,3 +82,27 @@ usual controls. Verify both windows on Ubuntu GNOME Wayland.
 frame, or wait for upstream support in a version compatible with eframe.
 
 **Status:** Not started
+
+### Author avatars: initial glyph not optically centered in the circle
+
+**Problem:** Colored author initials (Journal **Author** column when **Author
+Avatar** is on, and the large square initial in commit metadata) are painted with
+`Painter::text` and `Align2::CENTER_CENTER` (`src/ui/journal/columns.rs` `avatar`,
+`src/ui/journal/commit_files.rs`). Some glyphs—notably Cyrillic such as **Д**—sit
+low in the circle while Latin letters like **A** look fine (screenshot 2026-12-08).
+Likely font metrics / baseline vs geometric center at small sizes (9 px in the
+journal, `COMMIT_AVATAR_FONT_SIZE` in details).
+
+**Goal:** Center initials optically in both avatar styles (14 px journal dot and
+commit-detail badge) for Latin, Cyrillic, and common scripts:
+
+- Use galley/`layout_job` with measured bounds and offset, or nudge Y using
+  `FontId`/`text` ascent from egui, instead of raw `Painter::text` center only.
+- Reuse one helper (`author_initial`, `draw_avatar`) for journal + commit metadata.
+- Visual check in light/dark themes; optional kittest snapshot with Cyrillic author
+  names in `src/ui/journal/tests/`.
+
+**Likely touch points:** `src/ui/journal/columns.rs`, `src/ui/journal/commit_files.rs`,
+`src/theme.rs` (`COMMIT_AVATAR_FONT_SIZE`), font stack in `install_fonts`.
+
+**Status:** Not started
