@@ -14,13 +14,22 @@ fixes. Neither is in a release `eframe` 0.37 can use.
   ([emilk/egui#8890](https://github.com/emilk/egui/pull/8890)). Official
   `eframe` only exposes the root window (`Frame::winit_window`, since 0.34.3).
   Child viewports need `eframe::viewport_winit_window`, which that PR adds.
-  Latest release is 0.37.0 (2026-10-15); the PR is still open.
+  Crates.io has **eframe 0.38.0**, but neither **0.37** nor **0.38** documents
+  `viewport_winit_window` on docs.rs. [emilk/egui#8890](https://github.com/emilk/egui/pull/8890)
+  is still **open** (not merged).
 - `winit` comes from `rust-windowing/winit` at `39c4009`
   ([rust-windowing/winit#4694](https://github.com/rust-windowing/winit/pull/4694)),
-  a 0.30 backport of the Windows mixed-DPI drag fix. Stable 0.30.13 does not
-  include it. The same class of fix is on master
+  a 0.30 backport of the Windows mixed-DPI drag fix. Crates.io **winit 0.30.13**
+  does not include it; [#4694](https://github.com/rust-windowing/winit/pull/4694)
+  is still **open** (mergeable, CI unstable). The same class of fix is on master
   ([#4341](https://github.com/rust-windowing/winit/pull/4341)) and in
   `0.31.0-beta`, which `eframe` 0.37 does not support.
+
+**Last checked (2026-12-08):** `[patch.crates-io]` remains in `Cargo.toml`.
+`Cargo.lock` still pulls `eframe` / `egui_extras` from `quazardous/egui@5a5cc7f`
+and `winit@39c4009`. Six call sites use `eframe::viewport_winit_window`
+(native window helpers, branches dialog, tool output, settings tabs). **Patches
+cannot be removed yet.**
 
 **Goal:** When each fix ships in an official release that this app can depend
 on, delete that `[patch.crates-io]` entry and use the crates.io crate. Drop the
@@ -32,9 +41,10 @@ separately.
 
 **Likely touch points:** `Cargo.toml` `[patch.crates-io]`, `Cargo.lock`,
 call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
-`src/ui/branches.rs`).
+`src/native_window.rs`, `src/ui/branches.rs`, `src/ui/tool_output.rs`,
+`src/ui/repository_dialogs/settings_tabs.rs`).
 
-**Status:** Not started
+**Status:** Not started (blocked on upstream releases / merges)
 
 ### Review newer crate versions (harfrust, skrifa, wgpu, windows-sys)
 
