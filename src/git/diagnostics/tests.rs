@@ -100,6 +100,20 @@ fn git_add_shows_the_index_lock_error_in_the_dialog() {
 }
 
 #[test]
+fn git_add_shows_the_unreadable_file_before_line_ending_warnings() {
+    let lf_warning = "warning: in the working copy of 'app.rs', LF will be replaced by CRLF the next time Git touches it";
+    let crlf_warning = "warning: in the working copy of 'view.rs', CRLF will be replaced by LF the next time Git touches it";
+    let failure = "error: open(\"assets/icons/aux.svg\"): No such file or directory\nerror: unable to index file 'assets/icons/aux.svg'\nfatal: adding files failed";
+    let warnings = format!("{lf_warning}\r\n{crlf_warning}\r\n").repeat(60);
+    let stderr = format!("{warnings}{failure}\n");
+
+    let error = CommandError::exited("add", Some(128), stderr.as_bytes()).to_string();
+    let (_, details) = error.split_once(DETAILS_SEPARATOR).unwrap();
+    assert!(details.starts_with(&format!("{failure}\n{lf_warning}\n{crlf_warning}")));
+    assert!(details.ends_with("[Diagnostic truncated]"));
+}
+
+#[test]
 fn hook_network_and_unknown_operations_show_output_only_in_display() {
     for operation in [
         "commit",

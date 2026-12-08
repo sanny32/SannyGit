@@ -51,7 +51,7 @@ impl CommandError {
             .then(|| decode_stderr(stderr))
             .flatten()
             .and_then(|text| switch::reason(&text));
-        let diagnostic = display_output(stderr);
+        let diagnostic = display_output(stderr, operation == "add");
         Self {
             kind: FailureKind::Exit,
             exit_code: code,
@@ -61,7 +61,7 @@ impl CommandError {
         }
     }
     pub(super) fn with_stdout(mut self, stdout: &[u8]) -> Self {
-        let stdout = display_output(stdout);
+        let stdout = display_output(stdout, false);
         if !stdout.is_empty() {
             if self.diagnostic.is_empty() {
                 self.diagnostic.push_str("stderr: (empty)");
@@ -83,13 +83,18 @@ impl fmt::Debug for CommandError {
     }
 }
 
-fn display_output(bytes: &[u8]) -> String {
+fn display_output(bytes: &[u8], defer_line_ending_warnings: bool) -> String {
     if bytes.len() > super::OUTPUT_LIMIT {
         return "[Git diagnostic hidden: output exceeds the capture limit]".into();
     }
     decode_stderr(bytes).map_or_else(
         || "[Non-UTF-8 Git diagnostic hidden]".into(),
-        |text| redact(&text.replace("\r\n", "\n").replace('\r', "\n")),
+        |text| {
+            redact_diagnostic(
+                &text.replace("\r\n", "\n").replace('\r', "\n"),
+                defer_line_ending_warnings,
+            )
+        },
     )
 }
 
@@ -306,6 +311,10 @@ fn single_line_bounded(text: &str) -> String {
 }
 
 fn redact(text: &str) -> String {
+    redact_diagnostic(text, false)
+}
+
+fn redact_diagnostic(text: &str, defer_line_ending_warnings: bool) -> String {
     // Inspect the complete captured message before truncation. Suppress the
     // whole diagnostic on credential markers, including wrapped/PEM values.
     let compact: String = text
@@ -352,7 +361,18 @@ fn redact(text: &str) -> String {
         return "[Diagnostic hidden: unsupported control characters]".into();
     }
     let mut display = String::new();
+    let mut warnings = String::new();
     for line in text.lines() {
+        // On failed adds, keep the error and its path ahead of line-ending
+        // warnings so those warnings cannot consume the display budget.
+        let display = if defer_line_ending_warnings
+            && line.starts_with("warning: in the working copy of ")
+            && line.trim_end().ends_with("the next time Git touches it")
+        {
+            &mut warnings
+        } else {
+            &mut display
+        };
         if !display.is_empty() {
             display.push('\n');
         }
@@ -368,6 +388,12 @@ fn redact(text: &str) -> String {
                 display.push_str(word);
             }
         }
+    }
+    if !warnings.is_empty() {
+        if !display.is_empty() {
+            display.push('\n');
+        }
+        display.push_str(&warnings);
     }
     if display.len() > DISPLAY_LIMIT {
         let mut end = DISPLAY_LIMIT;
