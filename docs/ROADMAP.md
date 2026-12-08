@@ -33,9 +33,10 @@ parity). Phase 7 continues only as an explicit project decision.
 | 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** | 100% |
 | 6 | Submodule, LFS, notes, bisect, interactive rebase, clean | **In progress** (LFS, Git-Flow, and full Submodule commands + table dialog ship) | 50% |
 | 7 | Hosting Review, Standard window | **Started** (GitHub.com Review menu: Create PR, Sync, Configure) | ~15% |
+| 8 | In-app application updates | **Not started** | 0% |
 
-**Phases 1–6 combined (~equal weight): ~92%.** Including phase 7 in the
-denominator: **~81%.**
+**Phases 1–6 combined (~equal weight): ~92%.** Including phases 7–8 in the
+denominator: **~71%.**
 
 See [Gap by SmartGit menu](#gap-by-smartgit-menu) for the comparison with
 SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
@@ -123,6 +124,7 @@ disabled in the current build.
 | Submodule | Recursive clone; status lists gitlinks and can show changed files from initialized submodules; **Remote → Submodule** for Add wizard, Initialize/Synchronize with optional Pull, Deactivate, Deinit, Unregister, Reset, and redesigned table-view **Submodules…** dialog with single-row actions |
 | Review | **Review** menu for GitHub.com remotes: **Create Pull Request…** (opens browser compare view), **Sync** (read-only open PR presence and latest Actions run), and **Configure…** (detected URL + optional per-repository token in system credential store) |
 | Settings & AI | Light/dark themes, Classic/Modern style, **English and Russian** UI languages, customizable **Keyboard Shortcuts**, Git executable, date format, confirmation skips, structured application logging, repository and user Git config, external diff/merge tools; AI providers (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, local server) with per-model and per-repository **Token usage** statistics |
+| Application updates | **Not yet.** Version comes from `CARGO_PKG_VERSION` (About, window title). No check-for-updates, download, or install flow |
 | Tools & Conflict Solver | **Conflict Solver** for text conflicts during merge, cherry-pick, revert, and rebase: ours/theirs/recreate, 4 pane layouts (`Left + Merge`, `All` 3-way, `Merge + Right`, `Merge Below`), `Base Changes` view, direct Working Tree editing, Save & stage, External Merge launch, and **AI Solver** (LLM-powered resolution draft); SmartGit-style **Tools** menu (`Open File`, `Open in Explorer/Finder/File Manager`, `Open in Terminal`, `Reveal`, `Edit`, `Open in Git-Shell`, `Set/Unset Executable Flag`, `Format Patch`, `Apply Patch`, `Verify Database`, `Fast-Forward Merge`, `Git Version`, `Git-LFS Version`, `Git Config`) with reusable output dialog |
 
 ## Gap by SmartGit menu
@@ -219,6 +221,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Conflict Solver (merge, rebase, cherry-pick, revert) | Partial. Ours, theirs, recreate, 4 pane layouts (`Left + Merge`, `All`, `Merge + Right`, `Merge Below`), `Base Changes` view, direct Working Tree editing, Save & stage, External Merge launch, and **AI Solver**. Inner-line apply, whitespace modes, and find are absent |
 | External compare and merge tools | Present. Configured in Preferences → External Tools (command + placeholder arguments) and launched from Changes context menu, diff header, and Conflict Solver |
 | Configurable keyboard shortcuts | Present in Preferences → Keyboard Shortcuts, with per-platform defaults and user overrides |
+| Check for updates / in-app upgrade | Absent. Users rely on OS packages, GitHub Releases, or manual `build.sh --install` |
 | AI commit message and AI conflict resolution | Present for ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server, with per-model and per-repository token usage statistics |
 | AI reword, explain commit, explain diff, stash description, Git Notes | Absent |
 | Garbage collection, live output log panel, proxy, spellcheck | Partial. Manual garbage collection, a diagnostic output dialog, and a structured application log are available. The live output panel (`Clear Output`), proxy, and spellcheck are pending. |
@@ -279,6 +282,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Conflict Solver inner-line/whitespace/find |
 | 6 | LFS; Git-Flow; full Submodule commands + table manager; annotated tags (no forced signing); Clean Working Tree; manual garbage collection | Notes; bisect; interactive rebase; signed-tag workflow; recursive submodule fetch/pull |
 | 7 | GitHub.com Review menu (`Create Pull Request…`, `Sync`, `Configure…`) | Other hosting providers, integrated PR lists/comments/merge, AI explain/reword, Standard window |
+| 8 | — | Check for updates, release download, per-platform install or hand-off, release notes |
 
 ## Proposed order
 
@@ -384,16 +388,51 @@ Review detects GitHub.com from the repository remote, opens the branch compariso
 
 AI explain, reword, and stash descriptions belong with that decision as well. Commit-message generation and AI Conflict Solver already ship and use the configured AI provider (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server).
 
+### 8. Application updates — **not started**
+
+Ship a supported way to move from an installed build to a newer **release**
+without relying on Git or manual file copy. This is **SannyGit release
+management**, not SmartGit license or enterprise update servers (see [Not a
+SannyGit goal](#not-a-sannygit-goal)).
+
+**Scope (first release):**
+
+- **Check for updates:** compare running `CARGO_PKG_VERSION` to a published
+  manifest (GitHub Releases API or a small version JSON URL tied to CI tags).
+  Entry points: **Help → Check for Updates**, optional control in **About**, and
+  an opt-in background check (interval + “skip this version”).
+- **Presentation:** show newer version, release date, and release notes (Markdown
+  or plain text); distinguish stable vs pre-release if the feed exposes it.
+- **Install per platform:**
+  - **Windows:** download the signed installer or portable archive; run or hand
+    off with UAC; relaunch after success.
+  - **macOS:** open the signed `.dmg` / notarized package or deep-link to Releases
+    when in-place replace is unsafe.
+  - **Linux:** prefer distro packages when the feed lists `.deb` / `.rpm` /
+    AppImage; otherwise open the release page or run a documented upgrade command.
+- **Safety:** HTTPS only; verify checksum or signature where packaging already
+  provides it; no update while a Git operation is in progress (`busy()`); respect
+  “disable update check” in Preferences; no auto-update without explicit user
+  consent.
+- **Dev and CI:** skip or stub in debug/`cargo run` builds; wire release tags to
+  the manifest (`docs/RELEASE_CHECKLIST.md`, shared `project-version` action).
+
+**Out of scope for phase 8:** delta patches, multiple channels (beta/stable)
+beyond a single optional pre-release flag, and unattended enterprise rollout.
+
 ## Not a SannyGit goal
 
 These ship in this SmartGit build and do not belong on the Working Tree roadmap:
 
 - DeepGit blame and origin perspectives
-- License registration, on-premise license server, and update server
+- License registration, on-premise license server, and SmartGit-style **private
+  update server** for site-wide deployments (phase 8 targets **public GitHub
+  Releases** and per-user consent, not a corporate push catalog)
 - Jira commit templates and Gerrit push
 - Heap dumps and the debug menu
 - Spellcheck dictionaries and a built-in text editor
-- Company-wide installation and a private updater
+- Unattended mass rollout without user action (contrast with phase 8 opt-in
+  upgrade)
 
 ## Limits that remain until their phase
 

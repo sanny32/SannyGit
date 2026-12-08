@@ -411,6 +411,10 @@ pub const MENUS: &[Menu] = &[
     },
     Menu {
         title_key: "menu_title.help",
-        items: &[action("help.about", MenuAction::About)],
+        items: &[
+            pending("help.check_for_updates"),
+            separator(),
+            action("help.about", MenuAction::About),
+        ],
     },
 ];

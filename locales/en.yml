@@ -1038,6 +1038,7 @@ edit:
   select_directory: Select Directory
   select_repository_root: Select Repository Root
 help:
+  check_for_updates: Check for Updates…
   about: About SannyGit
 local:
   use_commit_message: Use Message for Commit

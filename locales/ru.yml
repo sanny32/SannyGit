@@ -1038,6 +1038,7 @@ edit:
   select_directory: Выбрать папку
   select_repository_root: Выбрать корень репозитория
 help:
+  check_for_updates: Проверить обновления…
   about: О SannyGit
 local:
   use_commit_message: Использовать сообщение для коммита
