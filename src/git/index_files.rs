@@ -5,7 +5,7 @@ use std::{
     path::Path,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IndexFlag {
     AssumeUnchanged,
     SkipWorktree,

@@ -1,6 +1,9 @@
 use super::{
     header::{status_badge, status_color},
-    menu::{apply_file_action, file_context_menu, index_flag_menu, FileAction},
+    menu::{
+        apply_file_action, file_context_menu, index_flag_menu, submodule_file_context_menu,
+        FileAction,
+    },
     rows::{
         column_separator, paint_directory_header, select_row, set_scope, toggle_collapsed, ui_line,
         ChangeRow,
@@ -56,7 +59,7 @@ pub(super) fn show(
     let index_sort = ui.data(|data| data.get_temp::<bool>(index_sort_id));
     let operations_enabled = app.allows(crate::app::Action::MutateOpen);
     let mut staging_request = None;
-    let mut submodule_staging = None;
+    let mut submodule_request = None;
     let mut file_request = None;
     let mut tracked_request = None;
     let row_height = 23.0;
@@ -203,14 +206,17 @@ pub(super) fn show(
                     ChangeRow::Submodule(index, scope) => {
                         let (response, toggle, checkbox_clicked) = submodule::show(row, app, *index, *scope, palette);
                         if !click_handled && toggle.is_some() {
-                            submodule_staging = toggle.map(|stage| (*index, stage));
+                            submodule_request = toggle.map(|stage| (*index, *scope, if stage { FileAction::Stage } else { FileAction::Unstage }));
                             response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                             click_handled = true;
-                        } else if !click_handled && response.clicked() && !checkbox_clicked {
+                        } else if !click_handled && ((response.clicked() && !checkbox_clicked) || response.secondary_clicked()) {
                             app.select_submodule_file(*index, *scope, &response.ctx);
                             response.ctx.memory_mut(|memory| memory.request_focus(list_region_id));
                             response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                             click_handled = true;
+                        }
+                        if let Some(action) = popup_menu::context(&response, palette, || submodule_file_context_menu(app, *index)) {
+                            submodule_request = Some((*index, *scope, action));
                         }
                         return;
                     }
@@ -381,8 +387,8 @@ pub(super) fn show(
             });
         });
     ui.data_mut(|data| data.insert_persisted(widths_id, [index_width, status_width]));
-    if let Some((index, staged)) = submodule_staging {
-        app.stage_submodule_file(index, staged);
+    if let Some((index, scope, action)) = submodule_request {
+        submodule::apply_menu_action(app, ui.ctx(), index, scope, action);
     }
     if let Some((index, staged)) = staging_request {
         if !app.change_is_selected(index) {
@@ -395,7 +401,7 @@ pub(super) fn show(
         }
     }
     if let Some((index, action)) = file_request {
-        apply_file_action(ui, app, index, action, visible);
+        apply_file_action(ui.ctx(), app, index, action, visible);
     }
     match tracked_request {
         Some((path, FileAction::FixCaseChange)) => app.review_case_change(vec![path]),

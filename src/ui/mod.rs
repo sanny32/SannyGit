@@ -8,6 +8,7 @@ mod branches;
 pub(crate) use branches::branch_shortcut_handles;
 pub(crate) use branches::handle_branch_shortcuts;
 mod changes;
+pub(crate) use changes::menu::{apply_file_action, selected_file_action_blocker, FileAction};
 mod clone_dialog;
 mod commit_panel;
 mod commit_revert;
@@ -37,6 +38,7 @@ mod review;
 mod settings;
 mod stash;
 mod status_bar;
+mod submodule_action;
 mod tool_output;
 mod toolbar;
 mod workspace;
@@ -177,7 +179,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     controls::popup_menu::dismiss_on_focus_loss(ui.ctx());
     branches::pick_pending_tag_patch(ui.ctx(), app);
     tool_output::pick_pending_apply_patch(ui.ctx(), app);
-    if app.modal_dialog_open() {
+    let modal_open = app.modal_dialog_open();
+    submodule_action::show(ui, app);
+    if modal_open {
         ui.disable();
     }
     // Keep dense panel rows compact without truncating floating tooltips.

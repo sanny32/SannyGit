@@ -27,6 +27,7 @@ pub(super) enum WorkerResult {
         staged: bool,
         outcome: Result<(), String>,
     },
+    SubmoduleFile(Box<super::submodule_changes::actions::Loaded>),
     SubmoduleIndex {
         staged: bool,
         outcome: Result<(), String>,
@@ -297,6 +298,7 @@ impl SannyGitApp {
                     self.refresh_working_tree();
                 }
             }
+            WorkerResult::SubmoduleFile(loaded) => self.finish_submodule_file_action(*loaded),
             WorkerResult::SubmoduleIndex { staged, outcome } => {
                 if outcome.is_ok() {
                     log_index(self, staged);

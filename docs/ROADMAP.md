@@ -370,7 +370,7 @@ Interactive rebase, reorder, modify, edit, and split stay in phase 6. Non-intera
 These are separate backends, each with its own tests.
 
 - Submodule add, init, update, deinit, synchronize, deactivate, unregister, open, and reset of the gitlink, plus table-view **Submodules…** manager. **Implemented** (parent Fetch/Pull do not recurse; Discard refuses gitlinks, use Reset Submodule).
-- Show Files From Submodules. **Implemented**. The parent view lists changed files and shows diffs for initialized submodules. Index checkboxes stage and unstage in each owning submodule. Open the owning submodule to discard or commit its files.
+- Show Files From Submodules. **Implemented**. The parent view lists changed files and shows diffs for initialized submodules. Index checkboxes stage and unstage in each owning submodule. Other repository commands in the file context menu use the owning submodule’s working tree, index, and history. The parent Changes list remains open while the standard command dialogs are shown.
 - Git LFS install, track, lock, unlock, prune. **Implemented.**
 - Git Notes on a commit. **Not started** (history uses `--no-notes`).
 - Bisect start, good, bad, and reset. **Not started** (disabled stubs in `Branch → Bisect`).

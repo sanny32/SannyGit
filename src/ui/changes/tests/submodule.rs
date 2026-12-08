@@ -6,7 +6,7 @@ use crate::{
 use eframe::egui::{Event, Modifiers, PointerButton, Shape};
 
 #[test]
-fn submodule_file_selection_is_read_only_in_the_parent_view() {
+fn submodule_context_menu_selects_the_child_without_selecting_parent_files() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = Context::default();
         install_fonts(&ctx);
@@ -76,10 +76,25 @@ fn submodule_file_selection_is_read_only_in_the_parent_view() {
                 &mut app,
                 vec![Event::PointerButton {
                     pos,
-                    button: PointerButton::Primary,
+                    button: PointerButton::Secondary,
                     pressed,
                     modifiers: Modifiers::NONE,
                 }],
+            );
+        }
+        let menu = render(&mut app, vec![]);
+        for label in [
+            "Show Changes",
+            "Stage",
+            "Unstage",
+            "Discard…",
+            "Copy Relative Path",
+        ] {
+            assert!(
+                menu.shapes.iter().any(|shape| matches!(
+                    &shape.shape, Shape::Text(text) if text.galley.text() == label
+                )),
+                "Missing context menu item {label}"
             );
         }
         let (key, scope) = app.workspace.submodule_changes.selected.as_ref().unwrap();

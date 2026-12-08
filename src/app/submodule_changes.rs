@@ -1,3 +1,5 @@
+pub(super) mod actions;
+
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -12,6 +14,12 @@ use crate::{
     preferences::ChangesScope,
     submodules::changes::{self, Entry, Key},
 };
+
+#[derive(Clone, Copy)]
+pub(crate) enum SelectionGroup {
+    Directory,
+    Repository,
+}
 
 struct Read {
     entries: Vec<Entry>,
@@ -28,6 +36,7 @@ pub(crate) struct View {
     index_refresh_pending: bool,
     pub(crate) entries: Vec<Entry>,
     pub(crate) selected: Option<(Key, ChangesScope)>,
+    pub(crate) selection_group: Option<SelectionGroup>,
     pub(crate) preview: Option<DiffPreview>,
 }
 
@@ -149,6 +158,37 @@ impl SannyGitApp {
         }
     }
 
+    pub(crate) fn select_submodule_group(
+        &mut self,
+        index: usize,
+        scope: ChangesScope,
+        directory_only: bool,
+        ctx: &Context,
+    ) {
+        self.select_submodule_file(index, scope, ctx);
+        self.workspace.submodule_changes.selection_group = Some(if directory_only {
+            SelectionGroup::Directory
+        } else {
+            SelectionGroup::Repository
+        });
+    }
+
+    pub(crate) fn submodule_row_selected(&self, entry: &Entry, scope: ChangesScope) -> bool {
+        let view = &self.workspace.submodule_changes;
+        view.selected.as_ref().is_some_and(|(key, selected_scope)| {
+            if key.module != entry.key.module || *selected_scope != scope {
+                return false;
+            }
+            match view.selection_group {
+                None => key == &entry.key,
+                Some(SelectionGroup::Repository) => true,
+                Some(SelectionGroup::Directory) => Path::new(&key.path)
+                    .parent()
+                    .is_some_and(|directory| Path::new(&entry.key.path).starts_with(directory)),
+            }
+        })
+    }
+
     pub(crate) fn select_submodule_file(
         &mut self,
         index: usize,
@@ -160,6 +200,7 @@ impl SannyGitApp {
             return;
         };
         let selection = (entry.key.clone(), scope);
+        view.selection_group = None;
         if view.selected.as_ref() != Some(&selection) {
             let same_file = view
                 .selected
@@ -178,6 +219,7 @@ impl SannyGitApp {
 
     pub(crate) fn clear_submodule_file_selection(&mut self) {
         let view = &mut self.workspace.submodule_changes;
+        view.selection_group = None;
         if view.selected.take().is_some() {
             view.preview = None;
             view.read_soon();

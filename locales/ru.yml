@@ -311,6 +311,11 @@ Unstaging submodule file…: Удаление файла из индекса п�
 Submodule file staged: Файл подмодуля добавлен в индекс
 Submodule file unstaged: Файл подмодуля удалён из индекса
 Resolve this conflict in the submodule first: Сначала разрешите конфликт в подмодуле
+Run this command in the owning submodule: Выполнить команду в подмодуле-владельце
+Loading submodule changes…: Загрузка изменений подмодуля…
+This command is unavailable for the selected file.: Для выбранного файла эта команда недоступна.
+The submodule is no longer available at its registered path.: Подмодуль больше недоступен по зарегистрированному пути.
+The submodule file no longer appears in Changes.: Файл подмодуля больше не отображается в списке изменений.
 Could not read submodule files: Не удалось прочитать файлы подмодулей
 Index changes: 'Изменения в индексе'
 Working tree changes: 'Изменения в рабочей копии'

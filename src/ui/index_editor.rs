@@ -10,16 +10,20 @@ mod toolbar;
 mod versions;
 
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
+    show_with_id(ctx, app, "sannygit.index_editor");
+}
+
+pub(super) fn show_with_id(ctx: &egui::Context, app: &mut SannyGitApp, name: &'static str) {
     let Some(editor) = app.dialogs.index_editor.as_mut() else {
         return;
     };
     let title = i18n::tr_args("%{file} - Index Editor", &[("file", &editor.path)]);
-    let id = crate::branding::dialog_viewport(ctx, "sannygit.index_editor");
+    let id = crate::branding::dialog_viewport(ctx, name);
     if ctx.embed_viewports() {
         let size = ctx.content_rect().size() - egui::vec2(36.0, 55.0);
         let mut open = true;
         egui::Window::new(title)
-            .id(Id::unique("index_editor.embedded"))
+            .id(Id::unique((name, "embedded")))
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .collapsible(false)
             .open(&mut open)

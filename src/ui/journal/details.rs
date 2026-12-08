@@ -290,7 +290,7 @@ pub(super) fn history_position(
     outer.center() - (size + decorations) / 2.0
 }
 
-pub(super) fn history_contents(ui: &mut Ui, app: &mut SannyGitApp) {
+pub(in crate::ui) fn history_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     Frame::new()
         .fill(app.palette().background)
         .inner_margin(2)

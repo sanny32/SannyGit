@@ -7,7 +7,7 @@ mod view_menu;
 #[cfg(test)]
 use self::{
     commit_files::{files, metadata},
-    details::{history_contents, history_position},
+    details::history_position,
 };
 use self::{details::details, menu::commit_menu};
 #[cfg(test)]
@@ -16,6 +16,7 @@ use super::controls::{popup_menu, tooltips::TooltipResponse};
 use crate::app::SannyGitApp;
 #[cfg(test)]
 use crate::{app::commit_actions::CommitAction, models::RefKind};
+pub(super) use details::history_contents;
 use eframe::egui::{
     self, Align, Button, ComboBox, Label, Layout, RichText, Sense, Ui, Vec2, ViewportCommand,
     ViewportId,

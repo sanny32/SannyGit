@@ -310,7 +310,12 @@ impl SannyGitApp {
     pub(crate) fn readiness(&self) -> state::Readiness {
         let generating =
             self.workspace.commit.generating_message || self.tasks.conflict_ai_worker.is_some();
-        let worker = self.tasks.worker.is_some();
+        let worker = self.tasks.worker.is_some()
+            || self
+                .workspace
+                .submodule_action
+                .as_ref()
+                .is_some_and(|session| session.app.busy());
         if self.view_is_current() {
             state::Readiness::Current { generating, worker }
         } else {
@@ -357,7 +362,11 @@ impl SannyGitApp {
     /// A modal dialog owns interaction with the main window. Secondary windows
     /// like commit details and Conflict Solver remain independent.
     pub fn modal_dialog_open(&self) -> bool {
-        self.settings.settings_window.open
+        self.workspace
+            .submodule_action
+            .as_ref()
+            .is_some_and(|session| session.has_ui())
+            || self.settings.settings_window.open
             || self.dialogs.welcome_open
             || self.dialogs.review.is_some()
             || self.dialogs.about_dialog

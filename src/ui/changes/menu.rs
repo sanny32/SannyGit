@@ -4,11 +4,11 @@ use crate::{
     models::ChangeKind,
     ui::controls::popup_menu,
 };
-use eframe::egui::Ui;
+use eframe::egui::Context;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone)]
-pub(super) enum FileAction {
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum FileAction {
     Open(PathBuf),
     Reveal(PathBuf),
     ExternalDiff,
@@ -73,17 +73,39 @@ pub(super) fn file_context_menu(
     app: &SannyGitApp,
     index: usize,
 ) -> Vec<popup_menu::Entry<FileAction>> {
-    use popup_menu::Entry as E;
     let Some(change) = app.workspace.changes.get(index) else {
         return Vec::new();
     };
+    build_file_menu(app, index, change, &change.path, false)
+}
+
+pub(super) fn submodule_file_context_menu(
+    app: &SannyGitApp,
+    index: usize,
+) -> Vec<popup_menu::Entry<FileAction>> {
+    let entry = &app.workspace.submodule_changes.entries[index];
+    let mut entries = build_file_menu(app, index, &entry.change, &entry.display_path, true);
+    for entry in &mut entries {
+        configure_submodule_entry(app, index, entry);
+    }
+    entries
+}
+
+fn build_file_menu(
+    app: &SannyGitApp,
+    index: usize,
+    change: &crate::models::ChangeFile,
+    display_path: &str,
+    submodule: bool,
+) -> Vec<popup_menu::Entry<FileAction>> {
+    use popup_menu::Entry as E;
     let repository = app
         .repository_list
         .repositories
         .get(app.repository_list.selected_repository);
     let mut entries = Vec::new();
     if let Some(repository) = repository {
-        let path = Path::new(&repository.path).join(&change.path);
+        let path = Path::new(&repository.path).join(display_path);
         let reveal = if cfg!(target_os = "macos") {
             "Reveal in Finder"
         } else if cfg!(target_os = "windows") {
@@ -210,7 +232,7 @@ pub(super) fn file_context_menu(
         let merge_configured = app.settings.preferences.external_merge_tool.is_configured();
         entries.push(E::item(
             Action::Edit.label(),
-            app.can_open_conflict(index, Action::Edit),
+            !submodule && app.can_open_conflict(index, Action::Edit),
             FileAction::Conflict(Action::Edit),
         ));
         entries.push(
@@ -239,7 +261,7 @@ pub(super) fn file_context_menu(
                 .map(|&action| {
                     E::item(
                         action.label(),
-                        app.can_open_conflict(index, action),
+                        !submodule && app.can_open_conflict(index, action),
                         FileAction::Conflict(action),
                     )
                     .help(action.description())
@@ -279,14 +301,30 @@ pub(super) fn file_context_menu(
         ),
         E::Separator,
     ]);
-    for (label, text) in [
-        ("Copy Name", app.selected_change_names_text()),
-        ("Copy Path", app.selected_change_paths_text()),
-        (
-            "Copy Relative Path",
+    let copy_values = if submodule {
+        [
+            Path::new(&change.path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned()),
+            repository.map(|repo| {
+                Path::new(&repo.path)
+                    .join(display_path)
+                    .to_string_lossy()
+                    .into_owned()
+            }),
+            Some(display_path.to_owned()),
+        ]
+    } else {
+        [
+            app.selected_change_names_text(),
+            app.selected_change_paths_text(),
             app.selected_change_relative_paths_text(),
-        ),
-    ] {
+        ]
+    };
+    for (label, text) in ["Copy Name", "Copy Path", "Copy Relative Path"]
+        .into_iter()
+        .zip(copy_values)
+    {
         entries.push(E::item(
             label,
             text.is_some(),
@@ -309,8 +347,80 @@ pub(super) fn file_context_menu(
     entries
 }
 
-pub(super) fn apply_file_action(
-    ui: &mut Ui,
+fn configure_submodule_entry(
+    app: &SannyGitApp,
+    index: usize,
+    entry: &mut popup_menu::Entry<FileAction>,
+) {
+    use popup_menu::Entry;
+    match entry {
+        Entry::Item {
+            action,
+            enabled,
+            help,
+            ..
+        } => match action {
+            FileAction::Stage | FileAction::Unstage => {
+                let staged = matches!(action, FileAction::Stage);
+                *enabled = app.submodule_staging_allowed(index, staged);
+                *help = crate::i18n::tr_msg(if staged {
+                    "Stage all changes in this file"
+                } else {
+                    "Unstage this file (preserve working-tree contents)"
+                });
+            }
+            FileAction::Open(_)
+            | FileAction::Reveal(_)
+            | FileAction::ShowChanges
+            | FileAction::SelectDirectory
+            | FileAction::SelectRepository
+            | FileAction::Copy(_) => {}
+            _ => {
+                *enabled = app.can_open_submodule_file_action(index);
+                *help = crate::i18n::tr_msg("Run this command in the owning submodule");
+            }
+        },
+        Entry::Submenu { entries, .. } => {
+            for entry in entries {
+                configure_submodule_entry(app, index, entry);
+            }
+        }
+        Entry::Separator => {}
+    }
+}
+
+pub(crate) fn selected_file_action_blocker(
+    app: &SannyGitApp,
+    index: usize,
+    action: &FileAction,
+) -> Option<String> {
+    fn find(
+        entries: Vec<popup_menu::Entry<FileAction>>,
+        wanted: &FileAction,
+    ) -> Option<(bool, String)> {
+        entries.into_iter().find_map(|entry| match entry {
+            popup_menu::Entry::Item {
+                action,
+                enabled,
+                help,
+                ..
+            } if &action == wanted => Some((enabled, help)),
+            popup_menu::Entry::Submenu { entries, .. } => find(entries, wanted),
+            _ => None,
+        })
+    }
+
+    match find(file_context_menu(app, index), action) {
+        Some((true, _)) => None,
+        Some((false, help)) if !help.is_empty() => Some(help),
+        _ => Some(crate::i18n::tr_msg(
+            "This command is unavailable for the selected file.",
+        )),
+    }
+}
+
+pub(crate) fn apply_file_action(
+    ctx: &Context,
     app: &mut SannyGitApp,
     index: usize,
     action: FileAction,
@@ -321,9 +431,9 @@ pub(super) fn apply_file_action(
         FileAction::ShowChanges => app.select_change(index, false, false, visible),
         FileAction::LogFile(path) => {
             app.open_file_log(path);
-            crate::ui::journal::focus_history(ui.ctx());
+            crate::ui::journal::focus_history(ctx);
         }
-        FileAction::Commit => ui.ctx().memory_mut(|memory| {
+        FileAction::Commit => ctx.memory_mut(|memory| {
             memory.request_focus(eframe::egui::Id::unique("commit.message"));
         }),
         FileAction::Open(path) => app.run_repository_job(RepositoryJob::OpenFile(path)),
@@ -338,7 +448,7 @@ pub(super) fn apply_file_action(
         FileAction::LfsPrune => app.open_lfs_prune_dialog(),
         FileAction::SelectDirectory => app.select_directory_for(index, visible),
         FileAction::SelectRepository => app.select_repository_root_in(Some(index), visible),
-        FileAction::Copy(text) => ui.ctx().copy_text(text),
+        FileAction::Copy(text) => ctx.copy_text(text),
         FileAction::Stage => app.set_selected_staged(true),
         FileAction::Unstage => app.set_selected_staged(false),
         FileAction::Discard => app.open_discard(),
@@ -347,7 +457,7 @@ pub(super) fn apply_file_action(
         FileAction::Rename => app.open_rename_dialog(),
         FileAction::FixLineEndings => app.open_line_endings(),
         FileAction::FixCaseChange => app.open_case_change(),
-        FileAction::IndexEditor => app.open_index_editor(ui.ctx()),
+        FileAction::IndexEditor => app.open_index_editor(ctx),
         FileAction::IndexFlag(flag, enabled) => app.set_selected_index_flag(flag, enabled),
         FileAction::Conflict(action) => app.open_conflict(index, action),
     }

@@ -1,5 +1,5 @@
 mod header;
-mod menu;
+pub(super) mod menu;
 mod rows;
 mod submodule;
 mod table;

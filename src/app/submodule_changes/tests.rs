@@ -75,3 +75,114 @@ fn submodule_stage_worker_updates_the_child_row_without_switching_parent_commit_
         "changed\n"
     );
 }
+
+#[test]
+fn context_action_keeps_the_parent_selected_and_changes_only_the_child_index_flags() {
+    use crate::{git::index_files::IndexFlag, ui::FileAction};
+
+    let source = TempRepo::new();
+    source.write("file.txt", "child original\n");
+    source.git(&["add", "file.txt"]);
+    source.git(&["commit", "-m", "source"]);
+    let parent = TempRepo::new();
+    parent.write("file.txt", "parent original\n");
+    parent.git(&["add", "file.txt"]);
+    parent.git(&["commit", "-m", "parent"]);
+    let source_url = source.0.to_string_lossy().replace('\\', "/");
+    parent.git(&[
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "--",
+        &source_url,
+        "child",
+    ]);
+    parent.git(&["commit", "-m", "register module"]);
+    let child = parent.0.join("child");
+    std::fs::write(child.join("file.txt"), "child change\n").unwrap();
+    parent.write("file.txt", "parent change\n");
+    let parent_index = parent.git(&["ls-files", "-v"]);
+
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    let git = GitContext::new(String::new());
+    app.apply_snapshot(git::load(&git, &parent.0).unwrap());
+    app.settings.preferences.show_submodule_files = true;
+    let ctx = Context::default();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    app.update_submodule_files(&ctx);
+    while app.workspace.submodule_changes.entries.is_empty() {
+        assert!(Instant::now() < deadline, "submodule status timed out");
+        std::thread::sleep(Duration::from_millis(10));
+        app.update_submodule_files(&ctx);
+    }
+
+    app.select_submodule_file(0, ChangesScope::All, &ctx);
+    let selected_parent = app.current_repo_path().unwrap().to_owned();
+    let wait = |app: &mut SannyGitApp| {
+        while app.busy() {
+            assert!(Instant::now() < deadline, "submodule command timed out");
+            std::thread::sleep(Duration::from_millis(10));
+            app.poll_worker();
+            app.run_submodule_file_action(&ctx);
+            assert_eq!(app.current_repo_path(), Some(selected_parent.as_str()));
+        }
+    };
+
+    app.open_submodule_file_action(0, FileAction::Rename);
+    wait(&mut app);
+    assert!(app.modal_dialog_open());
+    let size = eframe::egui::vec2(1280.0, 800.0);
+    let mut render = || {
+        let mut output = ctx.run_ui(
+            eframe::egui::RawInput {
+                screen_rect: Some(eframe::egui::Rect::from_min_size(
+                    eframe::egui::Pos2::ZERO,
+                    size,
+                )),
+                ..Default::default()
+            },
+            |ui| crate::ui::show(ui, &mut app),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    render();
+    let rendered = render();
+    assert!(rendered.shapes.iter().any(|shape| matches!(
+        &shape.shape, eframe::egui::Shape::Text(text) if text.galley.text() == "Rename file"
+    )));
+    assert_eq!(app.current_repo_path(), Some(selected_parent.as_str()));
+
+    let session = app.workspace.submodule_action.as_mut().unwrap();
+    let rename = session.app.dialogs.rename_dialog.take().unwrap();
+    assert_eq!(rename.from, "file.txt");
+    assert_eq!(
+        Path::new(&rename.root).canonicalize().unwrap(),
+        child.canonicalize().unwrap()
+    );
+    app.run_submodule_file_action(&ctx);
+    assert!(app.workspace.submodule_action.is_none());
+
+    app.open_submodule_file_action(0, FileAction::IndexFlag(IndexFlag::AssumeUnchanged, true));
+    assert!(app.busy());
+    wait(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert!(app.workspace.submodule_action.is_none());
+    assert_eq!(app.current_repo_path(), Some(selected_parent.as_str()));
+    assert_eq!(
+        app.workspace
+            .submodule_changes
+            .selected
+            .as_ref()
+            .unwrap()
+            .0
+            .path,
+        "file.txt"
+    );
+    assert_eq!(parent.git(&["ls-files", "-v"]), parent_index);
+    assert_eq!(
+        git::run(&git, &child, &["ls-files", "-v", "--", "file.txt"]).unwrap(),
+        b"h file.txt\n"
+    );
+}

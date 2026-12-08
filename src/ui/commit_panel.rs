@@ -14,6 +14,14 @@ enum MessageAction {
 }
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
+    show_with_message_id(ui, app, eframe::egui::Id::unique("commit.message"));
+}
+
+pub(super) fn show_with_message_id(
+    ui: &mut Ui,
+    app: &mut SannyGitApp,
+    message_id: eframe::egui::Id,
+) {
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
     super::header(ui, 28.0, palette, |ui| {
@@ -151,7 +159,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             .show(ui, |ui| {
                                 let response = ui.add(
                                     TextEdit::multiline(&mut app.workspace.commit.message)
-                                        .id(eframe::egui::Id::unique("commit.message"))
+                                        .id(message_id)
                                         .frame(Frame::NONE.inner_margin(Margin::symmetric(6, 4)))
                                         .desired_rows(1)
                                         .desired_width(f32::INFINITY)

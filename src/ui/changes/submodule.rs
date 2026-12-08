@@ -1,5 +1,5 @@
 use crate::{
-    app::SannyGitApp,
+    app::{RepositoryJob, SannyGitApp},
     preferences::ChangesScope,
     theme::Palette,
     ui::controls::{
@@ -31,11 +31,7 @@ pub(super) fn show(
     };
     let path = path.as_deref().unwrap_or(&entry.display_path);
     let kind = entry.change.kind;
-    row.set_selected(
-        view.selected
-            .as_ref()
-            .is_some_and(|(key, side)| key == &entry.key && *side == scope),
-    );
+    row.set_selected(app.submodule_row_selected(entry, scope));
     let mut stage = match scope {
         ChangesScope::All => entry.change.staged,
         ChangesScope::Staged => true,
@@ -81,4 +77,26 @@ pub(super) fn show(
         super::header::status_badge(ui, kind, palette);
     });
     (row.response(), toggle, checkbox_clicked)
+}
+
+pub(super) fn apply_menu_action(
+    app: &mut SannyGitApp,
+    ctx: &eframe::egui::Context,
+    index: usize,
+    scope: ChangesScope,
+    action: super::menu::FileAction,
+) {
+    use super::menu::FileAction;
+    match action {
+        FileAction::Stage => app.stage_submodule_file(index, true),
+        FileAction::Unstage => app.stage_submodule_file(index, false),
+        FileAction::SelectDirectory | FileAction::SelectRepository => {
+            app.select_submodule_group(index, scope, action == FileAction::SelectDirectory, ctx);
+        }
+        FileAction::ShowChanges => app.select_submodule_file(index, scope, ctx),
+        FileAction::Copy(text) => ctx.copy_text(text),
+        FileAction::Open(path) => app.run_repository_job(RepositoryJob::OpenFile(path)),
+        FileAction::Reveal(path) => app.run_repository_job(RepositoryJob::RevealFile(path)),
+        action => app.open_submodule_file_action(index, action),
+    }
 }

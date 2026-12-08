@@ -129,8 +129,17 @@ pub(crate) fn set_staged(
     key: &Key,
     staged: bool,
 ) -> Result<(), String> {
+    let root = registered_root(git, parent, &key.module)?;
+    git::set_staged_paths(git, &root, std::slice::from_ref(&key.path), staged)
+}
+
+pub(crate) fn registered_root(
+    git: &GitContext,
+    parent: &Path,
+    module: &str,
+) -> Result<std::path::PathBuf, String> {
     let mut root = parent.canonicalize().map_err(|error| error.to_string())?;
-    let mut remaining = key.module.as_str();
+    let mut remaining = module;
     // Verify that each checkout is still registered before opening its index.
     loop {
         let gitlinks = gitlink_paths(git, &root)?;
@@ -152,5 +161,5 @@ pub(crate) fn set_staged(
         }
         remaining = &remaining[link.len() + 1..];
     }
-    git::set_staged_paths(git, &root, std::slice::from_ref(&key.path), staged)
+    Ok(root)
 }
