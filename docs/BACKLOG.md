@@ -46,37 +46,6 @@ call sites of `eframe::viewport_winit_window` (`src/native_window_linux.rs`,
 
 **Status:** Not started (blocked on upstream releases / merges)
 
-### Review newer crate versions (harfrust, skrifa, wgpu, windows-sys)
-
-**Problem:** Recent dependency resolution pins versions with newer releases on
-crates.io. `cargo` / `cargo-outdated` (or equivalent lock refresh) reported:
-
-| Crate | Locked | Latest (noted) |
-|-------|--------|----------------|
-| `harfrust` | 0.15.0 | 0.16.2 |
-| `skrifa` | 0.49.0 | 0.50.0 |
-| `wgpu` | 30.0.2 | 31.0.1 |
-| `windows-sys` | 0.61.2 | 0.101.0 |
-
-Direct pins live in `Cargo.toml` (`harfrust`, `skrifa`, `wgpu` with `metal`,
-`windows-sys` Win32 features). `eframe` 0.37 and the egui fork also constrain
-`wgpu` / transitive `windows-sys` lines in the lockfile. Bumping without a plan
-risks breaking graphics, font shaping, or Windows native window code.
-
-**Goal:** Audit each upgrade path: read changelogs, check `eframe`/`egui-wgpu`
-compatibility for **wgpu 31**, run full CI (`fmt`, `clippy`, tests) and manual
-smoke on macOS, Windows, and Linux/Wayland. Prefer incremental bumps (harfrust
-0.16, skrifa 0.50) when semver allows; treat **windows-sys** 0.101 as a separate
-decision (feature set, duplicate versions in the lockfile). Document blockers
-(e.g. wait for official eframe + wgpu 31) in this backlog item or close when
-merged.
-
-**Likely touch points:** `Cargo.toml`, `Cargo.lock`, `src/theme.rs` /
-font/shaping call sites using `harfrust`/`skrifa`, `src/native_window.rs` and
-Windows helpers using `windows-sys`, GPU/backend tests.
-
-**Status:** Not started
-
 ## UI
 
 ### Honor WindowButtons in Wayland window decorations
@@ -139,6 +108,37 @@ Align file name column with folder header layout (`paint_directory_header`,
 `src/ui/changes/table.rs` (name cell), `src/ui/changes/submodule.rs` /
 `tracked.rs` if grouped paths repeat there; `src/ui/changes/header.rs` (group
 toggle); tests in `src/ui/changes/tests.rs`.
+
+**Status:** Not started
+
+### Directory group headers: checkbox to stage all files in folder
+
+**Problem:** With **Group by Directory** (`changes_group_directories`), folder rows
+use `paint_directory_header` — chevron, folder icon, and label only
+(`src/ui/changes/rows.rs`, `src/ui/changes/table.rs`). File rows have a **Staged**
+checkbox column for per-file index updates; directory headers do not. Clicking a
+folder row selects its files in the list but does not stage them. **Select
+Directory** in the context menu exists; there is no inline bulk-stage control
+like SmartGit folder checkboxes.
+
+**Goal:** In the **Staged** column (or aligned with file checkboxes), show a
+checkbox on each `ChangeRow::Directory` header when grouping is enabled:
+
+- Checked when all stageable files under that folder (respecting current filter
+  scope: All / Staged / Unstaged, submodule scope) are staged; indeterminate when
+  only some are staged; disabled when nothing can be toggled (conflicts, busy,
+  blocked reads).
+- Toggle stages or unstages every applicable file in the folder (same rules as
+  per-file `set_staged` / `set_selected_staged`, including merge/conflict
+  constraints). Chevron click still expands/collapses; checkbox click does not
+  change selection unless needed for UX consistency.
+
+**Likely touch points:** `src/ui/changes/table.rs` (directory row branch),
+`src/ui/changes/rows.rs` (`paint_directory_header` or separate checkbox hit target),
+`src/app/commit_actions.rs` (`staging_allowed`, batch stage), existing
+`select_directory_for` / `FileAction::SelectDirectory` logic in
+`src/ui/changes/menu.rs`; tests in `src/ui/changes/tests.rs` (grouped table,
+staging).
 
 **Status:** Not started
 
