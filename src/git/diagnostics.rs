@@ -145,6 +145,7 @@ pub(super) fn operation(mut args: &[&str]) -> &'static str {
         Some("check-ref-format") => "check-ref-format",
         Some("check-attr") => "check-attr",
         Some("cherry-pick") => "cherry-pick",
+        Some("clean") => "clean",
         Some("checkout") => "checkout",
         Some("clone") => "clone",
         Some("commit") => "commit",

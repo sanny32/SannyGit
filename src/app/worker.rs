@@ -7,6 +7,7 @@ use crate::logging;
 
 pub(super) enum WorkerResult {
     Review(Result<super::review::Outcome, String>),
+    CleanPreview(Result<crate::git::clean_working_tree::Preview, String>),
     ConflictReview(Result<Box<crate::conflict::Review>, String>),
     IndexPathsUpdated {
         staged: bool,
@@ -264,6 +265,7 @@ impl SannyGitApp {
         };
         match result {
             WorkerResult::Review(result) => self.finish_review(result),
+            WorkerResult::CleanPreview(result) => self.finish_clean_preview(result),
             WorkerResult::ConflictReview(result) => self.finish_conflict_review(result),
             WorkerResult::IndexPathsUpdated {
                 staged,

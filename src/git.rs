@@ -23,6 +23,7 @@ use std::{
 
 mod atomic_write;
 pub(crate) mod case_change;
+pub(crate) mod clean_working_tree;
 mod commit;
 mod diff;
 pub(crate) mod garbage_collection;

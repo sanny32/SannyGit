@@ -89,6 +89,7 @@ pub enum MenuAction {
     LfsPrune,
     Discard,
     RunGarbageCollector,
+    CleanWorkingTree,
     Remove,
     DeleteFile,
     StashAll,

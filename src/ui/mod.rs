@@ -9,6 +9,7 @@ pub(crate) use branches::branch_shortcut_handles;
 pub(crate) use branches::handle_branch_shortcuts;
 mod changes;
 pub(crate) use changes::menu::{apply_file_action, selected_file_action_blocker, FileAction};
+mod clean_working_tree;
 mod clone_dialog;
 mod commit_panel;
 mod commit_revert;
@@ -197,6 +198,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         stash::show(ui.ctx(), app);
         discard::show(ui.ctx(), app);
         garbage_collection::show(ui.ctx(), app);
+        clean_working_tree::show(ui.ctx(), app);
         diff_actions::show(ui.ctx(), app);
         ignore::show(ui.ctx(), app);
         ref_management::show(ui.ctx(), app);

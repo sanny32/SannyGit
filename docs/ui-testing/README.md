@@ -132,7 +132,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Discard…](local-discard.md) — `local.discard`
 - [Remove…](local-remove.md) — `local.remove`
 - [Delete…](local-delete.md) — `local.delete`
-- [Clean Working Tree…](local-clean-working-tree.md) *(stub)* — `local.clean_working_tree`
+- [Clean Working Tree…](local-clean-working-tree.md) — `local.clean_working_tree`
 - [Stash All…](local-stash-all.md) — `local.stash_all`
 - [Stash Selection…](local-stash-selection.md) — `local.stash_selection`
 - [Apply Stash…](local-apply-stash.md) — `local.apply_stash`

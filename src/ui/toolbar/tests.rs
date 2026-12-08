@@ -567,6 +567,7 @@ mod menu_tests {
                 MenuAction::Discard,
                 MenuAction::Remove,
                 MenuAction::DeleteFile,
+                MenuAction::CleanWorkingTree,
                 MenuAction::StashAll,
                 MenuAction::StashSelection,
                 MenuAction::ApplyStash,
@@ -614,10 +615,7 @@ mod menu_tests {
             .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
             .map(|item| item.label_key)
             .collect();
-        assert_eq!(
-            pending_keys,
-            vec!["local.undo_last_commit", "local.clean_working_tree",]
-        );
+        assert_eq!(pending_keys, vec!["local.undo_last_commit"]);
 
         let ctx = Context::default();
         let empty = SannyGitApp::with_theme(ThemeChoice::Light);

@@ -214,6 +214,7 @@ Default: Default
 Default (empty repository): Default (empty repository)
 Delete: Delete
 Delete Branch: Delete Branch
+Delete Files: Delete Files
 Delete Local Branch: Delete Local Branch
 Delete Tag: Delete Tag
 Delete from all remotes: Delete from all remotes
@@ -287,6 +288,18 @@ Stage renames: Stage renames
 Fixing file name case…: Fixing file name case…
 File name case fixed: File name case fixed
 Run Garbage Collector: Run Garbage Collector
+Clean Working Tree: Clean Working Tree
+Select which untracked files should be removed.: Select which untracked files should be removed.
+Remove only ignored files: Remove only ignored files
+Remove untracked directories: Remove untracked directories
+Review the Git cleanup preview before permanently deleting files.: Review the Git cleanup preview before permanently deleting files.
+No files match the selected options.: No files match the selected options.
+Preparing cleanup preview…: Preparing cleanup preview…
+Cleanup preview complete: Cleanup preview complete
+Git returned an unrecognized cleanup preview.: Git returned an unrecognized cleanup preview.
+Cleaning working tree…: Cleaning working tree…
+Working tree cleanup complete: Working tree cleanup complete
+The cleanup list changed. Review it again before deleting files.: The cleanup list changed. Review it again before deleting files.
 Remove unreachable Git objects and optimize the local repository.: Remove unreachable Git objects and optimize the local repository.
 Also prune recently created unreachable objects: Also prune recently created unreachable objects
 Optimize more aggressively (may take a while): Optimize more aggressively (may take a while)
@@ -1030,6 +1043,7 @@ local:
   use_commit_message: Use Message for Commit
   apply_stash: Apply Stash…
   clean_working_tree: Clean Working Tree…
+  clean_working_tree_button: Clean
   commit: Commit…
   delete: Delete…
   discard: Discard…

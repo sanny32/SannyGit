@@ -1,15 +1,15 @@
-# Clean Working Tree… (not implemented)
+# Clean Working Tree…
 
 ## Metadata
 
 - **Menu:** Local
 - **Action ID:** `local.clean_working_tree`
 - **Scenario file:** `local-clean-working-tree.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+The menu item is enabled when the open repository's view is current and the app is idle.
 
 ## Preconditions
 
@@ -18,8 +18,14 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Local** menu and inspect **Clean Working Tree…**.
+1. In a disposable repository, create an ignored file, an ignored directory containing a file, and a non-ignored untracked file. Create both staged and unstaged edits to a tracked file.
+2. Select **Local → Clean Working Tree…**. Leave both options checked and click **Clean**.
+3. Check that the preview lists the ignored file and directory. Cancel and verify that they still exist.
+4. Reopen the dialog, uncheck **Remove only ignored files** and **Remove untracked directories**, and click **Clean**. Confirm with **Delete Files**.
+5. Create a fresh ignored file and preview it with both options checked. Create another ignored file before confirming.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- Preview and Cancel leave the worktree and index intact.
+- Confirming step 4 removes the untracked files at the root and preserves the untracked directory and tracked edits.
+- The final confirmation closes the dialog immediately. The status bar reports progress and completion. A changed cleanup list or Git error appears in a modal dialog.

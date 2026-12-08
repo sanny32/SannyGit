@@ -40,7 +40,9 @@ pub(super) fn execute_command(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if operation == "switch" || matches!(mode, CommandMode::SyncPush | CommandMode::Progress(_)) {
+    if matches!(operation, "switch" | "clean")
+        || matches!(mode, CommandMode::SyncPush | CommandMode::Progress(_))
+    {
         // Keep parsed diagnostics and progress stable across Git locales.
         command.env("LC_ALL", "C");
     }

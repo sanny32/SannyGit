@@ -251,7 +251,7 @@ pub const MENUS: &[Menu] = &[
             action("local.discard", MenuAction::Discard),
             action("local.remove", MenuAction::Remove),
             action("local.delete", MenuAction::DeleteFile),
-            pending("local.clean_working_tree"),
+            action("local.clean_working_tree", MenuAction::CleanWorkingTree),
             separator(),
             action("local.stash_all", MenuAction::StashAll),
             action("local.stash_selection", MenuAction::StashSelection),

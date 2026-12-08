@@ -214,6 +214,7 @@ Default: 'По умолчанию'
 Default (empty repository): 'По умолчанию (пустой репозиторий)'
 Delete: Удалить
 Delete Branch: 'Удалить ветку'
+Delete Files: Удалить файлы
 Delete Local Branch: 'Удалить локальную ветку'
 Delete Tag: 'Удалить тег'
 Delete from all remotes: 'Удалить из всех удалённых репозиториев'
@@ -287,6 +288,18 @@ Stage renames: 'Добавить переименования в индекс'
 Fixing file name case…: 'Исправление регистра имён файлов…'
 File name case fixed: 'Регистр имён файлов исправлен'
 Run Garbage Collector: Запустить сборщик мусора
+Clean Working Tree: Очистить рабочее дерево
+Select which untracked files should be removed.: Выберите неотслеживаемые файлы для удаления.
+Remove only ignored files: Удалить только игнорируемые файлы
+Remove untracked directories: Удалить неотслеживаемые каталоги
+Review the Git cleanup preview before permanently deleting files.: Проверьте список Git перед окончательным удалением файлов.
+No files match the selected options.: Нет файлов, соответствующих выбранным параметрам.
+Preparing cleanup preview…: Подготовка списка для очистки…
+Cleanup preview complete: Список для очистки готов
+Git returned an unrecognized cleanup preview.: Git вернул список для очистки в неизвестном формате.
+Cleaning working tree…: Очистка рабочего дерева…
+Working tree cleanup complete: Очистка рабочего дерева завершена
+The cleanup list changed. Review it again before deleting files.: Список изменился. Проверьте его заново перед удалением файлов.
 Remove unreachable Git objects and optimize the local repository.: Удалить недостижимые объекты Git и оптимизировать локальный репозиторий.
 Also prune recently created unreachable objects: Удалить также недавно созданные недостижимые объекты
 Optimize more aggressively (may take a while): Выполнить усиленную оптимизацию (может занять время)
@@ -1030,6 +1043,7 @@ local:
   use_commit_message: Использовать сообщение для коммита
   apply_stash: Применить отложенные изменения…
   clean_working_tree: Очистить рабочее дерево…
+  clean_working_tree_button: Очистить
   commit: Коммит…
   delete: Удалить с диска…
   discard: Отменить изменения…
