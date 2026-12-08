@@ -25,6 +25,7 @@ mod atomic_write;
 pub(crate) mod case_change;
 mod commit;
 mod diff;
+pub(crate) mod garbage_collection;
 mod helpers;
 mod ignore;
 pub(crate) mod index_editor;

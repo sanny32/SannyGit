@@ -168,6 +168,7 @@ impl SannyGitApp {
         self.dialogs.rename_dialog = None;
         self.dialogs.line_endings = None;
         self.dialogs.case_change = None;
+        self.dialogs.garbage_collection = None;
         self.dialogs.ignore_dialog = None;
         self.branches.ref_dialog = None;
         self.dialogs.merge_dialog = None;

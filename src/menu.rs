@@ -88,6 +88,7 @@ pub enum MenuAction {
     LfsUnlock,
     LfsPrune,
     Discard,
+    RunGarbageCollector,
     Remove,
     DeleteFile,
     StashAll,

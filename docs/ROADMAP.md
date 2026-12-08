@@ -43,17 +43,17 @@ SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
 
 ## Working Tree menu implementation
 
-The shared menu catalog has **140 entries with handlers out of 164 (85%)**.
+The shared menu catalog has **141 entries with handlers out of 164 (86%)**.
 The count covers command rows at every submenu depth and excludes separators
-and submenu headings. The 140 rows map to 137 distinct actions. New Window,
+and submenu headings. The 141 rows map to 138 distinct actions. New Window,
 Full Screen, and Fast-Forward Merge each appear twice. These are counts of
 SannyGit menu entries. The feature comparison below covers a wider scope,
 including context menus and operations available from other controls.
 
-**Implementation against the proposed menu scope: 140 of 156 entries (90%).**
+**Implementation against the proposed menu scope: 141 of 156 entries (90%).**
 The proposed scope excludes the 8 placeholders marked **Hide** below.
-It includes 16 remaining commands across P1–P3. The current build still shows
-all 164 entries, including the 24 disabled placeholders.
+It includes 15 remaining commands across P1–P3. The current build still shows
+all 164 entries, including the 23 disabled placeholders.
 
 | Menu | With handlers | Disabled placeholders | Pending commands |
 | --- | ---: | ---: | --- |
@@ -61,14 +61,14 @@ all 164 entries, including the 24 disabled placeholders.
 | Edit | 10 | 0 | — |
 | View | 15 | 0 | — |
 | Remote | 18 | 8 | Fetch More, Rename Remote, Set Depth, Subtree Add/Merge/Push/Reset/Split |
-| Local | 32 | 3 | Undo Last Commit, Clean Working Tree, Run Garbage Collector |
+| Local | 33 | 2 | Undo Last Commit, Clean Working Tree |
 | Branch | 24 | 11 | Rebase To HEAD, Bisect Start/Good/Bad/Reset, Modify Commit, Split Commit, Squash, Edit Commit Message, Edit Commit Author, Rebase Interactive From |
 | Query | 4 | 2 | Blame, Investigate |
 | Tools | 15 | 0 | — |
 | Review | 3 | 0 | — |
 | Window | 4 | 0 | — |
 | Help | 1 | 0 | — |
-| **Total** | **140** | **24** | |
+| **Total** | **141** | **23** | |
 
 The native macOS menu and the in-window menu on Windows and Linux share the
 catalog and dispatch rules. Commands with handlers can be disabled according
@@ -79,7 +79,7 @@ operation-specific conditions gate LFS commands. Submodule Reset, Deactivate,
 Deinit, and Unregister require a submodule target. The counts come from static
 inspection of the catalog, dispatch, and availability rules.
 
-### Priorities for the 24 disabled commands
+### Priorities for the 23 disabled commands
 
 This is the proposed order for menu work. It leaves the phase completion
 figures above unchanged. Within each priority, the rows are listed in
@@ -95,11 +95,10 @@ disabled in the current build.
 | **P2** | Remote → Fetch More, Set Depth | 2 | Deliver together for shallow repositories. Start with deepening history. Define how Set Depth handles history shortening and how the UI refreshes shallow boundaries. |
 | **P2** | Branch → Bisect → Start, Good, Bad, Reset | 4 | Ship one recoverable workflow. Detect sessions started in the CLI, show the current revision and next action, and include Reset in the first release. |
 | **P3** | Branch → Rebase Interactive From, Edit Commit Message, Squash, Edit Commit Author, Modify Commit, Split Commit | 6 | Build a shared interactive-rebase workflow first. Deliver message editing and squash after the todo editor and recovery controls, then author editing, amend, and split. Each operation needs preview and safe continuation or abort. |
-| **P3** | Local → Run Garbage Collector | 1 | Git's automatic maintenance covers routine use. Add a manual action only for a demonstrated maintenance workflow, with progress and safeguards for concurrent operations. |
 | **Hide** | Branch → Rebase → Rebase To HEAD | 1 | Switching to the source branch and using Rebase HEAD To covers the common case when the original HEAD is available as a target. Revisit if users need to start from the selected branch without a separate checkout action. |
 | **Hide** | Query → Blame, Investigate | 2 | File Log provides the available file-history entry point. Basic line attribution can be reconsidered as a separate feature. DeepGit perspectives remain out of scope. |
 | **Hide** | Remote → Subtree → Add, Merge, Push, Reset, Split | 5 | Hide the entire submenu pending evidence of demand for subtree workflows. Revisit the commands together if that work is approved. |
-| **Total** | **3 P1, 6 P2, 7 P3, 8 hide** | **24** | |
+| **Total** | **3 P1, 6 P2, 6 P3, 8 hide** | **23** | |
 
 ## Already in SannyGit
 
@@ -166,7 +165,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Move or Rename | Present inside the repository from `Local` and changes context menu |
 | Set or clear Assume Unchanged and Skip Worktree | Available for selected tracked files in Changes and the Local menu |
 | Undo Last Commit | Absent (disabled stub; Amend exists) |
-| Run Garbage Collector | Absent (disabled stub) |
+| Run Garbage Collector | Implemented with optional immediate pruning, aggressive optimization, and reflog and stash cleanup |
 
 ### Branch, rebase, and history rewriting
 
@@ -223,7 +222,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Configurable keyboard shortcuts | Present in Preferences → Keyboard Shortcuts, with per-platform defaults and user overrides |
 | AI commit message and AI conflict resolution | Present for ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server, with per-model and per-repository token usage statistics |
 | AI reword, explain commit, explain diff, stash description, Git Notes | Absent |
-| Garbage collection, live output log panel, proxy, spellcheck | Partial. Diagnostic output dialog and structured application log exist; `Run Garbage Collector…`, live output panel (`Clear Output`), proxy, and spellcheck are absent |
+| Garbage collection, live output log panel, proxy, spellcheck | Partial. Manual garbage collection, a diagnostic output dialog, and a structured application log are available. The live output panel (`Clear Output`), proxy, and spellcheck are pending. |
 
 ### Submodule, subtree, LFS, bisect, review
 
@@ -248,7 +247,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Toolbar Log | Opens the Log window on HEAD | **Done:** `open_current_branch_log` on the current local branch (detached HEAD falls back to `open_head_log`) | — | Phase 1 |
 | Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
-| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | 24 disabled placeholders are listed in the [menu inventory](#working-tree-menu-implementation) | Phase 5 complete for phase scope |
+| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | 23 disabled placeholders are listed in the [menu inventory](#working-tree-menu-implementation) | Phase 5 complete for phase scope |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, Shift-click ranges, drag-selected text, and a standalone three-pane editor | — | Phase 2 complete |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, visibility toggles including unchanged and index flags, side-by-side, ignore-whitespace, compact layout, line-ending markers and conversion, and split index/working-tree diff | — | Phase 2 complete |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
@@ -262,7 +261,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Remote fetch / push | Fetch All, Fetch More, Push To, Push Up To | **Done:** `Fetch All`, `Push To…`, `Push Up To…`, table-view Manage Remotes | `Fetch More…`, `Set Depth…`, first-class `Rename…` remote | Phase 4 / 6 |
 | Pull | Merge or rebase pull | **Done:** FF merge or rebase on Pull dialog; clean-tree check for rebase | — | Phase 4 |
 | Force push | Explicit reviewed non-FF push | **Done:** `--no-force` by default; explicit reviewed `--force-with-lease` against the reviewed remote OID in Push, Branch Push / Push To, and Push Up To | — | Phase 4 |
-| Tools & Patches | Format/Apply Patch, shell/file manager, executable flags, diagnostics | **Done:** `Tools` menu commands and modal output dialog | `Run Garbage Collector…` (`Local`) | Phase 5 / 6 |
+| Tools & Patches | Format/Apply Patch, shell/file manager, executable flags, diagnostics | **Done:** `Tools` menu commands, modal output dialog, and `Local → Run Garbage Collector…` | — | Phase 5 / 6 |
 | Conflict Solver | Layouts, base view, save, inner-line, whitespace, find | **Partial:** 4 layouts, Base Changes, Save & stage, direct editing, External Merge, AI Solver | Inner-line apply, whitespace modes, find | Phase 5 extension |
 | Annotated tags | Create annotated and signed tags | Annotated when message is set; signing follows `tag.gpgSign` only | Signed-tag UX if SmartGit parity requires explicit `-s`/`-u` | Phase 6 |
 | Submodule | Full submodule window | Commands, confirmation dialogs, and table-view **Submodules…** manager | Parent Fetch/Pull recursion | Phase 6 |
@@ -378,7 +377,6 @@ These are separate backends, each with its own tests.
 - Interactive rebase, modify, split, squash, edit message/author from a selected commit. **Not started** (disabled stubs in `Branch`).
 - Git-Flow feature, release, hotfix, and support sequence. **Implemented** (shipped ahead of strict phase ordering).
 - Clean Working Tree. **P1, not started** (preview and confirm untracked paths).
-- Run Garbage Collector. **P3, not started** (manual action contingent on a demonstrated maintenance need).
 - Subtree add, merge, push, reset, split. **Deferred** (hide the disabled `Remote → Subtree` submenu pending demand).
 
 ### 7. Hosting and the Standard window — **started**

@@ -286,6 +286,13 @@ Stage the case-only name changes found on disk for the selected files.: 'Доб�
 Stage renames: 'Добавить переименования в индекс'
 Fixing file name case…: 'Исправление регистра имён файлов…'
 File name case fixed: 'Регистр имён файлов исправлен'
+Run Garbage Collector: Запустить сборщик мусора
+Remove unreachable Git objects and optimize the local repository.: Удалить недостижимые объекты Git и оптимизировать локальный репозиторий.
+Also prune recently created unreachable objects: Удалить также недавно созданные недостижимые объекты
+Optimize more aggressively (may take a while): Выполнить усиленную оптимизацию (может занять время)
+Expire reflogs now and delete all stashes: Сразу очистить журналы ссылок (reflog) и удалить все stash
+Running garbage collection…: Выполняется сборка мусора…
+Garbage collection complete: Сборка мусора завершена
 Updating index flags…: 'Обновление флагов индекса…'
 Index flags updated: 'Флаги индекса обновлены'
 Select at least one tracked file.: 'Выберите хотя бы один отслеживаемый файл.'

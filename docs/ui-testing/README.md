@@ -138,7 +138,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Apply Stash…](local-apply-stash.md) — `local.apply_stash`
 - [Rename Stash…](local-rename-stash.md) — `local.rename_stash`
 - [Drop Stash…](local-drop-stash.md) — `local.drop_stash`
-- [Run Garbage Collector…](local-run-gc.md) *(stub)* — `local.run_gc`
+- [Run Garbage Collector…](local-run-gc.md) — `local.run_gc`
 
 ### Branch
 

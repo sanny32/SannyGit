@@ -209,6 +209,7 @@ impl SannyGitApp {
             MenuAction::AddRemote | MenuAction::DeleteRemote | MenuAction::ManageRemotes => {
                 self.remote_allowed()
             }
+            MenuAction::RunGarbageCollector => self.can_run_garbage_collector(),
             MenuAction::Discard => self.discard_blocker().is_none(),
             MenuAction::Remove => self.remove_blocker().is_none(),
             MenuAction::DeleteFile => self.delete_file_blocker().is_none(),

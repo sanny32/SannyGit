@@ -572,6 +572,7 @@ mod menu_tests {
                 MenuAction::ApplyStash,
                 MenuAction::RenameStash,
                 MenuAction::DropStash,
+                MenuAction::RunGarbageCollector,
             ]
         );
         let submenus: Vec<_> = local_menu
@@ -615,11 +616,7 @@ mod menu_tests {
             .collect();
         assert_eq!(
             pending_keys,
-            vec![
-                "local.undo_last_commit",
-                "local.clean_working_tree",
-                "local.run_gc",
-            ]
+            vec!["local.undo_last_commit", "local.clean_working_tree",]
         );
 
         let ctx = Context::default();

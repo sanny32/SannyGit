@@ -342,6 +342,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu("local.lfs_lock", LOCAL, LfsLock),
         menu("local.lfs_unlock", LOCAL, LfsUnlock),
         menu("local.lfs_prune", LOCAL, LfsPrune),
+        menu("local.run_gc", LOCAL, RunGarbageCollector),
         menu_key("local.discard", LOCAL, Discard, EDIT_PRIMARY, Z),
         menu_key("local.remove", LOCAL, Remove, EDIT_PRIMARY, Minus),
         menu_key("local.delete", LOCAL, DeleteFile, NONE, Delete),

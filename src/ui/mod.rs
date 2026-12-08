@@ -19,6 +19,7 @@ mod diff_actions;
 mod diff_view;
 mod discard;
 mod error_dialog;
+mod garbage_collection;
 mod index_editor;
 use error_dialog::show as show_errors;
 mod gitflow_dialog;
@@ -195,6 +196,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         repository_dialogs::show(ui, app);
         stash::show(ui.ctx(), app);
         discard::show(ui.ctx(), app);
+        garbage_collection::show(ui.ctx(), app);
         diff_actions::show(ui.ctx(), app);
         ignore::show(ui.ctx(), app);
         ref_management::show(ui.ctx(), app);

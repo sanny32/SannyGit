@@ -13,6 +13,7 @@ pub mod discard;
 mod errors;
 pub(crate) mod file_selection;
 mod frame;
+mod garbage_collection;
 mod history;
 pub(crate) mod index_editor;
 mod index_flags;
@@ -386,6 +387,7 @@ impl SannyGitApp {
             || self.dialogs.rename_dialog.is_some()
             || self.dialogs.line_endings.is_some()
             || self.dialogs.case_change.is_some()
+            || self.dialogs.garbage_collection.is_some()
             || self.dialogs.ignore_dialog.is_some()
             || self.branches.ref_dialog.is_some()
             || self.dialogs.merge_dialog.is_some()

@@ -261,6 +261,7 @@ impl SannyGitApp {
             MenuAction::DeleteRemote | MenuAction::ManageRemotes => {
                 self.open_remote_manager_selected()
             }
+            MenuAction::RunGarbageCollector => self.open_garbage_collector(),
             MenuAction::Discard => self.open_discard(),
             MenuAction::Remove => self.open_remove(),
             MenuAction::DeleteFile => self.open_delete_file(),

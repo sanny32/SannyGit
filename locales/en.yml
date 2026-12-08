@@ -286,6 +286,13 @@ Stage the case-only name changes found on disk for the selected files.: Stage th
 Stage renames: Stage renames
 Fixing file name case…: Fixing file name case…
 File name case fixed: File name case fixed
+Run Garbage Collector: Run Garbage Collector
+Remove unreachable Git objects and optimize the local repository.: Remove unreachable Git objects and optimize the local repository.
+Also prune recently created unreachable objects: Also prune recently created unreachable objects
+Optimize more aggressively (may take a while): Optimize more aggressively (may take a while)
+Expire reflogs now and delete all stashes: Expire reflogs now and delete all stashes
+Running garbage collection…: Running garbage collection…
+Garbage collection complete: Garbage collection complete
 Updating index flags…: Updating index flags…
 Index flags updated: Index flags updated
 Select at least one tracked file.: Select at least one tracked file.

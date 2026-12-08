@@ -259,7 +259,7 @@ pub const MENUS: &[Menu] = &[
             action("local.rename_stash", MenuAction::RenameStash),
             action("local.drop_stash", MenuAction::DropStash),
             separator(),
-            pending("local.run_gc"),
+            action("local.run_gc", MenuAction::RunGarbageCollector),
         ],
     },
     Menu {
