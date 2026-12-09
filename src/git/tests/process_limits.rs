@@ -183,8 +183,32 @@ fn configured_executable_supports_spaces_and_preserves_arguments() {
         std::fs::write(&executable, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n").unwrap();
         std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
         let git = &GitContext::new(executable.to_string_lossy().into_owned());
-        let output = run(git, &repo.0, &["--version", "argument with spaces", "$(literal)"]).unwrap();
-        assert_eq!(String::from_utf8(output).unwrap(),
-            "--no-pager\n--no-optional-locks\n-c\ncolor.ui=false\n--version\nargument with spaces\n$(literal)\n");
-    }).join().unwrap();
+        let output = run(
+            git,
+            &repo.0,
+            &["--version", "argument with spaces", "$(literal)"],
+        )
+        .unwrap();
+        let lines: Vec<_> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            &lines[..4],
+            ["--no-pager", "--no-optional-locks", "-c", "color.ui=false"]
+        );
+        assert_eq!(lines[4], "-c");
+        assert!(
+            lines[5].starts_with("credential.helper=!") && lines[5].ends_with(" credential"),
+            "{}",
+            lines[5]
+        );
+        assert_eq!(
+            &lines[6..],
+            ["--version", "argument with spaces", "$(literal)"]
+        );
+    })
+    .join()
+    .unwrap();
 }

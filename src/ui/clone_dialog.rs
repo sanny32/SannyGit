@@ -326,7 +326,7 @@ fn selection_page(ui: &mut Ui, app: &mut SannyGitApp) {
         ),
     )
     .help_text(crate::i18n::tr_msg(
-        "SannyGit uses your existing Git credential helpers and SSH configuration.",
+        "SannyGit uses your existing Git credential helpers and SSH configuration. HTTPS usernames and passwords accepted for SannyGit are saved in the OS credential store.",
     ));
     show_progress(ui, app);
 }

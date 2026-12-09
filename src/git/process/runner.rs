@@ -20,9 +20,13 @@ pub(super) fn execute_command(
     }
     let executable = git.executable();
     let mut command = Command::new(executable);
+    // Appended after helpers from Git config. Git calls `store` only once the
+    // remote accepts the password, and leaves SSH configuration alone.
+    let credential_helper = super::super::credential_helper::config_arguments();
     command
         .current_dir(path)
         .args(["--no-pager", "--no-optional-locks", "-c", "color.ui=false"])
+        .args(&credential_helper)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env(

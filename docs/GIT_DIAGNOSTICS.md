@@ -36,8 +36,11 @@ for arbitrary unlabeled content from a replacement Git executable.
 
 Successful stdout remains machine-readable data or explicitly requested content.
 The existing successful worktree-prune preview is unchanged. Diagnostics are
-not written to logs or persisted. Output capture limits, process-group timeout
-cleanup, credential helpers and SSH configuration are unchanged.
+not written to logs or persisted. Output capture limits and process-group
+timeout cleanup are unchanged. Git commands append SannyGit as a credential
+helper after helpers from Git config. That helper stores an accepted HTTPS
+username and password in the OS credential store and does not rewrite Git
+config or SSH configuration.
 
 ## Verification
 

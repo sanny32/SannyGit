@@ -799,7 +799,7 @@ Review the options and retry.: Review the options and retry.
 Same as commit panel: Same as commit panel
 Same as fetch when empty: Same as fetch when empty
 SannyGit: SannyGit
-SannyGit uses your existing Git credential helpers and SSH configuration.: SannyGit uses your existing Git credential helpers and SSH configuration.
+SannyGit uses your existing Git credential helpers and SSH configuration. HTTPS usernames and passwords accepted for SannyGit are saved in the OS credential store.: SannyGit uses your existing Git credential helpers and SSH configuration. HTTPS usernames and passwords accepted for SannyGit are saved in the OS credential store.
 Save Stash: Save Stash
 Save URLs: Save URLs
 Save and stage the resolved file.: Save and stage the resolved file.

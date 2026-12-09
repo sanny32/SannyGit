@@ -799,7 +799,7 @@ Review the options and retry.: 'Проверьте параметры и пов�
 Same as commit panel: 'Как на панели коммита'
 Same as fetch when empty: 'Как при получении, если пусто'
 SannyGit: SannyGit
-SannyGit uses your existing Git credential helpers and SSH configuration.: 'SannyGit использует существующие помощники учётных данных Git и настройки SSH.'
+SannyGit uses your existing Git credential helpers and SSH configuration. HTTPS usernames and passwords accepted for SannyGit are saved in the OS credential store.: 'SannyGit использует существующие помощники учётных данных Git и настройки SSH. Принятые в SannyGit имена и пароли HTTPS сохраняются в системном хранилище учётных данных.'
 Save Stash: 'Отложить изменения'
 Save URLs: 'Сохранить URL'
 Save and stage the resolved file.: 'Сохранить и индексировать файл с разрешёнными конфликтами.'
