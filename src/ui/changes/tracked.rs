@@ -16,7 +16,9 @@ pub(super) fn show(
     flags: IndexFlags,
     palette: Palette,
     selected: bool,
+    grouped: bool,
 ) -> eframe::egui::Response {
+    let label = super::label::grouped_file_label(path, None, false, grouped);
     row.set_selected(selected);
     row.col(|_| {});
     row.col(|ui| {
@@ -24,7 +26,7 @@ pub(super) fn show(
         icons::paint(ui, Icon::for_file(path), palette.muted, 16.0);
         ui.add_space(4.0);
         ui.add(
-            Label::new(RichText::new(path).color(palette.text))
+            Label::new(RichText::new(label).color(palette.text))
                 .truncate()
                 .show_tooltip_when_elided(false),
         )

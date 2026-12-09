@@ -20,16 +20,22 @@ pub(super) fn show(
 ) -> (Response, Option<bool>, bool) {
     let view = &app.workspace.submodule_changes;
     let entry = &view.entries[index];
-    let path = if app.settings.preferences.show_rename_source {
-        entry
-            .change
-            .original_path
-            .as_ref()
-            .map(|source| format!("{}/{source} → {}", entry.key.module, entry.display_path))
-    } else {
-        None
+    let source = entry
+        .change
+        .original_path
+        .as_deref()
+        .filter(|_| app.settings.preferences.show_rename_source)
+        .map(|source| format!("{}/{source}", entry.key.module));
+    let tooltip = match &source {
+        Some(source) => format!("{source} → {}", entry.display_path),
+        None => entry.display_path.clone(),
     };
-    let path = path.as_deref().unwrap_or(&entry.display_path);
+    let label = super::label::grouped_file_label(
+        &entry.display_path,
+        source.as_deref(),
+        source.is_some(),
+        app.settings.preferences.changes_group_directories,
+    );
     let kind = entry.change.kind;
     row.set_selected(app.submodule_row_selected(entry, scope));
     let mut stage = match scope {
@@ -66,11 +72,11 @@ pub(super) fn show(
         icons::paint(ui, Icon::for_file(&entry.key.path), color, 16.0);
         ui.add_space(4.0);
         ui.add(
-            Label::new(RichText::new(path).color(palette.text))
+            Label::new(RichText::new(label).color(palette.text))
                 .truncate()
                 .show_tooltip_when_elided(false),
         )
-        .help_text(path);
+        .help_text(tooltip);
     });
     row.col(|ui| {
         ui.add_space(TABLE_CELL_PADDING);

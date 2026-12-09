@@ -1,5 +1,6 @@
 use super::{
     header::{status_badge, status_color},
+    label::grouped_file_label,
     menu::{
         apply_file_action, file_context_menu, index_flag_menu, submodule_file_context_menu,
         FileAction,
@@ -222,7 +223,14 @@ pub(super) fn show(
                     }
                     ChangeRow::Tracked(path, flags) => {
                         let selected = app.workspace.selection.paths.contains(path);
-                        let response = tracked::show(row, path, *flags, palette, selected);
+                        let response = tracked::show(
+                            row,
+                            path,
+                            *flags,
+                            palette,
+                            selected,
+                            app.settings.preferences.changes_group_directories,
+                        );
                         if !click_handled && (response.clicked() || (response.secondary_clicked() && !selected)) {
                             let toggle = response.clicked() && response.ctx.input(|input| input.modifiers.command);
                             app.select_index_file(path, toggle);
@@ -316,15 +324,12 @@ pub(super) fn show(
                     ui.add_space(controls::TABLE_CELL_PADDING);
                     icons::paint(ui, Icon::for_file(&change.path), status_color(change.kind, palette), 16.0);
                     ui.add_space(4.0);
-                    let display_path = if app.settings.preferences.show_rename_source {
-                        if let Some(source) = &change.original_path {
-                            format!("{source} → {}", change.path)
-                        } else {
-                            change.path.clone()
-                        }
-                    } else {
-                        change.path.clone()
-                    };
+                    let display_path = grouped_file_label(
+                        &change.path,
+                        change.original_path.as_deref(),
+                        app.settings.preferences.show_rename_source,
+                        app.settings.preferences.changes_group_directories,
+                    );
                     let mut name = RichText::new(display_path).color(palette.text);
                     if change.kind == ChangeKind::Deleted {
                         name = name.strikethrough();

@@ -1,3 +1,4 @@
+mod grouped_names;
 mod index_files;
 mod split_index;
 mod submodule;
@@ -779,8 +780,10 @@ fn directory_groups_start_left_of_files_and_collapse() {
     app.settings.preferences.changes_group_directories = true;
     app.workspace.changes = crate::mock_data::changes();
     let folder = "crates/sannygit/src";
-    let file = "crates/sannygit/src/main.rs";
-    let nested = "crates/sannygit/src/ui/diff_view.rs";
+    let file_path = "crates/sannygit/src/main.rs";
+    let file = "main.rs";
+    let nested_path = "crates/sannygit/src/ui/diff_view.rs";
+    let nested = "diff_view.rs";
     let render = |app: &mut SannyGitApp, events| {
         let mut output = ctx.run_ui(
             RawInput {
@@ -840,6 +843,15 @@ fn directory_groups_start_left_of_files_and_collapse() {
         folder_clip.width() > 400.0,
         "Folder label is clipped to a column: {folder_clip:?}"
     );
+    assert!(
+        output.shapes.iter().all(|shape| {
+            !matches!(
+                &shape.shape,
+                eframe::egui::Shape::Text(text) if text.galley.job.text == file_path
+            )
+        }),
+        "Grouped rows repeat the directory already shown in the folder header"
+    );
     let (folder_x, folder_y) = text_anchor(&output, folder);
     let (file_x, _) = text_anchor(&output, file);
     assert!(folder_clip.contains(Pos2::new(folder_x, folder_y)));
@@ -862,18 +874,18 @@ fn directory_groups_start_left_of_files_and_collapse() {
     let output = click(&mut app, Pos2::new(folder_x - 30.0, folder_y));
     let (file_x, file_y) = text_anchor(&output, file);
     click(&mut app, Pos2::new(file_x + 8.0, file_y));
-    assert!(app.workspace.selection.paths.contains(file));
+    assert!(app.workspace.selection.paths.contains(file_path));
     assert!(!app.workspace.selection.paths.contains(folder));
     let output = render(&mut app, vec![]);
     let (folder_x, folder_y) = text_anchor(&output, folder);
     click(&mut app, Pos2::new(folder_x + 8.0, folder_y));
-    assert!(app.workspace.selection.paths.contains(file));
+    assert!(app.workspace.selection.paths.contains(file_path));
     assert!(app
         .workspace
         .selection
         .paths
         .contains("crates/sannygit/src/app.rs"));
-    assert!(!app.workspace.selection.paths.contains(nested));
+    assert!(!app.workspace.selection.paths.contains(nested_path));
 }
 
 #[test]

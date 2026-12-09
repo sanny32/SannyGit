@@ -1,4 +1,5 @@
 mod header;
+mod label;
 pub(super) mod menu;
 mod rows;
 mod submodule;

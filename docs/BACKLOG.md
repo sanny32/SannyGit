@@ -86,31 +86,6 @@ commit-detail badge) for Latin, Cyrillic, and common scripts:
 
 **Status:** Not started
 
-### Changes list: basename under directory groups (no repeated path)
-
-**Problem:** With **group by directory** enabled (`changes_group_directories` in
-`src/ui/changes/rows.rs`), folder headers show the directory (e.g.
-`crates/nafta-app/src`), but child rows still paint the **full repository path**
-in the Name column (`change.path` in `src/ui/changes/table.rs`). The path is
-duplicated and wastes horizontal space compared with SmartGit (screenshot
-2026-12-08). Nested folders (e.g. `crates/nafta-app/src/strings` with
-`algorithms.rs` inside) should show only the file segment under each header.
-
-**Goal:** When directory grouping is on and a file row sits under an expanded
-`ChangeRow::Directory` header, display **basename only** (or the path relative to
-that group directory). Tooltips and copy-path actions keep the full path;
-renames still show `source → dest` sensibly (strip common prefix or show
-relative segments). Ungrouped list and **Repository root** group behave as today.
-Align file name column with folder header layout (`paint_directory_header`,
-`directory_groups_start_left_of_files_and_collapse` in `src/ui/changes/tests.rs`).
-
-**Likely touch points:** `src/ui/changes/rows.rs` (`directory_key`, row building),
-`src/ui/changes/table.rs` (name cell), `src/ui/changes/submodule.rs` /
-`tracked.rs` if grouped paths repeat there; `src/ui/changes/header.rs` (group
-toggle); tests in `src/ui/changes/tests.rs`.
-
-**Status:** Not started
-
 ### Directory group label for repository root: show "/" instead of "Repository root"
 
 **Problem:** When **group by directory** is on, files at the repository root
