@@ -494,12 +494,21 @@ fn automatic_errors_keep_rows_and_recover_without_clearing_other_errors() {
         },
     );
     assert_eq!(app.workspace.changes.len(), 1);
+    assert!(app.workspace.error.is_none());
     assert!(app
         .workspace
+        .working_tree
         .error
         .as_deref()
         .unwrap()
         .contains("Automatic refresh failed"));
+    assert!(app
+        .workspace
+        .working_tree
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("Cannot read repository"));
     assert_eq!(app.workspace.status, "Automatic refresh failed");
     assert!(app.status_degraded_summary(&path).is_some());
     // The red icon does not stop the next automatic read.
@@ -539,7 +548,7 @@ fn automatic_errors_keep_rows_and_recover_without_clearing_other_errors() {
 }
 
 #[test]
-fn automatic_failure_opens_one_dialog_until_an_explicit_refresh_fails_again() {
+fn automatic_failure_stays_off_the_dialog_until_an_explicit_refresh_fails() {
     let repo = TempRepo::new();
     repo.write("file", "contents");
     let mut app = opened(&repo);
@@ -558,7 +567,8 @@ fn automatic_failure_opens_one_dialog_until_an_explicit_refresh_fails_again() {
         },
     );
     app.collect_errors();
-    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(app.workspace.error_dialogs.pending.is_empty());
+    assert!(app.workspace.error.is_none());
     assert!(!app.branches.pending && !app.workspace.history.history_pending);
     deliver(
         &mut app,
@@ -572,14 +582,19 @@ fn automatic_failure_opens_one_dialog_until_an_explicit_refresh_fails_again() {
         },
     );
     app.collect_errors();
-    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(app.workspace.error_dialogs.pending.is_empty());
+    assert!(app.workspace.error.is_none());
+    assert!(app
+        .workspace
+        .working_tree
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("permission denied"));
     assert!(app
         .status_degraded_summary(&path)
         .unwrap()
         .contains("permission denied"));
-    app.dismiss_error();
-    app.collect_errors();
-    assert!(app.workspace.error_dialogs.pending.is_empty());
     app.workspace.working_tree.refresh_requested = true;
     deliver(
         &mut app,
@@ -594,7 +609,16 @@ fn automatic_failure_opens_one_dialog_until_an_explicit_refresh_fails_again() {
     );
     app.collect_errors();
     assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(app
+        .workspace
+        .error
+        .as_deref()
+        .unwrap()
+        .starts_with("Refresh failed"));
     assert!(app.automatic_status_paused());
+    app.dismiss_error();
+    app.collect_errors();
+    assert!(app.workspace.error_dialogs.pending.is_empty());
     app.clear_status_degraded(&path);
     assert!(app.workspace.working_tree.error.is_some());
     deliver(
@@ -609,7 +633,18 @@ fn automatic_failure_opens_one_dialog_until_an_explicit_refresh_fails_again() {
         },
     );
     app.collect_errors();
-    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    assert!(
+        app.workspace.error_dialogs.pending.is_empty(),
+        "another automatic failure must not reopen the dialog"
+    );
+    assert!(app.workspace.error.is_none());
+    assert!(app
+        .workspace
+        .working_tree
+        .error
+        .as_deref()
+        .unwrap()
+        .contains("still failing"));
     assert!(app.status_degraded_summary(&path).is_some());
 }
 

@@ -141,37 +141,3 @@ checkbox on each `ChangeRow::Directory` header when grouping is enabled:
 staging).
 
 **Status:** Not started
-
-## Repository — background status
-
-### Git failures on automatic refresh: log only, no error modal
-
-**Problem:** Background repository status updates (working-tree poll in
-`check_working_tree` / `poll_working_tree`, ~2s interval) call
-`working_tree_error` on Git failures. That sets `workspace.error` and
-`workspace.working_tree.error` with messages such as **Automatic refresh failed…**
-(`src/app/working_tree.rs`). `collect_errors` queues them for the **Attention
-required** modal (`src/app/errors.rs`, `src/ui/error_dialog.rs`). Users see
-repeated or frequent error windows for transient Git issues (permissions, dubious
-ownership, missing `.git`, network-ish fs errors) while the UI is idle. Tracking
-failures are partly quieter (badge/tooltip); working-tree automatic refresh is not.
-
-**Goal:** For **non-explicit** (automatic) background status refresh only:
-
-- Do **not** set `workspace.error` or enqueue UI error dialogs.
-- Emit structured log events instead (`logging::emit` — `Category::Git` or job,
-  repository path, first line of stderr, `Outcome::Err`), at a sensible level
-  (warn/error) without spamming duplicate lines every poll tick.
-- Retain last error on the repo for optional status-bar hint / red list icon
-  (see related UX if added later); optional mute until explicit **Refresh**.
-
-**Explicit** user actions (**View → Refresh**, toolbar refresh, opening a repo
-after fix) may still surface modals or inline errors as today.
-
-**Likely touch points:** `src/app/working_tree.rs` (`working_tree_error`, distinguish
-`explicit` / `refresh_requested`), `src/app/errors.rs` (`collect_errors` — exclude
-or tag automatic working-tree diagnostics), `src/logging.rs`, related paths in
-`src/app/tracking.rs` if they still modalize background fetch; tests in
-`src/app/working_tree/tests.rs`, `src/app/tests/session.rs`.
-
-**Status:** Not started

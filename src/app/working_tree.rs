@@ -1,13 +1,17 @@
 //! Periodic, read-only working-tree checks, independent of interactive operations.
 mod apply;
 mod external;
+mod failure;
 
 use self::apply::attach_ignored;
+use self::failure::AUTOMATIC_REFRESH_FAILURE;
 use super::SannyGitApp;
 use crate::app::tasks::TaskHandle;
 use crate::git::GitContext;
 use crate::models::{ChangeFile, ChangeKind};
 use crate::{git, models::DiffPreview};
+
+pub(super) use self::failure::is_automatic_refresh_failure;
 #[cfg(test)]
 use std::sync::mpsc;
 use std::{
@@ -297,45 +301,6 @@ impl SannyGitApp {
         }
     }
 
-    fn working_tree_error(&mut self, error: String, explicit: bool) {
-        let operation = if explicit {
-            "Refresh"
-        } else {
-            "Automatic refresh"
-        };
-        let error = format!("{operation} failed; previous view retained: {error}");
-        let path = self.current_repo_path().map(str::to_owned);
-        let already = path
-            .as_deref()
-            .is_some_and(|path| self.status_degraded_summary(path).is_some());
-        if let Some(path) = &path {
-            self.mark_status_degraded(path, &error);
-        }
-        // Later automatic failures stay on the row. Repeating the modal, or
-        // changing `working_tree.error`, would queue Attention required again.
-        if !explicit && (already || self.workspace.working_tree.error.is_some()) {
-            return;
-        }
-        // Do not replace an error from an explicit user operation.
-        if self.workspace.error.is_none()
-            || self.workspace.error == self.workspace.working_tree.error
-        {
-            self.workspace.error = Some(error.clone());
-        }
-        self.workspace.working_tree.error = Some(error.clone());
-        if explicit {
-            self.workspace.error_dialogs.reopen_source("working tree");
-            if self.workspace.error.as_deref() == Some(error.as_str()) {
-                self.workspace.error_dialogs.reopen_source("application");
-            }
-        } else if matches!(
-            self.workspace.status.as_str(),
-            "Ready" | "Working tree clean"
-        ) {
-            self.workspace.status = "Automatic refresh failed".into();
-        }
-    }
-
     pub(crate) fn automatic_status_paused(&self) -> bool {
         self.current_repo_path()
             .is_some_and(|path| self.status_degraded_summary(path).is_some())
@@ -476,7 +441,7 @@ impl SannyGitApp {
         if self.workspace.working_tree.error.is_none()
             && matches!(
                 self.workspace.status.as_str(),
-                "Ready" | "Working tree clean" | "Automatic refresh failed"
+                "Ready" | "Working tree clean" | AUTOMATIC_REFRESH_FAILURE
             )
         {
             self.workspace.status = if self.workspace.changes.is_empty() {

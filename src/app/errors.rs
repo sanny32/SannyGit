@@ -79,6 +79,7 @@ impl SannyGitApp {
             ),
             // Periodic background fetch failures stay in the tracking monitor:
             // they surface as the "?" badge and its tooltip, not as a modal.
+            // Automatic working-tree failures are logged and kept on the row.
             ("working tree", self.workspace.working_tree.error.as_deref()),
             (
                 "rename",
@@ -115,7 +116,9 @@ impl SannyGitApp {
         ] {
             if let Some(error) = error {
                 let background = matches!(source, "branches" | "history" | "working tree");
-                if quiet_background && background {
+                let automatic_refresh = source == "working tree"
+                    && super::working_tree::is_automatic_refresh_failure(error);
+                if automatic_refresh || (quiet_background && background) {
                     quiet.insert(source.to_owned(), error.to_owned());
                 } else {
                     current.insert(source.to_owned(), error.to_owned());
@@ -262,6 +265,19 @@ mod tests {
             "recovery must not open the errors that were kept quiet"
         );
         app.branches.error = Some("Cannot load branches again".into());
+        app.collect_errors();
+        assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
+    }
+
+    #[test]
+    fn automatic_working_tree_failures_stay_out_of_the_dialog() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.workspace.working_tree.error =
+            Some("Automatic refresh failed; previous view retained: missing git".into());
+        app.collect_errors();
+        assert!(app.workspace.error_dialogs.pending.is_empty());
+        app.workspace.working_tree.error =
+            Some("Refresh failed; previous view retained: missing git".into());
         app.collect_errors();
         assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
     }
