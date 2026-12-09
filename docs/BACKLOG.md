@@ -137,3 +137,23 @@ checkbox on each `ChangeRow::Directory` header when grouping is enabled:
 staging).
 
 **Status:** Not started
+
+### Status bar: vertical alignment of repository path and folder icon
+
+**Problem:** The selected-repository chip on the right of the bottom status bar
+shows a folder icon and the full path (e.g. `D:/Work/NaftaSimulator`) on one line
+(screenshot 2026-12-09). The icon and label are not vertically centered in the
+26 px bar: the glyph block sits high, with more space below than above, and the
+folder outline does not line up optically with the path text (`src/ui/status_bar.rs`,
+RTL block: path `Label` in a `ui.scope` then `icons::paint` for `Icon::Folder`).
+
+**Goal:** Center the folder icon and truncated path vertically within the status
+bar (match branch name + `Icon::Branch` on the left). Use a single
+`Align::Center` row (shared icon gutter height or `Layout::left_to_right`) instead
+of misaligned siblings; keep 14 px icon size and path truncation at 45% width.
+
+**Likely touch points:** `src/ui/status_bar.rs` (`Panel::bottom` inner layout,
+repository path block ~lines 71–80), `src/ui/controls/icons.rs` (`paint` allocation);
+optional kittest in `src/ui/status_bar/tests.rs` for vertical metrics.
+
+**Status:** Not started
