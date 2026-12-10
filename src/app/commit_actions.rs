@@ -167,9 +167,15 @@ impl SannyGitApp {
             &self.repository_list.repositories[self.repository_list.selected_repository].path,
         );
         self.workspace.error = None;
+        self.workspace.error_dialogs.reopen_source("application");
         self.workspace.status = "Loading last commit message…".into();
+        let allow_pushed = self.settings.preferences.allow_modifying_pushed_commits;
         self.start_worker(move |git| {
-            super::WorkerResult::AmendMessage(crate::git::amend_message(git, &root))
+            let result = crate::git::amend_message(git, &root).and_then(|(head, message)| {
+                crate::git::check_published(git, &root, &head, allow_pushed)?;
+                Ok((head, message))
+            });
+            super::WorkerResult::AmendMessage(result)
         });
     }
 
@@ -241,9 +247,10 @@ impl SannyGitApp {
             return;
         };
         let root = launch.root.clone();
+        let allow_pushed = self.settings.preferences.allow_modifying_pushed_commits;
         let started = self.start_worker(move |git| {
             let outcome = if let Some(head) = &amend_head {
-                crate::git::amend_commit(git, &root, &message, head, contents)
+                crate::git::amend_commit(git, &root, &message, head, contents, allow_pushed)
             } else {
                 crate::git::commit(git, &root, &message, contents)
             };

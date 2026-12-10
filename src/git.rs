@@ -39,9 +39,11 @@ mod staging;
 mod status;
 
 pub(crate) use atomic_write::atomic_write;
+#[cfg(test)]
+pub(crate) use helpers::PUSHED_COMMIT;
 pub(crate) use helpers::{
-    diff_args, head_branch_name, head_oid, is_object_id, preflight_target, status_args,
-    stopped_on_conflicts, PreflightOptions, UPSTREAM_REF_FORMAT,
+    check_published, diff_args, head_branch_name, head_oid, is_object_id, preflight_target,
+    status_args, stopped_on_conflicts, PreflightOptions, UPSTREAM_REF_FORMAT,
 };
 
 pub use commit::amend_commit;

@@ -609,3 +609,84 @@ fn generation_records_session_and_persisted_token_usage_by_provider_and_reposito
     assert_eq!(app.session_generation_tokens(), 1_540);
     assert_eq!(app.settings.llm_usage.total.total, 1_540);
 }
+
+#[test]
+fn amend_protects_published_head_and_preserves_draft_and_index() {
+    use crate::test_support::TempRepo;
+    use std::time::{Duration, Instant};
+
+    let repo = TempRepo::new();
+    let remote_parent = TempRepo::new();
+    let remote = remote_parent.0.join("remote.git");
+    let remote = remote.to_str().unwrap();
+    repo.git(&["init", "--bare", "--initial-branch=main", remote]);
+    repo.git(&["remote", "add", "origin", remote]);
+    repo.write("tracked", "original\n");
+    repo.git(&["add", "tracked"]);
+    repo.git(&["commit", "-m", "Original"]);
+    let head = git::head_oid(&SYSTEM_GIT, &repo.0).unwrap();
+    repo.write("tracked", "staged\n");
+    repo.git(&["add", "tracked"]);
+    repo.write("tracked", "unstaged\n");
+    let index = repo.git(&["ls-files", "--stage"]);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.branches.current = true;
+    app.branches.branch_head_exists = true;
+    app.workspace.commit.contents = git::CommitContents::All;
+    app.workspace.commit.message = "Original draft".into();
+    let wait = |app: &mut SannyGitApp| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while app.busy() {
+            app.poll_worker();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+
+    app.set_amend(true);
+    wait(&mut app);
+    assert!(app.workspace.commit.amend);
+    app.workspace.commit.message = "Amend draft".into();
+
+    // Publish HEAD after Amend has loaded, with no upstream on the local branch.
+    repo.git(&["push", "origin", "HEAD:refs/heads/shared"]);
+    app.create_commit();
+    wait(&mut app);
+    assert_eq!(app.workspace.error.as_deref(), Some(git::PUSHED_COMMIT));
+    assert!(app.workspace.commit.amend);
+    assert_eq!(app.workspace.commit.message, "Amend draft");
+    assert_eq!(git::head_oid(&SYSTEM_GIT, &repo.0).unwrap(), head);
+    assert_eq!(repo.git(&["ls-files", "--stage"]), index);
+    assert_eq!(
+        std::fs::read_to_string(repo.0.join("tracked")).unwrap(),
+        "unstaged\n"
+    );
+
+    app.set_amend(false);
+    app.branches.current = true;
+    app.set_amend(true);
+    wait(&mut app);
+    assert_eq!(app.workspace.error.as_deref(), Some(git::PUSHED_COMMIT));
+    assert!(!app.workspace.commit.amend);
+    assert_eq!(app.workspace.commit.message, "Original draft");
+
+    app.settings.preferences.allow_modifying_pushed_commits = true;
+    app.set_amend(true);
+    wait(&mut app);
+    assert!(app.workspace.commit.amend);
+    app.workspace.commit.message = "Allowed amend".into();
+    app.create_commit();
+    wait(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert_eq!(
+        repo.git(&["show", "-s", "--format=%s", "HEAD"]).trim(),
+        "Allowed amend"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "refs/remotes/origin/shared"])
+            .trim(),
+        head
+    );
+}

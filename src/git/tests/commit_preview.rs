@@ -146,6 +146,7 @@ fn staged_amend_preview_includes_original_commit_and_preserves_unstaged_changes(
             "Amended",
             &head,
             CommitContents::Staged,
+            false,
         )
         .unwrap();
         assert_eq!(repo.git(&["show", "-s", "--format=%P", "HEAD"]), parents);
@@ -163,6 +164,7 @@ fn staged_amend_preview_includes_original_commit_and_preserves_unstaged_changes(
             "Message only",
             &next,
             CommitContents::Staged,
+            false,
         )
         .unwrap();
         assert_eq!(repo.git(&["rev-parse", "HEAD^{tree}"]), tree);
@@ -176,9 +178,11 @@ fn staged_amend_preview_includes_original_commit_and_preserves_unstaged_changes(
         );
         let before = std::fs::read(repo.0.join(".git/index")).unwrap();
         for mode in [CommitContents::All, CommitContents::Staged] {
-            assert!(amend_commit(&SYSTEM_GIT, &repo.0, "Stale", &head, mode)
-                .unwrap_err()
-                .contains("HEAD has changed"));
+            assert!(
+                amend_commit(&SYSTEM_GIT, &repo.0, "Stale", &head, mode, false)
+                    .unwrap_err()
+                    .contains("HEAD has changed")
+            );
             assert!(commit_patch(
                 &SYSTEM_GIT,
                 &repo.0,

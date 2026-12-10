@@ -1,41 +1,9 @@
 //! Rewrite commit objects while leaving the index and working tree untouched.
 use super::{
-    head_branch_name, head_oid, is_object_id, require_no_operation, run, run_with_input, text,
-    validate_message, GitContext,
+    check_published, head_branch_name, head_oid, is_object_id, require_no_operation, run,
+    run_with_input, text, validate_message, GitContext,
 };
 use std::{collections::HashMap, path::Path};
-
-pub(crate) const PUSHED_COMMIT: &str = "This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.";
-
-pub(crate) fn check_published(
-    git: &GitContext,
-    root: &Path,
-    target: &str,
-    allow_pushed: bool,
-) -> Result<(), String> {
-    if !is_object_id(target) {
-        return Err("Select a valid commit before editing its message.".into());
-    }
-    if !allow_pushed
-        && !run(
-            git,
-            root,
-            &[
-                "--no-replace-objects",
-                "for-each-ref",
-                "--contains",
-                target,
-                "--count=1",
-                "--format=%(refname)",
-                "refs/remotes/",
-            ],
-        )?
-        .is_empty()
-    {
-        return Err(PUSHED_COMMIT.into());
-    }
-    Ok(())
-}
 
 pub(crate) fn execute(
     git: &GitContext,

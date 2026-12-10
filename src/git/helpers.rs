@@ -103,6 +103,38 @@ pub(crate) fn preflight_target(
     require_no_ignored_collisions(git, root, target)
 }
 
+pub(crate) const PUSHED_COMMIT: &str = "This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.";
+
+pub(crate) fn check_published(
+    git: &GitContext,
+    root: &Path,
+    target: &str,
+    allow_pushed: bool,
+) -> Result<(), String> {
+    if !is_object_id(target) {
+        return Err("Select a valid commit before editing its message.".into());
+    }
+    if !allow_pushed
+        && !run(
+            git,
+            root,
+            &[
+                "--no-replace-objects",
+                "for-each-ref",
+                "--contains",
+                target,
+                "--count=1",
+                "--format=%(refname)",
+                "refs/remotes/",
+            ],
+        )?
+        .is_empty()
+    {
+        return Err(PUSHED_COMMIT.into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

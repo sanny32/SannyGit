@@ -32,3 +32,5 @@ There are committable changes, a non-empty commit message, and no active commit 
 ## Additional / negative checks
 
 - With an empty message or unresolved conflicts, **Commit…** is disabled.
+- Push HEAD to a test remote. With **Preferences → Remote → Allow modifying pushed commits** off, turning on **Amend** shows a warning. If HEAD is pushed after Amend is enabled, submitting it shows the same warning and preserves the draft and index.
+- Enable **Allow modifying pushed commits** and repeat. Amend can now update the local commit.

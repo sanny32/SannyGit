@@ -138,7 +138,7 @@ pub fn commit(
     message: &str,
     contents: CommitContents,
 ) -> Result<(), String> {
-    commit_with_mode(git, root, message, false, contents)
+    commit_with_mode(git, root, message, None, contents)
 }
 
 /// Loads HEAD explicitly rather than relying on the filtered journal selection.
@@ -173,9 +173,16 @@ pub fn amend_commit(
     message: &str,
     expected_head: &str,
     contents: CommitContents,
+    allow_pushed: bool,
 ) -> Result<(), String> {
     check_amend_head(git, root, expected_head)?;
-    commit_with_mode(git, root, message, true, contents)
+    commit_with_mode(
+        git,
+        root,
+        message,
+        Some((expected_head, allow_pushed)),
+        contents,
+    )
 }
 
 fn check_amend_head(git: &GitContext, root: &Path, expected_head: &str) -> Result<(), String> {
@@ -190,11 +197,11 @@ fn commit_with_mode(
     git: &GitContext,
     root: &Path,
     message: &str,
-    amend: bool,
+    amend: Option<(&str, bool)>,
     contents: CommitContents,
 ) -> Result<(), String> {
     validate_message(message)?;
-    let merging = check_operation(git, root, !amend)?;
+    let merging = check_operation(git, root, amend.is_none())?;
     let snapshot = load(git, root)?;
     if snapshot
         .changes
@@ -203,11 +210,11 @@ fn commit_with_mode(
     {
         return Err("Resolve all conflicts before committing.".into());
     }
-    if snapshot.changes.is_empty() && !amend && !merging {
+    if snapshot.changes.is_empty() && amend.is_none() && !merging {
         return Err("There are no changes to commit.".into());
     }
     if contents == CommitContents::Staged
-        && !amend
+        && amend.is_none()
         && !merging
         && !snapshot.changes.iter().any(|c| c.staged)
     {
@@ -226,13 +233,16 @@ fn commit_with_mode(
     } else {
         message
     };
+    if let Some((head, allow_pushed)) = amend {
+        check_published(git, root, head, allow_pushed)?;
+    }
     if contents == CommitContents::All {
         run(git, root, &["add", "--all"])?;
     }
     // stdin preserves multiline messages without a shell or a message file.
     // Git's configured identity, hooks and signing remain in effect.
     let mut args = vec!["commit", "--file=-", "--cleanup=whitespace"];
-    if amend {
+    if amend.is_some() {
         args.push("--amend");
     }
     run_with_input(git, root, &args, Some(message.as_bytes())).map(|_| ())

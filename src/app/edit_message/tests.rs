@@ -46,10 +46,7 @@ fn published_commit_is_blocked_on_open_and_save_unless_allowed() {
     repo.git(&["push", "origin", "HEAD:refs/heads/shared"]);
     app.submit_edit_commit_message();
     wait(&mut app);
-    assert_eq!(
-        app.workspace.error.as_deref(),
-        Some(git::edit_message::PUSHED_COMMIT)
-    );
+    assert_eq!(app.workspace.error.as_deref(), Some(git::PUSHED_COMMIT));
     assert!(!app.edit_message_dialog_open());
     assert_eq!(git::head_oid(&SYSTEM_GIT, &repo.0).unwrap(), tip);
 
@@ -57,10 +54,7 @@ fn published_commit_is_blocked_on_open_and_save_unless_allowed() {
     app.open_edit_commit_message(&ctx, &commit);
     wait(&mut app);
     assert!(!app.edit_message_dialog_open());
-    assert_eq!(
-        app.workspace.error.as_deref(),
-        Some(git::edit_message::PUSHED_COMMIT)
-    );
+    assert_eq!(app.workspace.error.as_deref(), Some(git::PUSHED_COMMIT));
 
     app.settings.preferences.allow_modifying_pushed_commits = true;
     app.open_edit_commit_message(&ctx, &commit);

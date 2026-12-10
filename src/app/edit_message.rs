@@ -76,7 +76,7 @@ impl SannyGitApp {
         if allow_pushed {
             self.dialogs.edit_message = Some(dialog);
         } else if self.start_worker(move |git| {
-            let result = git::edit_message::check_published(
+            let result = git::check_published(
                 git,
                 std::path::Path::new(&dialog.root),
                 &dialog.commit,

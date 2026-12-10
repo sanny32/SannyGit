@@ -106,6 +106,7 @@ fn amend_replaces_root_and_allows_message_only_changes() {
         "Reworded\n\nNew body",
         &head,
         CommitContents::All,
+        false,
     )
     .unwrap();
     assert_ne!(repo.git(&["rev-parse", "HEAD"]).trim(), head);
@@ -138,6 +139,7 @@ fn amend_includes_all_changes_and_preserves_parents() {
         "Replacement",
         &head,
         CommitContents::All,
+        false,
     )
     .unwrap();
     assert_eq!(repo.git(&["rev-parse", "HEAD^"]), parent);
@@ -161,11 +163,12 @@ fn amend_rejects_stale_head_invalid_message_and_in_progress_operations_before_st
         &repo.0,
         "Stale",
         &old_head,
-        CommitContents::All
+        CommitContents::All,
+        false,
     )
     .unwrap_err()
     .contains("HEAD has changed"));
-    assert!(amend_commit(&SYSTEM_GIT, &repo.0, " ", &head, CommitContents::All).is_err());
+    assert!(amend_commit(&SYSTEM_GIT, &repo.0, " ", &head, CommitContents::All, false).is_err());
     for marker in [
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",
@@ -176,11 +179,16 @@ fn amend_rejects_stale_head_invalid_message_and_in_progress_operations_before_st
     ] {
         let path = repo.0.join(".git").join(marker);
         std::fs::write(&path, &head).unwrap();
-        assert!(
-            amend_commit(&SYSTEM_GIT, &repo.0, "Blocked", &head, CommitContents::All)
-                .unwrap_err()
-                .contains("Finish")
-        );
+        assert!(amend_commit(
+            &SYSTEM_GIT,
+            &repo.0,
+            "Blocked",
+            &head,
+            CommitContents::All,
+            false
+        )
+        .unwrap_err()
+        .contains("Finish"));
         std::fs::remove_file(path).unwrap();
     }
     assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), head);
@@ -227,7 +235,7 @@ fn unfinished_operations_preserve_index_worktree_and_head_in_linked_worktrees() 
                         .contains("Finish"));
                 }
                 assert!(
-                    amend_commit(&SYSTEM_GIT, root, "Blocked", head.trim(), mode)
+                    amend_commit(&SYSTEM_GIT, root, "Blocked", head.trim(), mode, false)
                         .unwrap_err()
                         .contains("Finish")
                 );
@@ -428,7 +436,8 @@ fn commit_respects_rejecting_hook_and_keeps_index() {
         &repo.0,
         "Rejected staged amend",
         &head,
-        CommitContents::Staged
+        CommitContents::Staged,
+        false,
     )
     .is_err());
     assert_eq!(repo.git(&["ls-files", "--stage", "-z"]), index);
@@ -448,7 +457,8 @@ fn commit_respects_rejecting_hook_and_keeps_index() {
         &repo.0,
         "Rejected amend",
         &head,
-        CommitContents::All
+        CommitContents::All,
+        false,
     )
     .unwrap_err()
     .contains("hooks"));
