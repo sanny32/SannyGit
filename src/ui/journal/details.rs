@@ -229,6 +229,14 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
             crate::theme::paint_native_background(ui, app.palette());
             #[cfg(target_os = "windows")]
             crate::native_window::cancel_first_presentation(ui.ctx());
+            if app
+                .dialogs
+                .edit_message
+                .as_ref()
+                .is_some_and(|dialog| dialog.visible && dialog.viewport == ui.ctx().viewport_id())
+            {
+                app.dialogs.edit_message = None;
+            }
             app.close_history_window();
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
             return;
@@ -240,6 +248,7 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
             app.workspace.error = Some(error.to_string());
         }
         app.with_history_window(|app| history_contents(ui, app));
+        crate::ui::edit_message::show(ui.ctx(), app);
         crate::ui::show_errors(ui, app);
         // Immediate viewport commands run after painting and swapping.
         if !ui.data(|data| data.get_temp::<bool>(shown_id).unwrap_or(false)) {

@@ -11,6 +11,7 @@ mod compare;
 pub mod conflict;
 pub mod diff_actions;
 pub mod discard;
+mod edit_message;
 mod errors;
 pub(crate) mod file_selection;
 mod frame;
@@ -394,6 +395,7 @@ impl SannyGitApp {
             || self.branches.ref_dialog.is_some()
             || self.dialogs.merge_dialog.is_some()
             || self.dialogs.push_up_to.is_some()
+            || self.edit_message_dialog_open()
             || self
                 .dialogs
                 .conflict_dialog

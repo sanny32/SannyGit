@@ -862,7 +862,6 @@ mod menu_tests {
                 "branch.modify_commit",
                 "branch.split_commit",
                 "branch.squash_commits",
-                "branch.edit_commit_message",
                 "branch.edit_commit_author",
                 "branch.rebase_interactive_from",
             ]

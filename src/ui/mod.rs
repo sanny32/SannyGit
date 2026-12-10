@@ -19,6 +19,7 @@ mod controls;
 mod diff_actions;
 mod diff_view;
 mod discard;
+mod edit_message;
 mod error_dialog;
 mod garbage_collection;
 mod index_editor;
@@ -205,6 +206,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         merge::show(ui.ctx(), app);
         merge::show_abort(ui.ctx(), app);
         commit_revert::show(ui.ctx(), app);
+        edit_message::show(ui.ctx(), app);
         push_up_to::show(ui.ctx(), app);
         review::show(ui.ctx(), app);
         conflict::show(ui.ctx(), app);

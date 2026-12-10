@@ -174,6 +174,7 @@ impl SannyGitApp {
         self.branches.ref_dialog = None;
         self.dialogs.merge_dialog = None;
         self.dialogs.push_up_to = None;
+        self.dialogs.edit_message = None;
         if !self.conflict_solver_open() {
             self.dialogs.conflict_dialog = None;
         }

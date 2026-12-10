@@ -82,6 +82,7 @@ impl SannyGitApp {
             && self.branches.ref_dialog.is_none()
             && self.dialogs.merge_dialog.is_none()
             && self.dialogs.push_up_to.is_none()
+            && !self.edit_message_dialog_open()
             && self.dialogs.conflict_dialog.is_none()
             && self.dialogs.abort_merge_dialog.is_none()
             && self.branches.remote_checkout.is_none()

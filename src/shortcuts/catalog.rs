@@ -358,6 +358,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         ),
         menu_key("local.rename_stash", LOCAL, RenameStash, NONE, F2),
         menu("local.drop_stash", LOCAL, DropStash),
+        menu("branch.edit_commit_message", BRANCH, EditCommitMessage),
         menu("branch.git_flow", BRANCH, GitFlow),
         menu("branch.git_flow_start_feature", BRANCH, GitFlowStartFeature),
         menu(

@@ -172,7 +172,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Modify…](branch-modify-commit.md) *(stub)* — `branch.modify_commit`
 - [Split…](branch-split-commit.md) *(stub)* — `branch.split_commit`
 - [Squash…](branch-squash-commits.md) *(stub)* — `branch.squash_commits`
-- [Edit Message…](branch-edit-commit-message.md) *(stub)* — `branch.edit_commit_message`
+- [Edit Message…](branch-edit-commit-message.md) — `branch.edit_commit_message`
 - [Edit Author…](branch-edit-commit-author.md) *(stub)* — `branch.edit_commit_author`
 - [Rebase Interactive From…](branch-rebase-interactive-from.md) *(stub)* — `branch.rebase_interactive_from`
 - [Set Tracked Branch…](branch-set-tracking.md) — `branch.set_tracking`

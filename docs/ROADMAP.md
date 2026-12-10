@@ -177,7 +177,8 @@ Status means the SannyGit command, not a partial visual similarity.
 | Merge: Create Merge-Commit, Merge to Working Tree | Present |
 | Fast-Forward, Squash | Present in the main merge dialog (`merge::Mode`), on `Branch`/`Tools` **Fast-Forward Merge**, and when merging a tag |
 | Rebase HEAD To a commit | Present for a clean branch onto one selected commit (`Branch → Rebase → Rebase HEAD To…`; `Rebase To HEAD…` is a disabled stub) |
-| Rebase Interactive From, modify, split, squash, edit message, edit author | Absent (disabled stubs in `Branch`). Non-interactive rebase disables interactive options, autostash, and update-refs |
+| Edit Message | Present in Branch and commit context menus. Rewrites the selected commit and its descendants on the current local branch. |
+| Rebase Interactive From, modify, split, squash, edit author | Absent (disabled stubs in `Branch`). Non-interactive rebase disables interactive options, autostash, and update-refs |
 | Continue, Skip, Abort, Step during rebase, cherry-pick, or revert | Continue, Skip, and Abort on the Changes banner (and Continue/Abort in `Branch`); text conflict solver during those sequences. **Step** advances a merge-backend rebase by one queued commit. |
 | Cherry-Pick, Revert | Present from `Branch`, journal, and history commit menus (optional confirmation under Preferences → General) |
 | Reset, Reset Advanced | Present from `Local`, remote branch, tag, journal commit, and local branch menus |
@@ -205,7 +206,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Log, graph, current branch and all branches | Present, with the load limits below |
 | Journal: incoming, outgoing, and rewritten commits | Partial. Ahead/behind tracking exists; the journal does not color incoming, outgoing, or rewritten commits, and has no second comparison branch |
 | Blame, Investigate | Absent (disabled stubs in `Query`) |
-| Commit context menu: Log, Merge, Rebase, Reset, Reset Advanced, Push Up To, Copy Message, Copy ID | Journal and history menus group these actions with Cherry-Pick, Revert, Add Branch…, Add Tag…, and Use Message for Commit. History rewrite entries are disabled. The history window also offers Check Out and comparisons. |
+| Commit context menu: Log, Merge, Rebase, Reset, Reset Advanced, Push Up To, Copy Message, Copy ID | Journal and history menus group these actions with Cherry-Pick, Revert, Add Branch…, Add Tag…, and Use Message for Commit. Edit Message is available for commits on the current local branch. The history window also offers Check Out and comparisons. |
 | Compare two commits, compare with HEAD, reveal commit | Partial. Compare with HEAD and two-commit compare (set comparison commit) are present. No **Reveal commit** command |
 | File log | Present from `Query → Log` and the changes list (`open_file_log`) |
 | Format Patch, Apply Patch | Present (`Tools → Format Patch` for selected commit or tag; `Tools → Apply Patch` with file picker) |
@@ -377,7 +378,7 @@ These are separate backends, each with its own tests.
 - Git Notes on a commit. **Not started** (history uses `--no-notes`).
 - Bisect start, good, bad, and reset. **Not started** (disabled stubs in `Branch → Bisect`).
 - Annotated tags without enabling `tag.gpgSign` by surprise. **Partial** (message → annotated; empty → lightweight).
-- Interactive rebase, modify, split, squash, edit message/author from a selected commit. **Not started** (disabled stubs in `Branch`).
+- Interactive rebase, modify, split, squash, and edit author from a selected commit. **Not started** (disabled stubs in `Branch`).
 - Git-Flow feature, release, hotfix, and support sequence. **Implemented** (shipped ahead of strict phase ordering).
 - Clean Working Tree. **Implemented** with a read-only Git preview and explicit confirmation.
 - Subtree add, merge, push, reset, split. **Deferred** (hide the disabled `Remote → Subtree` submenu pending demand).

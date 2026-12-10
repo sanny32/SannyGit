@@ -158,6 +158,12 @@ impl crate::app::SannyGitApp {
             self.branches.new_tag_name.clear();
             self.branches.new_tag_message.clear();
         }
+        if operation_succeeded && success == OperationKind::CommitMessageEdited {
+            self.dialogs.edit_message = None;
+            if self.workspace.commit.amend {
+                self.workspace.commit.cancel_amend();
+            }
+        }
         if committed {
             self.workspace.commit.finish_commit();
             self.remember_commit_draft();

@@ -27,6 +27,7 @@ pub(crate) mod clean_working_tree;
 mod commit;
 mod credential_helper;
 mod diff;
+pub(crate) mod edit_message;
 pub(crate) mod garbage_collection;
 mod helpers;
 mod ignore;

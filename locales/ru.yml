@@ -1665,3 +1665,20 @@ Squash…: Объединить коммиты…
 Use Message for Commit: Использовать сообщение для коммита
 'Create a local branch from the selected commit.': 'Создайте локальную ветку от выбранного коммита.'
 'Create from commit %{commit}': 'Создать от коммита %{commit}'
+Edit Commit Message: Изменить сообщение коммита
+Saving rewrites this commit and its descendants on the current branch. Rewritten commits lose their signatures.: При сохранении изменятся идентификаторы этого коммита и его потомков в текущей ветке. Подписи переписанных коммитов будут удалены.
+Save Message: Сохранить сообщение
+Save the edited commit message: Сохранить изменённое сообщение коммита
+Saving commit message…: Сохранение сообщения коммита…
+Commit message updated: Сообщение коммита обновлено
+Select a commit on the current branch and wait for the current operation: Выберите коммит текущей ветки и дождитесь завершения текущей операции
+Select a valid commit before editing its message.: Выберите существующий коммит, чтобы изменить его сообщение.
+The current branch or HEAD changed. Reopen Edit Message to retry.: Текущая ветка или HEAD изменились. Откройте диалог редактирования заново.
+Select a commit reachable from the current branch.: Выберите коммит, достижимый из текущей ветки.
+Editing would rewrite a parent certified by a merge tag.: Редактирование изменит родительский коммит, подтверждённый тегом слияния.
+The selected history could not be rewritten safely.: Не удалось безопасно переписать выбранную историю.
+Invalid commit object.: Некорректный объект коммита.
+Enter a commit message.: Введите сообщение коммита.
+Commit messages cannot contain NUL characters.: Сообщение коммита не может содержать нулевые символы.
+Commit message exceeds the 64 KiB limit.: Сообщение коммита превышает ограничение в 64 КиБ.
+Commit message (%{id}): Сообщение коммита (%{id})

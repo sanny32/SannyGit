@@ -343,7 +343,7 @@ pub const MENUS: &[Menu] = &[
             pending("branch.modify_commit"),
             pending("branch.split_commit"),
             pending("branch.squash_commits"),
-            pending("branch.edit_commit_message"),
+            action("branch.edit_commit_message", MenuAction::EditCommitMessage),
             pending("branch.edit_commit_author"),
             pending("branch.rebase_interactive_from"),
             separator(),

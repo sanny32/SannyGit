@@ -120,6 +120,9 @@ impl SannyGitApp {
                 !self.selected_change_indices().is_empty()
             }
             MenuAction::CopyPath => self.selected_change_paths_text().is_some(),
+            MenuAction::EditCommitMessage => self
+                .selected_history_commit()
+                .is_some_and(|commit| self.can_edit_commit_message(&commit.hash)),
             MenuAction::CopyMessage => self.selected_history_commit().is_some(),
             MenuAction::CopyId => self
                 .selected_history_commit()

@@ -13,6 +13,7 @@ pub(crate) enum CommitAction {
     AddBranch(String),
     AddTag(String),
     UseMessage(String),
+    EditMessage(String),
     Unavailable,
     CompareWithHead,
     SetComparison(String),
@@ -38,6 +39,7 @@ impl CommitAction {
             Self::Reset(_) => "local.reset",
             Self::ResetAdvanced(_) => "local.reset_advanced",
             Self::PushUpTo(_) => "remote.push_up_to",
+            Self::EditMessage(_) => "branch.edit_commit_message",
             Self::UseMessage(_) => "local.use_commit_message",
             Self::CopyMessage(_) => "edit.copy_message",
             Self::CopyId(_) => "edit.copy_id",
@@ -79,6 +81,7 @@ impl SannyGitApp {
             CommitAction::Checkout(hash) => self.checkout_commit(hash),
             CommitAction::AddBranch(hash) => self.open_branch_at_commit(hash),
             CommitAction::AddTag(hash) => self.open_tag_dialog(Some(hash)),
+            CommitAction::EditMessage(hash) => self.open_edit_commit_message(ctx, &hash),
             CommitAction::UseMessage(message) => {
                 if self.can_use_commit_message(&message) {
                     self.workspace.commit.message = message;

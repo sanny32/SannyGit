@@ -83,14 +83,17 @@ pub(super) fn commit_menu(
         ),
         Entry::Separator,
     ];
-    for label in [
-        "Modify…",
-        "Split…",
-        "Squash…",
+    for label in ["Modify…", "Split…", "Squash…"] {
+        entries
+            .push(Entry::item(label, false, CommitAction::Unavailable).help("Not implemented yet"));
+    }
+    entries.push(item(
         "Edit Message…",
-        "Edit Author…",
-        "Rebase Interactive From…",
-    ] {
+        app.can_edit_commit_message(hash),
+        CommitAction::EditMessage(hash.clone()),
+        "Select a commit on the current branch and wait for the current operation",
+    ));
+    for label in ["Edit Author…", "Rebase Interactive From…"] {
         entries
             .push(Entry::item(label, false, CommitAction::Unavailable).help("Not implemented yet"));
     }

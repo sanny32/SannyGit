@@ -1665,3 +1665,20 @@ Squash…: Squash…
 Use Message for Commit: Use Message for Commit
 'Create a local branch from the selected commit.': 'Create a local branch from the selected commit.'
 'Create from commit %{commit}': 'Create from commit %{commit}'
+Edit Commit Message: Edit Commit Message
+Saving rewrites this commit and its descendants on the current branch. Rewritten commits lose their signatures.: Saving rewrites this commit and its descendants on the current branch. Rewritten commits lose their signatures.
+Save Message: Save Message
+Save the edited commit message: Save the edited commit message
+Saving commit message…: Saving commit message…
+Commit message updated: Commit message updated
+Select a commit on the current branch and wait for the current operation: Select a commit on the current branch and wait for the current operation
+Select a valid commit before editing its message.: Select a valid commit before editing its message.
+The current branch or HEAD changed. Reopen Edit Message to retry.: The current branch or HEAD changed. Reopen Edit Message to retry.
+Select a commit reachable from the current branch.: Select a commit reachable from the current branch.
+Editing would rewrite a parent certified by a merge tag.: Editing would rewrite a parent certified by a merge tag.
+The selected history could not be rewritten safely.: The selected history could not be rewritten safely.
+Invalid commit object.: Invalid commit object.
+Enter a commit message.: Enter a commit message.
+Commit messages cannot contain NUL characters.: Commit messages cannot contain NUL characters.
+Commit message exceeds the 64 KiB limit.: Commit message exceeds the 64 KiB limit.
+Commit message (%{id}): Commit message (%{id})

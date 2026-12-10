@@ -75,12 +75,17 @@ fn commit_menu_limits_head_operations_and_pushes_the_current_branch() {
     ];
     let ambiguous = commit_menu(&app, 1, false);
     assert!(!menu_item(&ambiguous, "Push Up To…").0);
+    assert!(!menu_item(&ambiguous, "Edit Message…").0);
     assert!(menu_item(&ambiguous, "Merge…").0);
     app.branches.entries[0].current = true;
     assert!(!menu_item(&commit_menu(&app, 1, false), "Push Up To…").0);
     app.branches.entries[0].hash.clone_from(&head);
     app.branches.entries[0].upstream = Some("origin/main".into());
     let menu = commit_menu(&app, 1, false);
+    assert!(matches!(
+        menu_item(&menu, "Edit Message…"),
+        (true, CommitAction::EditMessage(hash)) if hash == other
+    ));
     assert!(menu_item(&menu, "Log").0);
     assert!(menu_item(&menu, "Merge…").0);
     assert!(menu_item(&menu, "Rebase…").0);

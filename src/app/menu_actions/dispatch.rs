@@ -159,6 +159,14 @@ impl SannyGitApp {
                     context.copy_text(text);
                 }
             }
+            MenuAction::EditCommitMessage => {
+                if let Some(hash) = self
+                    .selected_history_commit()
+                    .map(|commit| commit.hash.clone())
+                {
+                    self.open_edit_commit_message(context, &hash);
+                }
+            }
             MenuAction::CopyMessage => {
                 if let Some(commit) = self.selected_history_commit() {
                     super::super::copy_to_clipboard(context, commit.message.clone());
