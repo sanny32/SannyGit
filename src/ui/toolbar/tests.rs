@@ -823,6 +823,7 @@ mod menu_tests {
                 MenuAction::AddTag,
                 MenuAction::RenameBranch,
                 MenuAction::DeleteBranch,
+                MenuAction::EditCommitMessage,
                 MenuAction::SetTrackedBranch,
                 MenuAction::StopTracking,
             ]
@@ -881,6 +882,7 @@ mod menu_tests {
             MenuAction::AddTag,
             MenuAction::RenameBranch,
             MenuAction::DeleteBranch,
+            MenuAction::EditCommitMessage,
             MenuAction::SetTrackedBranch,
             MenuAction::StopTracking,
         ] {
@@ -977,6 +979,7 @@ mod menu_tests {
         assert!(!app.menu_action_enabled(MenuAction::DeleteBranch));
         assert!(app.menu_action_enabled(MenuAction::SetTrackedBranch));
         assert!(app.menu_action_enabled(MenuAction::StopTracking));
+        assert!(!app.menu_action_enabled(MenuAction::EditCommitMessage));
 
         app.handle_menu_action(MenuAction::AddTag, &ctx);
         assert!(app.branches.tag_dialog_open);
@@ -1055,13 +1058,26 @@ mod menu_tests {
         assert!(app.menu_action_enabled(MenuAction::CherryPick));
         assert!(app.menu_action_enabled(MenuAction::Revert));
         assert!(app.menu_action_enabled(MenuAction::SwitchBranch));
+        assert!(app.menu_action_enabled(MenuAction::EditCommitMessage));
 
-        // Sequencing state disables Merge/Rebase/CherryPick/Revert and enables Continue/Abort.
+        // Sequencing state disables Merge/Rebase/CherryPick/Revert/Edit message and enables Continue/Abort.
         let mut app = setup_app();
+        app.workspace.history.commits.push(Commit::new(
+            "Head",
+            "Alice",
+            "alice@example.com",
+            "2026-12-02",
+            head,
+            vec![],
+            0,
+        ));
+        app.workspace.history.selected_commit = Some(head.into());
+        assert!(app.menu_action_enabled(MenuAction::EditCommitMessage));
         app.workspace.merging = true;
         app.workspace.sequencing = Sequencing::Rebase;
         assert!(!app.menu_action_enabled(MenuAction::Merge));
         assert!(!app.menu_action_enabled(MenuAction::Rebase));
+        assert!(!app.menu_action_enabled(MenuAction::EditCommitMessage));
         assert!(app.menu_action_enabled(MenuAction::ContinueSequence));
         assert!(app.menu_action_enabled(MenuAction::AbortSequence));
         app.workspace.changes.push(ChangeFile {
