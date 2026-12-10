@@ -348,6 +348,25 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                     .color(palette.muted),
                 );
             });
+            ui.add_space(4.0);
+            group(
+                ui,
+                palette,
+                &crate::i18n::tr_msg("Published commits"),
+                |ui| {
+                    ui.checkbox(
+                        &mut app
+                            .settings
+                            .settings_window
+                            .preferences
+                            .allow_modifying_pushed_commits,
+                        crate::i18n::tr_msg("Allow modifying pushed commits"),
+                    )
+                    .help_text(crate::i18n::tr_msg(
+                        "Publishing rewritten history can require a force push.",
+                    ));
+                },
+            );
         }
         SettingsPage::ExternalTools => {
             heading(ui, &crate::i18n::tr_msg("External Tools"));

@@ -32,6 +32,7 @@ fn rewrites_root_and_descendants_without_changing_files_index_or_other_refs() {
         &head,
         &target,
         "New subject\n\n# Body",
+        false,
     )
     .unwrap();
     assert_ne!(head_oid(&SYSTEM_GIT, &repo.0).unwrap(), head);
@@ -69,7 +70,16 @@ fn rewrites_second_parent_history_and_keeps_merge_topology() {
     repo.git(&["merge", "--no-ff", "-m", "Merge", "side"]);
     let head = head_oid(&SYSTEM_GIT, &repo.0).unwrap();
 
-    execute(&SYSTEM_GIT, &repo.0, "main", &head, &side, "Edited side").unwrap();
+    execute(
+        &SYSTEM_GIT,
+        &repo.0,
+        "main",
+        &head,
+        &side,
+        "Edited side",
+        false,
+    )
+    .unwrap();
     assert_eq!(repo.git(&["rev-parse", "HEAD^1"]).trim(), first);
     assert_eq!(repo.git(&["rev-parse", "HEAD^2^"]).trim(), base);
     assert_eq!(
@@ -93,10 +103,28 @@ fn rejects_stale_branch_unreachable_commit_and_invalid_message() {
         ("main", head.as_str(), side.as_str(), "Edited"),
         ("main", head.as_str(), head.as_str(), " "),
     ] {
-        assert!(execute(&SYSTEM_GIT, &repo.0, branch, expected_head, target, message).is_err());
+        assert!(execute(
+            &SYSTEM_GIT,
+            &repo.0,
+            branch,
+            expected_head,
+            target,
+            message,
+            false
+        )
+        .is_err());
         assert_eq!(head_oid(&SYSTEM_GIT, &repo.0).unwrap(), head);
     }
-    execute(&SYSTEM_GIT, &repo.0, "main", &head, &head, "Edited HEAD").unwrap();
+    execute(
+        &SYSTEM_GIT,
+        &repo.0,
+        "main",
+        &head,
+        &head,
+        "Edited HEAD",
+        false,
+    )
+    .unwrap();
     assert_eq!(
         repo.git(&["show", "-s", "--format=%s", "HEAD"]).trim(),
         "Edited HEAD"

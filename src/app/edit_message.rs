@@ -54,14 +54,14 @@ impl SannyGitApp {
         let head = self.branches.head_commit.clone();
         let branch = self.branches.current_branch.clone();
         let original = commit.message.replace("\r\n", "\n");
-        let draft = self.dialogs.edit_message.take().filter(|dialog| {
+        let draft = self.dialogs.edit_message.as_ref().filter(|dialog| {
             dialog.root == root
                 && dialog.commit == hash
                 && dialog.head == head
                 && dialog.branch == branch
         });
-        let message = draft.map_or_else(|| original.clone(), |dialog| dialog.message);
-        self.dialogs.edit_message = Some(Dialog {
+        let message = draft.map_or_else(|| original.clone(), |dialog| dialog.message.clone());
+        let dialog = Dialog {
             root,
             branch,
             head,
@@ -71,7 +71,37 @@ impl SannyGitApp {
             viewport: ctx.viewport_id(),
             visible: true,
             focus: true,
-        });
+        };
+        let allow_pushed = self.settings.preferences.allow_modifying_pushed_commits;
+        if allow_pushed {
+            self.dialogs.edit_message = Some(dialog);
+        } else if self.start_worker(move |git| {
+            let result = git::edit_message::check_published(
+                git,
+                std::path::Path::new(&dialog.root),
+                &dialog.commit,
+                allow_pushed,
+            );
+            WorkerResult::EditMessageChecked(Box::new(dialog), result)
+        }) {
+            self.workspace.error = None;
+            self.workspace.error_dialogs.reopen_source("application");
+            self.workspace.status = "Checking whether the commit was pushed…".into();
+        }
+    }
+
+    pub(super) fn apply_edit_message_check(&mut self, dialog: Dialog, result: Result<(), String>) {
+        self.workspace.status = "Ready".into();
+        if !self.edit_message_target_is_current(&dialog)
+            || (dialog.viewport != egui::ViewportId::ROOT
+                && !self.history_window().commit_details_open)
+        {
+            return;
+        }
+        match result {
+            Ok(()) => self.dialogs.edit_message = Some(dialog),
+            Err(error) => self.workspace.error = Some(error),
+        }
     }
 
     pub(crate) fn edit_message_target_is_current(&self, dialog: &Dialog) -> bool {
@@ -106,10 +136,19 @@ impl SannyGitApp {
             return;
         };
         let root = launch.root.clone();
+        let allow_pushed = self.settings.preferences.allow_modifying_pushed_commits;
         let started = self.start_background_operation(move |git| WorkerResult::Operation {
             committed: false,
             kind: OperationKind::CommitMessageEdited,
-            outcome: git::edit_message::execute(git, &root, &branch, &head, &commit, &message),
+            outcome: git::edit_message::execute(
+                git,
+                &root,
+                &branch,
+                &head,
+                &commit,
+                &message,
+                allow_pushed,
+            ),
             snapshot: git::load(git, &root),
         });
         if started {
@@ -120,3 +159,6 @@ impl SannyGitApp {
         self.finish_operation_launch(launch, started);
     }
 }
+
+#[cfg(test)]
+mod tests;

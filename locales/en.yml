@@ -1682,3 +1682,8 @@ Enter a commit message.: Enter a commit message.
 Commit messages cannot contain NUL characters.: Commit messages cannot contain NUL characters.
 Commit message exceeds the 64 KiB limit.: Commit message exceeds the 64 KiB limit.
 Commit message (%{id}): Commit message (%{id})
+Published commits: Published commits
+Allow modifying pushed commits: Allow modifying pushed commits
+Publishing rewritten history can require a force push.: Publishing rewritten history can require a force push.
+Checking whether the commit was pushed…: Checking whether the commit was pushed…
+This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.: This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.

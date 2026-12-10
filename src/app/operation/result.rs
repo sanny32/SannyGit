@@ -1,6 +1,21 @@
 use super::OperationKind;
 
 impl crate::app::SannyGitApp {
+    pub(in crate::app) fn log_index_result(&self, staged: bool, duration_ms: Option<u128>) {
+        let name = if staged {
+            "index.staged"
+        } else {
+            "index.unstaged"
+        };
+        crate::logging::emit(self.timed_event(
+            crate::logging::Level::Info,
+            crate::logging::Category::Job,
+            name,
+            crate::logging::Outcome::Ok,
+            duration_ms,
+        ));
+    }
+
     pub(in crate::app) fn apply_operation_result(
         &mut self,
         committed: bool,

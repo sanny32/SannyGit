@@ -146,6 +146,7 @@ pub struct Preferences {
     pub time_format: TimeFormat,
     pub verbose_dates: bool,
     pub confirm_pick_or_revert: bool,
+    pub allow_modifying_pushed_commits: bool,
     pub skip_sync_confirmation: bool,
     pub log_level: crate::logging::Level,
     pub show_toolbar: bool,
@@ -204,6 +205,7 @@ impl Default for Preferences {
             time_format: TimeFormat::default(),
             verbose_dates: false,
             confirm_pick_or_revert: false,
+            allow_modifying_pushed_commits: false,
             skip_sync_confirmation: false,
             log_level: crate::logging::Level::default(),
             show_toolbar: true,
@@ -332,6 +334,7 @@ mod tests {
             show_repository_path: false,
             file_double_click: FileDoubleClick::ToggleStage,
             staged_only_after_staging: false,
+            allow_modifying_pushed_commits: true,
             verbose_dates: true,
             skip_sync_confirmation: true,
             log_level: crate::logging::Level::Debug,
@@ -357,6 +360,7 @@ mod tests {
         assert!(!Preferences::default().external_diff_tool.is_configured());
         assert!(!Preferences::default().external_merge_tool.is_configured());
         assert!(Preferences::default().show_repository_path);
+        assert!(!Preferences::default().allow_modifying_pushed_commits);
         let json = serde_json::to_string(&preferences).unwrap();
         assert_eq!(
             serde_json::from_str::<Preferences>(&json).unwrap(),

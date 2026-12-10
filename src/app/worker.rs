@@ -118,6 +118,7 @@ pub(super) enum WorkerResult {
         outcome: Result<(), String>,
         snapshot: Result<crate::git::Snapshot, String>,
     },
+    EditMessageChecked(Box<super::edit_message::Dialog>, Result<(), String>),
     RevertMergeParents(Result<commit_ops::RevertMergeDialog, String>),
     CommitCompare {
         path: String,
@@ -249,20 +250,6 @@ impl SannyGitApp {
     }
 
     fn apply_worker_result_timed(&mut self, result: WorkerResult, duration_ms: Option<u128>) {
-        let log_index = |app: &Self, staged: bool| {
-            let name = if staged {
-                "index.staged"
-            } else {
-                "index.unstaged"
-            };
-            logging::emit(app.timed_event(
-                logging::Level::Info,
-                logging::Category::Job,
-                name,
-                logging::Outcome::Ok,
-                duration_ms,
-            ));
-        };
         match result {
             WorkerResult::Review(result) => self.finish_review(result),
             WorkerResult::CleanPreview(result) => self.finish_clean_preview(result),
@@ -282,7 +269,7 @@ impl SannyGitApp {
                 update,
             } => {
                 if outcome.is_ok() {
-                    log_index(self, staged);
+                    self.log_index_result(staged, duration_ms);
                 }
                 self.apply_index_update(update, staged, outcome);
             }
@@ -294,7 +281,7 @@ impl SannyGitApp {
                     self.refresh_working_tree();
                     self.workspace.error = Some(error);
                 } else {
-                    log_index(self, staged);
+                    self.log_index_result(staged, duration_ms);
                     self.set_view_current(true);
                     // Reconcile a clean worktree without blocking the checkbox.
                     self.refresh_working_tree();
@@ -303,7 +290,7 @@ impl SannyGitApp {
             WorkerResult::SubmoduleFile(loaded) => self.finish_submodule_file_action(*loaded),
             WorkerResult::SubmoduleIndex { staged, outcome } => {
                 if outcome.is_ok() {
-                    log_index(self, staged);
+                    self.log_index_result(staged, duration_ms);
                 }
                 self.finish_submodule_index(staged, outcome);
             }
@@ -313,6 +300,9 @@ impl SannyGitApp {
                 result,
             } => self.apply_discard_batch(root, paths, result),
             WorkerResult::MergeDetails { root, result } => self.apply_merge_details(root, result),
+            WorkerResult::EditMessageChecked(dialog, result) => {
+                self.apply_edit_message_check(*dialog, result)
+            }
             WorkerResult::RevertMergeParents(result) => match result {
                 Ok(dialog) => self.apply_revert_merge_parents(dialog),
                 Err(error) => {

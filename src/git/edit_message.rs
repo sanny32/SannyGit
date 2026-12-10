@@ -5,6 +5,38 @@ use super::{
 };
 use std::{collections::HashMap, path::Path};
 
+pub(crate) const PUSHED_COMMIT: &str = "This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.";
+
+pub(crate) fn check_published(
+    git: &GitContext,
+    root: &Path,
+    target: &str,
+    allow_pushed: bool,
+) -> Result<(), String> {
+    if !is_object_id(target) {
+        return Err("Select a valid commit before editing its message.".into());
+    }
+    if !allow_pushed
+        && !run(
+            git,
+            root,
+            &[
+                "--no-replace-objects",
+                "for-each-ref",
+                "--contains",
+                target,
+                "--count=1",
+                "--format=%(refname)",
+                "refs/remotes/",
+            ],
+        )?
+        .is_empty()
+    {
+        return Err(PUSHED_COMMIT.into());
+    }
+    Ok(())
+}
+
 pub(crate) fn execute(
     git: &GitContext,
     root: &Path,
@@ -12,6 +44,7 @@ pub(crate) fn execute(
     head: &str,
     target: &str,
     message: &str,
+    allow_pushed: bool,
 ) -> Result<(), String> {
     validate_message(message)?;
     if !is_object_id(head) || !is_object_id(target) {
@@ -38,6 +71,7 @@ pub(crate) fn execute(
         return Err("Select a commit reachable from the current branch.".into());
     }
 
+    check_published(git, root, target, allow_pushed)?;
     let mut rewritten = HashMap::new();
     for oid in std::iter::once(target).chain(ancestry.lines()) {
         let object = run(
@@ -59,6 +93,7 @@ pub(crate) fn execute(
     if head_branch_name(git, root)?.as_deref() != Some(branch) {
         return Err("The current branch or HEAD changed. Reopen Edit Message to retry.".into());
     }
+    check_published(git, root, target, allow_pushed)?;
     // Target the reviewed branch even if HEAD moves between commands. Git
     // checks the reviewed tip under the ref lock before publishing the rewrite.
     run(

@@ -1682,3 +1682,8 @@ Enter a commit message.: Введите сообщение коммита.
 Commit messages cannot contain NUL characters.: Сообщение коммита не может содержать нулевые символы.
 Commit message exceeds the 64 KiB limit.: Сообщение коммита превышает ограничение в 64 КиБ.
 Commit message (%{id}): Сообщение коммита (%{id})
+Published commits: Опубликованные коммиты
+Allow modifying pushed commits: Разрешить изменение отправленных коммитов
+Publishing rewritten history can require a force push.: Для публикации переписанной истории может потребоваться принудительная отправка.
+Checking whether the commit was pushed…: Проверка публикации коммита…
+This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.: Этот коммит уже отправлен. Чтобы изменить его, включите «Разрешить изменение отправленных коммитов» в настройках на странице «Репозиторий».
