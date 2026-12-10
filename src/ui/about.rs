@@ -177,7 +177,7 @@ fn body(ui: &mut Ui, palette: Palette) {
             ui.add_space(8.0);
             ui.label(crate::i18n::tr_args(
                 "Version %{version}",
-                &[("version", env!("CARGO_PKG_VERSION"))],
+                &[("version", crate::branding::APP_VERSION)],
             ));
             ui.add_space(12.0);
             ui.label(RichText::new(crate::i18n::tr_msg(

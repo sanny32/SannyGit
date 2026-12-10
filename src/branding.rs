@@ -5,7 +5,8 @@ use eframe::egui::{self, ViewportCommand};
 
 pub const APP_NAME: &str = "SannyGit";
 pub const APP_TAGLINE: &str = "A smart Git client";
-pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// `CARGO_PKG_VERSION`, with `+<commit>` when this build is not an exact Git tag.
+pub const APP_VERSION: &str = env!("SANNYGIT_VERSION");
 pub const PREFERENCES_WINDOW_TITLE: &str = "SannyGit Preferences";
 pub const SIGN_IN_CHATGPT: &str = "Sign in to ChatGPT in your browser. SannyGit uses your account and sends the selected diff when you generate a message.";
 pub const SIGN_IN_COPILOT: &str = "Sign in to GitHub in your browser. SannyGit sends the selected diff to Copilot when you generate a message.";
@@ -114,5 +115,24 @@ mod tests {
         );
         #[cfg(not(target_os = "windows"))]
         assert_eq!(main_window_title(None), format!("{APP_NAME} {APP_VERSION}"));
+    }
+
+    #[test]
+    fn app_version_keeps_the_package_version_and_adds_a_commit_only_off_a_tag() {
+        let package = env!("CARGO_PKG_VERSION");
+        assert!(APP_VERSION.starts_with(package));
+        let tagged = std::process::Command::new("git")
+            .args(["describe", "--exact-match", "--tags", "HEAD"])
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if tagged {
+            assert_eq!(APP_VERSION, package);
+            return;
+        }
+        let hash = APP_VERSION
+            .strip_prefix(package)
+            .and_then(|suffix| suffix.strip_prefix('+'))
+            .expect("untagged build appends +<commit>");
+        assert!(hash.len() >= 7 && hash.chars().all(|c| c.is_ascii_hexdigit()));
     }
 }

@@ -182,7 +182,7 @@ impl SannyGitApp {
         logging::emit(
             logging::Event::new(logging::Level::Info, logging::Category::App, "app.started")
                 .outcome(logging::Outcome::Ok)
-                .field("version", env!("CARGO_PKG_VERSION"))
+                .field("version", crate::branding::APP_VERSION)
                 .field("prefs_version", crate::preferences::SCHEMA_VERSION)
                 .field("os", std::env::consts::OS)
                 .field("arch", std::env::consts::ARCH)
