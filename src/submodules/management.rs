@@ -89,7 +89,13 @@ pub fn manage(
         }
     }
     args.extend(["--", &path]);
-    git::run(git, root, &args).map(|_| ())
+    // Deinit deletes the work tree. On a busy Windows runner that exceeds
+    // the short command budget, so it uses the same budget as add and update.
+    if action == ManagementAction::Deinit {
+        git::run_controlled(git, root, &args, super::SUBMODULE_TIMEOUT, None).map(|_| ())
+    } else {
+        git::run(git, root, &args).map(|_| ())
+    }
 }
 
 fn section_for_path(git: &GitContext, root: &Path, path: &str) -> Result<String, String> {
