@@ -36,7 +36,7 @@ fn display_version(manifest_dir: &Path, package_version: &str) -> String {
     {
         return package_version.to_string();
     }
-    match git_output(manifest_dir, &["rev-parse", "--short=12", "HEAD"]) {
+    match git_output(manifest_dir, &["rev-parse", "--short", "HEAD"]) {
         Some(hash) if is_commit_hash(&hash) => format!("{package_version}+{hash}"),
         _ => package_version.to_string(),
     }

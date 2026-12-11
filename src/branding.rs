@@ -133,6 +133,12 @@ mod tests {
             .strip_prefix(package)
             .and_then(|suffix| suffix.strip_prefix('+'))
             .expect("untagged build appends +<commit>");
-        assert!(hash.len() >= 7 && hash.chars().all(|c| c.is_ascii_hexdigit()));
+        let short = std::process::Command::new("git")
+            .args(["rev-parse", "--short", "HEAD"])
+            .output()
+            .expect("git rev-parse");
+        assert!(short.status.success());
+        let expected = String::from_utf8(short.stdout).expect("utf-8 hash");
+        assert_eq!(hash, expected.trim());
     }
 }
