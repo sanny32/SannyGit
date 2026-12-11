@@ -2,7 +2,8 @@ use super::controls::icons::{self, Icon};
 use super::controls::tooltips::TooltipResponse;
 use crate::app::{SannyGitApp, SettingsPage};
 use eframe::egui::{
-    Align, CursorIcon, Frame, Id, Label, Layout, Margin, Panel, RichText, Sense, Ui, Vec2,
+    Align, Color32, CursorIcon, Frame, Id, Label, Layout, Margin, Panel, RichText, Sense,
+    TextStyle, Ui, Vec2,
 };
 
 const HEIGHT: f32 = 26.0;
@@ -73,11 +74,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         .repositories
                         .get(app.repository_list.selected_repository)
                     {
-                        ui.scope(|ui| {
-                            ui.set_max_width(ui.available_width() * 0.45);
-                            ui.add(Label::new(&repository.path).truncate());
-                        });
-                        icons::paint(ui, Icon::Folder, palette.text, 14.0);
+                        show_repository_path(ui, &repository.path, palette.text);
                     }
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
@@ -106,6 +103,28 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 });
             });
         });
+}
+
+fn show_repository_path(ui: &mut Ui, path: &str, color: Color32) {
+    let icon_size = 14.0;
+    let spacing = ui.spacing().item_spacing.x;
+    let max_path_width = (ui.available_width() * 0.45).max(0.0);
+    let font_id = TextStyle::Body.resolve(ui.style());
+    let text_width = ui
+        .fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(path.to_owned(), font_id, color)
+                .size()
+                .x
+                .ceil()
+                + 1.0
+        })
+        .min(max_path_width);
+    let chip_size = Vec2::new(icon_size + spacing + text_width, ui.available_height());
+    ui.allocate_ui_with_layout(chip_size, Layout::left_to_right(Align::Center), |ui| {
+        icons::paint(ui, Icon::Folder, color, icon_size);
+        ui.add(Label::new(path).truncate());
+    });
 }
 
 fn show_operation_cancel(ui: &mut Ui, app: &mut SannyGitApp) {

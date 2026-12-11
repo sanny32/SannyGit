@@ -580,3 +580,161 @@ fn operation_cancel_follows_the_message_in_the_status_bar() {
         }
     }
 }
+
+fn icon_rects(shapes: &[ClippedShape], bar_top: f32) -> Vec<Rect> {
+    let mut rects: Vec<Rect> = shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                let rect = mesh.calc_bounds();
+                (rect.top() >= bar_top - 1.0
+                    && (rect.width() - 14.0).abs() < 1.5
+                    && (rect.height() - 14.0).abs() < 1.5)
+                    .then_some(rect)
+            }
+            egui::Shape::Rect(rect_shape)
+                if rect_shape.fill_texture_id() != egui::TextureId::default() =>
+            {
+                let rect = rect_shape.rect;
+                (rect.top() >= bar_top - 1.0
+                    && (rect.width() - 14.0).abs() < 1.5
+                    && (rect.height() - 14.0).abs() < 1.5)
+                    .then_some(rect)
+            }
+            _ => None,
+        })
+        .collect();
+    rects.sort_by(|left, right| left.left().total_cmp(&right.left()));
+    rects
+}
+
+#[test]
+fn repository_path_and_folder_icon_are_vertically_centered_on_the_right() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let context = Context::default();
+        crate::theme::install_fonts(&context);
+        egui_extras::install_image_loaders(&context);
+        theme.apply(&context);
+        let mut app = SannyGitApp::with_theme(theme);
+        let path = "D:/Work/NaftaSimulator".to_owned();
+        open_repository(&mut app, &path);
+        app.workspace.status = "Idle".into();
+        let size = Vec2::new(1100.0, 220.0);
+        let bar_top = size.y - HEIGHT;
+        let bar_center_y = size.y - HEIGHT * 0.5;
+
+        let mut output = context.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| crate::ui::show(ui, &mut app),
+        );
+        output.textures_delta.clear();
+        // Second frame ensures SVG image loaders have textures ready.
+        let mut output = context.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| crate::ui::show(ui, &mut app),
+        );
+
+        let branch_rect = text_rect(&output.shapes, "main");
+        let path_rect = text_rect(&output.shapes, &path);
+        let status_rect = text_rect(&output.shapes, &crate::i18n::tr_msg("Idle"));
+        let icons = icon_rects(&output.shapes, bar_top);
+        assert!(
+            icons.len() >= 2,
+            "{theme:?}: expected branch and folder icons, got {icons:?}"
+        );
+        let branch_icon = icons[0];
+        let folder_icon = icons[1];
+
+        assert!(
+            (path_rect.center().y - branch_rect.center().y).abs() < 0.5,
+            "{theme:?}: path {path_rect:?} should match branch {branch_rect:?} vertically"
+        );
+        assert!(
+            (folder_icon.center().y - branch_icon.center().y).abs() < 0.5,
+            "{theme:?}: folder icon {folder_icon:?} should match branch icon {branch_icon:?} vertically"
+        );
+        assert!(
+            (folder_icon.center().y - bar_center_y).abs() <= 1.0,
+            "{theme:?}: folder icon {folder_icon:?} should be centered in bar (y={bar_center_y})"
+        );
+        assert!(
+            (path_rect.center().y - bar_center_y).abs() <= 1.5,
+            "{theme:?}: path {path_rect:?} should be centered in bar (y={bar_center_y})"
+        );
+        assert!(
+            folder_icon.right() <= path_rect.left() + 0.5
+                && path_rect.left() - folder_icon.right() <= 8.0,
+            "{theme:?}: folder icon {folder_icon:?} should sit immediately left of path {path_rect:?}"
+        );
+        assert!(
+            folder_icon.left() > status_rect.right(),
+            "{theme:?}: repository chip ({folder_icon:?}) should sit right of status ({status_rect:?})"
+        );
+        let right_edge = icons.get(2).map_or(size.x, |provider| provider.left());
+        assert!(
+            right_edge - path_rect.right() < 24.0,
+            "{theme:?}: path {path_rect:?} should sit near the right edge {right_edge}"
+        );
+        output.textures_delta.clear();
+
+        // Without provider icon and with a long path, truncation stays within 45% width and centered.
+        app.settings.llm_config.chatgpt_subscription = true;
+        app.settings.llm_config.subscription_provider = SubscriptionProvider::Copilot;
+        app.settings.settings_window.copilot_status = AiConnectionStatus::SignedOut;
+        let long_path =
+            "D:/Work/".to_owned() + &"VeryLongDirectoryName/".repeat(8) + "NaftaSimulator";
+        open_repository(&mut app, &long_path);
+        let mut output = context.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| crate::ui::show(ui, &mut app),
+        );
+        let long_icons = icon_rects(&output.shapes, bar_top);
+        assert_eq!(
+            long_icons.len(),
+            2,
+            "{theme:?}: expected branch and folder icons without provider, got {long_icons:?}"
+        );
+        let long_branch_icon = long_icons[0];
+        let long_folder_icon = long_icons[1];
+        let long_path_rect = text_rect(&output.shapes, &long_path);
+        let long_status_rect = text_rect(&output.shapes, &crate::i18n::tr_msg("Idle"));
+        assert!(
+            (long_folder_icon.center().y - long_branch_icon.center().y).abs() < 0.5,
+            "{theme:?}: truncated folder icon {long_folder_icon:?} should match branch icon {long_branch_icon:?}"
+        );
+        assert!(
+            (long_path_rect.center().y - bar_center_y).abs() <= 1.5,
+            "{theme:?}: truncated path {long_path_rect:?} should stay centered in bar (y={bar_center_y})"
+        );
+        assert!(
+            long_folder_icon.right() <= long_path_rect.left() + 0.5
+                && long_path_rect.left() - long_folder_icon.right() <= 8.0,
+            "{theme:?}: truncated folder icon {long_folder_icon:?} should sit immediately left of path {long_path_rect:?}"
+        );
+        assert!(
+            long_folder_icon.left() > long_status_rect.right(),
+            "{theme:?}: truncated repository chip should sit right of status"
+        );
+        assert!(
+            long_path_rect.width() <= size.x * 0.45,
+            "{theme:?}: truncated path width {} should not exceed 45% of bar width {}",
+            long_path_rect.width(),
+            size.x
+        );
+        assert!(
+            size.x - long_path_rect.right() < 20.0,
+            "{theme:?}: truncated path {long_path_rect:?} should sit near the right edge {}",
+            size.x
+        );
+        output.textures_delta.clear();
+    }
+}
