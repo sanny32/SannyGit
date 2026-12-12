@@ -21,7 +21,7 @@ fn view_menu_toggles_labels_columns_and_avatar() {
     ThemeChoice::Light.apply(&ctx);
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let hash = "ab".repeat(20);
-    app.workspace.history.commits = vec![sample(&hash, "Hello", "Quill")];
+    app.workspace.history.commits = vec![sample(&hash, "Hello", "Дмитрий")];
     app.branches.entries = vec![crate::models::BranchRef {
         name: "topic".into(),
         full_name: "refs/heads/topic".into(),
@@ -71,7 +71,7 @@ fn view_menu_toggles_labels_columns_and_avatar() {
     let hello = text(&output, "Hello").expect("commit subject");
     assert!(topic.x < hello.x, "branch badge sits before the message");
     assert!(painted(&output, "Author"));
-    assert!(!painted(&output, "Q"), "avatar is off");
+    assert!(!painted(&output, "Д"), "avatar is off");
 
     let button = Pos2::new(900.0 - 8.0 - 13.0, 14.0);
     render(
@@ -122,6 +122,21 @@ fn view_menu_toggles_labels_columns_and_avatar() {
     assert!(painted(&output, "Hash"));
     app.settings.preferences.journal_column_author = true;
     let output = render(&mut app, vec![]);
-    assert!(painted(&output, "Q"));
-    assert!(painted(&output, "Quill"));
+    let glyph_center = output.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Text(text) if text.galley.job.text == "Д" => {
+            Some(text.pos + text.galley.mesh_bounds.center().to_vec2())
+        }
+        _ => None,
+    });
+    let circle_center = output.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Circle(circle) if circle.radius == 7.0 => Some(circle.center),
+        _ => None,
+    });
+    assert!(
+        glyph_center
+            .expect("author initial")
+            .distance(circle_center.expect("author avatar circle"))
+            < 0.01
+    );
+    assert!(painted(&output, "Дмитрий"));
 }

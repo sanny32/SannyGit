@@ -1,3 +1,4 @@
+mod avatar;
 mod columns;
 mod commit_files;
 mod details;

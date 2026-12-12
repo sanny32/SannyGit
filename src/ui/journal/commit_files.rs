@@ -1,3 +1,4 @@
+use super::avatar::draw_avatar_initial;
 use crate::{
     app::SannyGitApp,
     theme::COMMIT_AVATAR_FONT_SIZE,
@@ -6,9 +7,7 @@ use crate::{
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{
-    self, Align, Button, Frame, Label, Layout, RichText, ScrollArea, Sense, Ui, Vec2,
-};
+use eframe::egui::{Align, Button, Frame, Label, Layout, RichText, ScrollArea, Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
 pub(super) fn metadata(ui: &mut Ui, app: &SannyGitApp) {
     let palette = app.palette();
@@ -30,17 +29,11 @@ pub(super) fn metadata(ui: &mut Ui, app: &SannyGitApp) {
                 ui.horizontal_top(|ui| {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(56.0), Sense::hover());
                     ui.painter().rect_filled(rect, 0, palette.accent);
-                    ui.painter().text(
+                    draw_avatar_initial(
+                        ui.painter(),
                         rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        commit
-                            .author
-                            .chars()
-                            .next()
-                            .unwrap_or('?')
-                            .to_uppercase()
-                            .to_string(),
-                        egui::FontId::proportional(COMMIT_AVATAR_FONT_SIZE),
+                        &commit.author,
+                        COMMIT_AVATAR_FONT_SIZE,
                         palette.on_accent,
                     );
                     ui.vertical(|ui| {

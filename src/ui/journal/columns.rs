@@ -1,4 +1,4 @@
-use super::details::graph;
+use super::{avatar::draw_avatar_initial, details::graph};
 use crate::{app::SannyGitApp, theme::Palette, ui::controls::tooltips::TooltipResponse};
 use eframe::egui::{Color32, Label, RichText, Sense, Ui, Vec2};
 
@@ -181,21 +181,8 @@ fn avatar(ui: &mut Ui, author: &str, email: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
     ui.painter()
         .circle_filled(rect.center(), 7.0, avatar_color(email));
-    ui.painter().text(
-        rect.center(),
-        eframe::egui::Align2::CENTER_CENTER,
-        initial(author),
-        eframe::egui::FontId::proportional(9.0),
-        Color32::WHITE,
-    );
+    draw_avatar_initial(ui.painter(), rect.center(), author, 9.0, Color32::WHITE);
     ui.add_space(4.0);
-}
-
-fn initial(author: &str) -> String {
-    author
-        .chars()
-        .find(|ch| !ch.is_whitespace())
-        .map_or_else(|| "?".to_owned(), |ch| ch.to_uppercase().to_string())
 }
 
 fn avatar_color(email: &str) -> Color32 {
