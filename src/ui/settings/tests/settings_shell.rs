@@ -543,6 +543,60 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 for label in ["Model:", "API key:"] {
                     assert!((text_left(&output.shapes, label).unwrap() - left).abs() < 0.5);
                 }
+                let timeouts = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
+                        ..Default::default()
+                    },
+                    |ui| window_contents(ui, &mut app),
+                );
+                for label in [
+                    "Connection timeout (seconds):",
+                    "Response timeout (seconds):",
+                ] {
+                    assert_eq!(text_rows(&timeouts.shapes, label), Some(1), "{label}");
+                    assert!(visible_text(&timeouts.shapes, label));
+                }
+                let title = text_position(&timeouts.shapes, "Timeouts").unwrap() + Vec2::splat(4.0);
+                assert!(
+                    timeouts.shapes.iter().any(|shape| {
+                        matches!(
+                            &shape.shape,
+                            egui::Shape::LineSegment { points: [start, end], stroke }
+                                if stroke.color == app.palette().border
+                                    && start.x > title.x
+                                    && (start.y - title.y).abs() < 12.0
+                                    && start.y == end.y
+                                    && end.x - start.x > 100.0
+                        )
+                    }),
+                    "Missing the line to the right of Timeouts"
+                );
+                for pressed in [true, false] {
+                    let output = context.run_ui(
+                        RawInput {
+                            screen_rect: Some(Rect::from_min_size(
+                                pos2(0.0, 0.0),
+                                PREFERENCES_SIZE,
+                            )),
+                            events: vec![
+                                Event::PointerMoved(title),
+                                Event::PointerButton {
+                                    pos: title,
+                                    button: PointerButton::Primary,
+                                    pressed,
+                                    modifiers: Modifiers::NONE,
+                                },
+                            ],
+                            ..Default::default()
+                        },
+                        |ui| window_contents(ui, &mut app),
+                    );
+                    assert!(visible_text(
+                        &output.shapes,
+                        "Connection timeout (seconds):"
+                    ));
+                }
                 app.settings.settings_window.llm.config.chatgpt_subscription = true;
                 app.settings.settings_window.chatgpt_models = vec![crate::llm::chatgpt::Model {
                     slug: "model-fixture".into(),
@@ -606,7 +660,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                     "Same as commit panel",
                     "256 KiB",
                     "Include the current branch name",
-                    "Excluded paths:",
+                    "Excluded paths",
                 ] {
                     assert!(visible_text(&output.shapes, label), "Missing {label}");
                 }

@@ -92,35 +92,3 @@ checkbox on each `ChangeRow::Directory` header when grouping is enabled:
 staging).
 
 **Status:** Not started
-
-## AI
-
-### Settings: configurable AI server response timeout
-
-**Problem:** HTTP waits for LLM chat completion and related API calls use fixed
-durations in code, not user preferences. OpenAI-compatible requests use
-`api_client(config, …)` with **60** s (cloud) or **300** s (localhost/loopback)
-for completions and **20** s for model listing (`src/llm/client.rs`).
-Subscription paths hard-code **60** s on their clients (`src/llm/chatgpt.rs`,
-`src/llm/copilot.rs`). Slow networks, large patches, or local models can hit
-these limits with opaque `LLM request failed: …` errors; power users cannot
-extend the wait without changing code.
-
-**Goal:** Add a **response timeout** (seconds) on **Settings → AI** (global
-`llm::Config`), persisted in app preferences and honored for per-repository
-overrides where AI config is already customized. Apply to chat completion flows
-(commit message, conflict AI, dialogs) for API-key and subscription providers
-where the timeout is a single end-to-end HTTP limit (keep OAuth/login deadlines
-separate). Sensible default matching today’s cloud **60** s; document that local
-endpoints may need higher values; clamp to a safe min/max. Optional: keep a
-shorter fixed cap only for **Fetch models** if listing should stay snappy.
-
-**Likely touch points:** `src/llm/config.rs` (`Config`, default, serde),
-`src/llm/client.rs` (`api_client`, `complete_chat_response`, `list_models`),
-`src/llm/chatgpt.rs`, `src/llm/copilot.rs`, conflict generation in
-`src/llm/conflict.rs`, `src/ui/settings/pages.rs` / LLM settings form,
-`locales/en.yml` and `locales/ru.yml`, preference load/save in
-`src/app/settings.rs`; tests in `src/llm/tests.rs` and
-`src/ui/settings/tests/ai_usage.rs`.
-
-**Status:** Not started

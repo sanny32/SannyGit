@@ -119,6 +119,8 @@ pub struct Config {
     pub endpoint: String,
     pub model: String,
     pub commit_message_language: CommitMessageLanguage,
+    pub connect_timeout_seconds: u32,
+    pub response_timeout_seconds: u32,
     pub max_patch_bytes: u32,
     pub generation_scope: CommitGenerationScope,
     pub include_branch_in_prompt: bool,
@@ -139,6 +141,8 @@ impl Default for Config {
             endpoint: DEFAULT_ENDPOINT.into(),
             model: DEFAULT_MODEL.into(),
             commit_message_language,
+            connect_timeout_seconds: 10,
+            response_timeout_seconds: 60,
             max_patch_bytes: DEFAULT_MAX_PATCH_BYTES,
             generation_scope: CommitGenerationScope::default(),
             include_branch_in_prompt: false,
@@ -165,6 +169,28 @@ pub struct SubscriptionModelSettings {
 }
 
 impl Config {
+    pub const CONNECT_TIMEOUT_RANGE: std::ops::RangeInclusive<u32> = 1..=300;
+
+    pub fn connect_timeout(&self) -> std::time::Duration {
+        let range = Self::CONNECT_TIMEOUT_RANGE;
+        std::time::Duration::from_secs(
+            self.connect_timeout_seconds
+                .clamp(*range.start(), *range.end())
+                .into(),
+        )
+    }
+
+    pub const RESPONSE_TIMEOUT_RANGE: std::ops::RangeInclusive<u32> = 1..=1800;
+
+    pub fn response_timeout(&self) -> std::time::Duration {
+        let range = Self::RESPONSE_TIMEOUT_RANGE;
+        std::time::Duration::from_secs(
+            self.response_timeout_seconds
+                .clamp(*range.start(), *range.end())
+                .into(),
+        )
+    }
+
     pub fn apply_commit_message_language(&mut self, language: CommitMessageLanguage) {
         self.commit_message_language = language;
         self.instructions = language.instructions();

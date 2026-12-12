@@ -399,6 +399,27 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             draft.config.endpoint = global.endpoint;
             draft.config.model = global.model;
             draft.config.store_api_key = global.store_api_key;
+            draft.config.response_timeout_seconds = 240;
+            app.apply_settings().unwrap();
+            assert_eq!(
+                app.effective_generation_config(&path)
+                    .response_timeout_seconds,
+                240
+            );
+            assert_eq!(
+                app.effective_generation_config("/another")
+                    .response_timeout_seconds,
+                60
+            );
+
+            app.open_repository_llm_settings();
+            app.settings
+                .settings_window
+                .llm_repositories
+                .get_mut(&path)
+                .unwrap()
+                .config
+                .response_timeout_seconds = global.response_timeout_seconds;
             app.apply_settings().unwrap();
             assert!(!app.settings.repository_llm_configs.contains_key(&path));
             assert_eq!(app.effective_llm_config(&path), &app.settings.llm_config);

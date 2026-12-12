@@ -263,7 +263,10 @@ impl SannyGitApp {
                 && repo.model == global.model
                 && repo.store_api_key == global.store_api_key
         };
-        models && repo.commit_context_matches(global)
+        models
+            && repo.connect_timeout() == global.connect_timeout()
+            && repo.response_timeout() == global.response_timeout()
+            && repo.commit_context_matches(global)
     }
 
     pub(crate) fn sync_global_ai_connection_from_draft(&mut self) {

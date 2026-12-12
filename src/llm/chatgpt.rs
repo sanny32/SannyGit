@@ -93,12 +93,16 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
 }
 
 fn client() -> Result<Client, String> {
-    Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
+    client_builder()
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|_| "Cannot initialize the ChatGPT HTTP client".into())
+}
+
+fn client_builder() -> reqwest::ClientBuilder {
+    Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
 }
 
 fn random<const N: usize>() -> Result<[u8; N], String> {

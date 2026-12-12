@@ -230,6 +230,33 @@ fn commit_message_language_row(
     );
 }
 
+pub(super) fn timeout_settings(ui: &mut Ui, palette: Palette, config: &mut crate::llm::Config) {
+    group(ui, palette, "Timeouts", |ui| {
+        egui::Grid::new("ai.timeouts").show(ui, |ui| {
+            for (text, seconds, range) in [
+                (
+                    "Connection timeout (seconds):",
+                    &mut config.connect_timeout_seconds,
+                    crate::llm::Config::CONNECT_TIMEOUT_RANGE,
+                ),
+                (
+                    "Response timeout (seconds):",
+                    &mut config.response_timeout_seconds,
+                    crate::llm::Config::RESPONSE_TIMEOUT_RANGE,
+                ),
+            ] {
+                let label = ui.add(
+                    egui::Label::new(crate::i18n::tr_msg(text))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+                ui.add(egui::DragValue::new(seconds).range(range))
+                    .labelled_by(label.id);
+                ui.end_row();
+            }
+        });
+    });
+}
+
 pub(super) fn commit_context_page(
     ui: &mut Ui,
     palette: Palette,
@@ -292,8 +319,9 @@ pub(super) fn commit_context_page(
             &mut config.include_branch_in_prompt,
             crate::i18n::tr_msg("Include the current branch name"),
         );
-        ui.add_space(6.0);
-        ui.label(crate::i18n::tr_msg("Excluded paths:"));
+    });
+    ui.add_space(6.0);
+    group(ui, palette, "Excluded paths", |ui| {
         ui.label(
             RichText::new(crate::i18n::tr_msg(
                 "One pattern per line. Matching files are left out.",

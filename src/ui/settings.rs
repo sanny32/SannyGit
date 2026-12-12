@@ -32,7 +32,7 @@ use eframe::egui::{
     self, Align, CentralPanel, Frame, Key, Label, Layout, Margin, Popup, Pos2, Rect, RichText,
     ScrollArea, Sense, TextWrapMode, Ui, Vec2, ViewportCommand, ViewportId,
 };
-const PREFERENCES_SIZE: Vec2 = egui::vec2(790.0, 456.0);
+const PREFERENCES_SIZE: Vec2 = egui::vec2(790.0, 520.0);
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if !app.settings.settings_window.open {

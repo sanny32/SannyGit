@@ -7,7 +7,7 @@ use super::{
 #[cfg(not(target_os = "macos"))]
 use super::{load_secret, COPILOT_KEYRING_USER};
 
-pub(super) async fn access_token() -> Result<String, String> {
+pub(in crate::llm) async fn access_token() -> Result<String, String> {
     let mut session = SESSION.lock().await;
     #[cfg(target_os = "macos")]
     let mut authorization = None;

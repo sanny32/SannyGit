@@ -91,24 +91,23 @@ pub(super) fn complete_prompt(
         .enable_all()
         .build()
         .map_err(|error| format!("Cannot initialize the LLM runtime: {error}"))?;
-    if config.chatgpt_subscription && config.subscription_provider == SubscriptionProvider::Copilot
-    {
-        return runtime.block_on(copilot::complete_prompt(
-            instructions,
-            user_content,
-            cancel,
-            errors.cancelled,
-            errors.empty,
-        ));
-    }
-    let token = if config.chatgpt_subscription {
+    let copilot = config.chatgpt_subscription
+        && config.subscription_provider == SubscriptionProvider::Copilot;
+    let token = if copilot {
+        Some(runtime.block_on(copilot::access_token())?)
+    } else if config.chatgpt_subscription {
         Some(chatgpt::access_token(&runtime)?)
     } else {
         None
     };
+    let deadline = config.response_timeout();
     runtime.block_on(async {
         let request = async {
             if let Some(token) = token {
+                if copilot {
+                    return copilot::complete_prompt(config, instructions, user_content, &token, errors.empty)
+                        .await;
+                }
                 chatgpt::complete_prompt(
                     config,
                     instructions,
@@ -123,7 +122,7 @@ pub(super) fn complete_prompt(
                 complete_chat_response(config, instructions, user_content, errors.empty).await
             }
         };
-        let mut request = std::pin::pin!(request);
+        let mut request = std::pin::pin!(tokio::time::timeout(deadline, request));
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Err(errors.cancelled.into());
@@ -132,7 +131,12 @@ pub(super) fn complete_prompt(
             // including while waiting for headers or reading the response body.
             if let Ok(result) = tokio::time::timeout(Duration::from_millis(50), &mut request).await
             {
-                return result;
+                return result.unwrap_or_else(|_| {
+                    Err(crate::i18n::tr_args(
+                        "The AI server did not complete its response within %{seconds} seconds. Increase the response timeout in AI settings and try again.",
+                        &[("seconds", &deadline.as_secs().to_string())],
+                    ))
+                });
             }
         }
     })
@@ -152,7 +156,7 @@ async fn complete_chat_response(
             { "role": "user", "content": user_content }
         ]
     });
-    let client = api_client(config, if config.is_local() { 300 } else { 60 })?;
+    let client = api_client(config)?;
     let request = client.post(request_endpoint(config)?).json(&request);
     let request = if config.api_key.trim().is_empty() {
         request
@@ -181,8 +185,8 @@ pub fn list_models(config: &Config) -> Result<Vec<String>, String> {
         .build()
         .map_err(|error| format!("Cannot initialize the LLM runtime: {error}"))?;
     runtime.block_on(async {
-        let client = api_client(config, 20)?;
-        let request = client.get(endpoint);
+        let client = api_client(config)?;
+        let request = client.get(endpoint).timeout(Duration::from_secs(20));
         let request = if config.api_key.trim().is_empty() {
             request
         } else {
@@ -226,13 +230,12 @@ pub(super) fn parse_models(value: &Value) -> Result<Vec<String>, String> {
     Ok(models)
 }
 
-pub(super) fn api_client(config: &Config, timeout_seconds: u64) -> Result<Client, String> {
+fn api_client(config: &Config) -> Result<Client, String> {
     validated_endpoint(&config.endpoint)?;
     let local = config.is_local();
     let client = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(timeout_seconds));
+        .connect_timeout(config.connect_timeout());
     // Local diffs must not pass through an environment-configured proxy or
     // follow a server redirect to a different host.
     if local { client.no_proxy() } else { client }

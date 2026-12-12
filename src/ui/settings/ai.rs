@@ -1,5 +1,7 @@
 use super::{
-    ai_forms::llm_api_form, ai_generation::generation_settings_field, form_label, heading,
+    ai_forms::{llm_api_form, timeout_settings},
+    ai_generation::generation_settings_field,
+    form_label, heading,
     navigation::insert_repository_llm_draft,
 };
 use crate::{
@@ -186,33 +188,48 @@ pub(super) fn ai_page(
                 chatgpt_model_row(ui, &mut draft.config, &window.chatgpt_models, palette);
             }
         }
-        return;
+    } else {
+        match repository {
+            None => llm_api_form(
+                ui,
+                &mut app.settings.settings_window.llm,
+                palette,
+                None,
+                &mut app.settings.llm_models,
+                false,
+            ),
+            Some(path) => {
+                ensure_repository_model_draft(app, path);
+                let Some(draft) = app.settings.settings_window.llm_repositories.get_mut(path)
+                else {
+                    app.workspace.error =
+                        Some("Could not prepare repository model settings.".into());
+                    return;
+                };
+                llm_api_form(
+                    ui,
+                    draft,
+                    palette,
+                    Some(path),
+                    &mut app.settings.llm_models,
+                    false,
+                );
+            }
+        }
     }
-    match repository {
-        None => llm_api_form(
-            ui,
-            &mut app.settings.settings_window.llm,
-            palette,
-            None,
-            &mut app.settings.llm_models,
-            false,
-        ),
+    let window = &mut app.settings.settings_window;
+    let config = match repository {
         Some(path) => {
-            ensure_repository_model_draft(app, path);
-            let Some(draft) = app.settings.settings_window.llm_repositories.get_mut(path) else {
+            let Some(draft) = window.llm_repositories.get_mut(path) else {
                 app.workspace.error = Some("Could not prepare repository model settings.".into());
                 return;
             };
-            llm_api_form(
-                ui,
-                draft,
-                palette,
-                Some(path),
-                &mut app.settings.llm_models,
-                false,
-            );
+            &mut draft.config
         }
-    }
+        None => &mut window.llm.config,
+    };
+    ui.add_space(section_gap);
+    timeout_settings(ui, palette, config);
 }
 
 pub(super) fn subscription_provider(

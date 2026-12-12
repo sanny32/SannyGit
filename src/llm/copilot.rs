@@ -9,11 +9,8 @@ use self::oauth::{
     result_page, valid_auth_code, valid_client_secret, Callback,
 };
 use self::oauth::{client_secret, connect, github_client, github_post};
-use self::session::access_token;
-use std::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+pub(super) use self::session::access_token;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
@@ -25,11 +22,11 @@ use tokio::{
     time::Instant,
 };
 
+#[cfg(test)]
+use super::generation_user_content;
 #[cfg(not(target_os = "macos"))]
 use super::load_secret;
-#[cfg(test)]
-use super::{generation_user_content, Config};
-use super::{save_secret, token_usage_from_json, GenerationResult, COPILOT_KEYRING_USER};
+use super::{save_secret, token_usage_from_json, Config, GenerationResult, COPILOT_KEYRING_USER};
 
 const AUTHORIZE_URL: &str = "https://github.com/login/oauth/authorize";
 const OAUTH_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
@@ -48,47 +45,29 @@ static SESSION: tokio::sync::Mutex<Option<Credential>> = tokio::sync::Mutex::con
 const SIGN_IN_AGAIN: &str = "Sign in to GitHub Copilot again in Settings → AI.";
 
 pub(super) async fn complete_prompt(
+    config: &Config,
     instructions: &str,
     user_content: &str,
-    cancel: &AtomicBool,
-    cancelled_error: &str,
+    github_token: &str,
     empty_error: &str,
 ) -> Result<GenerationResult, String> {
-    let github_token = access_token().await?;
-    if cancel.load(Ordering::Relaxed) {
-        return Err(cancelled_error.into());
-    }
+    let client = api_client(config.connect_timeout())?;
+    let session = copilot_session(&client, github_token).await?;
     let body = prompt_request_body(instructions, user_content);
-    let request = async {
-        let session = copilot_session(&github_token).await?;
-        if cancel.load(Ordering::Relaxed) {
-            return Err(cancelled_error.into());
-        }
-        let client = api_client()?;
-        let response = client
-            .post(&session.chat_url)
-            .bearer_auth(&session.token)
-            .headers(identity_headers(true))
-            .json(&body)
-            .send()
+    let response = client
+        .post(&session.chat_url)
+        .bearer_auth(&session.token)
+        .headers(identity_headers(true))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|error| format!("GitHub Copilot request failed: {}", error.without_url()))?;
+    parse_raw_reply(
+        &super::read_api_response(response)
             .await
-            .map_err(|error| format!("GitHub Copilot request failed: {}", error.without_url()))?;
-        parse_raw_reply(
-            &super::read_api_response(response)
-                .await
-                .map_err(copilot_api_error)?,
-            empty_error,
-        )
-    };
-    let mut request = std::pin::pin!(tokio::time::timeout(Duration::from_secs(60), request));
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(cancelled_error.into());
-        }
-        if let Ok(result) = tokio::time::timeout(Duration::from_millis(50), &mut request).await {
-            return result.unwrap_or_else(|_| Err("GitHub Copilot timed out.".into()));
-        }
-    }
+            .map_err(copilot_api_error)?,
+        empty_error,
+    )
 }
 
 #[derive(Deserialize)]
@@ -134,11 +113,14 @@ fn direct_session(github_token: &str) -> CopilotSession {
     }
 }
 
-async fn copilot_session(github_token: &str) -> Result<CopilotSession, String> {
+async fn copilot_session(
+    client: &reqwest::Client,
+    github_token: &str,
+) -> Result<CopilotSession, String> {
     // This app's OAuth token cannot mint a Copilot session token. Individual
     // plans answer that exchange with 403, while the chat endpoint accepts the
     // same token when the request carries the Copilot CLI identity.
-    let response = api_client()?
+    let response = client
         .get(SESSION_TOKEN_URL)
         .header(
             reqwest::header::AUTHORIZATION,
@@ -244,11 +226,10 @@ fn copilot_api_error(error: String) -> String {
     }
 }
 
-fn api_client() -> Result<reqwest::Client, String> {
+fn api_client(connect_timeout: Duration) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(60))
+        .connect_timeout(connect_timeout)
         .build()
         .map_err(|_| "Cannot initialize the GitHub Copilot connection.".to_string())
 }

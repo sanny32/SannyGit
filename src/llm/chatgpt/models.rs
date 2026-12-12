@@ -158,7 +158,10 @@ pub(in crate::llm) async fn complete_prompt(
     failed_error: &str,
     incomplete_error: &str,
 ) -> Result<GenerationResult, String> {
-    let client = client()?;
+    let client = super::client_builder()
+        .connect_timeout(config.connect_timeout())
+        .build()
+        .map_err(|_| "Cannot initialize the ChatGPT HTTP client")?;
     let models = fetch_models(&client, token).await?;
     let body = prompt_request_body(config, instructions, user_content, &models)?;
     let requested_model = body["model"].as_str().map(str::to_owned);

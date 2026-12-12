@@ -191,6 +191,15 @@ fn models_are_loaded_with_optional_auth_and_bounded_responses() {
 
 #[test]
 fn cancellation_closes_requests_waiting_for_headers_or_body() {
+    stalled_request_is_closed(true);
+}
+
+#[test]
+fn response_timeout_closes_requests_waiting_for_headers_or_body() {
+    stalled_request_is_closed(false);
+}
+
+fn stalled_request_is_closed(cancel_request: bool) {
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
@@ -252,6 +261,7 @@ fn cancellation_closes_requests_waiting_for_headers_or_body() {
             let config = Config {
                 endpoint: format!("http://{address}/v1"),
                 model: "test-model".into(),
+                response_timeout_seconds: if cancel_request { 60 } else { 1 },
                 ..Config::default()
             };
             sender
@@ -259,9 +269,19 @@ fn cancellation_closes_requests_waiting_for_headers_or_body() {
                 .unwrap();
         });
         ready_receiver.recv_timeout(Duration::from_secs(5)).unwrap();
-        cancel.store(true, Ordering::Relaxed);
+        if cancel_request {
+            cancel.store(true, Ordering::Relaxed);
+        }
         let result = receiver.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert_eq!(result.unwrap_err(), "Commit message generation cancelled");
+        let expected = if cancel_request {
+            "Commit message generation cancelled".to_owned()
+        } else {
+            crate::i18n::tr_args(
+                "The AI server did not complete its response within %{seconds} seconds. Increase the response timeout in AI settings and try again.",
+                &[("seconds", "1")],
+            )
+        };
+        assert_eq!(result.unwrap_err(), expected);
         worker.join().unwrap();
         server.join().unwrap();
     }
@@ -962,5 +982,33 @@ fn redirects_and_provider_bodies_are_never_disclosed_or_followed() {
         assert!(
             matches!(target.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
         );
+    }
+}
+
+#[test]
+fn server_timeouts_default_clamp_and_round_trip() {
+    for (json, connect, response) in [
+        (json!({}), 10, 60),
+        (
+            json!({"connect_timeout_seconds": 0, "response_timeout_seconds": 0}),
+            1,
+            1,
+        ),
+        (
+            json!({"connect_timeout_seconds": 25, "response_timeout_seconds": 240}),
+            25,
+            240,
+        ),
+        (
+            json!({"connect_timeout_seconds": 5000, "response_timeout_seconds": 5000}),
+            300,
+            1800,
+        ),
+    ] {
+        let config: Config = serde_json::from_value(json).unwrap();
+        assert_eq!(config.connect_timeout(), Duration::from_secs(connect));
+        assert_eq!(config.response_timeout(), Duration::from_secs(response));
+        let saved: Config = serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+        assert_eq!(saved, config);
     }
 }

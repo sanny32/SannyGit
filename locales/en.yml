@@ -404,7 +404,7 @@ Enter the name of the tag to create. If entering a message, an annotated tag is 
 Errors: Errors
 Example: Example
 'Example:': 'Example:'
-'Excluded paths:': 'Excluded paths:'
+'Excluded paths': 'Excluded paths'
 Exporting patch…: Exporting patch…
 External: External
 External Diff: External Diff
@@ -638,6 +638,10 @@ Open the selected submodule as a repository: Open the selected submodule as a re
 Open this conflict in the configured external merge tool.: Open this conflict in the configured external merge tool.
 OpenAI API: OpenAI API
 OpenAI-compatible API or local server: OpenAI-compatible API or local server
+'Connection timeout (seconds):': 'Connection timeout (seconds):'
+'Response timeout (seconds):': 'Response timeout (seconds):'
+Timeouts: 'Timeouts'
+'The AI server did not complete its response within %{seconds} seconds. Increase the response timeout in AI settings and try again.': 'The AI server did not complete its response within %{seconds} seconds. Increase the response timeout in AI settings and try again.'
 Opening external diff tool…: Opening external diff tool…
 Opening external merge tool…: Opening external merge tool…
 Opening terminal…: Opening terminal…
