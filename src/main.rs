@@ -63,6 +63,8 @@ const WINDOW_HORIZONTAL_CHROME: f32 = 16.0;
 fn main() -> eframe::Result<()> {
     // `git credential` invokes this binary. Exit before any window is created.
     git::run_cli();
+    #[cfg(target_os = "macos")]
+    native_menu::set_application_name();
     #[cfg(target_os = "windows")]
     let icon_bytes = include_bytes!("../assets/app/sannygit-windows.png").as_slice();
     #[cfg(not(target_os = "windows"))]

@@ -2,13 +2,18 @@
 use eframe::egui;
 use objc2::{define_class, msg_send, rc::Retained, sel, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
-use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSProcessInfo, NSString};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use crate::menu::{MenuAction, MENUS};
 use crate::preferences::Language;
 
 const NOT_IMPLEMENTED_TOOLTIP: &str = "Not implemented yet";
+
+pub fn set_application_name() {
+    // Winit uses the process name for the About, Hide and Quit labels.
+    NSProcessInfo::processInfo().setProcessName(&NSString::from_str(crate::branding::APP_NAME));
+}
 
 struct HandlerState {
     sender: Sender<MenuAction>,
@@ -78,7 +83,7 @@ impl NativeMenu {
     pub fn new(context: &egui::Context, language: Language) -> Option<Self> {
         let marker = MainThreadMarker::new()?;
         let application = NSApplication::sharedApplication(marker);
-        // Preserve winit's application menu (About, Hide, Services and Quit).
+        // Extend winit's application menu and keep its system actions.
         let root = application.mainMenu()?;
         Some(Self::new_in_root(marker, &root, context, language))
     }
@@ -100,6 +105,7 @@ impl NativeMenu {
         );
         let mut items = Vec::new();
         let mut localized = Vec::new();
+        let application_menu = root.itemAtIndex(0).and_then(|item| item.submenu());
         for definition in MENUS {
             let title = crate::i18n::tr_key_for(language, definition.title_key);
             let (item, menu) = submenu(marker, root, &title);
@@ -117,6 +123,12 @@ impl NativeMenu {
                 &mut items,
                 &mut localized,
             );
+            if let Some(application_menu) = application_menu
+                .as_deref()
+                .filter(|_| definition.title_key == "menu_title.help")
+            {
+                move_about_to_application_menu(&menu, application_menu, &items);
+            }
         }
         Self {
             _handler: handler,
@@ -176,6 +188,40 @@ impl NativeMenu {
     pub fn take_actions(&self) -> Vec<MenuAction> {
         self.receiver.try_iter().collect()
     }
+}
+
+fn move_about_to_application_menu(
+    help: &NSMenu,
+    application: &NSMenu,
+    items: &[(MenuAction, Retained<NSMenuItem>)],
+) {
+    let Some((_, about)) = items
+        .iter()
+        .find(|(action, _)| *action == MenuAction::About)
+    else {
+        return;
+    };
+    let index = help.indexOfItem(about);
+    if index < 0 {
+        return;
+    }
+    help.removeItem(about);
+    if index > 0 {
+        if let Some(separator) = help
+            .itemAtIndex(index - 1)
+            .filter(|item| item.isSeparatorItem())
+        {
+            help.removeItem(&separator);
+        }
+    }
+    if let Some(stock_about) = application
+        .itemArray()
+        .iter()
+        .find(|item| item.action() == Some(sel!(orderFrontStandardAboutPanel:)))
+    {
+        application.removeItem(&stock_about);
+    }
+    application.insertItem_atIndex(about, 0);
 }
 
 impl Drop for NativeMenu {

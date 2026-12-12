@@ -47,6 +47,13 @@ fn assert_menu_tree_matches_language(root: &NSMenu, language: Language, app_menu
     assert_eq!(app_item.title().to_string(), app_menu_title);
     let app_submenu = app_item.submenu().expect("expected app submenu");
     assert_eq!(app_submenu.title().to_string(), app_menu_title);
+    assert_eq!(app_submenu.numberOfItems(), 1);
+    let about = app_submenu.itemAtIndex(0).expect("expected About item");
+    assert_eq!(
+        about.title().to_string(),
+        crate::i18n::tr_key_for(language, "help.about")
+    );
+    assert_eq!(about.action(), Some(sel!(performMenuAction:)));
 
     for (index, definition) in MENUS.iter().enumerate() {
         let expected = crate::i18n::tr_key_for(language, definition.title_key);
@@ -56,7 +63,12 @@ fn assert_menu_tree_matches_language(root: &NSMenu, language: Language, app_menu
         assert_eq!(item.title().to_string(), expected);
         let submenu = item.submenu().expect("expected top-level submenu");
         assert_eq!(submenu.title().to_string(), expected);
-        assert_items(&submenu, definition.items, language);
+        let definitions = if definition.title_key == "menu_title.help" {
+            &definition.items[..1]
+        } else {
+            definition.items
+        };
+        assert_items(&submenu, definitions, language);
     }
 }
 
@@ -67,7 +79,11 @@ fn native_menu_updates_titles_and_preserves_state_across_language_changes() {
     };
     let context = egui::Context::default();
     let root = NSMenu::initWithTitle(NSMenu::alloc(marker), &NSString::from_str("MainMenu"));
-    let _ = submenu(marker, &root, "SannyGit");
+    let (_, application) = submenu(marker, &root, "SannyGit");
+    let stock_about = NSMenuItem::new(marker);
+    // SAFETY: This test fixture never invokes the stock selector.
+    unsafe { stock_about.setAction(Some(sel!(orderFrontStandardAboutPanel:))) };
+    application.addItem(&stock_about);
 
     let mut native = NativeMenu::new_in_root(marker, &root, &context, Language::English);
     assert_menu_tree_matches_language(&root, Language::English, "SannyGit");
