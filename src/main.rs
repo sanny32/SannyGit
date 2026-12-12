@@ -71,13 +71,14 @@ fn main() -> eframe::Result<()> {
         .map_err(|error| eframe::Error::AppCreation(Box::new(error)))?;
     let window_size = DEFAULT_WINDOW_SIZE;
     let viewport = theme::native_viewport()
-        .with_title(branding::initial_main_window_title())
         .with_app_id("io.github.sanny32.SannyGit")
         .with_icon(std::sync::Arc::new(icon))
         .with_decorations(true)
         .with_inner_size(window_size)
         .with_min_inner_size([MIN_WINDOW_SIZE.x, MIN_WINDOW_SIZE.y])
         .with_clamp_size_to_monitor_size(true);
+    #[cfg(not(target_os = "macos"))]
+    let viewport = viewport.with_title(branding::initial_main_window_title());
 
     #[cfg(target_os = "linux")]
     let restored_mode = std::rc::Rc::new(std::cell::Cell::new((false, false)));
@@ -85,6 +86,10 @@ fn main() -> eframe::Result<()> {
         #[cfg(target_os = "linux")]
         let restored_mode = restored_mode.clone();
         move |viewport: egui::ViewportBuilder| {
+            // eframe uses the original viewport title for the macOS menu.
+            // The window builder can set the actual window title separately.
+            #[cfg(target_os = "macos")]
+            let viewport = viewport.with_title(branding::initial_main_window_title());
             #[cfg(target_os = "linux")]
             restored_mode.set((
                 viewport.maximized.unwrap_or(false),
@@ -120,7 +125,7 @@ fn main() -> eframe::Result<()> {
     };
 
     let result = eframe::run_native(
-        "SannyGit",
+        branding::APP_NAME,
         options,
         Box::new(|creation_context| {
             #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
