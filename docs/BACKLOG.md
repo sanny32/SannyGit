@@ -62,27 +62,6 @@ frame, or wait for upstream support in a version compatible with eframe.
 
 **Status:** Not started
 
-### Directory group label for repository root: show "/" instead of "Repository root"
-
-**Problem:** When **group by directory** is on, files at the repository root
-(`directory_key` empty in `src/ui/changes/rows.rs`) get a folder header labeled
-**Repository root** (`tr_msg("Repository root")` / `locales/*.yml`). SmartGit uses
-the path separator **`/`** for the top-level group (screenshot 2026-12-09), which
-is shorter and matches “paths from root” mentally.
-
-**Goal:** Paint **`/`** as the directory header text for the empty-directory
-group (both staged and unstaged sections when split). Keep full-path tooltips and
-selection behavior (`Select Directory`, collapse key) unchanged. Remove or stop
-using the **Repository root** string in this UI (menu **Select Repository Root**
-stays as-is). Update `src/ui/changes/tests.rs` if assertions reference the old
-label.
-
-**Likely touch points:** `src/ui/changes/rows.rs` (label when `directory.is_empty()`),
-`src/ui/changes/table.rs` / `paint_directory_header`, `locales/en.yml` and
-`locales/ru.yml` (only if the key becomes unused elsewhere).
-
-**Status:** Not started
-
 ### Directory group headers: checkbox to stage all files in folder
 
 **Problem:** With **Group by Directory** (`changes_group_directories`), folder rows

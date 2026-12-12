@@ -309,7 +309,7 @@ fn section_rows(
     for (directory, files) in groups {
         let key = collapse_key(scope, &directory);
         let label = if directory.is_empty() {
-            crate::i18n::tr_msg("Repository root")
+            "/".to_owned()
         } else {
             directory
         };
