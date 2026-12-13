@@ -114,25 +114,27 @@ pub(crate) fn check_published(
     if !is_object_id(target) {
         return Err("Select a valid commit before editing its message.".into());
     }
-    if !allow_pushed
-        && !run(
-            git,
-            root,
-            &[
-                "--no-replace-objects",
-                "for-each-ref",
-                "--contains",
-                target,
-                "--count=1",
-                "--format=%(refname)",
-                "refs/remotes/",
-            ],
-        )?
-        .is_empty()
-    {
+    if !allow_pushed && is_published(git, root, target)? {
         return Err(PUSHED_COMMIT.into());
     }
     Ok(())
+}
+
+pub(crate) fn is_published(git: &GitContext, root: &Path, target: &str) -> Result<bool, String> {
+    Ok(!run(
+        git,
+        root,
+        &[
+            "--no-replace-objects",
+            "for-each-ref",
+            "--contains",
+            target,
+            "--count=1",
+            "--format=%(refname)",
+            "refs/remotes/",
+        ],
+    )?
+    .is_empty())
 }
 
 #[cfg(test)]

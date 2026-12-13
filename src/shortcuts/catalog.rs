@@ -337,6 +337,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             EDIT_PRIMARY_SHIFT,
             R,
         ),
+        menu("local.undo_last_commit", LOCAL, UndoLastCommit),
         menu("local.lfs_install", LOCAL, LfsInstall),
         menu("local.lfs_track", LOCAL, LfsTrack),
         menu("local.lfs_lock", LOCAL, LfsLock),

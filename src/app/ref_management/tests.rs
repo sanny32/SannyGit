@@ -600,3 +600,36 @@ fn open_push_to_routes_selected_tag_to_tag_push() {
             if source == "refs/tags/chosen" && remote == "origin"
     ));
 }
+
+#[test]
+fn undo_last_commit_runs_from_local_menu_and_preserves_the_draft() {
+    use crate::menu::MenuAction::UndoLastCommit;
+
+    let (repo, mut app) = opened();
+    let parent = repo.git(&["rev-parse", "HEAD"]);
+    repo.write("file", "next\n");
+    repo.git(&["commit", "-am", "Second"]);
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.branches.current = true;
+    let context = eframe::egui::Context::default();
+    assert!(app.menu_action_enabled(UndoLastCommit));
+    app.handle_menu_action(UndoLastCommit, &context);
+    wait(&mut app);
+    let dialog = app.branches.ref_dialog.as_ref().unwrap();
+    let Kind::UndoLastCommit {
+        prepared: Some(preview),
+    } = &dialog.kind
+    else {
+        panic!("Expected an Undo Last Commit preview");
+    };
+    assert_eq!(preview.target, parent.trim());
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), preview.head);
+    app.confirm_undo_last_commit(branches::UndoRetention::Staged);
+    assert!(app.branches.ref_dialog.is_none());
+    wait(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert_eq!(app.branches.head_commit, parent.trim());
+    assert_eq!(app.workspace.status, "Last commit undone");
+    assert_eq!(app.workspace.commit.message, "Keep commit draft");
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "file\n");
+}

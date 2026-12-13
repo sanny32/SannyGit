@@ -193,6 +193,48 @@ impl SannyGitApp {
         }
     }
 
+    pub(crate) fn can_undo_last_commit(&self) -> bool {
+        self.ref_reset_allowed() && self.workspace.sequencing == git::Sequencing::None
+    }
+
+    pub(crate) fn confirm_undo_last_commit(&mut self, retention: branches::UndoRetention) {
+        if !self.can_undo_last_commit() {
+            return;
+        }
+        let Some(dialog) = &self.branches.ref_dialog else {
+            return;
+        };
+        let Kind::UndoLastCommit {
+            prepared: Some(prepared),
+        } = &dialog.kind
+        else {
+            return;
+        };
+        if !self
+            .current_repo_path()
+            .is_some_and(|path| crate::repository::same_path(path, &dialog.root))
+            || (retention == branches::UndoRetention::Unstaged && prepared.has_staged_changes)
+        {
+            return;
+        }
+        let prepared = prepared.clone();
+        let Some(launch) = self.begin_operation("Undoing last commit…", true) else {
+            return;
+        };
+        let root = launch.root.clone();
+        let started = self.start_background_operation(move |git| WorkerResult::Operation {
+            committed: false,
+            kind: OperationKind::CommitUndone,
+            outcome: branches::undo_last_commit(git, &root, &prepared, retention),
+            snapshot: git::load(git, &root),
+        });
+        if self.finish_operation_launch(launch, started) {
+            self.branches.ref_dialog = None;
+        } else {
+            self.ref_worker_failed();
+        }
+    }
+
     pub fn confirm_tag_reset(&mut self, mode: branches::ResetMode) {
         if !self.allows(Action::MutateCurrent) {
             return;

@@ -227,17 +227,7 @@ pub fn reset_tag(
             // Refresh stat information for clean entries before Git checks for overwritten edits.
             git::run(git, root, &["update-index", "-q", "--refresh"])?;
         }
-        git::run(git,
-            root,
-            &[
-                "reset",
-                strategy.flag(),
-                "--no-recurse-submodules",
-                &expected.target,
-                "--",
-            ],
-        )
-        .map(|_| ())
+        reset_to_commit(git, root, &expected.target, strategy)
         .map_err(|error| match strategy {
             ResetStrategy::Keep => format!(
                 "Keep reset did not complete. Git refuses to overwrite local changes in files it needs to update.\n{error}"
@@ -259,6 +249,26 @@ pub fn reset_tag(
         })?;
     }
     Ok(())
+}
+
+pub(super) fn reset_to_commit(
+    git: &GitContext,
+    root: &Path,
+    target: &str,
+    strategy: ResetStrategy,
+) -> Result<(), String> {
+    git::run(
+        git,
+        root,
+        &[
+            "reset",
+            strategy.flag(),
+            "--no-recurse-submodules",
+            target,
+            "--",
+        ],
+    )
+    .map(|_| ())
 }
 
 fn refresh_reset_line_endings(

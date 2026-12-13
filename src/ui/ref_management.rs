@@ -1,6 +1,7 @@
 mod branch_action;
 mod remote_editor;
 mod tag_reset;
+mod undo_last_commit;
 
 use self::{
     branch_action::show_branch_action,
@@ -44,6 +45,10 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         }
         Kind::Reset { .. } => {
             show_tag_reset(ctx, app);
+            return;
+        }
+        Kind::UndoLastCommit { .. } => {
+            undo_last_commit::show(ctx, app);
             return;
         }
         Kind::Remotes(_) => ("remote.manager", "Manage Remotes", "Edit fetch and push URLs for this repository.", Icon::Repository, 620.0),
@@ -230,6 +235,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     }
                     Kind::AddTagRemote
                     | Kind::Reset { .. }
+                    | Kind::UndoLastCommit { .. }
                     | Kind::DeleteTag { .. }
                     | Kind::Branch { .. } => {}
                 }
@@ -249,6 +255,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                         Kind::Tag { prepared, .. } => prepared.is_some(),
                         Kind::AddTagRemote
                         | Kind::Reset { .. }
+                        | Kind::UndoLastCommit { .. }
                         | Kind::Remotes(_)
                         | Kind::DeleteTag { .. }
                         | Kind::Branch { .. } => false,

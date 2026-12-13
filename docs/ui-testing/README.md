@@ -123,7 +123,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Commit…](local-commit.md) — `local.commit`
 - [Reset…](local-reset.md) — `local.reset`
 - [Reset Advanced…](local-reset-advanced.md) — `local.reset_advanced`
-- [Undo Last Commit…](local-undo-last-commit.md) *(stub)* — `local.undo_last_commit`
+- [Undo Last Commit…](local-undo-last-commit.md) — `local.undo_last_commit`
 - [LFS → Install…](menu-lfs-install.md) — `menu.lfs_install`
 - [LFS → Track…](menu-lfs-track.md) — `menu.lfs_track`
 - [LFS → Lock](menu-lfs-lock.md) — `menu.lfs_lock`

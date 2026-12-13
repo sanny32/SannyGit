@@ -1690,3 +1690,14 @@ Allow modifying pushed commits: Allow modifying pushed commits
 Publishing rewritten history can require a force push.: Publishing rewritten history can require a force push.
 Checking whether the commit was pushed…: Checking whether the commit was pushed…
 This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.: This commit has already been pushed. To edit it, enable Allow modifying pushed commits in Preferences → Remote.
+"Move the current branch to the parent commit and keep the changes.": "Move the current branch to the parent commit and keep the changes."
+"Keep Staged": "Keep Staged"
+"Keep Unstaged": "Keep Unstaged"
+"Undoing last commit…": "Undoing last commit…"
+"Last commit undone": "Last commit undone"
+"Check out a local branch to undo its last commit.": "Check out a local branch to undo its last commit."
+"The last commit has no available parent to reset to.": "The last commit has no available parent to reset to."
+"Undo Last Commit is unavailable for merge commits.": "Undo Last Commit is unavailable for merge commits."
+"Undo Last Commit is unavailable for commits contained in a remote-tracking branch.": "Undo Last Commit is unavailable for commits contained in a remote-tracking branch."
+"HEAD or the current branch changed. Open Undo Last Commit to review it again.": "HEAD or the current branch changed. Open Undo Last Commit to review it again."
+"The index contains staged changes. Choose Keep Staged to preserve them.": "The index contains staged changes. Choose Keep Staged to preserve them."

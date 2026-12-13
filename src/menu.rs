@@ -82,6 +82,7 @@ pub enum MenuAction {
     Commit,
     Reset,
     ResetAdvanced,
+    UndoLastCommit,
     LfsInstall,
     LfsTrack,
     LfsLock,

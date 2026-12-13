@@ -2,6 +2,11 @@
 
 mod operations;
 mod reset_delete;
+mod undo_last_commit;
+
+pub(crate) use undo_last_commit::{
+    preview_undo_last_commit, undo_last_commit, UndoPreview, UndoRetention,
+};
 
 pub use self::{
     operations::{

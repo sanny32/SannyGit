@@ -81,6 +81,9 @@ pub enum Kind {
         choose_changes: bool,
         advanced: Option<branches::AdvancedReset>,
     },
+    UndoLastCommit {
+        prepared: Option<branches::UndoPreview>,
+    },
     Remotes(RemoteEditor),
 }
 
@@ -142,6 +145,7 @@ pub enum ResultMessage {
         source: String,
         result: Result<branches::ResetPreview, String>,
     },
+    UndoLastCommit(Result<branches::UndoPreview, String>),
     Remotes(Result<remote_config::Snapshot, String>),
 }
 
@@ -151,6 +155,7 @@ enum LoadRequest {
     DeleteTag(String),
     Tag(String, String),
     Reset(String),
+    UndoLastCommit,
     Remotes,
 }
 

@@ -262,6 +262,12 @@ impl SannyGitApp {
             && self.branch_base_blocker().is_none()
     }
 
+    pub fn open_undo_last_commit(&mut self) {
+        if self.can_undo_last_commit() {
+            self.open_ref_dialog(Kind::UndoLastCommit { prepared: None });
+        }
+    }
+
     pub fn open_ref_reset(&mut self, source: String) {
         self.open_ref_reset_dialog(source, None);
     }
@@ -371,6 +377,7 @@ impl SannyGitApp {
             dialog.status = LOADING_STATUS.into();
             match &mut dialog.kind {
                 Kind::Delete { prepared, .. } => *prepared = None,
+                Kind::UndoLastCommit { prepared } => *prepared = None,
                 Kind::Branch { prepared, .. } => *prepared = None,
                 Kind::DeleteTag {
                     prepared,
@@ -417,6 +424,7 @@ impl SannyGitApp {
             Kind::Branch { source, .. } => LoadRequest::Branch(source.clone()),
             Kind::DeleteTag { source, .. } => LoadRequest::DeleteTag(source.clone()),
             Kind::Tag { source, remote, .. } => LoadRequest::Tag(source.clone(), remote.clone()),
+            Kind::UndoLastCommit { .. } => LoadRequest::UndoLastCommit,
             Kind::Reset { source, .. } => LoadRequest::Reset(source.clone()),
             Kind::AddTagRemote => return,
             Kind::Remotes(_) => LoadRequest::Remotes,
@@ -441,6 +449,9 @@ impl SannyGitApp {
                     result: branches::preview_reset(git, &path, &source),
                     source,
                 },
+                LoadRequest::UndoLastCommit => {
+                    ResultMessage::UndoLastCommit(branches::preview_undo_last_commit(git, &path))
+                }
                 LoadRequest::Remotes => ResultMessage::Remotes(remote_config::load(git, &path)),
             };
             WorkerResult::RefDetails {

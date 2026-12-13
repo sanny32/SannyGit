@@ -198,6 +198,7 @@ impl SannyGitApp {
                 self.can_open_selected_conflict(crate::conflict::Action::Recreate)
             }
             MenuAction::Commit => self.commit_blocker().is_none(),
+            MenuAction::UndoLastCommit => self.can_undo_last_commit(),
             MenuAction::Reset | MenuAction::ResetAdvanced => self.can_reset_local(),
             MenuAction::CreateBranch | MenuAction::AddTag => {
                 self.allows(Action::RefsCurrent) && self.branches.branch_head_exists

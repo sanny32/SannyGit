@@ -264,6 +264,7 @@ impl SannyGitApp {
             MenuAction::Commit => self.create_commit(),
             MenuAction::Reset => self.open_local_reset(false),
             MenuAction::ResetAdvanced => self.open_local_reset(true),
+            MenuAction::UndoLastCommit => self.open_undo_last_commit(),
             MenuAction::DeleteBranch => self.open_delete_branch_menu(),
             MenuAction::AddRemote => self.open_remote_manager(),
             MenuAction::DeleteRemote | MenuAction::ManageRemotes => {

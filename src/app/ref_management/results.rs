@@ -119,6 +119,15 @@ impl SannyGitApp {
                     Err(error) => dialog.error = Some(error),
                 }
             }
+            (Kind::UndoLastCommit { prepared }, ResultMessage::UndoLastCommit(result)) => {
+                match result {
+                    Ok(details) => *prepared = Some(details),
+                    Err(error) => {
+                        dialog.status = "Not available".into();
+                        dialog.error = Some(error);
+                    }
+                }
+            }
             (Kind::Remotes(editor), ResultMessage::Remotes(result)) => match result {
                 Ok(snapshot) => {
                     let selected = editor.selected.clone().or_else(|| {
@@ -220,6 +229,10 @@ impl SannyGitApp {
             }
             match &mut dialog.kind {
                 Kind::Delete { prepared, .. } => *prepared = None,
+                Kind::UndoLastCommit { prepared } => {
+                    *prepared = None;
+                    dialog.status = "Not available".into();
+                }
                 Kind::Branch { prepared, .. } => *prepared = None,
                 Kind::DeleteTag {
                     prepared,

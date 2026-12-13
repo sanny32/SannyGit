@@ -233,7 +233,7 @@ pub const MENUS: &[Menu] = &[
             separator(),
             action("local.reset", MenuAction::Reset),
             action("local.reset_advanced", MenuAction::ResetAdvanced),
-            pending("local.undo_last_commit"),
+            action("local.undo_last_commit", MenuAction::UndoLastCommit),
             separator(),
             submenu(
                 "menu.lfs",

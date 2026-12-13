@@ -564,6 +564,7 @@ mod menu_tests {
                 MenuAction::Commit,
                 MenuAction::Reset,
                 MenuAction::ResetAdvanced,
+                MenuAction::UndoLastCommit,
                 MenuAction::Discard,
                 MenuAction::Remove,
                 MenuAction::DeleteFile,
@@ -615,7 +616,7 @@ mod menu_tests {
             .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
             .map(|item| item.label_key)
             .collect();
-        assert_eq!(pending_keys, vec!["local.undo_last_commit"]);
+        assert!(pending_keys.is_empty());
 
         let ctx = Context::default();
         let empty = SannyGitApp::with_theme(ThemeChoice::Light);
@@ -632,6 +633,7 @@ mod menu_tests {
             MenuAction::Commit,
             MenuAction::Reset,
             MenuAction::ResetAdvanced,
+            MenuAction::UndoLastCommit,
             MenuAction::Discard,
             MenuAction::Remove,
             MenuAction::DeleteFile,

@@ -175,9 +175,15 @@ impl crate::app::SannyGitApp {
         }
         if operation_succeeded && success == OperationKind::CommitMessageEdited {
             self.dialogs.edit_message = None;
-            if self.workspace.commit.amend {
-                self.workspace.commit.cancel_amend();
-            }
+        }
+        if operation_succeeded
+            && matches!(
+                success,
+                OperationKind::CommitMessageEdited | OperationKind::CommitUndone
+            )
+            && self.workspace.commit.amend
+        {
+            self.workspace.commit.cancel_amend();
         }
         if committed {
             self.workspace.commit.finish_commit();

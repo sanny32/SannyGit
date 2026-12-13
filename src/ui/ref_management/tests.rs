@@ -351,6 +351,7 @@ fn ref_dialogs_keep_geometry_across_states_and_never_render_credentials() {
                             }
                             Kind::AddTagRemote
                             | Kind::Reset { .. }
+                            | Kind::UndoLastCommit { .. }
                             | Kind::DeleteTag { .. }
                             | Kind::Branch { .. } => {}
                         }
@@ -672,4 +673,53 @@ fn remote_actions_open_separate_forms_for_the_selected_row() {
     );
     click(&mut app, "Cancel");
     assert_eq!(editor(&mut app).1.as_deref(), Some("publish"));
+}
+
+#[test]
+fn undo_last_commit_dialog_fits_and_keeps_its_layout_during_preview() {
+    let repo = crate::test_support::TempRepo::new();
+    repo.git(&["commit", "--allow-empty", "-m", "Base"]);
+    repo.git(&["commit", "--allow-empty", "-m", "Tip"]);
+    let preview = crate::branches::preview_undo_last_commit(&SYSTEM_GIT, &repo.0).unwrap();
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 900.0)] {
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            let mut app = SannyGitApp::with_theme(theme);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let mut baseline = None;
+            for (prepared, status) in [
+                (None, crate::app::ref_management::LOADING_STATUS),
+                (Some(preview.clone()), ""),
+                (None, "Not available"),
+            ] {
+                app.branches.ref_dialog = Some(Dialog {
+                    root: repo.0.to_string_lossy().into_owned(),
+                    kind: Kind::UndoLastCommit { prepared },
+                    confirmed: false,
+                    running: false,
+                    reload_pending: false,
+                    error: None,
+                    status: status.into(),
+                });
+                for _ in 0..3 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ui| show(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
+                }
+                let rect = ctx
+                    .memory(|memory| memory.area_rect(egui::Id::unique("ref.undo_last_commit")))
+                    .unwrap();
+                assert!(screen.contains_rect(rect));
+                assert_eq!(rect, *baseline.get_or_insert(rect));
+            }
+        }
+    }
 }
