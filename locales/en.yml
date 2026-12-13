@@ -720,7 +720,7 @@ Reload Worktrees: Reload Worktrees
 Reload branches and tags: Reload branches and tags
 Reload branches to retry.: Reload branches to retry.
 Reload details: Reload details
-Reload details to retry.: Reload details to retry.
+Cancel and reopen Discard to retry.: 'Cancel and reopen Discard to retry.'
 Reload list: Reload list
 Reload to retry; displayed rows are from the previous load.: Reload to retry; displayed rows are from the previous load.
 Remember as default for repository: Remember as default for repository
@@ -796,7 +796,7 @@ Revert merge commit: Revert merge commit
 Revert relative to this parent: Revert relative to this parent
 Revert…: Revert…
 Review restoring selected files from the index or deleting selected untracked files: Review restoring selected files from the index or deleting selected untracked files
-Review the files and confirm the action. Reload details if a file, index or HEAD changed.: Review the files and confirm the action. Reload details if a file, index or HEAD changed.
+Review the files and confirm the action.: 'Review the files and confirm the action.'
 Review the options and retry.: Review the options and retry.
 Same as commit panel: Same as commit panel
 Same as fetch when empty: Same as fetch when empty
@@ -849,7 +849,6 @@ Select the branches for which to show commits in the graph.: Select the branches
 Select untracked files with supported names, then refresh if needed: Select untracked files with supported names, then refresh if needed
 Select visible changes in this folder and its subfolders: Select visible changes in this folder and its subfolders
 Select whether to open or create a local repository, clone a remote repository, or reopen a previously used repository.: Select whether to open or create a local repository, clone a remote repository, or reopen a previously used repository.
-Selected files reviewed.: Selected files reviewed.
 'Selected files:': 'Selected files:'
 Selection: Selection
 'Server URL:': 'Server URL:'

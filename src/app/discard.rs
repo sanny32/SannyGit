@@ -125,10 +125,10 @@ impl SannyGitApp {
             running: false,
             error: None,
         });
-        self.reload_discard();
+        self.prepare_discard();
     }
 
-    pub fn reload_discard(&mut self) {
+    fn prepare_discard(&mut self) {
         if self.busy() {
             return;
         }
@@ -183,7 +183,11 @@ impl SannyGitApp {
         let Some(dialog) = &mut self.dialogs.discard_dialog else {
             return;
         };
-        if !dialog.confirmed || dialog.running || dialog.prepared.is_none() {
+        if !dialog.confirmed
+            || dialog.running
+            || dialog.prepared.is_none()
+            || dialog.error.is_some()
+        {
             return;
         }
         if !self

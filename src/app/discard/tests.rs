@@ -87,7 +87,7 @@ fn cancellation_and_unchecked_confirmation_cannot_modify_the_file_or_index() {
 }
 
 #[test]
-fn stale_review_keeps_new_work_and_resets_confirmation_until_reload() {
+fn stale_review_keeps_new_work_and_resets_confirmation_until_reopening() {
     let (repo, mut app) = opened();
     app.open_discard();
     wait(&mut app);
@@ -109,7 +109,8 @@ fn stale_review_keeps_new_work_and_resets_confirmation_until_reload() {
     );
     app.confirm_discard();
     assert!(!app.busy());
-    app.reload_discard();
+    app.dialogs.discard_dialog = None;
+    app.open_discard();
     wait(&mut app);
     assert!(!app.dialogs.discard_dialog.as_ref().unwrap().confirmed);
     app.dialogs.discard_dialog.as_mut().unwrap().confirmed = true;

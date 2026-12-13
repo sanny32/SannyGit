@@ -60,7 +60,6 @@ pub(crate) struct FileState {
 pub struct Prepared {
     pub path: String,
     pub action: Action,
-    pub summary: String,
     head: Vec<u8>,
     index: Vec<u8>,
     status: Vec<u8>,
@@ -313,18 +312,9 @@ impl Review {
         if action == Action::DeleteUntracked && file.contents == Contents::Missing {
             return Err("The untracked file no longer exists. Refresh before retrying.".into());
         }
-        let summary = match &file.contents {
-            Contents::Missing => "The working copy is missing.".into(),
-            Contents::File(bytes) => format!("{} bytes in the current working copy.", bytes.len()),
-            Contents::Link(target) => format!(
-                "Symbolic link to {:?}; the target will not be followed.",
-                target
-            ),
-        };
         Ok(Prepared {
             path: path.into(),
             action,
-            summary,
             file,
             merging,
             index,
@@ -379,7 +369,7 @@ fn execute_reviewed(
     };
     if !unchanged {
         return Err(
-            "The file, index or HEAD changed after review. Reload details and confirm again."
+            "The file, index or HEAD changed after review. Reopen Discard and confirm again."
                 .into(),
         );
     }
@@ -457,7 +447,7 @@ pub fn execute_many(git: &GitContext, root: &Path, expected: &[Prepared]) -> Res
     let mut review = Review::read(git, root, first.merging)?;
     for entry in expected {
         if review.prepare(git, root, &entry.path, entry.action == Action::Remove)? != *entry {
-            return Err(format!("{} changed after review. Reload details and confirm again. No files were discarded.", entry.path));
+            return Err(format!("{} changed after review. Reopen Discard and confirm again. No files were discarded.", entry.path));
         }
     }
     for (completed, entry) in expected.iter().enumerate() {

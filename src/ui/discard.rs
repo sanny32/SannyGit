@@ -17,7 +17,6 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         return;
     };
     let mut cancel = false;
-    let mut reload = false;
     let mut submit = false;
     let multiple = dialog.paths.len() > 1;
     let removing = dialog.action == Action::Remove;
@@ -37,56 +36,81 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     } else {
         dialog.action.explanation()
     };
-    dialog_style::DialogScaffold::new("discard.file", 580.0).header(title, description, Icon::Discard).show(ctx, palette, |ui| {
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            let repository = crate::i18n::tr_args(
-                "Repository: %{path}",
-                &[("path", &format!("{:?}", dialog.root))],
-            );
-            super::controls::dialog_style::text_line(ui, RichText::new(&repository).color(palette.muted), 26.0).help_text(repository);
-            file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
-            ui.scope(|ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                ui.add_enabled(
-                    !busy && dialog.prepared.is_some(),
-                    egui::Checkbox::new(
-                        &mut dialog.confirmed,
-                        crate::i18n::tr_msg(if multiple {
-                            "I confirm this action on all reviewed files."
-                        } else {
-                            "I confirm this action on the reviewed file."
-                        }),
-                    ),
+    dialog_style::DialogScaffold::new("discard.file", 580.0)
+        .header(title, description, Icon::Discard)
+        .show(ctx, palette, |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                let repository = crate::i18n::tr_args(
+                    "Repository: %{path}",
+                    &[("path", &format!("{:?}", dialog.root))],
                 );
+                super::controls::dialog_style::text_line(
+                    ui,
+                    RichText::new(&repository).color(palette.muted),
+                    26.0,
+                )
+                .help_text(repository);
+                file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
+                ui.scope(|ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    ui.add_enabled(
+                        !busy && dialog.prepared.is_some(),
+                        egui::Checkbox::new(
+                            &mut dialog.confirmed,
+                            crate::i18n::tr_msg(if multiple {
+                                "I confirm this action on all reviewed files."
+                            } else {
+                                "I confirm this action on the reviewed file."
+                            }),
+                        ),
+                    );
+                });
             });
-            let (message, color) = if dialog.error.is_some() {
-                (crate::i18n::tr_msg("Reload details to retry."), palette.muted)
-            } else if dialog.running {
-                (crate::i18n::tr_msg("Operation in progress…"), palette.muted)
-            } else if multiple && dialog.prepared.is_some() {
-                (crate::i18n::tr_msg("Selected files reviewed."), palette.muted)
-            } else if let Some(prepared) = &dialog.prepared {
-                (prepared.summary.clone(), palette.muted)
-            } else {
-                (crate::i18n::tr_msg("Checking file, index and repository state…"), palette.muted)
-            };
-            super::controls::dialog_style::text_line(ui, RichText::new(&message).color(color), 26.0).help_text(&message);
-        });
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            dialog_style::button_row(ui, |ui| {
-                if ui.add_enabled(!busy && current && dialog.prepared.is_some() && dialog.confirmed,
-                    dialog_style::primary(title, palette)).disabled_help_text(crate::i18n::tr_msg("Review the files and confirm the action. Reload details if a file, index or HEAD changed.")).dialog_accept() { submit = true; }
-                if ui.add_enabled(!dialog.running, dialog_style::button("Cancel")).dialog_cancel() { cancel = true; }
-                if ui.add_enabled(!busy && !dialog.running, dialog_style::button("Reload details")).clicked() { reload = true; }
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
+                dialog_style::button_row(ui, |ui| {
+                    let hint = if dialog.error.is_some() {
+                        "Cancel and reopen Discard to retry."
+                    } else {
+                        "Review the files and confirm the action."
+                    };
+                    if ui
+                        .add_enabled(
+                            !busy
+                                && current
+                                && dialog.error.is_none()
+                                && dialog.prepared.is_some()
+                                && dialog.confirmed,
+                            dialog_style::primary(title, palette),
+                        )
+                        .disabled_help_text(crate::i18n::tr_msg(hint))
+                        .dialog_accept()
+                    {
+                        submit = true;
+                    }
+                    if ui
+                        .add_enabled(!dialog.running, dialog_style::button("Cancel"))
+                        .dialog_cancel()
+                    {
+                        cancel = true;
+                    }
+                    if dialog.prepared.is_none() && !dialog.running && dialog.error.is_none() {
+                        let message =
+                            crate::i18n::tr_msg("Checking file, index and repository state…");
+                        dialog_style::text_line(
+                            ui,
+                            RichText::new(&message).color(palette.muted),
+                            26.0,
+                        )
+                        .help_text(message);
+                    }
+                });
             });
         });
-    });
-    match dialog_style::DialogOutcome::from_actions(cancel, submit.then_some(()), reload) {
-        dialog_style::DialogOutcome::Closed => app.dialogs.discard_dialog = None,
-        dialog_style::DialogOutcome::Submitted(()) => app.confirm_discard(),
-        dialog_style::DialogOutcome::Reload => app.reload_discard(),
-        dialog_style::DialogOutcome::Open => {}
+    if cancel {
+        app.dialogs.discard_dialog = None;
+    } else if submit {
+        app.confirm_discard();
     }
 }
 
@@ -175,10 +199,8 @@ mod tests {
                                     dialog.running = false;
                                     dialog.confirmed = false;
                                     dialog.prepared = None;
-                                    dialog.error = Some(
-                                        "The file changed after review. Reload details. "
-                                            .repeat(100),
-                                    );
+                                    dialog.error =
+                                        Some("The file changed after review. ".repeat(100));
                                 }
                                 _ => {
                                     dialog.path = "long directory name/".repeat(100);
@@ -216,6 +238,27 @@ mod tests {
                                 } else {
                                     baseline = Some(rect);
                                 }
+                                for (status, visible) in [
+                                    ("Checking file, index and repository state…", stage == 0),
+                                    ("Reload details to retry.", false),
+                                    ("Reload details", false),
+                                    ("File reviewed.", false),
+                                    ("Selected files reviewed.", false),
+                                    ("Operation in progress…", false),
+                                ] {
+                                    assert_eq!(
+                                        output.shapes.iter().any(|shape| {
+                                            matches!(&shape.shape, egui::Shape::Text(text)
+                                                if text.galley.job.text == status)
+                                        }),
+                                        visible,
+                                        "Unexpected visibility of {status:?} at stage {stage}"
+                                    );
+                                }
+                                assert!(!output.shapes.iter().any(|shape| {
+                                    matches!(&shape.shape, egui::Shape::Text(text)
+                                        if text.galley.job.text.contains("bytes in the current working copy"))
+                                }));
                                 let positions = output
                                     .shapes
                                     .iter()
@@ -224,7 +267,6 @@ mod tests {
                                             if [
                                                 action.label(),
                                                 "Cancel",
-                                                "Reload details",
                                                 "I confirm this action on the reviewed file.",
                                             ]
                                             .contains(&text.galley.job.text.as_str()) =>
@@ -234,7 +276,28 @@ mod tests {
                                         _ => None,
                                     })
                                     .collect::<Vec<_>>();
-                                assert_eq!(positions.len(), 5);
+                                assert_eq!(positions.len(), 4);
+                                if stage == 0 {
+                                    let bounds_of = |label| {
+                                        output
+                                            .shapes
+                                            .iter()
+                                            .find_map(|shape| match &shape.shape {
+                                                egui::Shape::Text(text)
+                                                    if text.galley.job.text == label =>
+                                                {
+                                                    Some(text.visual_bounding_rect())
+                                                }
+                                                _ => None,
+                                            })
+                                            .unwrap()
+                                    };
+                                    let status =
+                                        bounds_of("Checking file, index and repository state…");
+                                    let cancel = bounds_of("Cancel");
+                                    assert!(status.right() <= cancel.left());
+                                    assert!(status.y_range().contains(cancel.center().y));
+                                }
                                 if let Some(before) = &buttons {
                                     assert_eq!(&positions, before, "Discard controls moved at stage {stage}: {theme:?} {style:?}");
                                 } else {
