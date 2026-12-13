@@ -103,7 +103,7 @@ fn stash_row_label_and_tooltip_follow_preferences_and_handle_missing_date() {
     assert!(tip.contains(&expected_date), "{tip}");
     assert!(tip.contains("On main: wip: experiment"), "{tip}");
     assert!(tip.contains(&format!("Object: {}", entry.oid)), "{tip}");
-    assert!(tip.contains("Double-click to preview and manage"), "{tip}");
+    assert!(tip.contains("Double-click to manage stash"), "{tip}");
 
     let no_date = Entry {
         oid: "b".repeat(40),
@@ -211,7 +211,6 @@ fn double_clicking_stash_row_opens_saved_stashes_dialog_for_that_entry() {
         .as_ref()
         .expect("double-click should open Saved Stashes dialog");
     assert!(dialog.managing);
-    assert!(dialog.preview_expanded);
     assert!(!dialog.focus_rename);
     assert_eq!(dialog.selected, Some(0));
     assert_eq!(dialog.rename_message, "On main: wip: experiment");
@@ -279,6 +278,5 @@ fn stash_context_menus_expose_expected_actions_and_dispatch_rename_focus() {
     let dialog = panel.app.dialogs.stash_dialog.as_ref().unwrap();
     assert_eq!(dialog.selected, Some(1));
     assert!(dialog.focus_rename);
-    assert!(dialog.preview_expanded);
     assert_eq!(panel.app.branches.selected_stash, Some(1));
 }

@@ -362,13 +362,11 @@ pub fn stash_entries() -> Vec<crate::stash::Entry> {
 pub fn stash_dialog() -> crate::app::stash::Dialog {
     crate::app::stash::Dialog {
         managing: true,
-        preview_expanded: false,
         path: "/test/repository".into(),
         entries: stash_entries(),
         selected: Some(0),
         entries_current: true,
         reload_pending: false,
-        auto_preview_selected: false,
         focus_rename: false,
         message: String::new(),
         rename_message: String::new(),
@@ -376,11 +374,9 @@ pub fn stash_dialog() -> crate::app::stash::Dialog {
         include_untracked: false,
         restore_index: true,
         confirm_drop: false,
-        prepared_save: None,
-        previewed_entry: None,
-        preview: None,
+        entry_files: None,
         error: None,
-        status: "Preview changes or select a saved stash.".into(),
+        status: String::new(),
     }
 }
 

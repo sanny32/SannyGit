@@ -58,9 +58,14 @@ fn save_preview_and_apply_preserve_staged_unstaged_and_selected_untracked_files(
         assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
         assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"base\n");
         assert_eq!(repo.0.join("new file").exists(), !include);
-        let patch = preview_entry(&SYSTEM_GIT, &repo.0, &entries[0]).unwrap();
-        assert!(patch.contains("+staged") && patch.contains("+unstaged"));
-        assert_eq!(patch.contains("new contents"), include);
+        assert_eq!(
+            entry_paths(&SYSTEM_GIT, &repo.0, &entries[0]).unwrap(),
+            if include {
+                vec!["file", "new file"]
+            } else {
+                vec!["file"]
+            }
+        );
         if !include {
             std::fs::remove_file(repo.0.join("new file")).unwrap();
         }
@@ -86,7 +91,7 @@ fn stale_save_preview_rejects_content_changes_including_binary_new_files() {
     repo.write("binary", "\0second");
     assert!(save(&SYSTEM_GIT, &repo.0, "Stale", &preview)
         .unwrap_err()
-        .contains("Preview again"));
+        .contains("Try saving again"));
     assert!(list(&SYSTEM_GIT, &repo.0).unwrap().is_empty());
     assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
     let preview = preview_save(&SYSTEM_GIT, &repo.0, true).unwrap();

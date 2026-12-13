@@ -4,11 +4,10 @@ use super::controls::{
     file_table::{self, Columns},
     tooltips::TooltipResponse,
 };
-use crate::{
-    app::{stash::Action, SannyGitApp},
-    models::DiffPreview,
-};
+use crate::app::{stash::Action, SannyGitApp};
 use eframe::egui::{self, Align, Button, Layout, RichText, ScrollArea, TextEdit};
+
+mod entry_table;
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let allowed = app.stash_allowed();
@@ -18,7 +17,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         return;
     };
     let mut close = false;
-    let mut preview = None;
+    let mut load_files = false;
     let mut action = None;
     let mut reload = false;
     let managing = dialog.managing;
@@ -31,61 +30,51 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             if !managing {
-                ui.label(crate::i18n::tr_msg("Message:"));
-                message_editor(ui, &mut dialog.message, !busy);
                 if !dialog.paths.is_empty() {
                     ui.label(crate::i18n::tr_msg("Selected files:"));
                     file_table::show(ui, palette, Columns::Path, 92.0, dialog.paths.len(), |index| {
                         (dialog.paths[index].as_str(), None)
                     });
                 }
-                if ui.add_enabled(
+                ui.label(crate::i18n::tr_msg("Message:"));
+                message_editor(ui, &mut dialog.message, !busy);
+                ui.add_enabled(
                     !busy,
                     egui::Checkbox::new(
                         &mut dialog.include_untracked,
                         crate::i18n::tr_msg("Include untracked files"),
                     ),
-                )
-                .changed() {
-                    dialog.invalidate_preview();
-                    dialog.error = None;
-                    dialog.status = "Preview the selected local changes before saving.".into();
-                }
+                );
             } else {
                 ui.horizontal(|ui| {
                     ui.strong(crate::i18n::tr_msg("Saved stashes"));
                     if ui.add_enabled(!busy, Button::new(crate::i18n::tr_msg("Reload list"))).clicked() { reload = true; }
                 });
-                ScrollArea::vertical().id_salt("stash.entries").min_scrolled_height(88.0).max_height(88.0).auto_shrink([false, false]).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if dialog.entries.is_empty() {
-                        ui.label(crate::i18n::tr_msg(if dialog.entries_current {
-                            "No saved stashes"
-                        } else {
-                            "Loading stashes…"
-                        }));
-                    }
-                    let mut selected = None;
-                    for (index, entry) in dialog.entries.iter().enumerate() {
-                        let label = format!("stash@{{{index}}}  {}", entry.message);
-                        if ui.add_enabled(!busy, Button::selectable(dialog.selected == Some(index), RichText::new(&label)).wrap_mode(egui::TextWrapMode::Truncate))
-                            .help_text(format!("{label}\n{}", entry.oid)).clicked() { selected = Some(index); }
-                    }
-                    if let Some(selected) = selected {
-                        dialog.selected = Some(selected);
-                        dialog.rename_message = dialog.entries[selected].message.clone();
-                        dialog.invalidate_preview();
-                        dialog.error = None;
-                        dialog.status = "Preview the selected stash before applying or deleting it.".into();
-                    }
-                });
+                if let Some(selected) = entry_table::show(ui, dialog, palette, !busy)
+                    .filter(|&selected| dialog.selected != Some(selected))
+                {
+                    dialog.selected = Some(selected);
+                    dialog.rename_message = dialog.entries[selected].message.clone();
+                    dialog.invalidate_entry_files();
+                    dialog.error = None;
+                    load_files = dialog.entries_current;
+                }
+                if dialog.selected.is_some() {
+                    const FILES_HEIGHT: f32 = 92.0;
+                    let paths = dialog.entry_files.as_deref().unwrap_or_default();
+                    ui.scope(|ui| {
+                        ui.set_min_height(FILES_HEIGHT);
+                        file_table::show(ui, palette, Columns::FileAndRelativePath, FILES_HEIGHT, paths.len(), |index| {
+                            (paths[index].as_str(), None)
+                        });
+                    });
+                }
                 let selected_ready = allowed && dialog.entries_current && dialog.selected_entry().is_some();
-                let entry_ready = selected_ready && dialog.previewed_entry.as_ref() == dialog.selected_entry();
+                let entry_ready = selected_ready && dialog.entry_files.is_some();
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(selected_ready, Button::new(crate::i18n::tr_msg("Preview stash"))).clicked() { dialog.preview_expanded = true; preview = Some(false); }
-                    if ui.add_enabled(entry_ready, Button::new(crate::i18n::tr_msg("Apply"))).disabled_help_text(crate::i18n::tr_msg("Select and preview a stash; applying requires a clean working tree.")).clicked() { action = Some(Action::Apply); }
+                    if ui.add_enabled(entry_ready, Button::new(crate::i18n::tr_msg("Apply"))).disabled_help_text(crate::i18n::tr_msg("Select a stash. Applying requires a clean working tree.")).clicked() { action = Some(Action::Apply); }
                     if ui.add_enabled(entry_ready, Button::new(crate::i18n::tr_msg("Pop"))).help_text(crate::i18n::tr_msg("Apply and then remove this entry. Conflicts or apply errors retain the entry.")).clicked() { action = Some(Action::Pop); }
-                    if ui.add_enabled(entry_ready && dialog.confirm_drop, Button::new(crate::i18n::tr_msg("Drop"))).disabled_help_text(crate::i18n::tr_msg("Preview the selected stash and confirm its deletion below.")).clicked() { action = Some(Action::Drop); }
+                    if ui.add_enabled(entry_ready && dialog.confirm_drop, Button::new(crate::i18n::tr_msg("Drop"))).disabled_help_text(crate::i18n::tr_msg("Confirm deletion below.")).clicked() { action = Some(Action::Drop); }
                 });
                 ui.add_enabled(
                     !busy,
@@ -133,19 +122,6 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     }
                 });
             }
-            if dialog.preview_expanded {
-                ui.separator();
-                // Loading and preview results keep the bounds chosen by the user.
-                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 160.0), Layout::top_down(Align::Min), |ui| {
-                    ui.set_min_height(160.0);
-                    ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
-                    if let Some(diff) = &dialog.preview {
-                        render_preview(ui, diff, palette);
-                    } else {
-                        ui.label(crate::i18n::tr_msg("Preview contents will appear here."));
-                    }
-                });
-            }
             let message = crate::i18n::tr_msg(&dialog.status);
             let color = palette.muted;
             super::controls::dialog_style::text_line(ui, RichText::new(&message).color(color), 26.0).help_text(&message);
@@ -162,31 +138,16 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 )
                 .clicked() {
                     dialog.managing = !managing;
-                    dialog.preview_expanded = false;
-                    dialog.invalidate_preview();
-                    dialog.status = if dialog.managing { "Select and preview a saved stash." } else { "Preview changes before saving." }.into();
+                    dialog.invalidate_entry_files();
+                    dialog.status = if dialog.managing { "Select a saved stash." } else { "" }.into();
                     reload = dialog.managing;
-                }
-                if managing && dialog.preview_expanded && ui.add_enabled(!busy, Button::new(crate::i18n::tr_msg("Hide preview"))).clicked() {
-                    dialog.preview_expanded = false;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.add_enabled(!busy, dialog_style::button(if managing { "Close" } else { "Cancel" })).disabled_help_text(crate::i18n::tr_msg("Wait for the current operation to finish.")).dialog_cancel() { close = true; }
-                    if !managing {
-                        let save_ready = allowed && dialog.prepared_save.as_ref().is_some_and(|prepared| prepared.include_untracked == dialog.include_untracked);
-                        if ui.add_enabled(save_ready, dialog_style::primary("Save Stash", palette)).disabled_help_text(crate::i18n::tr_msg("Preview local changes before saving; contents are checked again when saving.")).dialog_accept() { action = Some(Action::Save); }
-                        if ui.add_enabled(
-                            allowed,
-                            Button::new(crate::i18n::tr_msg(if dialog.preview_expanded {
-                                "Hide preview"
-                            } else {
-                                "Preview changes"
-                            })),
-                        )
-                        .clicked() {
-                            dialog.preview_expanded = !dialog.preview_expanded;
-                            if dialog.preview_expanded { preview = Some(true); }
-                        }
+                    if !managing
+                        && ui.add_enabled(allowed, dialog_style::primary("Save Stash", palette)).dialog_accept()
+                    {
+                        action = Some(Action::Save);
                     }
                 });
             });
@@ -198,8 +159,8 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     if reload {
         app.reload_stashes();
     }
-    if let Some(saving) = preview {
-        app.preview_stash(saving);
+    if load_files {
+        app.load_selected_stash_files();
     }
     if let Some(action) = action {
         app.run_stash(action);
@@ -241,10 +202,6 @@ fn message_editor(ui: &mut egui::Ui, message: &mut String, enabled: bool) -> egu
         egui::StrokeKind::Inside,
     );
     frame.response
-}
-
-fn render_preview(ui: &mut egui::Ui, preview: &DiffPreview, palette: crate::theme::Palette) {
-    super::diff_view::render_preview(ui, preview, palette, "stash.contents");
 }
 
 #[cfg(test)]
@@ -299,9 +256,7 @@ mod tests {
         for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
             for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
                 for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
-                    for (managing, expanded) in
-                        [(false, false), (false, true), (true, false), (true, true)]
-                    {
+                    for (managing, selected) in [(false, false), (true, false), (true, true)] {
                         let ctx = egui::Context::default();
                         install_fonts(&ctx);
                         egui_extras::install_image_loaders(&ctx);
@@ -310,7 +265,7 @@ mod tests {
                         app.settings.interface_style = style;
                         app.dialogs.stash_dialog = Some(crate::mock_data::stash_dialog());
                         app.dialogs.stash_dialog.as_mut().unwrap().managing = managing;
-                        app.dialogs.stash_dialog.as_mut().unwrap().preview_expanded = expanded;
+                        app.dialogs.stash_dialog.as_mut().unwrap().selected = selected.then_some(0);
                         let mut baseline = None;
                         let mut controls = None;
                         for stage in 0..6 {
@@ -325,9 +280,8 @@ mod tests {
                                     dialog.entries_current = true;
                                 }
                                 2 => {
-                                    dialog.preview = Some(DiffPreview::new(
-                                        &crate::mock_data::changes().remove(0).diff,
-                                    ));
+                                    dialog.entry_files = selected
+                                        .then(|| vec![crate::mock_data::changes().remove(0).path]);
                                 }
                                 3 => {
                                     dialog.error =
@@ -342,7 +296,6 @@ mod tests {
                                     dialog.entries[0].message =
                                         "Very long stash message ".repeat(100);
                                     dialog.confirm_drop = true;
-                                    dialog.previewed_entry = dialog.selected_entry().cloned();
                                 }
                             }
                             for frame in 0..4 {
@@ -376,8 +329,8 @@ mod tests {
                                 );
                                 assert!(
                                     rect.height()
-                                        < if expanded {
-                                            650.0
+                                        < if selected {
+                                            550.0
                                         } else if managing {
                                             450.0
                                         } else {
@@ -401,12 +354,9 @@ mod tests {
                                             if [
                                                 "Message:",
                                                 "Include untracked files",
-                                                "Preview changes",
-                                                "Hide preview",
                                                 "Save Stash",
                                                 "Saved stashes",
                                                 "Reload list",
-                                                "Preview stash",
                                                 "Restore staged state",
                                                 "Apply",
                                                 "Pop",
@@ -421,14 +371,7 @@ mod tests {
                                         _ => None,
                                     })
                                     .collect::<Vec<_>>();
-                                assert_eq!(
-                                    positions.len(),
-                                    if managing {
-                                        8 + usize::from(expanded)
-                                    } else {
-                                        6
-                                    }
-                                );
+                                assert_eq!(positions.len(), if managing { 7 } else { 5 });
                                 assert!(rect.width() < if managing { 700.0 } else { 520.0 });
                                 if let Some(before) = &controls {
                                     assert_eq!(

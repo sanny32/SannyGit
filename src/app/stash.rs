@@ -1,6 +1,6 @@
 use super::{SannyGitApp, WorkerResult};
 use crate::app::operation::OperationKind;
-use crate::{git, models::DiffPreview, stash as backend};
+use crate::{git, stash as backend};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
@@ -14,13 +14,11 @@ pub enum Action {
 
 pub struct Dialog {
     pub managing: bool,
-    pub preview_expanded: bool,
     pub path: String,
     pub entries: Vec<backend::Entry>,
     pub selected: Option<usize>,
     pub entries_current: bool,
     pub reload_pending: bool,
-    pub auto_preview_selected: bool,
     pub focus_rename: bool,
     pub message: String,
     pub rename_message: String,
@@ -28,18 +26,14 @@ pub struct Dialog {
     pub include_untracked: bool,
     pub restore_index: bool,
     pub confirm_drop: bool,
-    pub prepared_save: Option<backend::SavePreview>,
-    pub previewed_entry: Option<backend::Entry>,
-    pub preview: Option<DiffPreview>,
+    pub entry_files: Option<Vec<String>>,
     pub error: Option<String>,
     pub status: String,
 }
 
 impl Dialog {
-    pub fn invalidate_preview(&mut self) {
-        self.prepared_save = None;
-        self.previewed_entry = None;
-        self.preview = None;
+    pub fn invalidate_entry_files(&mut self) {
+        self.entry_files = None;
         self.confirm_drop = false;
     }
 
@@ -50,10 +44,9 @@ impl Dialog {
 
 pub enum ResultMessage {
     List(Result<Vec<backend::Entry>, String>),
-    SavePreview(Result<(backend::SavePreview, DiffPreview), String>),
-    EntryPreview {
+    EntryFiles {
         entry: backend::Entry,
-        result: Result<DiffPreview, String>,
+        result: Result<Vec<String>, String>,
     },
 }
 
@@ -126,7 +119,6 @@ impl SannyGitApp {
         let entries_current = self.branches.current;
         self.dialogs.stash_dialog = Some(Dialog {
             managing: true,
-            preview_expanded: true,
             path: self.repository_list.repositories[self.repository_list.selected_repository]
                 .path
                 .clone(),
@@ -134,7 +126,6 @@ impl SannyGitApp {
             selected: Some(index),
             entries_current,
             reload_pending: !entries_current,
-            auto_preview_selected: !entries_current,
             focus_rename,
             message: String::new(),
             rename_message: entry.message,
@@ -142,19 +133,17 @@ impl SannyGitApp {
             include_untracked: false,
             restore_index: true,
             confirm_drop: false,
-            prepared_save: None,
-            previewed_entry: None,
-            preview: None,
+            entry_files: None,
             error: None,
             status: if entries_current {
-                "Loading contents preview…"
+                "Loading files…"
             } else {
                 "Loading stashes…"
             }
             .into(),
         });
         if entries_current {
-            self.preview_stash(false);
+            self.load_selected_stash_files();
         } else {
             self.load_pending_stashes();
         }
@@ -188,7 +177,6 @@ impl SannyGitApp {
         if let Some(dialog) = &mut self.dialogs.stash_dialog {
             dialog.paths = paths;
             dialog.include_untracked = include_untracked;
-            dialog.status = "Preview the selected files before saving.".into();
         }
     }
 
@@ -198,7 +186,6 @@ impl SannyGitApp {
         }
         self.dialogs.stash_dialog = Some(Dialog {
             managing,
-            preview_expanded: false,
             path: self.repository_list.repositories[self.repository_list.selected_repository]
                 .path
                 .clone(),
@@ -206,7 +193,6 @@ impl SannyGitApp {
             selected: None,
             entries_current: false,
             reload_pending: managing,
-            auto_preview_selected: false,
             focus_rename: false,
             message: String::new(),
             rename_message: String::new(),
@@ -214,16 +200,9 @@ impl SannyGitApp {
             include_untracked: false,
             restore_index: true,
             confirm_drop: false,
-            prepared_save: None,
-            previewed_entry: None,
-            preview: None,
+            entry_files: None,
             error: None,
-            status: if managing {
-                "Loading stashes…"
-            } else {
-                "Preview changes before saving."
-            }
-            .into(),
+            status: if managing { "Loading stashes…" } else { "" }.into(),
         });
         self.load_pending_stashes();
     }
@@ -237,7 +216,7 @@ impl SannyGitApp {
             dialog.reload_pending = true;
             dialog.error = None;
             dialog.status = "Loading stashes…".into();
-            dialog.invalidate_preview();
+            dialog.invalidate_entry_files();
         }
         self.load_pending_stashes();
     }
@@ -267,42 +246,30 @@ impl SannyGitApp {
         }
     }
 
-    pub fn preview_stash(&mut self, saving: bool) {
+    pub fn load_selected_stash_files(&mut self) {
         if !self.stash_allowed() {
             return;
         }
         let Some(dialog) = &mut self.dialogs.stash_dialog else {
             return;
         };
-        let entry = dialog.selected_entry().cloned();
-        if !saving && (!dialog.entries_current || entry.is_none()) {
+        let Some(entry) = dialog
+            .selected_entry()
+            .filter(|_| dialog.entries_current)
+            .cloned()
+        else {
             return;
-        }
+        };
         let path = dialog.path.clone();
-        let include = dialog.include_untracked;
-        let paths = dialog.paths.clone();
-        dialog.invalidate_preview();
+        dialog.invalidate_entry_files();
         dialog.error = None;
-        dialog.status = "Loading contents preview…".into();
+        dialog.status = "Loading files…".into();
         self.start_worker(move |git| {
             let root = PathBuf::from(&path);
-            let result = if saving {
-                ResultMessage::SavePreview(
-                    backend::preview_save_paths(git, &root, include, &paths).map(|prepared| {
-                        let diff = DiffPreview::new(&prepared.patch);
-                        (prepared, diff)
-                    }),
-                )
-            } else if let Some(entry) = entry {
-                let result = backend::preview_entry(git, &root, &entry)
-                    .map(|patch| DiffPreview::new(&patch));
-                ResultMessage::EntryPreview { entry, result }
-            } else {
-                ResultMessage::List(Err("Select a stash entry first.".into()))
-            };
+            let result = backend::entry_paths(git, &root, &entry);
             WorkerResult::Stash {
                 path,
-                result: Box::new(result),
+                result: Box::new(ResultMessage::EntryFiles { entry, result }),
             }
         });
     }
@@ -316,9 +283,9 @@ impl SannyGitApp {
         };
         let entry_ready = dialog.entries_current
             && dialog.selected_entry().is_some()
-            && dialog.previewed_entry.as_ref() == dialog.selected_entry();
+            && dialog.entry_files.is_some();
         match action {
-            Action::Save if dialog.prepared_save.is_none() => return,
+            Action::Save if dialog.managing => return,
             Action::Apply | Action::Pop | Action::Drop if !entry_ready => return,
             Action::Drop if !dialog.confirm_drop => return,
             Action::Rename
@@ -333,7 +300,8 @@ impl SannyGitApp {
             _ => {}
         }
         let root = PathBuf::from(&dialog.path);
-        let prepared = dialog.prepared_save.clone();
+        let include_untracked = dialog.include_untracked;
+        let paths = dialog.paths.clone();
         let entries = dialog.entries.clone();
         let selected = dialog.selected.unwrap_or(usize::MAX);
         let message = dialog.message.clone();
@@ -341,7 +309,7 @@ impl SannyGitApp {
         let restore_index = dialog.restore_index;
         dialog.error = None;
         dialog.status = "Stash operation in progress…".into();
-        dialog.invalidate_preview();
+        dialog.invalidate_entry_files();
         dialog.entries_current = false;
         let Some(launch) = self.begin_operation("Stash operation in progress…", false) else {
             return;
@@ -349,10 +317,8 @@ impl SannyGitApp {
         let started = self.start_background_operation(move |git| {
             let (outcome, success) = match action {
                 Action::Save => (
-                    prepared
-                        .as_ref()
-                        .ok_or_else(|| "Preview changes before saving.".to_owned())
-                        .and_then(|preview| backend::save(git, &root, &message, preview)),
+                    backend::preview_save_paths(git, &root, include_untracked, &paths)
+                        .and_then(|preview| backend::save(git, &root, &message, &preview)),
                     OperationKind::StashSaved,
                 ),
                 Action::Apply => (
@@ -393,7 +359,7 @@ impl SannyGitApp {
                 self.branches.sync_stashes(entries.clone());
             }
         }
-        let mut preview_selected = false;
+        let mut load_files = false;
         let Some(dialog) = self
             .dialogs
             .stash_dialog
@@ -414,8 +380,7 @@ impl SannyGitApp {
                         dialog.rename_message = message;
                     }
                     dialog.entries_current = true;
-                    preview_selected = dialog.auto_preview_selected && dialog.selected.is_some();
-                    dialog.auto_preview_selected = false;
+                    load_files = dialog.selected.is_some();
                     dialog.status = crate::i18n::tr_args(
                         "%{count} stashes. Apply retains the entry; Pop removes it only after a successful apply.",
                         &[("count", &dialog.entries.len().to_string())],
@@ -423,40 +388,24 @@ impl SannyGitApp {
                 }
                 Err(error) => {
                     dialog.entries_current = false;
-                    dialog.auto_preview_selected = false;
                     dialog.error = Some(error);
                 }
             },
-            ResultMessage::SavePreview(result) => match result {
-                Ok((prepared, diff))
-                    if prepared.include_untracked == dialog.include_untracked
-                        && prepared.paths == dialog.paths =>
-                {
-                    dialog.prepared_save = Some(prepared);
-                    dialog.preview = Some(diff);
-                    dialog.status = "Preview: local changes to save. Save rechecks these contents before changing files.".into();
-                }
-                Ok(_) => {}
-                Err(error) => dialog.error = Some(error),
-            },
-            ResultMessage::EntryPreview { entry, result }
+            ResultMessage::EntryFiles { entry, result }
                 if dialog.selected_entry() == Some(&entry) =>
             {
                 match result {
-                    Ok(diff) => {
-                        dialog.previewed_entry = Some(entry);
-                        dialog.preview = Some(diff);
-                        dialog.status =
-                            "Preview: selected stash. Apply and Pop require a clean working tree."
-                                .into();
+                    Ok(paths) => {
+                        dialog.entry_files = Some(paths);
+                        dialog.status.clear();
                     }
                     Err(error) => dialog.error = Some(error),
                 }
             }
-            ResultMessage::EntryPreview { .. } => {}
+            ResultMessage::EntryFiles { .. } => {}
         }
-        if preview_selected {
-            self.preview_stash(false);
+        if load_files {
+            self.load_selected_stash_files();
         }
     }
 }

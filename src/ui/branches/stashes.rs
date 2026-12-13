@@ -191,7 +191,7 @@ pub(super) fn row_tooltip(index: usize, entry: &Entry, preferences: &Preferences
         format!("\n{date}")
     };
     let object = crate::i18n::tr_args("Object: %{object}", &[("object", &entry.oid)]);
-    let action = crate::i18n::tr_msg("Double-click to preview and manage");
+    let action = crate::i18n::tr_msg("Double-click to manage stash");
     format!(
         "stash@{{{index}}}{date_line}\n{}\n{object}\n{action}",
         entry.message

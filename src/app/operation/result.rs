@@ -109,7 +109,7 @@ impl crate::app::SannyGitApp {
             self.dialogs.stash_dialog = None;
         } else if success.is_stash() {
             if let Some(dialog) = &mut self.dialogs.stash_dialog {
-                dialog.invalidate_preview();
+                dialog.invalidate_entry_files();
                 dialog.entries_current = false;
                 dialog.reload_pending = true;
             }

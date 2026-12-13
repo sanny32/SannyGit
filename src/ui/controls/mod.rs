@@ -14,6 +14,40 @@ use eframe::egui::{Align, Layout, Response, Sense, Ui, UiBuilder, Vec2};
 /// Shared left inset for table header labels and the cells below them.
 pub const TABLE_CELL_PADDING: f32 = 6.0;
 
+pub(super) const TABLE_HEADER_HEIGHT: f32 = 24.0;
+pub(super) const TABLE_FRAME_SIZE: f32 = 2.0;
+
+/// Give dialog tables the same frame, background and header in both themes.
+pub(super) fn framed_table<R>(
+    ui: &mut Ui,
+    palette: crate::theme::Palette,
+    first_column_width: Option<f32>,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    use eframe::egui::{Frame, Rect};
+
+    let width = ui.available_width() - TABLE_FRAME_SIZE;
+    Frame::new()
+        .fill(ui.visuals().text_edit_bg_color())
+        .stroke((TABLE_FRAME_SIZE * 0.5, palette.border))
+        .show(ui, |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing = Vec2::new(4.0, 0.0);
+            let header =
+                Rect::from_min_size(ui.cursor().min, Vec2::new(width, TABLE_HEADER_HEIGHT));
+            ui.painter().rect_filled(header, 0.0, palette.header);
+            table_resize_style(ui);
+            let result = contents(ui);
+            super::header_separator(ui, header, palette);
+            if let Some(width) = first_column_width {
+                let x = header.left() + width + ui.spacing().item_spacing.x * 0.5;
+                table_header_divider(ui, x, header, palette);
+            }
+            result
+        })
+        .inner
+}
+
 /// Extra air between the disclosure chevron and the section title. egui starts
 /// the title at `indent`, which leaves only a couple of pixels next to the
 /// icon; this spacer widens the gap without moving tree indents.

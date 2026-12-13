@@ -1,6 +1,7 @@
 use super::{
+    framed_table,
     icons::{self, Icon},
-    table_header_separator, table_resize_style, TABLE_CELL_PADDING,
+    TABLE_CELL_PADDING, TABLE_FRAME_SIZE, TABLE_HEADER_HEIGHT,
 };
 use crate::theme::Palette;
 use eframe::egui;
@@ -31,81 +32,64 @@ pub(in crate::ui) fn show<'a>(
     row_count: usize,
     entry: impl Fn(usize) -> (&'a str, Option<Icon>),
 ) {
-    const HEADER_HEIGHT: f32 = 24.0;
     const ROW_HEIGHT: f32 = 22.0;
-    const BORDER_WIDTH: f32 = 1.0;
-    let frame_size = 2.0 * BORDER_WIDTH;
-    let body_limit = max_height - HEADER_HEIGHT - frame_size;
-    let width = ui.available_width() - frame_size;
+    let body_limit = max_height - TABLE_HEADER_HEIGHT - TABLE_FRAME_SIZE;
     let titles: &[&str] = match columns {
         Columns::Path => &["Path"],
         Columns::FileAndRelativePath => &["File", "Relative path"],
     };
-    egui::Frame::new()
-        .fill(ui.visuals().text_edit_bg_color())
-        .stroke((BORDER_WIDTH, palette.border))
-        .show(ui, |ui| {
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing = egui::vec2(4.0, 0.0);
-            let header_rect =
-                egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, HEADER_HEIGHT));
-            ui.painter().rect_filled(header_rect, 0.0, palette.header);
-            table_resize_style(ui);
-            let mut table = TableBuilder::new(ui)
-                .id_salt("file_table")
-                .striped(false)
-                .min_scrolled_height(0.0)
-                .max_scroll_height(body_limit)
-                .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
-            if let Columns::FileAndRelativePath = columns {
-                table = table.column(Column::exact((width * 0.4).floor()).clip(true));
-            }
-            table
-                .column(Column::remainder().clip(true))
-                .header(HEADER_HEIGHT, |mut header| {
-                    for (index, &title) in titles.iter().enumerate() {
-                        header.col(|ui| {
-                            ui.add_space(TABLE_CELL_PADDING);
-                            ui.add(
-                                egui::Label::new(crate::i18n::tr_msg(title))
-                                    .truncate()
-                                    .selectable(false),
-                            );
-                            if index + 1 < titles.len() {
-                                table_header_separator(ui, palette);
-                            }
-                        });
-                    }
-                })
-                .body(|body| {
-                    body.rows(ROW_HEIGHT, row_count, |mut row| {
-                        let (path, icon) = entry(row.index());
-                        let label = match columns {
-                            Columns::Path => path,
-                            Columns::FileAndRelativePath => path
-                                .trim_end_matches('/')
-                                .rsplit_once('/')
-                                .map_or(path, |(_, name)| name),
-                        };
-                        let icon = icon.unwrap_or_else(|| Icon::for_file(path));
+    let file_width = matches!(columns, Columns::FileAndRelativePath)
+        .then(|| ((ui.available_width() - TABLE_FRAME_SIZE) * 0.4).floor());
+    framed_table(ui, palette, file_width, |ui| {
+        let mut table = TableBuilder::new(ui)
+            .id_salt("file_table")
+            .striped(false)
+            .min_scrolled_height(0.0)
+            .max_scroll_height(body_limit)
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
+        if let Some(width) = file_width {
+            table = table.column(Column::exact(width).clip(true));
+        }
+        table
+            .column(Column::remainder().clip(true))
+            .header(TABLE_HEADER_HEIGHT, |mut header| {
+                for &title in titles {
+                    header.col(|ui| {
+                        ui.add_space(TABLE_CELL_PADDING);
+                        ui.add(
+                            egui::Label::new(crate::i18n::tr_msg(title))
+                                .truncate()
+                                .selectable(false),
+                        );
+                    });
+                }
+            })
+            .body(|body| {
+                body.rows(ROW_HEIGHT, row_count, |mut row| {
+                    let (path, icon) = entry(row.index());
+                    let label = match columns {
+                        Columns::Path => path,
+                        Columns::FileAndRelativePath => path
+                            .trim_end_matches('/')
+                            .rsplit_once('/')
+                            .map_or(path, |(_, name)| name),
+                    };
+                    let icon = icon.unwrap_or_else(|| Icon::for_file(path));
+                    row.col(|ui| {
+                        ui.add_space(TABLE_CELL_PADDING);
+                        ui.add(icons::image(icon, palette.muted, 14.0));
+                        ui.add_space(TABLE_CELL_PADDING);
+                        ui.add(egui::Label::new(label.escape_debug().to_string()).truncate());
+                    });
+                    if let Columns::FileAndRelativePath = columns {
                         row.col(|ui| {
                             ui.add_space(TABLE_CELL_PADDING);
-                            ui.add(icons::image(icon, palette.muted, 14.0));
-                            ui.add_space(TABLE_CELL_PADDING);
-                            ui.add(egui::Label::new(label.escape_debug().to_string()).truncate());
+                            ui.add(egui::Label::new(path.escape_debug().to_string()).truncate());
                         });
-                        if let Columns::FileAndRelativePath = columns {
-                            row.col(|ui| {
-                                ui.add_space(TABLE_CELL_PADDING);
-                                ui.add(
-                                    egui::Label::new(path.escape_debug().to_string()).truncate(),
-                                );
-                            });
-                        }
-                    });
+                    }
                 });
-            crate::ui::header_separator(ui, header_rect, palette);
-        });
+            });
+    });
 }
 
 #[cfg(test)]

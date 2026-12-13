@@ -3,6 +3,9 @@ use crate::git::GitContext;
 use crate::{git, models::ChangeKind};
 use std::path::{Component, Path};
 
+mod entry_paths;
+pub use entry_paths::entry_paths;
+
 const LIMIT: usize = 1_000;
 const PATCH_LIMIT: usize = 2 * 1024 * 1024;
 
@@ -179,7 +182,7 @@ pub fn save(
         return Err("Use a stash message without NUL characters and no larger than 4 KiB.".into());
     }
     if preview_save_paths(git, root, expected.include_untracked, &expected.paths)? != *expected {
-        return Err("Changes have changed since the preview. Preview again before saving.".into());
+        return Err("Changes changed while preparing the stash. Try saving again.".into());
     }
     let before = list(git, root)?;
     let message = if message.trim().is_empty() {
@@ -355,31 +358,6 @@ fn parents(git: &GitContext, root: &Path, entry: &Entry) -> Result<Vec<String>, 
         );
     }
     Ok(fields)
-}
-
-pub fn preview_entry(git: &GitContext, root: &Path, entry: &Entry) -> Result<String, String> {
-    let parents = parents(git, root, entry)?;
-    let mut patch = format!(
-        "Staged changes\n{}\nUnstaged changes\n{}",
-        diff(git, root, &[&parents[1], &parents[2], "--"])?,
-        diff(git, root, &[&parents[2], &entry.oid, "--"])?
-    );
-    if let Some(untracked) = parents.get(3) {
-        let empty = git::text(git::run_with_input(
-            git,
-            root,
-            &["hash-object", "-t", "tree", "--stdin"],
-            Some(b""),
-        )?)?;
-        patch.push_str(&format!(
-            "\nUntracked files\n{}",
-            diff(git, root, &[empty.trim(), untracked, "--"])?
-        ));
-    }
-    if patch.len() > PATCH_LIMIT {
-        return Err("Stash preview exceeds the 2 MiB limit".into());
-    }
-    Ok(patch)
 }
 
 fn check_list<'a>(

@@ -95,6 +95,7 @@ Cancel removal: Cancel removal
 Cancel the background operation: Cancel the background operation
 Cancelled: Cancelled
 Cancelling operation…: Cancelling operation…
+Changes changed while preparing the stash. Try saving again.: 'Changes changed while preparing the stash. Try saving again.'
 Changes: Changes
 'Changes:': 'Changes:'
 Check Out: Check Out
@@ -674,14 +675,11 @@ Pop: Pop
 Preview changes: Preview changes
 Preview contents will appear here.: Preview contents will appear here.
 Preview local changes before saving; contents are checked again when saving.: Preview local changes before saving; contents are checked again when saving.
-Preview stash: Preview stash
 Preview the selected files before saving.: Preview the selected files before saving.
 Preview the selected local changes before saving.: Preview the selected local changes before saving.
-Preview the selected stash and confirm its deletion below.: Preview the selected stash and confirm its deletion below.
-Preview the selected stash before applying or deleting it.: Preview the selected stash before applying or deleting it.
+Confirm deletion below.: 'Confirm deletion below.'
 Preview unavailable: Preview unavailable
 'Preview: local changes to save. Save rechecks these contents before changing files.': 'Preview: local changes to save. Save rechecks these contents before changing files.'
-'Preview: selected stash. Apply and Pop require a clean working tree.': 'Preview: selected stash. Apply and Pop require a clean working tree.'
 'Provider:': 'Provider:'
 Prune Obsolete Metadata: Prune Obsolete Metadata
 Prune obsolete remote tracked branches: Prune obsolete remote tracked branches
@@ -833,6 +831,7 @@ Select a remote branch: Select a remote branch
 Select a repository-local remote with standard fetch destinations and confirm removal below: Select a repository-local remote with standard fetch destinations and confirm removal below
 Select a single file and wait for the working tree to be current: Select a single file and wait for the working tree to be current
 Select a staged file after refreshing: Select a staged file after refreshing
+Select a saved stash.: 'Select a saved stash.'
 Select a stash to confirm deletion: Select a stash to confirm deletion
 Select a submodule first: Select a submodule first
 Select a suitable file after refreshing; conflicts must be resolved outside SannyGit: Select a suitable file after refreshing; conflicts must be resolved outside SannyGit
@@ -840,7 +839,7 @@ Select all visible changes in this repository: Select all visible changes in thi
 Select an editable repository-local remote: Select an editable repository-local remote
 Select an initialized submodule: Select an initialized submodule
 Select an uninitialized submodule: Select an uninitialized submodule
-Select and preview a stash; applying requires a clean working tree.: Select and preview a stash; applying requires a clean working tree.
+Select a stash. Applying requires a clean working tree.: 'Select a stash. Applying requires a clean working tree.'
 Select another branch while a current HEAD is available: Select another branch while a current HEAD is available
 Select files from one folder to use a pattern: Select files from one folder to use a pattern
 Select files that are not conflicted, then wait until the working tree is current: Select files that are not conflicted, then wait until the working tree is current
@@ -1636,7 +1635,7 @@ Stashes: Stashes
 'Save Stash…': 'Save Stash…'
 'Saved Stashes…': 'Saved Stashes…'
 'Object: %{object}': 'Object: %{object}'
-'Double-click to preview and manage': 'Double-click to preview and manage'
+'Double-click to manage stash': 'Double-click to manage stash'
 'Branch / State': 'Branch / State'
 URL: URL
 'Status: %{status}': 'Status: %{status}'

@@ -17,7 +17,7 @@ fn wait(app: &mut SannyGitApp) {
 }
 
 #[test]
-fn stash_workflow_preserves_commit_draft_requires_preview_and_confirms_drop() {
+fn stash_workflow_preserves_commit_draft_saves_directly_and_confirms_drop() {
     let repo = TempRepo::new();
     repo.write("file", "base\n");
     git::commit(&SYSTEM_GIT, &repo.0, "Base", git::CommitContents::All).unwrap();
@@ -33,16 +33,8 @@ fn stash_workflow_preserves_commit_draft_requires_preview_and_confirms_drop() {
     app.run_stash(Action::Save);
     assert!(!app.busy());
     assert!(backend::list(&SYSTEM_GIT, &repo.0).unwrap().is_empty());
+    app.open_save_stash();
     app.dialogs.stash_dialog.as_mut().unwrap().include_untracked = true;
-    app.preview_stash(true);
-    wait(&mut app);
-    assert!(app
-        .dialogs
-        .stash_dialog
-        .as_ref()
-        .unwrap()
-        .prepared_save
-        .is_some());
     app.run_stash(Action::Save);
     assert!(!app.modal_dialog_open());
     wait(&mut app);
@@ -58,7 +50,7 @@ fn stash_workflow_preserves_commit_draft_requires_preview_and_confirms_drop() {
     app.run_stash(Action::Apply);
     assert!(!app.busy());
     assert!(app.workspace.changes.is_empty());
-    app.preview_stash(false);
+    app.load_selected_stash_files();
     wait(&mut app);
     let selected = app
         .dialogs
@@ -79,10 +71,8 @@ fn stash_workflow_preserves_commit_draft_requires_preview_and_confirms_drop() {
         .stash_dialog
         .as_ref()
         .unwrap()
-        .previewed_entry
-        .is_none());
-    app.preview_stash(false);
-    wait(&mut app);
+        .entry_files
+        .is_some());
     app.run_stash(Action::Apply);
     wait(&mut app);
     assert!(app.workspace.error.is_none());
@@ -94,7 +84,7 @@ fn stash_workflow_preserves_commit_draft_requires_preview_and_confirms_drop() {
     app.open_stashes();
     wait(&mut app);
     app.dialogs.stash_dialog.as_mut().unwrap().selected = Some(0);
-    app.preview_stash(false);
+    app.load_selected_stash_files();
     wait(&mut app);
     app.run_stash(Action::Drop);
     assert!(!app.busy());
@@ -108,7 +98,7 @@ fn stash_workflow_preserves_commit_draft_requires_preview_and_confirms_drop() {
 }
 
 #[test]
-fn conflict_results_keep_entry_and_actual_conflicts_and_require_a_new_preview() {
+fn conflict_results_keep_entry_and_actual_conflicts_and_refresh_selected_files() {
     let repo = TempRepo::new();
     repo.write("file", "base\n");
     git::commit(&SYSTEM_GIT, &repo.0, "Base", git::CommitContents::All).unwrap();
@@ -130,20 +120,15 @@ fn conflict_results_keep_entry_and_actual_conflicts_and_require_a_new_preview() 
     let dialog = app.dialogs.stash_dialog.as_mut().unwrap();
     dialog.selected = Some(0);
     dialog.restore_index = false;
-    app.preview_stash(false);
+    app.load_selected_stash_files();
     wait(&mut app);
     app.run_stash(Action::Pop);
     wait(&mut app);
     assert!(app.workspace.error.as_deref().unwrap().contains("retained"));
     assert!(!app.workspace.status.contains("applied and removed"));
-    assert_eq!(app.dialogs.stash_dialog.as_ref().unwrap().entries.len(), 1);
-    assert!(app
-        .dialogs
-        .stash_dialog
-        .as_ref()
-        .unwrap()
-        .previewed_entry
-        .is_none());
+    let dialog = app.dialogs.stash_dialog.as_ref().unwrap();
+    assert_eq!(dialog.entries.len(), 1);
+    assert_eq!(dialog.entry_files.as_deref().unwrap(), ["file"]);
     assert!(app
         .workspace
         .changes
@@ -153,7 +138,7 @@ fn conflict_results_keep_entry_and_actual_conflicts_and_require_a_new_preview() 
 }
 
 #[test]
-fn late_stash_previews_cannot_replace_another_selection_or_repository() {
+fn late_stash_file_results_cannot_replace_another_selection_or_repository() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let repo = TempRepo::new();
     app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
@@ -162,16 +147,22 @@ fn late_stash_previews_cannot_replace_another_selection_or_repository() {
     let path = app.dialogs.stash_dialog.as_ref().unwrap().path.clone();
     app.apply_stash_result(
         path.clone(),
-        ResultMessage::EntryPreview {
+        ResultMessage::EntryFiles {
             entry: backend::Entry {
                 oid: "a".repeat(40),
                 date: "2026-12-01T19:49:00Z".into(),
                 message: "No longer selected".into(),
             },
-            result: Ok(DiffPreview::new("+late\n")),
+            result: Ok(vec!["no-longer-selected.txt".into()]),
         },
     );
-    assert!(app.dialogs.stash_dialog.as_ref().unwrap().preview.is_none());
+    assert!(app
+        .dialogs
+        .stash_dialog
+        .as_ref()
+        .unwrap()
+        .entry_files
+        .is_none());
     app.apply_stash_result(
         "/another-repository".into(),
         ResultMessage::List(Ok(Vec::new())),
@@ -199,7 +190,7 @@ fn wait_with_refs(app: &mut SannyGitApp) {
 }
 
 #[test]
-fn branches_stashes_reload_after_save_open_entry_with_preview_and_clear_after_drop() {
+fn branches_stashes_reload_after_save_load_entry_files_and_clear_after_drop() {
     let repo = TempRepo::new();
     repo.write("file", "base\n");
     git::commit(&SYSTEM_GIT, &repo.0, "Base", git::CommitContents::All).unwrap();
@@ -215,8 +206,6 @@ fn branches_stashes_reload_after_save_open_entry_with_preview_and_clear_after_dr
     // Save a stash through the standard dialog flow; ref reload refreshes branches.stashes.
     app.open_save_stash();
     app.dialogs.stash_dialog.as_mut().unwrap().message = "wip: experiment".into();
-    app.preview_stash(true);
-    wait(&mut app);
     app.run_stash(Action::Save);
     app.workspace.history.history_pending = false;
     wait_with_refs(&mut app);
@@ -224,21 +213,16 @@ fn branches_stashes_reload_after_save_open_entry_with_preview_and_clear_after_dr
     assert!(app.branches.stashes[0].message.contains("wip: experiment"));
     assert!(chrono::DateTime::parse_from_rfc3339(&app.branches.stashes[0].date).is_ok());
 
-    // Opening a stash from the Branches panel selects it, expands preview, and loads diff.
+    // Opening a stash from the Branches panel selects it and loads its files.
     app.open_stash_entry(0, true);
     let dialog = app.dialogs.stash_dialog.as_ref().unwrap();
     assert!(dialog.managing);
-    assert!(dialog.preview_expanded);
     assert!(dialog.focus_rename);
     assert_eq!(dialog.selected, Some(0));
     assert_eq!(dialog.rename_message, app.branches.stashes[0].message);
     wait(&mut app);
     let dialog = app.dialogs.stash_dialog.as_mut().unwrap();
-    assert_eq!(
-        dialog.previewed_entry.as_ref(),
-        Some(&app.branches.stashes[0])
-    );
-    assert!(dialog.preview.is_some());
+    assert_eq!(dialog.entry_files.as_deref().unwrap(), ["file"]);
 
     // Dropping the stash clears branches.stashes on the post-operation ref reload.
     dialog.confirm_drop = true;
