@@ -1,5 +1,9 @@
 use super::controls::dialog_style::DialogResponse;
-use super::controls::{dialog_style, tooltips::TooltipResponse};
+use super::controls::{
+    dialog_style,
+    file_table::{self, Columns},
+    tooltips::TooltipResponse,
+};
 use crate::{
     app::{stash::Action, SannyGitApp},
     models::DiffPreview,
@@ -31,15 +35,9 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 message_editor(ui, &mut dialog.message, !busy);
                 if !dialog.paths.is_empty() {
                     ui.label(crate::i18n::tr_msg("Selected files:"));
-                    ScrollArea::vertical()
-                        .id_salt("stash.paths")
-                        .max_height(66.0)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            for path in &dialog.paths {
-                                ui.label(RichText::new(path).monospace());
-                            }
-                        });
+                    file_table::show(ui, palette, Columns::Path, 92.0, dialog.paths.len(), |index| {
+                        (dialog.paths[index].as_str(), None)
+                    });
                 }
                 if ui.add_enabled(
                     !busy,

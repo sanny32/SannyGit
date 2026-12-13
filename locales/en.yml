@@ -715,6 +715,7 @@ Refresh branches to load the full commit id: Refresh branches to load the full c
 Refresh line endings using .gitattributes: Refresh line endings using .gitattributes
 Refresh the repository and tags before continuing: Refresh the repository and tags before continuing
 Refresh the repository and wait for the current operation: Refresh the repository and wait for the current operation
+Relative path: Relative path
 Reload: Reload
 Reload Details: Reload Details
 Reload Worktrees: Reload Worktrees

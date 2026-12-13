@@ -1,13 +1,13 @@
 use crate::{
     app::SannyGitApp,
     git::line_endings::LineEnding,
-    i18n,
     ui::controls::{
         dialog_style::{self, DialogResponse},
+        file_table::{self, Columns},
         icons::Icon,
     },
 };
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let palette = app.palette();
@@ -25,13 +25,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         )
         .show(ctx, palette, |ui| {
             dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                let count = dialog.paths.len().to_string();
-                let label = if let [path] = dialog.paths.as_slice() {
-                    path.clone()
-                } else {
-                    i18n::tr_args("Selected files: %{count}", &[("count", &count)])
-                };
-                dialog_style::text_line(ui, RichText::new(label), 26.0);
+                file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
                 ui.horizontal(|ui| {
                     ui.radio_value(&mut dialog.ending, LineEnding::Lf, "LF");
                     ui.radio_value(&mut dialog.ending, LineEnding::CrLf, "CRLF");

@@ -1,4 +1,9 @@
-use super::controls::{dialog_style, dialog_style::DialogResponse, tooltips::TooltipResponse};
+use super::controls::{
+    dialog_style,
+    dialog_style::DialogResponse,
+    file_table::{self, Columns},
+    tooltips::TooltipResponse,
+};
 use crate::{app::SannyGitApp, git};
 use eframe::egui::{self, RichText};
 
@@ -22,16 +27,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         );
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
             ui.add_enabled_ui(!busy, |ui| {
-                let selection = if dialog.paths.len() == 1 {
-                    dialog.paths[0].clone()
-                } else {
-                    crate::i18n::tr_args(
-                        "%{count} files selected",
-                        &[("count", &dialog.paths.len().to_string())],
-                    )
-                };
-                dialog_style::text_line(ui, RichText::new(&selection).color(palette.muted), 22.0)
-                    .help_text(selection);
+                file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
                 ui.radio_value(
                     &mut dialog.use_pattern,
                     false,

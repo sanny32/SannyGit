@@ -4,6 +4,7 @@ use crate::{
     ui::controls::{
         self,
         dialog_style::{self as style, DialogResponse},
+        file_table::{self, Columns},
         tooltips::TooltipResponse,
     },
 };
@@ -69,21 +70,20 @@ pub(super) fn track_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                             ext_label,
                         );
                     }
-                    let files_label = if app.manager.lfs_track_paths.len() == 1 {
-                        crate::i18n::tr_args(
-                            "Only '%{path}'",
-                            &[("path", app.manager.lfs_track_paths[0].as_str())],
-                        )
-                    } else {
-                        crate::i18n::tr_args(
-                            "Selected files (%{count})",
-                            &[("count", &app.manager.lfs_track_paths.len().to_string())],
-                        )
-                    };
+                    let files_label = crate::i18n::tr_args(
+                        "Selected files (%{count})",
+                        &[("count", &app.manager.lfs_track_paths.len().to_string())],
+                    );
                     ui.radio_value(
                         &mut app.manager.lfs_track_mode,
                         LfsTrackMode::SelectedPaths,
                         files_label,
+                    );
+                    file_table::show_paths(
+                        ui,
+                        palette,
+                        Columns::FileAndRelativePath,
+                        &app.manager.lfs_track_paths,
                     );
                     ui.horizontal(|ui| {
                         ui.radio_value(

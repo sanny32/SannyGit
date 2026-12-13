@@ -1,12 +1,12 @@
 use crate::{
     app::SannyGitApp,
-    i18n,
     ui::controls::{
         dialog_style::{self, DialogResponse},
+        file_table::{self, Columns},
         icons::Icon,
     },
 };
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let Some(dialog) = &app.dialogs.case_change else {
@@ -14,12 +14,6 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     };
     let palette = app.palette();
     let enabled = app.case_change_available();
-    let count = dialog.paths.len().to_string();
-    let label = if let [path] = dialog.paths.as_slice() {
-        path.clone()
-    } else {
-        i18n::tr_args("Selected files: %{count}", &[("count", &count)])
-    };
     let mut fix = false;
     let mut cancel = false;
     dialog_style::DialogScaffold::new("diff.fix_case_change", 480.0)
@@ -30,7 +24,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         )
         .show(ctx, palette, |ui| {
             dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                dialog_style::text_line(ui, RichText::new(label), 26.0);
+                file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
             });
             dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
                 dialog_style::button_row(ui, |ui| {

@@ -2,8 +2,8 @@ use eframe::egui;
 
 use super::controls::{
     dialog_style::{self, DialogResponse},
-    icons::{self, Icon},
-    tooltips::TooltipResponse,
+    file_table::{self, Columns},
+    icons::Icon,
 };
 use crate::{app::SannyGitApp, i18n::tr_msg};
 
@@ -31,24 +31,17 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     if preview.entries.is_empty() {
                         ui.label(tr_msg("No files match the selected options."));
                     } else {
-                        let row_height = ui.text_style_height(&egui::TextStyle::Body).max(16.0);
-                        egui::ScrollArea::vertical()
-                            .id_salt("clean_working_tree.entries")
-                            .max_height(180.0)
-                            .show_rows(ui, row_height, preview.entries.len(), |ui, rows| {
-                                for entry in &preview.entries[rows] {
-                                    ui.horizontal(|ui| {
-                                        let icon = if entry.directory {
-                                            Icon::Folder
-                                        } else {
-                                            Icon::File
-                                        };
-                                        ui.add(icons::image(icon, palette.muted, 16.0));
-                                        ui.add(egui::Label::new(&entry.path).truncate())
-                                            .help_text(&entry.path);
-                                    });
-                                }
-                            });
+                        file_table::show(
+                            ui,
+                            palette,
+                            Columns::Path,
+                            206.0,
+                            preview.entries.len(),
+                            |index| {
+                                let entry = &preview.entries[index];
+                                (entry.path.as_str(), entry.directory.then_some(Icon::Folder))
+                            },
+                        );
                     }
                 } else {
                     ui.add_enabled_ui(enabled, |ui| {

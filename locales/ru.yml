@@ -715,6 +715,7 @@ Refresh branches to load the full commit id: 'Обновите ветки для
 Refresh line endings using .gitattributes: 'Обновить окончания строк по .gitattributes'
 Refresh the repository and tags before continuing: 'Обновите репозиторий и теги перед продолжением'
 Refresh the repository and wait for the current operation: 'Обновите репозиторий и дождитесь завершения текущей операции'
+Relative path: 'Относительный путь'
 Reload: Перезагрузить
 Reload Details: 'Перезагрузить сведения'
 Reload Worktrees: 'Перезагрузить рабочие копии'

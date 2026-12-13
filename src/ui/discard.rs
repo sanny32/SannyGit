@@ -1,5 +1,10 @@
 use super::controls::dialog_style::DialogResponse;
-use super::controls::{dialog_style, icons::Icon, tooltips::TooltipResponse};
+use super::controls::{
+    dialog_style,
+    file_table::{self, Columns},
+    icons::Icon,
+    tooltips::TooltipResponse,
+};
 use crate::app::SannyGitApp;
 use crate::discard::Action;
 use eframe::egui::{self, RichText};
@@ -40,19 +45,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 &[("path", &format!("{:?}", dialog.root))],
             );
             super::controls::dialog_style::text_line(ui, RichText::new(&repository).color(palette.muted), 26.0).help_text(repository);
-            if multiple {
-                egui::ScrollArea::vertical().id_salt("discard.paths").min_scrolled_height(110.0).max_height(110.0).auto_shrink([false, false]).show(ui, |ui| {
-                    for path in &dialog.paths {
-                        dialog_style::text_line(ui, RichText::new(path).monospace(), 22.0).help_text(path);
-                    }
-                });
-            } else {
-                let path = crate::i18n::tr_args(
-                    "File: %{path}",
-                    &[("path", &format!("{:?}", dialog.path))],
-                );
-                super::controls::dialog_style::text_line(ui, RichText::new(&path).monospace(), 26.0).help_text(path);
-            }
+            file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
             ui.scope(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                 ui.add_enabled(

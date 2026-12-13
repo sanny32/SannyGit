@@ -49,11 +49,15 @@ pub(super) fn search_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .inner_margin(4)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.add_space(24.0);
-                        ui.label(crate::i18n::tr_msg("Path"));
+                    ui.scope(|ui| {
+                        ui.spacing_mut().interact_size.y = 0.0;
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.horizontal(|ui| {
+                            ui.add_space(24.0);
+                            ui.label(crate::i18n::tr_msg("Path"));
+                        });
+                        ui.add(egui::Separator::default().spacing(1.0));
                     });
-                    ui.separator();
                     ScrollArea::both()
                         .id_salt("repository.search.results")
                         .auto_shrink([false, false])
