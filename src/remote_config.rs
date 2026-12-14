@@ -14,6 +14,7 @@ pub struct Remote {
     pub edit_url: String,
     pub edit_push_url: String,
     pub can_edit: bool,
+    pub can_rename: bool,
     pub can_remove: bool,
     pub note: String,
 }
@@ -46,6 +47,10 @@ pub enum Change {
         name: String,
         url: String,
         push_url: String,
+    },
+    Rename {
+        name: String,
+        new_name: String,
     },
     Remove {
         name: String,
@@ -255,6 +260,7 @@ pub fn load(git: &GitContext, root: &Path) -> Result<Snapshot, String> {
         let default_spec = format!("+refs/heads/*:refs/remotes/{name}/*");
         let safe_remove = specs.iter().all(|spec| *spec == default_spec);
         let can_edit = owned && fetch.len() == 1 && push.len() <= 1;
+        let can_rename = owned;
         let can_remove = owned && safe_remove;
         let note = if !owned {
             "Remote uses inherited, included or worktree-specific settings; edit its source file."
@@ -293,6 +299,7 @@ pub fn load(git: &GitContext, root: &Path) -> Result<Snapshot, String> {
                 .map(|url| (*url).to_owned())
                 .unwrap_or_default(),
             can_edit,
+            can_rename,
             can_remove,
             note: note.into(),
         });
@@ -327,7 +334,7 @@ pub fn change(
             url,
             push_url,
         } => (name, Some((url, push_url))),
-        Change::Remove { name } => (name, None),
+        Change::Rename { name, .. } | Change::Remove { name } => (name, None),
     };
     if let Some(reason) = name_hint(name) {
         return Err(reason.into());
@@ -373,6 +380,31 @@ pub fn change(
                 git::run(git, root, &["config", "--local", "--unset-all", &format!("remote.{name}.pushurl")])
                     .map_err(|_| "Fetch URL updated, but the old push URL could not be removed. Reload before retrying.".to_owned())?;
             }
+        }
+        Change::Rename { new_name, .. } => {
+            if !existing.is_some_and(|entry| entry.can_rename) {
+                return Err(
+                    "This remote cannot be renamed safely here. Use Edit Git Config.".into(),
+                );
+            }
+            if let Some(reason) = name_hint(new_name) {
+                return Err(reason.into());
+            }
+            if new_name == name {
+                return Err("Enter a different remote name.".into());
+            }
+            git::run(
+                git,
+                root,
+                &[
+                    "check-ref-format",
+                    &format!("refs/remotes/{new_name}/validation"),
+                ],
+            )?;
+            if expected.entries.iter().any(|entry| entry.name == *new_name) {
+                return Err("A remote with this name already exists.".into());
+            }
+            git::run(git, root, &["remote", "rename", "--", name, new_name])?;
         }
         Change::Remove { .. } => {
             if !existing.is_some_and(|entry| entry.can_remove) {

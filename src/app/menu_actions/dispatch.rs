@@ -267,6 +267,7 @@ impl SannyGitApp {
             MenuAction::UndoLastCommit => self.open_undo_last_commit(),
             MenuAction::DeleteBranch => self.open_delete_branch_menu(),
             MenuAction::AddRemote => self.open_remote_manager(),
+            MenuAction::RenameRemote => self.open_remote_manager_rename(),
             MenuAction::DeleteRemote | MenuAction::ManageRemotes => {
                 self.open_remote_manager_selected()
             }
@@ -295,6 +296,8 @@ impl SannyGitApp {
             MenuAction::StopTracking => self.open_stop_tracking(),
             MenuAction::Fetch => self.open_remote(crate::remotes::Operation::Fetch),
             MenuAction::FetchAll => self.run_fetch_all(),
+            MenuAction::FetchMore => self.open_remote(crate::remotes::Operation::FetchMore),
+            MenuAction::SetDepth => self.open_remote(crate::remotes::Operation::SetDepth),
             MenuAction::Pull => self.open_remote(crate::remotes::Operation::Pull),
             MenuAction::Synchronize => self.open_remote(crate::remotes::Operation::Sync),
             MenuAction::Push => self.open_remote(crate::remotes::Operation::Push),

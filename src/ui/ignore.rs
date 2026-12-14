@@ -27,7 +27,13 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         );
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
             ui.add_enabled_ui(!busy, |ui| {
-                file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
+                file_table::show_paths_with_min_rows(
+                    ui,
+                    palette,
+                    Columns::FileAndRelativePath,
+                    &dialog.paths,
+                    file_table::MIN_VISIBLE_ROWS,
+                );
                 ui.radio_value(
                     &mut dialog.use_pattern,
                     false,

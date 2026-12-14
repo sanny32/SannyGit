@@ -327,6 +327,14 @@ impl SannyGitApp {
                 return;
             }
             remote_config::Change::Remove { name }
+        } else if editor.form == Some(super::RemoteForm::Rename) {
+            let Some(old_name) = editor.selected.clone() else {
+                return;
+            };
+            remote_config::Change::Rename {
+                name: old_name,
+                new_name: editor.name.clone(),
+            }
         } else if selected.is_some() {
             remote_config::Change::Update {
                 name,

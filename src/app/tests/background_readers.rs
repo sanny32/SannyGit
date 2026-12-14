@@ -311,6 +311,7 @@ fn pull_shows_progress_in_the_status_bar_without_a_progress_window() {
         force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
+        depth: Default::default(),
     });
     app.run_remote();
     assert!(app.busy());

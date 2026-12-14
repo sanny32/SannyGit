@@ -4,6 +4,7 @@ use crate::test_support::SYSTEM_GIT;
 use std::{fs, path::PathBuf};
 
 mod branch_push;
+mod depth_flow;
 mod lease_push;
 mod pull_flow;
 mod sync_flow;

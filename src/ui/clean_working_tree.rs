@@ -31,10 +31,11 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     if preview.entries.is_empty() {
                         ui.label(tr_msg("No files match the selected options."));
                     } else {
-                        file_table::show(
+                        file_table::show_at_least(
                             ui,
                             palette,
                             Columns::Path,
+                            file_table::MIN_VISIBLE_ROWS,
                             206.0,
                             preview.entries.len(),
                             |index| {

@@ -25,6 +25,7 @@ fn pull_template_changes_size_only_when_options_are_expanded() {
                 force_with_lease: false,
                 dont_show_again: false,
                 pull: Default::default(),
+                depth: Default::default(),
             });
             let mut collapsed_height = 0.0;
             for expanded in [false, true, false] {
@@ -136,6 +137,7 @@ fn skipped_push_and_sync_do_not_render_a_modal() {
                     force_with_lease: false,
                     dont_show_again: false,
                     pull: Default::default(),
+                    depth: Default::default(),
                 });
                 for loaded in [false, true] {
                     if loaded {
@@ -183,6 +185,7 @@ fn branch_confirmation_size_is_stable_from_loading_through_progress_and_errors()
                     force_with_lease: false,
                     dont_show_again: false,
                     pull: Default::default(),
+                    depth: Default::default(),
                 };
                 let mut sizes = Vec::new();
                 for stage in 0..4 {
@@ -282,6 +285,7 @@ fn push_uses_the_same_confirmation_while_loading_and_on_error() {
             force_with_lease: false,
             dont_show_again: false,
             pull: Default::default(),
+            depth: Default::default(),
         });
         let mut title_positions = Vec::new();
         for stage in 0..3 {
@@ -371,6 +375,7 @@ fn push_confirmation_is_compact_in_both_themes_and_window_sizes() {
                 force_with_lease: false,
                 dont_show_again: false,
                 pull: Default::default(),
+                depth: Default::default(),
             });
             let mut options_pos = egui::Pos2::ZERO;
             for frame in 0..8 {
@@ -504,6 +509,7 @@ fn non_fast_forward_push_shows_warning_and_force_push_option_in_both_themes() {
             force_with_lease: false,
             dont_show_again: true,
             pull: Default::default(),
+            depth: Default::default(),
         });
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
         let mut options_pos = egui::Pos2::ZERO;

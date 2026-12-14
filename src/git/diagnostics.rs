@@ -260,7 +260,7 @@ fn safe_flag_summary(arg: &str) -> Option<String> {
             "--ignored" => matches!(value, "matching" | "traditional" | "no"),
             "--color" => matches!(value, "never" | "false"),
             "--submodule" => matches!(value, "short" | "log" | "diff"),
-            "--max-count" | "--unified" | "--depth" | "--abbrev" => {
+            "--max-count" | "--unified" | "--depth" | "--deepen" | "--abbrev" => {
                 !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
             }
             "--diff-filter" => {

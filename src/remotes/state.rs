@@ -4,6 +4,8 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
     Fetch,
+    FetchMore,
+    SetDepth,
     Sync,
     Pull,
     Push,
@@ -13,6 +15,8 @@ impl Operation {
     pub fn label(self) -> &'static str {
         match self {
             Self::Fetch => "Fetch",
+            Self::FetchMore => "Fetch More",
+            Self::SetDepth => "Set Depth",
             Self::Sync => "Sync",
             Self::Pull => "Pull",
             Self::Push => "Push",
@@ -49,6 +53,8 @@ pub struct State {
     pub upstream_tracking_ref: Option<String>,
     pub remote_tips: std::collections::BTreeMap<String, RemoteTip>,
     pub standard_fetch_remotes: std::collections::BTreeSet<String>,
+    pub is_shallow: bool,
+    pub head_commit_count: Option<usize>,
 }
 
 impl State {
@@ -149,6 +155,21 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
         .cloned()
         .collect();
     let remote_tips = collect_remote_tips(git, root, &refs.refs, branch_oid.as_deref())?;
+    let is_shallow = git::text(git::run(
+        git,
+        root,
+        &["rev-parse", "--is-shallow-repository"],
+    )?)?
+    .trim()
+        == "true";
+    let head_commit_count = if is_shallow {
+        git::run(git, root, &["rev-list", "--count", "HEAD"])
+            .ok()
+            .and_then(|raw| git::text(raw).ok())
+            .and_then(|text| text.trim().parse::<usize>().ok())
+    } else {
+        None
+    };
     let mut state = State {
         remotes,
         remote_urls: config
@@ -160,6 +181,8 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
         branch_oid,
         remote_tips,
         standard_fetch_remotes,
+        is_shallow,
+        head_commit_count,
         ..Default::default()
     };
     if let Some(branch) = &state.branch {

@@ -44,24 +44,24 @@ SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
 
 ## Working Tree menu implementation
 
-The shared menu catalog has **143 entries with handlers out of 164 (87%)**.
+The shared menu catalog has **146 entries with handlers out of 164 (89%)**.
 The count covers command rows at every submenu depth and excludes separators
-and submenu headings. The 143 rows map to 140 distinct actions. New Window,
+and submenu headings. The 146 rows map to 143 distinct actions. New Window,
 Full Screen, and Fast-Forward Merge each appear twice. These are counts of
 SannyGit menu entries. The feature comparison below covers a wider scope,
 including context menus and operations available from other controls.
 
-**Implementation against the proposed menu scope: 143 of 156 entries (92%).**
+**Implementation against the proposed menu scope: 146 of 156 entries (94%).**
 The proposed scope excludes the 8 placeholders marked **Hide** below.
-It includes 13 remaining commands across P1–P3. The current build still shows
-all 164 entries, including the 21 disabled placeholders.
+It includes 10 remaining commands across P2–P3. The current build still shows
+all 164 entries, including the 18 disabled placeholders.
 
 | Menu | With handlers | Disabled placeholders | Pending commands |
 | --- | ---: | ---: | --- |
 | Repository | 14 | 0 | — |
 | Edit | 10 | 0 | — |
 | View | 15 | 0 | — |
-| Remote | 18 | 8 | Fetch More, Rename Remote, Set Depth, Subtree Add/Merge/Push/Reset/Split |
+| Remote | 21 | 5 | Subtree Add/Merge/Push/Reset/Split |
 | Local | 35 | 0 | — |
 | Branch | 24 | 11 | Rebase To HEAD, Bisect Start/Good/Bad/Reset, Modify Commit, Split Commit, Squash, Edit Commit Message, Edit Commit Author, Rebase Interactive From |
 | Query | 4 | 2 | Blame, Investigate |
@@ -69,7 +69,7 @@ all 164 entries, including the 21 disabled placeholders.
 | Review | 3 | 0 | — |
 | Window | 4 | 0 | — |
 | Help | 1 | 0 | — |
-| **Total** | **143** | **21** | |
+| **Total** | **146** | **18** | |
 
 The native macOS menu and the in-window menu on Windows and Linux share the
 catalog and dispatch rules. Commands with handlers can be disabled according
@@ -80,7 +80,7 @@ operation-specific conditions gate LFS commands. Submodule Reset, Deactivate,
 Deinit, and Unregister require a submodule target. The counts come from static
 inspection of the catalog, dispatch, and availability rules.
 
-### Priorities for the 21 disabled commands
+### Priorities for the 18 disabled commands
 
 This is the proposed order for menu work. It leaves the phase completion
 figures above unchanged. Within each priority, the rows are listed in
@@ -90,14 +90,12 @@ disabled in the current build.
 
 | Priority | Menu and commands | Count | Rationale and scope |
 | --- | --- | ---: | --- |
-| **P1** | Remote → Rename | 1 | Completes remote management. Use the existing Manage Remotes flow and Git's remote rename operation. Refresh remote refs and upstream information after success. |
-| **P2** | Remote → Fetch More, Set Depth | 2 | Deliver together for shallow repositories. Start with deepening history. Define how Set Depth handles history shortening and how the UI refreshes shallow boundaries. |
 | **P2** | Branch → Bisect → Start, Good, Bad, Reset | 4 | Ship one recoverable workflow. Detect sessions started in the CLI, show the current revision and next action, and include Reset in the first release. |
 | **P3** | Branch → Rebase Interactive From, Edit Commit Message, Squash, Edit Commit Author, Modify Commit, Split Commit | 6 | Build a shared interactive-rebase workflow first. Deliver message editing and squash after the todo editor and recovery controls, then author editing, amend, and split. Each operation needs preview and safe continuation or abort. |
 | **Hide** | Branch → Rebase → Rebase To HEAD | 1 | Switching to the source branch and using Rebase HEAD To covers the common case when the original HEAD is available as a target. Revisit if users need to start from the selected branch without a separate checkout action. |
 | **Hide** | Query → Blame, Investigate | 2 | File Log provides the available file-history entry point. Basic line attribution can be reconsidered as a separate feature. DeepGit perspectives remain out of scope. |
 | **Hide** | Remote → Subtree → Add, Merge, Push, Reset, Split | 5 | Hide the entire submenu pending evidence of demand for subtree workflows. Revisit the commands together if that work is approved. |
-| **Total** | **1 P1, 6 P2, 6 P3, 8 hide** | **21** | |
+| **Total** | **4 P2, 6 P3, 8 hide** | **18** | |
 
 ## Already in SannyGit
 
@@ -117,7 +115,7 @@ disabled in the current build.
 | Rebase | Replay the current clean branch onto one selected commit; Continue, Skip, Abort, and Step on the Changes banner (Step requires a merge-backend rebase with a queued commit); text conflict solver while `Sequencing::Rebase` is active (no interactive rebase UI) |
 | Commit menu / push up to | Log, merge, rebase, reset, push up to on tracked branch, check out, new branch, compare with HEAD, two-commit compare via comparison commit, cherry-pick, revert, copy message and id on journal and history commits |
 | Reset | Reset and Reset Advanced from **Local** menu, remote branch, tag, journal commit, or local branch context |
-| Remote | Fetch, **Fetch All**; pull with fast-forward merge or rebase; push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates); **Push To…** and **Push Up To…**; **Synchronize…** (push first, then fast-forward or merge and push); set upstream from push or branch menu; **Add…**, **Delete…**, and **Properties…** opening the redesigned table-view Manage Remotes dialog with form-based actions |
+| Remote | Fetch, **Fetch All**, **Fetch More…**, **Set Depth…** (deepen, set depth, or unshallow shallow repositories); pull with fast-forward merge or rebase; push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates); **Push To…** and **Push Up To…**; **Synchronize…** (push first, then fast-forward or merge and push); set upstream from push or branch menu; **Add…**, **Rename…**, **Delete…**, and **Properties…** opening the redesigned table-view Manage Remotes dialog with form-based actions |
 | Git-Flow | **Branch → Git-Flow**: Light/Full naming, Start/Finish feature, release, hotfix, integrate develop, support branch, optional version tags, conflict solver integration |
 | LFS | Install, track/untrack, lock, unlock, prune (**Local → LFS** and Changes context menu, availability-gated) |
 | Submodule | Recursive clone; status lists gitlinks and can show changed files from initialized submodules; **Remote → Submodule** for Add wizard, Initialize/Synchronize with optional Pull, Deactivate, Deinit, Unregister, Reset, and redesigned table-view **Submodules…** dialog with single-row actions |
@@ -192,9 +190,9 @@ Status means the SannyGit command, not a partial visual similarity.
 | Fetch, Fetch All, Push, Push To, Add/Delete Remote, Properties (Manage Remotes) | Present. Push uses `--no-force` by default, with explicit reviewed `--force-with-lease` for non-fast-forward updates; `Add…`, `Delete…`, and `Properties…` open the table-view Manage Remotes dialog |
 | Pull with merge | Present. Fast-forward when possible; otherwise a merge commit (uncommitted changes kept when incoming commits do not touch those files) |
 | Pull with rebase | Present on the Pull dialog (requires a clean working tree) |
-| Fetch More, Set Depth, Push Up To | Partial. `Push Up To…` is present from `Remote` and commit menus on tracked branches. `Fetch More…` and `Set Depth…` are disabled stubs |
+| Fetch More, Set Depth, Push Up To | Present. `Push Up To…` works from `Remote` and commit menus on tracked branches; `Fetch More…` (`--deepen`) and `Set Depth…` (`--depth` / `--unshallow`) manage shallow repository history from `Remote` |
 | Synchronize as pull-then-push and push-then-pull | Partial. `Remote → Synchronize…` tries push first, then fast-forwards or merges and pushes if the branches diverged |
-| Remote rename as a first-class command | Absent (disabled stub; fetch/push URLs can be edited in Manage Remotes) |
+| Remote rename as a first-class command | Present. `Remote → Rename…` opens the Rename form in Manage Remotes (`git remote rename`), refreshing refs, upstream tracking, and saved pull defaults |
 | Push to Gerrit | Absent (not a goal) |
 
 ### Query, journal, and log
@@ -249,7 +247,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Toolbar Log | Opens the Log window on HEAD | **Done:** `open_current_branch_log` on the current local branch (detached HEAD falls back to `open_head_log`) | — | Phase 1 |
 | Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
-| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | 21 disabled placeholders are listed in the [menu inventory](#working-tree-menu-implementation) | Phase 5 complete for phase scope |
+| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | 18 disabled placeholders are listed in the [menu inventory](#working-tree-menu-implementation) | Phase 5 complete for phase scope |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, Shift-click ranges, drag-selected text, and a standalone three-pane editor | — | Phase 2 complete |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, visibility toggles including unchanged and index flags, side-by-side, ignore-whitespace, compact layout, line-ending markers and conversion, and split index/working-tree diff | — | Phase 2 complete |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
@@ -260,7 +258,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Commit menu parity | Checkout, new branch, compare with HEAD, compare two commits | **Done:** Check Out, New Branch…, Compare with HEAD, comparison commit and two-commit compare | Reveal commit if required for parity | Phase 3 |
 | File history | File log from selection | **Done:** `Query → Log` and Changes context menu open a history window with `git rev-list --follow` | — | Phase 3 |
 | Journal presentation | Incoming, outgoing, rewritten coloring; second comparison branch | Ahead/behind in status; plain graph | Color journal rows; optional comparison ref | Later UX, not in current phases |
-| Remote fetch / push | Fetch All, Fetch More, Push To, Push Up To | **Done:** `Fetch All`, `Push To…`, `Push Up To…`, table-view Manage Remotes | `Fetch More…`, `Set Depth…`, first-class `Rename…` remote | Phase 4 / 6 |
+| Remote fetch / push | Fetch All, Fetch More, Set Depth, Push To, Push Up To, Rename | **Done:** `Fetch All`, `Fetch More…`, `Set Depth…`, `Push To…`, `Push Up To…`, and table-view Manage Remotes including `Rename…` | — | Phase 4 |
 | Pull | Merge or rebase pull | **Done:** FF merge or rebase on Pull dialog; clean-tree check for rebase | — | Phase 4 |
 | Force push | Explicit reviewed non-FF push | **Done:** `--no-force` by default; explicit reviewed `--force-with-lease` against the reviewed remote OID in Push, Branch Push / Push To, and Push Up To | — | Phase 4 |
 | Tools & Patches | Format/Apply Patch, shell/file manager, executable flags, diagnostics | **Done:** `Tools` menu commands, modal output dialog, and `Local → Run Garbage Collector…` | — | Phase 5 / 6 |
@@ -278,7 +276,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | 1 | Toolbar Log → history window; tag FF merge; copy tag message | — |
 | 2 | Hunk, line, and fragment editing; standalone HEAD / Index / Working Tree editor; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename and case-only name fixes; edit ignore file; Changes visibility options, including unchanged and index flags; setting and clearing index flags | — |
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase Continue/Skip/Abort/Step + solver; optional cherry-pick/revert confirmation | Reveal commit |
-| 4 | Pull merge/rebase; Fetch All; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes | Fetch More; Set Depth; first-class remote Rename |
+| 4 | Pull merge/rebase; Fetch All, Fetch More, Set Depth; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes (including Rename) | — |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Conflict Solver inner-line/whitespace/find |
 | 6 | LFS; Git-Flow; full Submodule commands + table manager; annotated tags (no forced signing); Clean Working Tree; manual garbage collection | Notes; bisect; interactive rebase; signed-tag workflow; recursive submodule fetch/pull |
 | 7 | GitHub.com Review menu (`Create Pull Request…`, `Sync`, `Configure…`) | Other hosting providers, integrated PR lists/comments/merge, AI explain/reword, Standard window |
@@ -287,7 +285,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 ## Proposed order
 
 Each phase should leave the current Working Tree usable. See the [menu
-priorities](#priorities-for-the-24-disabled-commands) for proposed sequencing
+priorities](#priorities-for-the-18-disabled-commands) for proposed sequencing
 and visibility decisions on disabled commands.
 
 ### 1. Commands the window already shows — **complete**
@@ -348,7 +346,7 @@ Interactive rebase, reorder, modify, edit, and split stay in phase 6. Non-intera
 
 - Pull option to rebase the local branch onto the fetched tip, with the same clean-tree check as Rebase. **Implemented.**
 - Pull with merge when fast-forward is not possible. **Implemented.**
-- Fetch All, Push To, Push Up To, Synchronize, and redesigned table-view Manage Remotes (`Add…`, `Delete…`, `Properties…`). **Implemented.**
+- Fetch All, Fetch More, Set Depth, Push To, Push Up To, Synchronize, and redesigned table-view Manage Remotes (`Add…`, `Rename…`, `Delete…`, `Properties…`). **Implemented.**
 - Delete of a local branch that is not merged, behind an explicit confirmation (plus remote branch and tag deletion). **Implemented.**
 - Push of a reviewed non-fast-forward update only when the user chooses it, using `--force-with-lease`. **Implemented.**
 - Set Tracked Branch and Stop Tracking from `Branch` and the local branch menu. **Implemented.**

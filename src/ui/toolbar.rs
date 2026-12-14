@@ -365,7 +365,9 @@ fn remote_help(operation: crate::remotes::Operation, remote: Option<&str>) -> St
         crate::remotes::Operation::Sync => {
             "Sync with %{repository}. Merge and push if the branches diverge."
         }
-        crate::remotes::Operation::Fetch => "Fetch branches and tags from the %{repository}.",
+        crate::remotes::Operation::Fetch
+        | crate::remotes::Operation::FetchMore
+        | crate::remotes::Operation::SetDepth => "Fetch branches and tags from the %{repository}.",
         crate::remotes::Operation::Pull => {
             "Pull remote commits from the %{repository} into the current branch."
         }

@@ -118,13 +118,22 @@ impl crate::app::SannyGitApp {
             && self.remote_confirmation_hidden();
         if matches!(
             success,
-            OperationKind::Fetch | OperationKind::Pull | OperationKind::Push | OperationKind::Sync
+            OperationKind::Fetch
+                | OperationKind::FetchMore
+                | OperationKind::SetDepth
+                | OperationKind::Pull
+                | OperationKind::Push
+                | OperationKind::Sync
         ) {
             self.manager.cancel = None;
             if outcome.is_ok() {
+                let is_fetch_like = matches!(
+                    success,
+                    OperationKind::Fetch | OperationKind::FetchMore | OperationKind::SetDepth
+                );
                 let checked_upstream = self.dialogs.network_dialog.as_ref().map_or_else(
                     || {
-                        success == OperationKind::Fetch
+                        is_fetch_like
                             && self
                                 .tracking
                                 .status
@@ -135,7 +144,7 @@ impl crate::app::SannyGitApp {
                         dialog.set_upstream
                             || self.tracking.status.as_ref().is_some_and(|status| {
                                 status.remote.as_deref() == Some(dialog.remote.as_str())
-                                    && (success == OperationKind::Fetch
+                                    && (is_fetch_like
                                         || status.remote_ref.as_deref()
                                             == Some(
                                                 format!("refs/heads/{}", dialog.branch).as_str(),

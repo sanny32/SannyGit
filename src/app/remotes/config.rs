@@ -104,6 +104,11 @@ pub(super) fn fill_remote_dialog(
         .unwrap_or_default();
     dialog.set_upstream = dialog.operation == Operation::Push && state.upstream_remote.is_none();
     dialog.force_with_lease = false;
+    if dialog.operation == Operation::SetDepth {
+        if let Some(count) = state.head_commit_count.filter(|&count| count > 0) {
+            dialog.depth.commits = count.to_string();
+        }
+    }
     dialog.state = Some(state);
 }
 

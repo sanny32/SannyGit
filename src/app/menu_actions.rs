@@ -210,9 +210,10 @@ impl SannyGitApp {
             MenuAction::StopTracking => self.can_stop_tracking(),
             MenuAction::PushTo => self.can_push_to(),
             MenuAction::PushUpTo => self.push_up_to_commit().is_some(),
-            MenuAction::AddRemote | MenuAction::DeleteRemote | MenuAction::ManageRemotes => {
-                self.remote_allowed()
-            }
+            MenuAction::AddRemote
+            | MenuAction::RenameRemote
+            | MenuAction::DeleteRemote
+            | MenuAction::ManageRemotes => self.remote_allowed(),
             MenuAction::CleanWorkingTree => self.can_clean_working_tree(),
             MenuAction::RunGarbageCollector => self.can_run_garbage_collector(),
             MenuAction::Discard => self.discard_blocker().is_none(),
@@ -231,6 +232,8 @@ impl SannyGitApp {
             MenuAction::AbortSequence => self.abort_merge_allowed(),
             MenuAction::Fetch
             | MenuAction::FetchAll
+            | MenuAction::FetchMore
+            | MenuAction::SetDepth
             | MenuAction::Pull
             | MenuAction::Synchronize
             | MenuAction::Push => self.remote_allowed(),

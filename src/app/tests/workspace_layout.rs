@@ -496,6 +496,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                     force_with_lease: false,
                     dont_show_again: false,
                     pull: Default::default(),
+                    depth: Default::default(),
                 });
                 for _ in 0..3 {
                     output = context.run_ui(input.clone(), |ui| ui::show(ui, &mut app));

@@ -19,6 +19,7 @@ pub struct RemoteDialog {
     pub force_with_lease: bool,
     pub dont_show_again: bool,
     pub pull: PullDialog,
+    pub depth: DepthDialog,
 }
 
 #[derive(Default)]
@@ -27,6 +28,20 @@ pub struct PullDialog {
     pub update_tags: bool,
     pub remember: bool,
     pub rebase: bool,
+}
+
+pub struct DepthDialog {
+    pub commits: String,
+    pub unshallow: bool,
+}
+
+impl Default for DepthDialog {
+    fn default() -> Self {
+        Self {
+            commits: "10".into(),
+            unshallow: false,
+        }
+    }
 }
 
 impl RemoteDialog {
@@ -96,9 +111,12 @@ impl SannyGitApp {
                 remember: defaults.is_some(),
                 more_options: false,
             },
+            depth: DepthDialog::default(),
         };
-        if let Some(state) = self.known_remote_state(&root) {
-            fill_remote_dialog(&mut dialog, state, defaults);
+        if !matches!(operation, Operation::FetchMore | Operation::SetDepth) {
+            if let Some(state) = self.known_remote_state(&root) {
+                fill_remote_dialog(&mut dialog, state, defaults);
+            }
         }
         self.dialogs.network_dialog = Some(dialog);
         self.workspace.error = None;
@@ -206,6 +224,33 @@ impl SannyGitApp {
         } else {
             None
         };
+        let depth_request = match operation {
+            Operation::FetchMore => {
+                if !state.is_shallow {
+                    return;
+                }
+                Some(if dialog.depth.unshallow {
+                    remotes::DepthRequest::Unshallow
+                } else {
+                    let Ok(count) = remotes::parse_depth(&dialog.depth.commits) else {
+                        return;
+                    };
+                    remotes::DepthRequest::Deepen(count)
+                })
+            }
+            Operation::SetDepth => Some(if dialog.depth.unshallow {
+                if !state.is_shallow {
+                    return;
+                }
+                remotes::DepthRequest::Unshallow
+            } else {
+                let Ok(depth) = remotes::parse_depth(&dialog.depth.commits) else {
+                    return;
+                };
+                remotes::DepthRequest::Depth(depth)
+            }),
+            _ => None,
+        };
         if dialog.operation == Operation::Pull {
             let path = self.repository_list.repositories[self.repository_list.selected_repository]
                 .path
@@ -243,34 +288,38 @@ impl SannyGitApp {
         let root = launch.root.clone();
         self.manager.cancel = Some(cancel.clone());
         if !self.start_background_operation(move |git| {
-            let outcome = remotes::run_with_options(
-                git,
-                &root,
-                operation,
-                &remote,
-                &target,
-                expected_branch.as_deref(),
-                &cancel,
-                tag_policy,
-                pull_strategy,
-                force_push.as_ref(),
-            )
-            .and_then(|()| {
-                if set_upstream {
-                    remotes::set_upstream(
-                        git,
-                        &root,
-                        expected_branch.as_deref().unwrap_or(""),
-                        &remote,
-                        &target,
-                    )
-                    .map_err(|error| {
-                        format!("Push completed, but upstream could not be set: {error}")
-                    })
-                } else {
-                    Ok(())
-                }
-            });
+            let outcome = if let Some(request) = depth_request {
+                remotes::fetch_depth(git, &root, &remote, request, &cancel)
+            } else {
+                remotes::run_with_options(
+                    git,
+                    &root,
+                    operation,
+                    &remote,
+                    &target,
+                    expected_branch.as_deref(),
+                    &cancel,
+                    tag_policy,
+                    pull_strategy,
+                    force_push.as_ref(),
+                )
+                .and_then(|()| {
+                    if set_upstream {
+                        remotes::set_upstream(
+                            git,
+                            &root,
+                            expected_branch.as_deref().unwrap_or(""),
+                            &remote,
+                            &target,
+                        )
+                        .map_err(|error| {
+                            format!("Push completed, but upstream could not be set: {error}")
+                        })
+                    } else {
+                        Ok(())
+                    }
+                })
+            };
             WorkerResult::Operation {
                 committed: false,
                 kind: operation.into(),
@@ -284,7 +333,10 @@ impl SannyGitApp {
             }
         } else {
             self.finish_operation_launch(launch, true);
-            if operation == Operation::Pull {
+            if matches!(
+                operation,
+                Operation::Pull | Operation::FetchMore | Operation::SetDepth
+            ) {
                 self.dialogs.network_dialog = None;
             }
         }

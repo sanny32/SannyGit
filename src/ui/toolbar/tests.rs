@@ -19,7 +19,9 @@ mod caption_tests {
                         "Pull remote commits from the %{repository} into the current branch."
                     }
                     crate::remotes::Operation::Push => "Push local commits to the %{repository}.",
-                    crate::remotes::Operation::Fetch => {
+                    crate::remotes::Operation::Fetch
+                    | crate::remotes::Operation::FetchMore
+                    | crate::remotes::Operation::SetDepth => {
                         "Fetch branches and tags from the %{repository}."
                     }
                     crate::remotes::Operation::Sync => {
@@ -371,12 +373,15 @@ mod menu_tests {
                 MenuAction::Pull,
                 MenuAction::Fetch,
                 MenuAction::FetchAll,
+                MenuAction::FetchMore,
                 MenuAction::Synchronize,
                 MenuAction::Push,
                 MenuAction::PushTo,
                 MenuAction::PushUpTo,
                 MenuAction::AddRemote,
+                MenuAction::RenameRemote,
                 MenuAction::DeleteRemote,
+                MenuAction::SetDepth,
                 MenuAction::ManageRemotes,
             ]
         );
@@ -393,10 +398,7 @@ mod menu_tests {
             .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
             .map(|item| item.label_key)
             .collect();
-        assert_eq!(
-            pending_keys,
-            vec!["remote.fetch_more", "remote.rename", "remote.set_depth"]
-        );
+        assert!(pending_keys.is_empty());
 
         let ctx = Context::default();
         let app = SannyGitApp::with_theme(ThemeChoice::Light);
@@ -404,12 +406,15 @@ mod menu_tests {
             MenuAction::Pull,
             MenuAction::Fetch,
             MenuAction::FetchAll,
+            MenuAction::FetchMore,
             MenuAction::Synchronize,
             MenuAction::Push,
             MenuAction::PushTo,
             MenuAction::PushUpTo,
             MenuAction::AddRemote,
+            MenuAction::RenameRemote,
             MenuAction::DeleteRemote,
+            MenuAction::SetDepth,
             MenuAction::ManageRemotes,
         ] {
             assert!(
@@ -460,11 +465,14 @@ mod menu_tests {
             MenuAction::Pull,
             MenuAction::Fetch,
             MenuAction::FetchAll,
+            MenuAction::FetchMore,
             MenuAction::Synchronize,
             MenuAction::Push,
             MenuAction::PushTo,
             MenuAction::AddRemote,
+            MenuAction::RenameRemote,
             MenuAction::DeleteRemote,
+            MenuAction::SetDepth,
             MenuAction::ManageRemotes,
         ] {
             assert!(
@@ -518,8 +526,12 @@ mod menu_tests {
             Some(Kind::Remotes(editor)) if !editor.select_first && editor.selected.is_none()
         ));
 
-        // Properties and Delete open RemoteEditor with select_first == true.
-        for action in [MenuAction::ManageRemotes, MenuAction::DeleteRemote] {
+        // Properties, Rename, and Delete open RemoteEditor with select_first == true.
+        for action in [
+            MenuAction::ManageRemotes,
+            MenuAction::RenameRemote,
+            MenuAction::DeleteRemote,
+        ] {
             let mut app = setup_app();
             app.handle_menu_action(action, &ctx);
             assert!(
@@ -528,6 +540,19 @@ mod menu_tests {
                     Some(Kind::Remotes(editor)) if editor.select_first
                 ),
                 "{action:?} should auto-select the primary remote"
+            );
+        }
+
+        // Fetch More and Set Depth open the corresponding remote dialogs.
+        for (action, expected) in [
+            (MenuAction::FetchMore, Operation::FetchMore),
+            (MenuAction::SetDepth, Operation::SetDepth),
+        ] {
+            let mut app = setup_app();
+            app.handle_menu_action(action, &ctx);
+            assert_eq!(
+                app.dialogs.network_dialog.as_ref().map(|d| d.operation),
+                Some(expected)
             );
         }
     }

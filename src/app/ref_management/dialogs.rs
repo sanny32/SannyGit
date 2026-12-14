@@ -239,19 +239,28 @@ impl SannyGitApp {
     }
 
     pub fn open_remote_manager(&mut self) {
-        self.open_remote_manager_with_selection(false);
+        self.open_remote_manager_with_options(false, None);
     }
 
     pub fn open_remote_manager_selected(&mut self) {
-        self.open_remote_manager_with_selection(true);
+        self.open_remote_manager_with_options(true, None);
     }
 
-    fn open_remote_manager_with_selection(&mut self, select_first: bool) {
+    pub fn open_remote_manager_rename(&mut self) {
+        self.open_remote_manager_with_options(true, Some(super::RemoteForm::Rename));
+    }
+
+    fn open_remote_manager_with_options(
+        &mut self,
+        select_first: bool,
+        open_form: Option<super::RemoteForm>,
+    ) {
         if !self.remote_allowed() {
             return;
         }
         self.open_ref_dialog(Kind::Remotes(RemoteEditor {
             select_first,
+            open_form,
             ..RemoteEditor::default()
         }));
     }

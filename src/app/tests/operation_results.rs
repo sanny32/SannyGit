@@ -34,6 +34,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                         force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
+                        depth: Default::default(),
                     });
                     assert_eq!(app.remote_confirmation_hidden(), skip);
                     app.set_view_current(true);
@@ -116,6 +117,7 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                         force_with_lease: false,
                         dont_show_again: false,
                         pull: Default::default(),
+                        depth: Default::default(),
                     });
                     let mut baseline = None;
                     let mut button_positions = None;

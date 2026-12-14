@@ -9,6 +9,10 @@ use egui_extras::{Column, TableBuilder};
 
 const ROW_HEIGHT: f32 = 22.0;
 
+/// Body rows reserved when this table is the main control in a dialog.
+/// A short selection keeps the frame at this height; a longer one still scrolls.
+pub(in crate::ui) const MIN_VISIBLE_ROWS: usize = 4;
+
 #[derive(Clone, Copy)]
 pub(in crate::ui) enum Columns {
     Path,
@@ -53,6 +57,28 @@ pub(in crate::ui) fn show<'a>(
     entry: impl Fn(usize) -> (&'a str, Option<Icon>),
 ) {
     show_with_height(ui, palette, columns, 0.0, max_height, row_count, entry);
+}
+
+/// Like [`show`], but the frame stays at least `min_rows` tall and can still grow to `max_height`.
+pub(in crate::ui) fn show_at_least<'a>(
+    ui: &mut egui::Ui,
+    palette: Palette,
+    columns: Columns,
+    min_rows: usize,
+    max_height: f32,
+    row_count: usize,
+    entry: impl Fn(usize) -> (&'a str, Option<Icon>),
+) {
+    let min_height = TABLE_HEADER_HEIGHT + ROW_HEIGHT * min_rows as f32;
+    show_with_height(
+        ui,
+        palette,
+        columns,
+        min_height,
+        max_height.max(min_height + TABLE_FRAME_SIZE),
+        row_count,
+        entry,
+    );
 }
 
 fn show_with_height<'a>(
@@ -163,7 +189,7 @@ mod tests {
                     ThemeChoice::Dark.palette(),
                     Columns::FileAndRelativePath,
                     &paths,
-                    4,
+                    MIN_VISIBLE_ROWS,
                 );
                 let height = ui.next_widget_position().y - top - ui.spacing().item_spacing.y;
                 assert_eq!(
@@ -173,5 +199,33 @@ mod tests {
             });
             output.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn file_table_keeps_four_rows_and_still_grows_toward_its_limit() {
+        let ctx = egui::Context::default();
+        let heights = [1, 4, 12].map(|count| {
+            let mut height = 0.0;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let top = ui.next_widget_position().y;
+                show_at_least(
+                    ui,
+                    ThemeChoice::Dark.palette(),
+                    Columns::Path,
+                    MIN_VISIBLE_ROWS,
+                    206.0,
+                    count,
+                    |_| ("path/to/file", None),
+                );
+                height = ui.next_widget_position().y - top - ui.spacing().item_spacing.y;
+            });
+            output.textures_delta.clear();
+            height
+        });
+        let minimum = TABLE_HEADER_HEIGHT + MIN_VISIBLE_ROWS as f32 * ROW_HEIGHT + TABLE_FRAME_SIZE;
+        assert_eq!(heights[0], minimum);
+        assert_eq!(heights[1], minimum);
+        assert!(heights[2] > minimum);
+        assert!(heights[2] <= 206.0, "{heights:?}");
     }
 }

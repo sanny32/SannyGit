@@ -324,6 +324,52 @@ fn remote_editor_adds_updates_and_requires_removal_confirmation_while_preserving
 }
 
 #[test]
+fn rename_remote_flow_opens_rename_form_updates_config_and_pull_defaults() {
+    let (repo, mut app) = opened();
+    let bare = repo.0.join("remote.git");
+    repo.git(&["init", "--bare", bare.to_str().unwrap()]);
+    repo.git(&["remote", "add", "origin", bare.to_str().unwrap()]);
+    repo.git(&["push", "-u", "origin", "HEAD"]);
+    let repo_path = app.repository_list.repositories[0].path.clone();
+    app.manager.preferences.pull_defaults.insert(
+        repo_path.clone(),
+        crate::repository::PullDefaults {
+            remote: "origin".into(),
+            update_tags: true,
+            rebase: false,
+        },
+    );
+
+    app.open_remote_manager_rename();
+    wait(&mut app);
+    if let Kind::Remotes(editor) = &mut app.branches.ref_dialog.as_mut().unwrap().kind {
+        assert_eq!(editor.selected.as_deref(), Some("origin"));
+        assert_eq!(
+            editor.form,
+            Some(crate::app::ref_management::RemoteForm::Rename)
+        );
+        editor.name = "upstream".into();
+    } else {
+        panic!("expected Remotes dialog");
+    }
+
+    app.change_remote(false);
+    assert!(app.busy());
+    wait(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert!(app.branches.ref_dialog.is_none());
+    assert_eq!(repo.git(&["remote"]).trim(), "upstream");
+    assert_eq!(
+        app.manager
+            .preferences
+            .pull_defaults
+            .get(&repo_path)
+            .map(|d| d.remote.as_str()),
+        Some("upstream")
+    );
+}
+
+#[test]
 fn tag_details_keep_other_remote_choices_when_the_default_url_is_unsupported() {
     let (repo, mut app) = opened();
     repo.git(&[

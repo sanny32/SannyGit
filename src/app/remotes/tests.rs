@@ -126,6 +126,7 @@ fn skip_confirmation_requires_the_current_branch_upstream() {
         force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
+        depth: Default::default(),
     };
     assert!(dialog.can_skip_confirmation());
     dialog.branch = "other".into();
@@ -175,6 +176,7 @@ fn non_fast_forward_push_cannot_skip_confirmation() {
         force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
+        depth: Default::default(),
     });
     assert!(app.remote_confirmation_hidden());
     app.apply_remote_info(Operation::Push, Ok(state));
@@ -198,6 +200,7 @@ fn skipped_push_hides_loading_and_preserves_configuration_error_for_modal() {
         force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
+        depth: Default::default(),
     });
     assert!(app.remote_confirmation_hidden());
     assert!(!app.modal_dialog_open());
@@ -223,6 +226,7 @@ fn sync_skip_is_independent_and_requires_upstream() {
         force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
+        depth: Default::default(),
     });
     assert!(!app.remote_confirmation_hidden());
     app.settings.preferences.skip_sync_confirmation = true;
@@ -263,6 +267,7 @@ fn remote_dialog_defaults_to_upstream_and_ignores_results_after_cancel() {
         force_with_lease: false,
         dont_show_again: false,
         pull: Default::default(),
+        depth: Default::default(),
     });
     app.apply_remote_info(
         Operation::Push,
@@ -283,4 +288,137 @@ fn remote_dialog_defaults_to_upstream_and_ignores_results_after_cancel() {
     app.apply_remote_info(Operation::Fetch, Err("Cannot read configuration".into()));
     assert!(app.workspace.error.is_some());
     assert!(!app.busy());
+}
+
+#[test]
+fn fetch_more_and_set_depth_dialogs_update_shallow_repository_and_refresh_history() {
+    use crate::test_support::{TempRepo, SYSTEM_GIT};
+    use std::time::{Duration, Instant};
+
+    let temp = TempRepo::new();
+    let bare = temp.0.join("remote.git");
+    let source = temp.0.join("source");
+    let shallow = temp.0.join("shallow");
+    let run = |dir: &std::path::Path, args: &[&str]| {
+        crate::git::run(&SYSTEM_GIT, dir, args).unwrap();
+    };
+    run(
+        &temp.0,
+        &[
+            "init",
+            "--bare",
+            "--initial-branch=main",
+            bare.to_str().unwrap(),
+        ],
+    );
+    run(
+        &temp.0,
+        &[
+            "clone",
+            "--",
+            bare.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ],
+    );
+    run(&source, &["config", "user.name", "Depth Test"]);
+    run(&source, &["config", "user.email", "depth@example.invalid"]);
+    for i in 1..=4 {
+        std::fs::write(source.join("f.txt"), format!("v{i}\n")).unwrap();
+        run(&source, &["add", "f.txt"]);
+        run(&source, &["commit", "-m", &format!("c{i}")]);
+    }
+    run(&source, &["push", "-u", "origin", "main"]);
+    run(
+        &temp.0,
+        &[
+            "clone",
+            "--no-local",
+            "--depth=1",
+            "--",
+            bare.to_str().unwrap(),
+            shallow.to_str().unwrap(),
+        ],
+    );
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &shallow).unwrap());
+    let wait_worker = |app: &mut SannyGitApp| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            app.poll_worker();
+            if !app.busy() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("timed out waiting for worker");
+    };
+    let wait_history = |app: &mut SannyGitApp| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            app.poll_worker();
+            app.poll_view_reads();
+            app.load_history();
+            if !app.busy()
+                && !app.workspace.history.history_loading
+                && !app.workspace.history.history_pending
+                && app.workspace.history.history_worker.is_none()
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!(
+            "timed out waiting for history (busy={}, loading={}, pending={}, worker={})",
+            app.busy(),
+            app.workspace.history.history_loading,
+            app.workspace.history.history_pending,
+            app.workspace.history.history_worker.is_some()
+        );
+    };
+    wait_history(&mut app);
+    assert_eq!(app.workspace.history.commits.len(), 1);
+
+    // Fetch More: deepen by 2 -> 3 commits in history.
+    app.open_remote(Operation::FetchMore);
+    wait_worker(&mut app);
+    {
+        let dialog = app.dialogs.network_dialog.as_mut().unwrap();
+        assert!(dialog.state.as_ref().unwrap().is_shallow);
+        dialog.depth.commits = "2".into();
+        dialog.depth.unshallow = false;
+    }
+    app.run_remote();
+    assert!(app.dialogs.network_dialog.is_none());
+    assert!(app.busy());
+    wait_history(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert_eq!(app.workspace.history.commits.len(), 3);
+
+    // Set Depth: shorten to 2 commits -> 2 commits in history.
+    app.open_remote(Operation::SetDepth);
+    wait_worker(&mut app);
+    {
+        let dialog = app.dialogs.network_dialog.as_mut().unwrap();
+        assert_eq!(dialog.depth.commits, "3");
+        dialog.depth.commits = "2".into();
+        dialog.depth.unshallow = false;
+    }
+    app.run_remote();
+    assert!(app.dialogs.network_dialog.is_none());
+    wait_history(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert_eq!(app.workspace.history.commits.len(), 2);
+
+    // Set Depth: unshallow -> all 4 commits in history.
+    app.open_remote(Operation::SetDepth);
+    wait_worker(&mut app);
+    {
+        let dialog = app.dialogs.network_dialog.as_mut().unwrap();
+        dialog.depth.unshallow = true;
+    }
+    app.run_remote();
+    wait_history(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert_eq!(app.workspace.history.commits.len(), 4);
 }

@@ -56,7 +56,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     palette,
                     Columns::FileAndRelativePath,
                     &dialog.paths,
-                    4,
+                    file_table::MIN_VISIBLE_ROWS,
                 );
                 ui.scope(|ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);

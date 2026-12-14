@@ -4,6 +4,7 @@ use crate::{branches, git, models::RefKind};
 use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 
 mod branch_actions;
+mod depth;
 mod network;
 mod state;
 mod tag_actions;
@@ -17,6 +18,9 @@ pub use branch_actions::push_up_to;
 pub use branch_actions::update_branch_tracking;
 pub use branch_actions::BranchPreview;
 pub use branch_actions::PushUpToPreview;
+pub use depth::fetch_depth;
+pub use depth::parse_depth;
+pub use depth::DepthRequest;
 pub use network::fetch_all;
 use network::push_tip;
 #[cfg(test)]

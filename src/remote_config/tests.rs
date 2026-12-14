@@ -246,3 +246,141 @@ fn partial_url_updates_are_reported_and_are_not_rolled_back() {
         "https://example.test/new.git"
     );
 }
+
+#[test]
+fn rename_updates_remote_config_tracking_refs_and_rejects_invalid_targets() {
+    let temp = TempRepo::new();
+    let bare = temp.0.join("remote.git");
+    let local = temp.0.join("local");
+    let run = |dir: &std::path::Path, args: &[&str]| {
+        git::text(git::run(&SYSTEM_GIT, dir, args).unwrap()).unwrap()
+    };
+    run(
+        &temp.0,
+        &[
+            "init",
+            "--bare",
+            "--initial-branch=main",
+            bare.to_str().unwrap(),
+        ],
+    );
+    run(
+        &temp.0,
+        &[
+            "clone",
+            "--",
+            bare.to_str().unwrap(),
+            local.to_str().unwrap(),
+        ],
+    );
+    run(&local, &["config", "user.name", "Remote Test"]);
+    run(
+        &local,
+        &["config", "user.email", "remote-test@example.invalid"],
+    );
+    std::fs::write(local.join("file.txt"), "hello\n").unwrap();
+    run(&local, &["add", "file.txt"]);
+    run(&local, &["commit", "-m", "initial"]);
+    run(&local, &["push", "-u", "origin", "main"]);
+    run(
+        &local,
+        &["remote", "add", "mirror", "https://example.test/mirror.git"],
+    );
+
+    let snapshot = load(&SYSTEM_GIT, &local).unwrap();
+    assert!(
+        snapshot
+            .entries
+            .iter()
+            .find(|e| e.name == "origin")
+            .unwrap()
+            .can_rename
+    );
+
+    // Same name is rejected.
+    assert!(change(
+        &SYSTEM_GIT,
+        &local,
+        &snapshot,
+        &Change::Rename {
+            name: "origin".into(),
+            new_name: "origin".into(),
+        }
+    )
+    .is_err());
+
+    // Duplicate name is rejected.
+    assert!(change(
+        &SYSTEM_GIT,
+        &local,
+        &snapshot,
+        &Change::Rename {
+            name: "origin".into(),
+            new_name: "mirror".into(),
+        }
+    )
+    .is_err());
+
+    // Invalid name is rejected.
+    assert!(change(
+        &SYSTEM_GIT,
+        &local,
+        &snapshot,
+        &Change::Rename {
+            name: "origin".into(),
+            new_name: "-bad".into(),
+        }
+    )
+    .is_err());
+
+    // Valid rename moves config, refs/remotes/*, and branch.main.remote.
+    change(
+        &SYSTEM_GIT,
+        &local,
+        &snapshot,
+        &Change::Rename {
+            name: "origin".into(),
+            new_name: "upstream".into(),
+        },
+    )
+    .unwrap();
+    let updated = load(&SYSTEM_GIT, &local).unwrap();
+    assert!(updated.entries.iter().any(|e| e.name == "upstream"));
+    assert!(!updated.entries.iter().any(|e| e.name == "origin"));
+    assert_eq!(
+        run(&local, &["config", "--get", "branch.main.remote"]).trim(),
+        "upstream"
+    );
+    let refs = run(&local, &["for-each-ref", "--format=%(refname)"]);
+    assert!(refs.contains("refs/remotes/upstream/main"));
+    assert!(!refs.contains("refs/remotes/origin/main"));
+
+    // Inherited remote cannot be renamed.
+    let included = local.join("included-config");
+    std::fs::write(
+        &included,
+        "[remote \"inherited\"]\nurl = https://example.test/inherited.git\n",
+    )
+    .unwrap();
+    run(
+        &local,
+        &["config", "include.path", included.to_str().unwrap()],
+    );
+    let snapshot = load(&SYSTEM_GIT, &local).unwrap();
+    let inherited = snapshot
+        .entries
+        .iter()
+        .find(|e| e.name == "inherited")
+        .unwrap();
+    assert!(!inherited.can_rename);
+    assert!(change(
+        &SYSTEM_GIT,
+        &local,
+        &snapshot,
+        &Change::Rename {
+            name: "inherited".into(),
+            new_name: "renamed".into(),
+        }
+    )
+    .is_err());
+}

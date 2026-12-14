@@ -160,7 +160,7 @@ pub fn run_with_options(
         false
     };
     match operation {
-        Operation::Fetch => {
+        Operation::Fetch | Operation::FetchMore | Operation::SetDepth => {
             return Err("Fetch already completed before the branch update.".into());
         }
         Operation::Push => {

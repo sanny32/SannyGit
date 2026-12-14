@@ -35,6 +35,11 @@ pub(super) fn remote_editor(
                 ready && entry.is_some_and(|entry| entry.can_edit),
             ),
             (
+                "Rename…",
+                RemoteForm::Rename,
+                ready && entry.is_some_and(|entry| entry.can_rename),
+            ),
+            (
                 "Remove Remote",
                 RemoteForm::Remove,
                 ready && entry.is_some_and(|entry| entry.can_remove),
@@ -53,6 +58,10 @@ pub(super) fn remote_editor(
             editor.name.clear();
             editor.url.clear();
             editor.push_url.clear();
+        } else if form == RemoteForm::Rename {
+            if let Some(name) = editor.selected.clone() {
+                editor.name = name;
+            }
         }
         editor.confirm_remove = false;
         editor.form = Some(form);
@@ -86,6 +95,7 @@ pub(super) fn remote_form(
         && match form {
             RemoteForm::Add => true,
             RemoteForm::Edit => entry.is_some_and(|entry| entry.can_edit),
+            RemoteForm::Rename => entry.is_some_and(|entry| entry.can_rename),
             RemoteForm::Remove => entry.is_some_and(|entry| entry.can_remove),
         };
     let (id, title, description, submit_label) = match form {
@@ -100,6 +110,12 @@ pub(super) fn remote_form(
             "Edit URLs…",
             "Edit fetch and push URLs for this repository.",
             "Save URLs",
+        ),
+        RemoteForm::Rename => (
+            "remote.manager.rename",
+            "Rename Remote",
+            "Rename the remote and update its remote-tracking refs and branch upstream settings.",
+            "Rename",
         ),
         RemoteForm::Remove => (
             "remote.manager.remove",
@@ -122,21 +138,36 @@ pub(super) fn remote_form(
                             &[("remote", &editor.name)],
                         );
                         ui.checkbox(&mut editor.confirm_remove, text);
+                    } else if form == RemoteForm::Rename {
+                        rename_fields(ui, editor);
                     } else {
                         remote_fields(ui, editor, form == RemoteForm::Add);
                     }
                 });
             });
-            let validation = if form == RemoteForm::Remove {
-                None
-            } else {
-                remote_config::name_hint(&editor.name)
+            let validation = match form {
+                RemoteForm::Remove => None,
+                RemoteForm::Rename => {
+                    let old_name = editor.selected.as_deref().unwrap_or("");
+                    let duplicate = editor.snapshot.as_ref().is_some_and(|snapshot| {
+                        snapshot
+                            .entries
+                            .iter()
+                            .any(|item| item.name == editor.name && item.name != old_name)
+                    });
+                    remote_config::name_hint(&editor.name)
+                        .or_else(|| {
+                            (editor.name == old_name).then_some("Enter a different remote name.")
+                        })
+                        .or_else(|| duplicate.then_some("A remote with this name already exists."))
+                }
+                RemoteForm::Add | RemoteForm::Edit => remote_config::name_hint(&editor.name)
                     .or_else(|| remote_config::url_hint(&editor.url))
                     .or_else(|| {
                         (!editor.push_url.is_empty())
                             .then(|| remote_config::url_hint(&editor.push_url))
                             .flatten()
-                    })
+                    }),
             };
             let valid = ready
                 && validation.is_none()
@@ -172,6 +203,24 @@ pub(super) fn remote_form(
             reload,
         )
     }
+}
+
+fn rename_fields(ui: &mut Ui, editor: &mut RemoteEditor) {
+    let field_width = ui.available_width() - 102.0;
+    egui::Grid::new("remote.manager.rename.fields")
+        .min_col_width(90.0)
+        .spacing([12.0, 6.0])
+        .show(ui, |ui| {
+            ui.label(crate::i18n::tr_msg("Current name:"));
+            ui.label(editor.selected.as_deref().unwrap_or(""));
+            ui.end_row();
+            ui.label(crate::i18n::tr_msg("New name:"));
+            ui.add_sized(
+                [field_width, 26.0],
+                crate::ui::controls::singleline(&mut editor.name).char_limit(256),
+            );
+            ui.end_row();
+        });
 }
 
 fn remote_fields(ui: &mut Ui, editor: &mut RemoteEditor, adding: bool) {

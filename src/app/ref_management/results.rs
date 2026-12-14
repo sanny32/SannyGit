@@ -140,10 +140,22 @@ impl SannyGitApp {
                                 .map(|entry| entry.name.clone())
                         })?
                     });
+                    let open_form = editor.open_form.take();
                     editor.snapshot = Some(snapshot);
                     editor.current = true;
                     if !editor.keep_draft {
                         editor.select(selected);
+                        if open_form == Some(super::RemoteForm::Rename)
+                            && editor.selected.as_deref().is_some_and(|name| {
+                                editor
+                                    .snapshot
+                                    .as_ref()
+                                    .and_then(|s| s.entries.iter().find(|entry| entry.name == name))
+                                    .is_some_and(|entry| entry.can_rename)
+                            })
+                        {
+                            editor.form = Some(super::RemoteForm::Rename);
+                        }
                     }
                     editor.keep_draft = false;
                     editor.select_first = false;
@@ -201,6 +213,21 @@ impl SannyGitApp {
             self.tracking.branch_changed();
             self.invalidate_repository_hosting();
             if succeeded {
+                if let Some(dialog) = &self.branches.ref_dialog {
+                    if let Kind::Remotes(editor) = &dialog.kind {
+                        if editor.form == Some(super::RemoteForm::Rename) {
+                            if let Some(old_name) = editor.selected.as_deref() {
+                                if let Some(defaults) =
+                                    self.manager.preferences.pull_defaults.get_mut(&dialog.root)
+                                {
+                                    if defaults.remote == old_name {
+                                        defaults.remote = editor.name.clone();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 self.branches.ref_dialog = None;
             } else if let Some(dialog) = &mut self.branches.ref_dialog {
                 if let Kind::Remotes(editor) = &mut dialog.kind {

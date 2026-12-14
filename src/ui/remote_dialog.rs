@@ -1,6 +1,8 @@
 mod branch;
+mod depth;
 
 use self::branch::branch_confirmation;
+use self::depth::depth_confirmation;
 use super::controls::dialog_style::DialogResponse;
 use super::controls::section_header;
 use super::controls::tooltips::TooltipResponse;
@@ -45,6 +47,10 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         }
         if dialog.operation == Operation::Pull {
             pull_confirmation(ui, &view, dialog, busy, &mut submit, &mut fetch_only, &mut keep);
+            return;
+        }
+        if matches!(dialog.operation, Operation::FetchMore | Operation::SetDepth) {
+            depth_confirmation(ui, &view, dialog, busy, &mut submit, &mut keep);
             return;
         }
         let description = crate::i18n::tr_msg("Download remote branches and tags without changing your working tree.");
