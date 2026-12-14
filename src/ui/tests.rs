@@ -42,7 +42,8 @@ fn panel_underline_follows_pointer_and_keyboard_focus() {
                 .iter()
                 .filter_map(|shape| match &shape.shape {
                     eframe::egui::Shape::Rect(rect)
-                        if rect.fill == palette.accent && (rect.rect.height() - 3.0).abs() < 0.1 =>
+                        if rect.fill == palette.accent
+                            && (rect.rect.height() - 3.0).abs() < 0.1 =>
                     {
                         Some(
                             titles
