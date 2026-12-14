@@ -21,8 +21,10 @@ Open repository with remote operations allowed.
 ## Tester actions
 
 1. Open the **Remote** menu and choose **Fetch**.
-2. Confirm fetch for the target remote.
+2. When the repository has one remote, fetch starts immediately.
+3. When the repository has more than one remote, choose the remote and confirm.
 
 ## Expected result
 
+- The Fetch dialog is not shown when only one remote is configured.
 - Remote-tracking branches and tags update without merging into the current branch.

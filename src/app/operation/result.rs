@@ -114,8 +114,10 @@ impl crate::app::SannyGitApp {
                 dialog.reload_pending = true;
             }
         }
-        let hidden_remote = matches!(success, OperationKind::Push | OperationKind::Sync)
-            && self.remote_confirmation_hidden();
+        let hidden_remote = matches!(
+            success,
+            OperationKind::Push | OperationKind::Sync | OperationKind::Fetch
+        ) && self.remote_confirmation_hidden();
         if matches!(
             success,
             OperationKind::Fetch

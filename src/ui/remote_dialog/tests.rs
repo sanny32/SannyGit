@@ -119,6 +119,72 @@ fn pull_template_changes_size_only_when_options_are_expanded() {
 }
 
 #[test]
+fn single_remote_fetch_does_not_render_a_modal() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.set_view_current(true);
+        app.dialogs.network_dialog = Some(RemoteDialog {
+            operation: Operation::Fetch,
+            state: Some(State {
+                remotes: vec!["origin".into()],
+                ..Default::default()
+            }),
+            remote: "origin".into(),
+            branch: String::new(),
+            set_upstream: false,
+            force_with_lease: false,
+            dont_show_again: false,
+            pull: Default::default(),
+            depth: Default::default(),
+        });
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| show(ui.ctx(), &mut app),
+            );
+            assert!(output.shapes.is_empty());
+            output.textures_delta.clear();
+        }
+        assert!(app.dialogs.network_dialog.is_some());
+
+        let dialog = app.dialogs.network_dialog.as_mut().unwrap();
+        dialog.state.as_mut().unwrap().remotes.push("team".into());
+        let mut labels = Vec::new();
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| show(ui.ctx(), &mut app),
+            );
+            labels = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) => Some(text.galley.job.text.clone()),
+                    _ => None,
+                })
+                .collect();
+            output.textures_delta.clear();
+        }
+        for label in ["Remote:", "Fetch", "Cancel"] {
+            assert!(
+                labels.iter().any(|text| text == label),
+                "Missing {label} in {labels:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn skipped_push_and_sync_do_not_render_a_modal() {
     for operation in [Operation::Push, Operation::Sync] {
         for theme in [ThemeChoice::Light, ThemeChoice::Dark] {

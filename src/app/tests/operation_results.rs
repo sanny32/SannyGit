@@ -131,7 +131,11 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                                 dialog.remote = "origin".into();
                                 dialog.branch = "main".into();
                                 dialog.state = Some(crate::remotes::State {
-                                    remotes: vec!["origin".into()],
+                                    remotes: if operation == crate::remotes::Operation::Fetch {
+                                        vec!["origin".into(), "upstream".into()]
+                                    } else {
+                                        vec!["origin".into()]
+                                    },
                                     branch: Some("main".into()),
                                     ..Default::default()
                                 });

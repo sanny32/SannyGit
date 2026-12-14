@@ -110,6 +110,102 @@ fn pull_defaults_survive_restart_and_restore_the_remote_without_starting_an_oper
 }
 
 #[test]
+fn fetch_skips_confirmation_only_for_the_single_configured_remote() {
+    let mut dialog = RemoteDialog {
+        operation: Operation::Fetch,
+        state: Some(State {
+            remotes: vec!["origin".into()],
+            ..Default::default()
+        }),
+        remote: "origin".into(),
+        branch: String::new(),
+        set_upstream: false,
+        force_with_lease: false,
+        dont_show_again: false,
+        pull: Default::default(),
+        depth: Default::default(),
+    };
+    assert!(dialog.can_skip_confirmation());
+    dialog.remote = "other".into();
+    assert!(!dialog.can_skip_confirmation());
+    dialog.remote = "origin".into();
+    dialog.state.as_mut().unwrap().remotes.push("team".into());
+    assert!(!dialog.can_skip_confirmation());
+    dialog.state.as_mut().unwrap().remotes.clear();
+    assert!(!dialog.can_skip_confirmation());
+    dialog.state = None;
+    assert!(!dialog.can_skip_confirmation());
+}
+
+#[test]
+fn fetch_with_one_remote_starts_immediately_and_several_remotes_keep_the_dialog() {
+    let source = crate::test_support::TempRepo::new();
+    source.git(&["commit", "--allow-empty", "-m", "Initial commit"]);
+    let repo = crate::test_support::TempRepo::new();
+    let source_path = source.0.to_str().unwrap();
+    repo.git(&["remote", "add", "origin", source_path]);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.open_remote(Operation::Fetch);
+    assert!(app.busy());
+    assert!(app.remote_confirmation_hidden());
+    assert!(!app.modal_dialog_open());
+    assert!(app.workspace.status.contains("Fetch"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while app.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_worker();
+    }
+    assert!(app.dialogs.network_dialog.is_none());
+    assert!(app.workspace.error.is_none());
+    assert_eq!(app.workspace.status, "Fetch complete");
+
+    repo.git(&["remote", "add", "team", source_path]);
+    app.open_remote(Operation::Fetch);
+    assert!(!app.remote_confirmation_hidden());
+    while app.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_worker();
+    }
+    let dialog = app.dialogs.network_dialog.as_ref().unwrap();
+    assert_eq!(dialog.operation, Operation::Fetch);
+    assert_eq!(dialog.state.as_ref().unwrap().remotes.len(), 2);
+    assert!(!dialog.can_skip_confirmation());
+    assert_eq!(app.workspace.status, "Ready");
+
+    app.dialogs.network_dialog = Some(RemoteDialog {
+        operation: Operation::Fetch,
+        state: None,
+        remote: String::new(),
+        branch: String::new(),
+        set_upstream: false,
+        force_with_lease: false,
+        dont_show_again: false,
+        pull: Default::default(),
+        depth: Default::default(),
+    });
+    app.apply_remote_info(
+        Operation::Fetch,
+        Ok(State {
+            remotes: vec!["origin".into()],
+            ..Default::default()
+        }),
+    );
+    assert!(app.busy());
+    assert!(app.remote_confirmation_hidden());
+    while app.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_worker();
+    }
+    assert!(app.dialogs.network_dialog.is_none());
+    assert_eq!(app.workspace.status, "Fetch complete");
+}
+
+#[test]
 fn skip_confirmation_requires_the_current_branch_upstream() {
     let mut dialog = RemoteDialog {
         operation: Operation::Push,

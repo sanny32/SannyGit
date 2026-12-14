@@ -46,23 +46,31 @@ impl Default for DepthDialog {
 
 impl RemoteDialog {
     pub fn can_skip_confirmation(&self) -> bool {
+        let Some(state) = self.state.as_ref() else {
+            return false;
+        };
+        // One configured remote leaves nothing to choose.
+        if self.operation == Operation::Fetch {
+            return state.remotes.len() == 1 && state.remotes.contains(&self.remote);
+        }
         matches!(self.operation, Operation::Push | Operation::Sync)
             && !self.force_with_lease
-            && self.state.as_ref().is_some_and(|state| {
-                state.branch.is_some()
-                    && state.remotes.contains(&self.remote)
-                    && state.upstream_remote.as_deref() == Some(self.remote.as_str())
-                    && state.upstream_ref.as_deref() == Some(self.branch.as_str())
-                    && crate::branches::name_hint(&self.branch).is_none()
-                    && (self.operation != Operation::Push
-                        || state.force_push_lease(&self.remote, &self.branch).is_none())
-            })
+            && state.branch.is_some()
+            && state.remotes.contains(&self.remote)
+            && state.upstream_remote.as_deref() == Some(self.remote.as_str())
+            && state.upstream_ref.as_deref() == Some(self.branch.as_str())
+            && crate::branches::name_hint(&self.branch).is_none()
+            && (self.operation != Operation::Push
+                || state.force_push_lease(&self.remote, &self.branch).is_none())
     }
 }
 
 impl SannyGitApp {
     pub fn remote_confirmation_hidden(&self) -> bool {
         self.dialogs.network_dialog.as_ref().is_some_and(|dialog| {
+            if dialog.operation == Operation::Fetch {
+                return dialog.can_skip_confirmation();
+            }
             self.skip_remote_confirmation(dialog.operation)
                 && (dialog.state.is_none() || dialog.can_skip_confirmation())
         })
@@ -72,6 +80,7 @@ impl SannyGitApp {
         match operation {
             Operation::Push => self.settings.skip_push_confirmation,
             Operation::Sync => self.settings.preferences.skip_sync_confirmation,
+            Operation::Fetch => true,
             _ => false,
         }
     }
@@ -120,6 +129,12 @@ impl SannyGitApp {
         }
         self.dialogs.network_dialog = Some(dialog);
         self.workspace.error = None;
+        if self.dialogs.network_dialog.as_ref().is_some_and(|dialog| {
+            dialog.operation == Operation::Fetch && dialog.can_skip_confirmation()
+        }) {
+            self.run_remote();
+            return;
+        }
         self.workspace.status = "Loading remotes…".into();
         if !self.start_worker(move |git| WorkerResult::RemoteInfo {
             operation,

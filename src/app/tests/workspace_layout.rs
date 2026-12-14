@@ -486,7 +486,11 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                 app.dialogs.network_dialog = Some(remotes::RemoteDialog {
                     operation,
                     state: Some(crate::remotes::State {
-                        remotes: vec!["origin".into()],
+                        remotes: if operation == crate::remotes::Operation::Fetch {
+                            vec!["origin".into(), "upstream".into()]
+                        } else {
+                            vec!["origin".into()]
+                        },
                         branch: Some("main".into()),
                         ..Default::default()
                     }),
