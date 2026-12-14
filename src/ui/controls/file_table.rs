@@ -7,6 +7,8 @@ use crate::theme::Palette;
 use eframe::egui;
 use egui_extras::{Column, TableBuilder};
 
+const ROW_HEIGHT: f32 = 22.0;
+
 #[derive(Clone, Copy)]
 pub(in crate::ui) enum Columns {
     Path,
@@ -19,9 +21,27 @@ pub(in crate::ui) fn show_paths(
     columns: Columns,
     paths: &[String],
 ) {
-    show(ui, palette, columns, 110.0, paths.len(), |index| {
-        (paths[index].as_str(), None)
-    });
+    show_paths_with_min_rows(ui, palette, columns, paths, 0);
+}
+
+pub(in crate::ui) fn show_paths_with_min_rows(
+    ui: &mut egui::Ui,
+    palette: Palette,
+    columns: Columns,
+    paths: &[String],
+    min_rows: usize,
+) {
+    let min_height = TABLE_HEADER_HEIGHT + ROW_HEIGHT * min_rows as f32;
+    let max_height = 110.0_f32.max(min_height + TABLE_FRAME_SIZE);
+    show_with_height(
+        ui,
+        palette,
+        columns,
+        min_height,
+        max_height,
+        paths.len(),
+        |index| (paths[index].as_str(), None),
+    );
 }
 
 pub(in crate::ui) fn show<'a>(
@@ -32,7 +52,18 @@ pub(in crate::ui) fn show<'a>(
     row_count: usize,
     entry: impl Fn(usize) -> (&'a str, Option<Icon>),
 ) {
-    const ROW_HEIGHT: f32 = 22.0;
+    show_with_height(ui, palette, columns, 0.0, max_height, row_count, entry);
+}
+
+fn show_with_height<'a>(
+    ui: &mut egui::Ui,
+    palette: Palette,
+    columns: Columns,
+    min_height: f32,
+    max_height: f32,
+    row_count: usize,
+    entry: impl Fn(usize) -> (&'a str, Option<Icon>),
+) {
     let body_limit = max_height - TABLE_HEADER_HEIGHT - TABLE_FRAME_SIZE;
     let titles: &[&str] = match columns {
         Columns::Path => &["Path"],
@@ -41,6 +72,7 @@ pub(in crate::ui) fn show<'a>(
     let file_width = matches!(columns, Columns::FileAndRelativePath)
         .then(|| ((ui.available_width() - TABLE_FRAME_SIZE) * 0.4).floor());
     framed_table(ui, palette, file_width, |ui| {
+        ui.set_min_height(min_height);
         let mut table = TableBuilder::new(ui)
             .id_salt("file_table")
             .striped(false)
@@ -116,6 +148,30 @@ mod tests {
             assert!(heights.windows(2).take(2).all(|pair| pair[0] < pair[1]));
             assert_eq!(heights[2], heights[3]);
             assert!(heights[3] <= 110.0, "{heights:?}");
+        }
+    }
+
+    #[test]
+    fn file_table_reserves_four_rows_inside_the_frame() {
+        let ctx = egui::Context::default();
+        for count in [1, 4, 20] {
+            let paths = vec!["path/to/file".into(); count];
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let top = ui.next_widget_position().y;
+                show_paths_with_min_rows(
+                    ui,
+                    ThemeChoice::Dark.palette(),
+                    Columns::FileAndRelativePath,
+                    &paths,
+                    4,
+                );
+                let height = ui.next_widget_position().y - top - ui.spacing().item_spacing.y;
+                assert_eq!(
+                    height,
+                    TABLE_HEADER_HEIGHT + 4.0 * ROW_HEIGHT + TABLE_FRAME_SIZE
+                );
+            });
+            output.textures_delta.clear();
         }
     }
 }

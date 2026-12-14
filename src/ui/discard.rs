@@ -51,7 +51,13 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     26.0,
                 )
                 .help_text(repository);
-                file_table::show_paths(ui, palette, Columns::FileAndRelativePath, &dialog.paths);
+                file_table::show_paths_with_min_rows(
+                    ui,
+                    palette,
+                    Columns::FileAndRelativePath,
+                    &dialog.paths,
+                    4,
+                );
                 ui.scope(|ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     ui.add_enabled(
