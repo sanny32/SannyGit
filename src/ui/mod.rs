@@ -32,6 +32,7 @@ pub(crate) use journal::handle_native_journal_action;
 pub(crate) use journal::{focus_history, handle_journal_shortcut};
 mod lfs_dialogs;
 mod merge;
+mod panel_header;
 mod push_up_to;
 mod ref_management;
 mod remote_dialog;
@@ -49,9 +50,8 @@ mod workspace;
 use controls::dialog_style;
 
 use crate::{app::SannyGitApp, theme::Palette};
-use eframe::egui::{
-    Align, CentralPanel, Frame, InnerResponse, Layout, Margin, Panel, Sense, Ui, UiBuilder, Vec2,
-};
+use eframe::egui::{Align, CentralPanel, Frame, Layout, Margin, Panel, Ui};
+use panel_header::{header, header_separator, panel_focus_underline, panel_header};
 
 const PANEL_GAP: i8 = 2;
 /// Default branches panel height as a fraction of the left sidebar (`repositories` uses the rest).
@@ -95,43 +95,6 @@ fn sync_badge(
         );
     }
     job
-}
-
-fn header<R>(
-    ui: &mut Ui,
-    height: f32,
-    palette: Palette,
-    contents: impl FnOnce(&mut Ui) -> R,
-) -> InnerResponse<R> {
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
-    ui.painter().rect_filled(
-        rect,
-        eframe::egui::CornerRadius {
-            nw: palette.panel_radius,
-            ne: palette.panel_radius,
-            sw: 0,
-            se: 0,
-        },
-        palette.header,
-    );
-    header_separator(ui, rect, palette);
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(rect.shrink2(Vec2::new(8.0, 0.0)))
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    InnerResponse::new(contents(&mut child), response)
-}
-
-fn header_separator(ui: &Ui, rect: eframe::egui::Rect, palette: Palette) {
-    ui.painter().line_segment(
-        [
-            rect.left_bottom() - Vec2::new(0.0, 0.5),
-            rect.right_bottom() - Vec2::new(0.0, 0.5),
-        ],
-        (1.0, palette.border),
-    );
 }
 
 fn panel_frame(palette: Palette) -> Frame {

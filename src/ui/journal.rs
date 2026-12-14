@@ -50,13 +50,13 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
     let wide = ui.available_width() >= 580.0;
-    super::header(ui, 28.0, palette, |ui| {
+    let header = super::header(ui, 28.0, palette, |ui| {
         ui.spacing_mut().interact_size.y = 20.0;
-        if history_window {
-            ui.label(crate::i18n::tr_msg("Graph"));
+        let title = if history_window {
+            ui.label(crate::i18n::tr_msg("Graph")).rect
         } else {
-            ui.heading(crate::i18n::tr_msg("Journal"));
-        }
+            ui.heading(crate::i18n::tr_msg("Journal")).rect
+        };
         ui.add_space(8.0);
         let search_width = (ui.available_width() - 360.0).clamp(60.0, 240.0);
         let search = ui.add_enabled(
@@ -178,7 +178,11 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             )
             .help_text(help);
         });
+        title
     });
+    if !history_window {
+        super::panel_focus_underline(ui, header.response.rect, header.inner, palette);
+    }
     let restore = if history_window {
         None
     } else {

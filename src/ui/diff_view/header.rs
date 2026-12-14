@@ -240,7 +240,7 @@ pub(super) fn file_header(
     external_merge_reason: Option<Option<&str>>,
 ) -> FileHeaderAction {
     let mut action = FileHeaderAction::default();
-    crate::ui::header(ui, crate::ui::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
+    crate::ui::panel_header(ui, crate::ui::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
         ui.spacing_mut().interact_size.y = 20.0;
         ui.scope_builder(
             eframe::egui::UiBuilder::new()
@@ -266,10 +266,12 @@ pub(super) fn file_header(
                     );
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(crate::i18n::tr_msg("Changes"))
-                            .family(crate::theme::semibold_family()),
-                    );
+                    let title = ui
+                        .label(
+                            RichText::new(crate::i18n::tr_msg("Changes"))
+                                .family(crate::theme::semibold_family()),
+                        )
+                        .rect;
                     ui.add_space(8.0);
                     let font = eframe::egui::TextStyle::Body.resolve(ui.style());
                     let text =
@@ -336,9 +338,12 @@ pub(super) fn file_header(
                             text,
                             palette.text,
                         );
-                });
+                    title
+                })
+                .inner
             },
-        );
+        )
+        .inner
     });
     action
 }

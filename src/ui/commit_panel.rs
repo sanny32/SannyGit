@@ -24,10 +24,10 @@ pub(super) fn show_with_message_id(
 ) {
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
-    super::header(ui, 28.0, palette, |ui| {
+    super::panel_header(ui, 28.0, palette, |ui| {
         ui.spacing_mut().interact_size.y = 20.0;
         let (rect, _) = ui.allocate_exact_size(Vec2::new(60.0, 28.0), Sense::hover());
-        ui.painter().text(
+        let title = ui.painter().text(
             rect.center(),
             Align2::CENTER_CENTER,
             crate::i18n::tr_msg("Commit"),
@@ -134,6 +134,7 @@ pub(super) fn show_with_message_id(
                 }
             }
         });
+        title
     });
     Frame::new()
         .inner_margin(Margin {

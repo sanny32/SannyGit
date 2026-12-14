@@ -3,6 +3,86 @@ use crate::theme::ThemeChoice;
 use eframe::egui::{pos2, vec2, Context, Event, Modifiers, PointerButton, RawInput, Rect};
 
 #[test]
+fn panel_underline_follows_pointer_and_keyboard_focus() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = Context::default();
+        let palette = theme.palette();
+        let bounds = Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0));
+        let right_field = eframe::egui::Id::unique("right_field");
+        let render = |events, focused| {
+            let mut titles = [Rect::NOTHING; 2];
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(bounds),
+                    events,
+                    focused,
+                    ..Default::default()
+                },
+                |ui| {
+                    Panel::left("left").exact_size(200.0).show(ui, |ui| {
+                        panel_header(ui, 30.0, palette, |ui| {
+                            titles[0] = ui.heading("Left").rect;
+                            titles[0]
+                        });
+                    });
+                    CentralPanel::default().show(ui, |ui| {
+                        panel_header(ui, 30.0, palette, |ui| {
+                            titles[1] = ui.heading("Right").rect;
+                            titles[1]
+                        });
+                        ui.add(
+                            eframe::egui::TextEdit::singleline(&mut String::new()).id(right_field),
+                        );
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Rect(rect)
+                        if rect.fill == palette.accent && (rect.rect.height() - 3.0).abs() < 0.1 =>
+                    {
+                        Some(
+                            titles
+                                .iter()
+                                .position(|title| {
+                                    (rect.rect.left() - (title.left() - 6.0)).abs() < 0.5
+                                        && (rect.rect.right() - (title.right() + 6.0)).abs() < 0.5
+                                        && rect.rect.top() >= title.bottom() - 0.5
+                                })
+                                .expect("underline must sit under the title on the header edge"),
+                        )
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(render(vec![], true).is_empty());
+        let pos = pos2(100.0, 80.0);
+        assert_eq!(
+            render(
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+                true,
+            ),
+            [0]
+        );
+        ctx.memory_mut(|memory| memory.request_focus(right_field));
+        assert_eq!(render(vec![], true), [1]);
+        assert!(render(vec![], false).is_empty());
+    }
+}
+
+#[test]
 fn conflict_solver_leaves_workspace_enabled_and_conflict_confirmations_are_modal() {
     use crate::{app::conflict::Dialog, conflict::Action};
 
@@ -99,7 +179,146 @@ fn welcome_fits_supported_sizes_and_keeps_geometry_when_selecting_actions() {
 }
 
 #[test]
-fn clicking_workspace_titles_does_not_add_an_accent_marker() {
+fn changes_focus_underline_stays_still_after_the_click() {
+    let theme = ThemeChoice::Light;
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    theme.apply_style(&ctx, crate::theme::InterfaceStyle::Modern);
+    ctx.set_pixels_per_point(1.5);
+    let mut app = SannyGitApp::with_theme(theme);
+    app.settings.interface_style = crate::theme::InterfaceStyle::Modern;
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "NaftaSimulator".into(),
+            path: "D:/Work/NaftaSimulator".into(),
+        });
+    app.repository_list.selected_repository = 0;
+    app.workspace.changes = crate::git::parse_status(
+        b" M src/very/long/nested/directory/name/that/forces/the/header/chip/to/use/the/remaining/width/file.rs\0",
+    )
+    .unwrap();
+    app.workspace.selection.active = 0;
+    app.settings.preferences.diff_side_by_side = true;
+    app.settings.preferences.separate_working_tree_and_index = true;
+    let long = "x".repeat(240);
+    app.show_diff_preview_for_test(crate::models::DiffPreview::new(&format!(
+        "diff --git a/src/file.rs b/src/file.rs\n@@ -1 +1 @@\n-{long}\n+{long}\n"
+    )));
+    let size = vec2(1100.0, 700.0);
+    let accent = theme.palette().accent;
+    let mut render = |events| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                events,
+                ..Default::default()
+            },
+            |ui| show(ui, &mut app),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    let _ = render(vec![]);
+    ctx.memory_mut(|memory| memory.request_focus(eframe::egui::Id::unique("files.list.region")));
+    let _ = render(vec![]);
+    let output = render(vec![]);
+    assert!(
+        ctx.memory(|memory| memory.has_focus(eframe::egui::Id::unique("files.list.region"))),
+        "the files list should keep focus before the Changes click"
+    );
+    let title_span = |output: &eframe::egui::FullOutput, title: &str| {
+        output.shapes.iter().find_map(|shape| match &shape.shape {
+            eframe::egui::Shape::Text(text) if text.galley.job.text == title => Some((
+                text.pos.x,
+                text.pos.x + text.galley.size().x,
+                text.pos.y + text.galley.size().y / 2.0,
+            )),
+            _ => None,
+        })
+    };
+    let bars = |output: &eframe::egui::FullOutput| {
+        output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                eframe::egui::Shape::Rect(rect)
+                    if rect.fill == accent && (rect.rect.height() - 3.0).abs() < 0.1 =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let under = |output: &eframe::egui::FullOutput, title: &str| {
+        let markers = bars(output);
+        title_span(output, title).is_some_and(|(left, right, _)| {
+            markers.len() == 1
+                && (markers[0].left() - (left - 6.0)).abs() < 1.0
+                && (markers[0].right() - (right + 6.0)).abs() < 1.0
+        })
+    };
+    let (left, right, y) = title_span(&output, "Changes").expect("Changes title");
+    let pointer = pos2((left + right) / 2.0, y);
+    let press = render(vec![
+        Event::PointerMoved(pointer),
+        Event::PointerButton {
+            pos: pointer,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    assert!(
+        under(&press, "Changes"),
+        "press should underline Changes, saw {:?}",
+        bars(&press)
+    );
+    // The button stays down. Focus is still the files list until release,
+    // and the line must not jump back there for those frames.
+    for _ in 0..4 {
+        let held = render(vec![Event::PointerMoved(pointer)]);
+        assert!(
+            under(&held, "Changes"),
+            "Changes underline flickered while the button was held, saw {:?}",
+            bars(&held)
+        );
+    }
+    let release = render(vec![
+        Event::PointerMoved(pointer),
+        Event::PointerButton {
+            pos: pointer,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    assert!(
+        under(&release, "Changes"),
+        "release should underline Changes, saw {:?}",
+        bars(&release)
+    );
+    for _ in 0..3 {
+        let idle = render(vec![]);
+        assert!(
+            under(&idle, "Changes"),
+            "Changes underline flickered after the click, saw {:?}",
+            bars(&idle)
+        );
+    }
+    ctx.memory_mut(|memory| memory.request_focus(eframe::egui::Id::unique("commit.message")));
+    let editor = render(vec![]);
+    assert!(
+        under(&editor, "Commit"),
+        "keyboard focus should move the underline to Commit, saw {:?}",
+        bars(&editor)
+    );
+}
+
+#[test]
+fn clicking_a_workspace_title_underlines_only_that_panel() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         for style in [
             crate::theme::InterfaceStyle::Classic,
@@ -159,10 +378,19 @@ fn clicking_workspace_titles_does_not_add_an_accent_marker() {
                                 modifiers: Modifiers::NONE,
                             },
                         ]);
-                        assert!(!output.shapes.iter().any(|shape| {
-                            matches!(&shape.shape, eframe::egui::Shape::Rect(rect)
-                                if rect.fill == style.palette(theme).accent && rect.rect.height() == 3.0)
-                        }), "Unexpected accent marker on {title} in {theme:?} {style:?} {size:?}");
+                        let markers = output
+                            .shapes
+                            .iter()
+                            .filter(|shape| {
+                                matches!(&shape.shape, eframe::egui::Shape::Rect(rect)
+                                    if rect.fill == style.palette(theme).accent
+                                        && (rect.rect.height() - 3.0).abs() < 0.1)
+                            })
+                            .count();
+                        assert_eq!(
+                            markers, 1,
+                            "Expected one focus underline after clicking {title} in {theme:?} {style:?} {size:?}"
+                        );
                     }
                 }
             }

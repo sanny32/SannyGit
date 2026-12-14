@@ -15,7 +15,9 @@ fn files_header_displays_the_actual_count() {
     for count in [0, 1, 3] {
         let ctx = Context::default();
         install_fonts(&ctx);
-        let mut output = ctx.run_ui(RawInput::default(), |ui| changes_title(ui, count));
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            changes_title(ui, count);
+        });
         output.textures_delta.clear();
         let expected = format!("({count} files)");
         assert!(

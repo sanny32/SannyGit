@@ -51,16 +51,17 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) -> [Rect; 4] {
         }))
         .show(ui, |ui| {
             ui.take_available_space();
-            super::header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
+            super::panel_header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
                 let default_name = crate::i18n::tr_msg("Working Tree");
                 let name = app
                     .repository_list
                     .repositories
                     .get(app.repository_list.selected_repository)
                     .map_or(default_name.as_str(), |repository| repository.name.as_str());
-                ui.heading(name);
+                let title = ui.heading(name).rect;
                 ui.label(crate::i18n::tr_msg("›"));
                 ui.label(&app.branches.current_branch);
+                title
             });
             super::changes::show(ui, app);
         })

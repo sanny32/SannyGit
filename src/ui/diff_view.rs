@@ -68,11 +68,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     ui.spacing_mut().item_spacing.y = 0.0;
     let index = app.workspace.selection.active;
     let Some(change) = app.workspace.changes.get(index) else {
-        super::header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
+        super::panel_header(ui, super::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
             ui.label(
                 RichText::new(crate::i18n::tr_msg("Changes"))
                     .family(crate::theme::semibold_family()),
-            );
+            )
+            .rect
         });
         return;
     };

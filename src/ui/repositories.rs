@@ -80,7 +80,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         eframe::egui::vec2(ui.available_width(), super::WORKSPACE_HEADER_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.heading(crate::i18n::tr_msg("Repositories"));
+            let title = ui.heading(crate::i18n::tr_msg("Repositories")).rect;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if app.busy() {
                     icons::unavailable(
@@ -120,6 +120,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     app.open_add_repository_dialog();
                 }
             });
+            title
         },
     );
     super::header_separator(
@@ -127,6 +128,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         header.response.rect.expand2(eframe::egui::vec2(8.0, 0.0)),
         palette,
     );
+    super::panel_focus_underline(ui, header.response.rect, header.inner, palette);
     let marks = app.tracking.marks();
     let badge = app.tracking.badge();
     let tracking_help = app.tracking.description();

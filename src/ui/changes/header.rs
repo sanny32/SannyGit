@@ -53,7 +53,7 @@ pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palett
     let tight = ui.available_width() < row_width + 150.0;
     let filter_height = if tight { 50.0 } else { 30.0 };
     let mut view_action = None;
-    crate::ui::header(ui, filter_height, palette, |ui| {
+    let header = crate::ui::header(ui, filter_height, palette, |ui| {
         let mut filter_row = |ui: &mut Ui, app: &mut SannyGitApp| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let filter_width = (ui.available_width() - FILTER_MENU_GAP - icons::BUTTON_SIZE)
@@ -69,11 +69,13 @@ pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palett
         if tight {
             ui.vertical(|ui| {
                 ui.add_space(3.0);
-                changes_title(ui, file_count);
+                let title = changes_title(ui, file_count);
                 ui.horizontal(|ui| filter_row(ui, app));
-            });
+                title
+            })
+            .inner
         } else {
-            changes_title(ui, file_count);
+            let title = changes_title(ui, file_count);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.allocate_ui_with_layout(
                     Vec2::new(row_width, icons::BUTTON_SIZE),
@@ -81,8 +83,12 @@ pub(super) fn changes_header(ui: &mut Ui, app: &mut SannyGitApp, palette: Palett
                     |ui| filter_row(ui, app),
                 );
             });
+            title
         }
     });
+    if app.settings.interface_style != crate::theme::InterfaceStyle::Modern {
+        crate::ui::panel_focus_underline(ui, header.response.rect, header.inner, palette);
+    }
     if let Some(action) = view_action {
         apply_view_action(app, action);
     }
@@ -230,15 +236,19 @@ pub(super) fn merge_banner(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
     }
 }
 
-pub(super) fn changes_title(ui: &mut Ui, count: usize) {
+pub(super) fn changes_title(ui: &mut Ui, count: usize) -> Rect {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        ui.label(RichText::new(crate::i18n::tr_msg("Files")).family(semibold_family()));
+        let title = ui
+            .label(RichText::new(crate::i18n::tr_msg("Files")).family(semibold_family()))
+            .rect;
         ui.label(crate::i18n::tr_args(
             "(%{count} files)",
             &[("count", &count.to_string())],
         ));
-    });
+        title
+    })
+    .inner
 }
 
 fn paint_filters(

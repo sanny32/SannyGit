@@ -89,7 +89,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         Vec2::new(ui.available_width(), super::WORKSPACE_HEADER_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.heading(RichText::new(crate::i18n::tr_msg("Branches")).color(palette.text));
+            let title = ui
+                .heading(RichText::new(crate::i18n::tr_msg("Branches")).color(palette.text))
+                .rect;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_enabled_ui(has_repository && !app.busy(), |ui| {
                     if icons::button(ui, Icon::Plus, "Create local branch from HEAD").clicked() {
@@ -102,6 +104,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                 });
             });
+            title
         },
     );
     super::header_separator(
@@ -109,6 +112,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         header.response.rect.expand2(Vec2::new(8.0, 0.0)),
         palette,
     );
+    super::panel_focus_underline(ui, header.response.rect, header.inner, palette);
     let mut requested = branch_requests(app);
     let mut add_tag_requested = false;
     let mut stash_request = None;
