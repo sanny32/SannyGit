@@ -1,4 +1,6 @@
 //! git process implementation.
+#[cfg(unix)]
+mod reap;
 mod runner;
 
 use self::runner::execute_command;

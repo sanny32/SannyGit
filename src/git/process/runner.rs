@@ -92,12 +92,17 @@ pub(super) fn execute_command(
         };
         let (wake_tx, wake_rx) = mpsc::channel();
         let (child_tx, child_rx) = mpsc::channel::<Child>();
-        // Once Git has exited, taskkill must not target its PID: the id may
-        // already belong to another process. Unix signals the process group.
+        // Once Git has been reaped, its PID may belong to another process.
+        // Windows skips taskkill after wait and terminates the original handle.
+        // Unix asks the waiter to signal the process group before it reaps.
         #[cfg(windows)]
         let parent_exited = Arc::new(AtomicBool::new(false));
         #[cfg(windows)]
         let exited_flag = Arc::clone(&parent_exited);
+        #[cfg(unix)]
+        let stop_kill = Arc::new(AtomicBool::new(false));
+        #[cfg(unix)]
+        let waiter_stop = Arc::clone(&stop_kill);
         let wait_tx = wake_tx.clone();
         let mut waiter = JoinGuard(Some(
             thread::Builder::new()
@@ -106,6 +111,12 @@ pub(super) fn execute_command(
                     let Ok(mut child) = child_rx.recv() else {
                         return;
                     };
+                    #[cfg(unix)]
+                    let status = {
+                        let pid = child.id();
+                        super::reap::wait_child(&mut child, pid, &waiter_stop)
+                    };
+                    #[cfg(not(unix))]
                     let status = child.wait();
                     #[cfg(windows)]
                     if status.is_ok() {
@@ -181,6 +192,7 @@ pub(super) fn execute_command(
                 }
             }
         };
+        #[cfg(windows)]
         let pid = git_child.id();
         if let Err(mpsc::SendError(mut git_child)) = child_tx.send(git_child) {
             let _ = git_child.kill();
@@ -191,7 +203,10 @@ pub(super) fn execute_command(
             ));
         }
         let running = RunningGit {
+            #[cfg(windows)]
             pid,
+            #[cfg(unix)]
+            stop: stop_kill,
             #[cfg(windows)]
             parent_exited,
             #[cfg(windows)]
@@ -339,7 +354,10 @@ impl Drop for JoinGuard {
 }
 
 struct RunningGit {
+    #[cfg(windows)]
     pub(super) pid: u32,
+    #[cfg(unix)]
+    pub(super) stop: Arc<AtomicBool>,
     #[cfg(windows)]
     pub(super) parent_exited: Arc<AtomicBool>,
     #[cfg(windows)]
@@ -348,14 +366,7 @@ struct RunningGit {
 
 fn stop_git_tree(git: &RunningGit) {
     #[cfg(unix)]
-    if let Ok(id) = i32::try_from(git.pid) {
-        // SAFETY: this child was started in its own process group. The direct
-        // signal matches Child::kill when the group id cannot be targeted.
-        unsafe {
-            libc::kill(-id, libc::SIGKILL);
-            libc::kill(id, libc::SIGKILL);
-        }
-    }
+    git.stop.store(true, Ordering::Release);
     #[cfg(windows)]
     {
         if !git.parent_exited.load(Ordering::Acquire) {

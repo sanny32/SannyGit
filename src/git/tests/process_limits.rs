@@ -80,6 +80,7 @@ fn structured_timeouts_output_limits_and_failed_symbolic_refs_keep_their_meaning
             // Both streams reach the dialog, while Debug excludes command output.
             std::fs::write(&executable, "#!/bin/sh\necho 'raw-stdout-private-value'\necho 'raw-stderr-private-value' >&2\nexit 7\n").unwrap();
             let error = execute(git, &repo.0, &["push"], None, TIMEOUT, None, CommandMode::Normal).unwrap_err();
+            assert_eq!(error.kind, FailureKind::Exit);
             assert_eq!(error.exit_code, Some(7));
             let shown = error.to_string();
             assert!(shown.contains("raw-stderr-private-value"));
@@ -103,6 +104,52 @@ fn structured_timeouts_output_limits_and_failed_symbolic_refs_keep_their_meaning
                 assert!(!error.to_string().contains("private-value"));
             });
         }).join().unwrap();
+    });
+}
+#[cfg(unix)]
+#[test]
+fn a_timed_out_git_process_does_not_signal_a_reused_pid() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::Ordering;
+    let repo = TempRepo::new();
+    let executable = repo.0.join("mock-git");
+    std::fs::write(&executable, "#!/bin/sh\nexit 7\n").unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let git = GitContext::new(executable.to_string_lossy().into_owned());
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            let repo = TempRepo::new();
+            while !stop.load(Ordering::Relaxed) {
+                let error = execute(
+                    &SYSTEM_GIT,
+                    &repo.0,
+                    &["-c", "alias.wait=!sleep 30", "wait"],
+                    None,
+                    Duration::from_millis(20),
+                    None,
+                    CommandMode::Normal,
+                )
+                .unwrap_err();
+                assert_eq!(error.kind, FailureKind::TimedOut);
+                assert_eq!(error.exit_code, None);
+            }
+        });
+        for _ in 0..40 {
+            let error = execute(
+                &git,
+                &repo.0,
+                &["push"],
+                None,
+                TIMEOUT,
+                None,
+                CommandMode::Normal,
+            )
+            .unwrap_err();
+            assert_eq!(error.kind, FailureKind::Exit, "{error}");
+            assert_eq!(error.exit_code, Some(7), "{error}");
+        }
+        stop.store(true, Ordering::Relaxed);
     });
 }
 #[test]
