@@ -2,12 +2,13 @@ use crate::{
     app::SannyGitApp,
     ui::controls::{
         dialog_style::DialogResponse,
-        editable_combobox::{ComboConfig, TrailingAction},
-        icons::Icon,
+        icons::{self, Icon},
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{Frame, Margin, RichText, ScrollArea, StrokeKind, TextEdit, Ui, Vec2};
+use eframe::egui::{
+    Align, Button, Frame, Layout, Margin, RichText, ScrollArea, StrokeKind, TextEdit, Ui, Vec2,
+};
 pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     if !app.branches.tag_dialog_open {
         return;
@@ -44,59 +45,26 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     ui.horizontal(|ui| {
                         ui.label(crate::i18n::tr_msg("Tag:"));
                         let combo_width = ui.available_width().max(40.0);
-                        let blocker = app.suggest_tag_blocker();
-                        let tooltip = if generating {
-                            crate::i18n::tr_msg("Cancel tag suggestion")
-                        } else {
-                            crate::i18n::tr_msg(
-                                "Suggest a tag name and message from the tag history",
-                            )
-                        };
-                        let disabled_tooltip = crate::i18n::tr_blocker(blocker);
-                        let combo = crate::ui::controls::editable_combobox::show_with_action(
-                            ui,
-                            ui.make_persistent_id("tag.name"),
-                            &mut app.branches.new_tag_name,
-                            &tag_names,
-                            combo_width,
-                            palette,
-                            ComboConfig {
-                                empty_text: "No existing tags",
-                                editable: inputs_enabled,
-                                action: Some(TrailingAction {
-                                    icon: if generating {
-                                        Icon::Stop
-                                    } else {
-                                        Icon::Sparkles
-                                    },
-                                    enabled: generating || blocker.is_none(),
-                                    tooltip: &tooltip,
-                                    disabled_tooltip: &disabled_tooltip,
-                                }),
-                            },
-                        );
-                        if generating {
-                            let time = ui.input(|input| input.time);
-                            ui.scope_builder(
-                                eframe::egui::UiBuilder::new().max_rect(combo.response.rect),
-                                |ui| {
-                                    ui.disable();
-                                    crate::ui::commit_panel::draw_generation_animation(
-                                        ui,
-                                        combo.response.rect,
-                                        time,
-                                        palette,
-                                    );
-                                },
+                        ui.add_enabled_ui(inputs_enabled, |ui| {
+                            let combo = crate::ui::controls::editable_combobox::show(
+                                ui,
+                                ui.make_persistent_id("tag.name"),
+                                &mut app.branches.new_tag_name,
+                                &tag_names,
+                                combo_width,
+                                palette,
+                                "No existing tags",
                             );
-                        }
-                        if combo.action_clicked {
                             if generating {
-                                app.cancel_tag_suggestion();
-                            } else {
-                                app.suggest_tag();
+                                let time = ui.input(|input| input.time);
+                                crate::ui::commit_panel::draw_generation_animation(
+                                    ui,
+                                    combo.rect,
+                                    time,
+                                    palette,
+                                );
                             }
-                        }
+                        });
                     });
                     ui.label(crate::i18n::tr_msg("Annotated Tag Message:"));
                     let editor_width = ui.available_width();
@@ -198,6 +166,71 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                         {
                             keep = false;
                         }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            let blocker = app.suggest_tag_blocker();
+                            let enabled = generating || blocker.is_none();
+                            let icon = if generating {
+                                Icon::Stop
+                            } else {
+                                Icon::Sparkles
+                            };
+                            let icon_color = if enabled {
+                                palette.text
+                            } else {
+                                palette.muted
+                            };
+                            let generate_label = crate::i18n::tr_msg("Generate");
+                            let stop_label = crate::i18n::tr_msg("Stop");
+                            let font = eframe::egui::TextStyle::Button.resolve(ui.style());
+                            let text_width = ui.fonts_mut(|fonts| {
+                                let g = fonts
+                                    .layout_no_wrap(generate_label.clone(), font.clone(), icon_color)
+                                    .size()
+                                    .x;
+                                let s = fonts
+                                    .layout_no_wrap(stop_label.clone(), font, icon_color)
+                                    .size()
+                                    .x;
+                                g.max(s)
+                            });
+                            let button_width = (14.0
+                                + ui.spacing().icon_spacing
+                                + text_width
+                                + ui.spacing().button_padding.x * 2.0)
+                                .ceil();
+                            let label = if generating {
+                                stop_label
+                            } else {
+                                generate_label
+                            };
+                            let button = ui
+                                .add_enabled(
+                                    enabled,
+                                    Button::image_and_text(
+                                        icons::image(icon, icon_color, 14.0),
+                                        label,
+                                    )
+                                    .min_size(Vec2::new(
+                                        button_width,
+                                        crate::theme::CONTROL_HEIGHT,
+                                    )),
+                                )
+                                .help_text(if generating {
+                                    crate::i18n::tr_msg("Cancel tag suggestion")
+                                } else {
+                                    crate::i18n::tr_msg(
+                                        "Suggest a tag name and message from the tag history",
+                                    )
+                                })
+                                .disabled_help_text(crate::i18n::tr_blocker(blocker));
+                            if button.clicked() {
+                                if generating {
+                                    app.cancel_tag_suggestion();
+                                } else {
+                                    app.suggest_tag();
+                                }
+                            }
+                        });
                     });
                 },
             );

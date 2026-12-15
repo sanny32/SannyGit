@@ -451,6 +451,7 @@ Format Patch: Format Patch
 Generate a commit message from all changes, including new files: Generate a commit message from all changes, including new files
 Generate a commit message from staged contents only: Generate a commit message from staged contents only
 Generate commit message: Generate commit message
+Generate: Generate
 Generating commit message…: Generating commit message…
 'Generation instructions:': 'Generation instructions:'
 Generation stops if the diff is larger. Each new file sends at most 64 KiB.: Generation stops if the diff is larger. Each new file sends at most 64 KiB.
@@ -911,6 +912,7 @@ Stash: Stash
 Stash Selection…: Stash Selection…
 Stash operation in progress…: Stash operation in progress…
 Status: Status
+Stop: Stop
 Stop Tracking…: Stop Tracking…
 Store API key and model securely: Store API key and model securely
 Store this message on the selected stash: Store this message on the selected stash
