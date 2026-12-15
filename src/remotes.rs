@@ -8,6 +8,7 @@ mod depth;
 mod network;
 mod state;
 mod tag_actions;
+mod untracked_pull;
 
 pub use branch_actions::delete_branch;
 pub use branch_actions::preview_branch;

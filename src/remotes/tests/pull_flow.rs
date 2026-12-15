@@ -156,11 +156,70 @@ fn pull_fast_forward_keeps_unrelated_local_changes() {
     assert!(status.contains("?? scratch.txt"), "{status}");
 }
 #[test]
-fn pull_refuses_to_overwrite_an_untracked_file() {
+fn pull_replaces_untracked_files_the_incoming_commit_adds() {
     let (_temp, source, other) = fixture();
-    fs::write(other.join("incoming.txt"), "mine\n").unwrap();
+    fs::create_dir(source.join("nested")).unwrap();
+    fs::write(source.join("nested").join("incoming file.txt"), "theirs\n").unwrap();
+    command(&source, &["add", "nested/incoming file.txt"]);
+    command(&source, &["commit", "-m", "add incoming"]);
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    fs::create_dir(other.join("nested")).unwrap();
+    fs::write(other.join("nested").join("incoming file.txt"), "mine\n").unwrap();
+    fs::write(other.join("file"), "local edits\n").unwrap();
+    fs::write(other.join("scratch.txt"), "untracked\n").unwrap();
+    run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Pull,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(
+        head(&SYSTEM_GIT, &other).unwrap(),
+        head(&SYSTEM_GIT, &source).unwrap()
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("nested").join("incoming file.txt")).unwrap(),
+        "theirs\n"
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("file")).unwrap(),
+        "local edits\n"
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("scratch.txt")).unwrap(),
+        "untracked\n"
+    );
+    let tracked = String::from_utf8(command(
+        &other,
+        &["ls-files", "--", "nested/incoming file.txt"],
+    ))
+    .unwrap();
+    assert!(tracked.contains("nested/incoming file.txt"), "{tracked}");
+    let status = String::from_utf8(command(&other, &["status", "--porcelain"])).unwrap();
+    assert!(!status.contains("incoming"), "{status}");
+    assert!(status.contains(" M file"), "{status}");
+    assert!(status.contains("?? scratch.txt"), "{status}");
+    assert!(!other.join(".git").join("sannygit-pull-aside").exists());
+}
+#[test]
+fn pull_restores_untracked_files_when_tracked_edits_block_merge() {
+    let (_temp, source, other) = fixture();
     fs::write(source.join("incoming.txt"), "theirs\n").unwrap();
-    command(&source, &["add", "incoming.txt"]);
+    fs::write(source.join("file"), "next\n").unwrap();
+    command(&source, &["add", "incoming.txt", "file"]);
     command(&source, &["commit", "-m", "add incoming"]);
     run(
         &SYSTEM_GIT,
@@ -173,21 +232,33 @@ fn pull_refuses_to_overwrite_an_untracked_file() {
     )
     .unwrap();
     let before = head(&SYSTEM_GIT, &other).unwrap();
-    assert!(run(
+    fs::write(other.join("incoming.txt"), "mine\n").unwrap();
+    fs::write(other.join("file"), "local edits\n").unwrap();
+    let error = run(
         &SYSTEM_GIT,
         &other,
         Operation::Pull,
         "origin",
         "main",
         Some("main"),
-        &AtomicBool::new(false)
+        &AtomicBool::new(false),
     )
-    .is_err());
+    .unwrap_err();
+    assert!(
+        error.contains("merge") || error.contains("overwritten"),
+        "{error}"
+    );
     assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), before);
+    assert!(!other.join(".git").join("MERGE_HEAD").exists());
     assert_eq!(
         fs::read_to_string(other.join("incoming.txt")).unwrap(),
         "mine\n"
     );
+    assert_eq!(
+        fs::read_to_string(other.join("file")).unwrap(),
+        "local edits\n"
+    );
+    assert!(!other.join(".git").join("sannygit-pull-aside").exists());
 }
 #[test]
 fn pull_rebase_still_requires_a_clean_worktree() {

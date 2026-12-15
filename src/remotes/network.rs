@@ -14,9 +14,10 @@ fn require_pull_ready(
     operation: Operation,
     strategy: PullStrategy,
 ) -> Result<(), String> {
-    // Merge pull follows `git merge --ff`. Uncommitted changes stay when the
-    // incoming commits do not touch them; Git aborts when they would be
-    // overwritten. Rebase and Sync still need a clean worktree.
+    // Merge pull follows `git merge --ff`. Unrelated local edits stay.
+    // Untracked files that the incoming commit would replace are moved aside
+    // first. Tracked edits that overlap, and ignored files, still abort.
+    // Rebase and Sync still need a clean worktree.
     let fast_forward_pull = operation == Operation::Pull && strategy == PullStrategy::FastForward;
     if !fast_forward_pull && !git::load_changes(git, root)?.is_empty() {
         return Err("Commit or move aside local changes before pulling.".into());
@@ -312,6 +313,9 @@ fn merge_fetched(
     cancel: &AtomicBool,
 ) -> Result<bool, String> {
     let message = format!("Merge remote-tracking branch '{remote}/{target}'");
+    // Replace untracked files the fetched commit already contains. Git would
+    // abort the merge and leave those files untouched.
+    let aside = untracked_pull::relocate_untracked_collisions(git, root, fetched, cancel)?;
     let error = match git::run_controlled(
         git,
         root,
@@ -331,11 +335,15 @@ fn merge_fetched(
         Duration::from_secs(600),
         Some(cancel),
     ) {
-        Ok(_) => return Ok(true),
+        Ok(_) => {
+            aside.keep_incoming();
+            return Ok(true);
+        }
         Err(error) => error,
     };
     let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
     if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge) {
+        aside.keep_incoming();
         return Ok(false);
     }
     if sequencing == git::Sequencing::Merge {
