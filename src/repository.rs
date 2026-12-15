@@ -71,6 +71,7 @@ use git_config::add_safe_directory_in;
 pub use git_config::config_path;
 pub use git_config::save_settings;
 pub use git_config::settings;
+pub use git_config::system_encoding_name;
 pub use git_config::user_config_path;
 pub use git_config::PushSubmodules;
 pub use git_config::Settings;

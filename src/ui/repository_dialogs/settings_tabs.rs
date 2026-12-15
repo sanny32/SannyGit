@@ -225,31 +225,6 @@ fn encoding_combo(ui: &mut Ui, settings: &mut Settings, width: f32) {
 fn system_default_label() -> String {
     crate::i18n::tr_args(
         "System Default (%{name})",
-        &[("name", &system_encoding_name())],
+        &[("name", &crate::repository::system_encoding_name())],
     )
-}
-
-fn system_encoding_name() -> String {
-    #[cfg(windows)]
-    {
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn GetACP() -> u32;
-        }
-        // SAFETY: GetACP takes no arguments and returns the process ANSI code page.
-        let acp = unsafe { GetACP() };
-        match acp {
-            65001 => "UTF-8".to_owned(),
-            932 => "MS932".to_owned(),
-            936 => "GBK".to_owned(),
-            949 => "MS949".to_owned(),
-            950 => "Big5".to_owned(),
-            20866 => "KOI8-R".to_owned(),
-            _ => format!("Cp{acp}"),
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        "UTF-8".to_owned()
-    }
 }
