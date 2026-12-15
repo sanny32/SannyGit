@@ -399,12 +399,24 @@ fn explicit_refresh_preserves_preview_and_draft_and_reloads_other_views() {
     assert!(app.branches.pending && app.workspace.history.history_pending);
 
     app.set_view_current(false);
+    app.workspace.status =
+        "Cancellation requested; verify local and remote state before retrying; refresh required before further operations"
+            .into();
     app.refresh();
     refresh(&mut app);
     assert!(
         app.view_is_current(),
         "Explicit refresh must recover stale repository state"
     );
+    assert_eq!(
+        app.workspace.status, "Ready",
+        "Explicit refresh must clear stale cancellation/refresh-required status"
+    );
+
+    // Background polling without an explicit refresh still preserves operation statuses.
+    app.workspace.status = "Pull complete".into();
+    refresh(&mut app);
+    assert_eq!(app.workspace.status, "Pull complete");
 }
 
 #[test]

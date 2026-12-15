@@ -439,10 +439,11 @@ impl SannyGitApp {
             }
         }
         if self.workspace.working_tree.error.is_none()
-            && matches!(
-                self.workspace.status.as_str(),
-                "Ready" | "Working tree clean" | AUTOMATIC_REFRESH_FAILURE
-            )
+            && (refresh_requested
+                || matches!(
+                    self.workspace.status.as_str(),
+                    "Ready" | "Working tree clean" | AUTOMATIC_REFRESH_FAILURE
+                ))
         {
             self.workspace.status = if self.workspace.changes.is_empty() {
                 "Working tree clean"
