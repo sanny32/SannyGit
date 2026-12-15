@@ -35,6 +35,8 @@ $Work = Join-Path $Root "working"
 $Remote = Join-Path $Root "remote.git"
 $Worktree = Join-Path $Root "feature-worktree"
 $SubRemotes = Join-Path $Root "submodule-remotes"
+$SubtreeDemo = Join-Path $Root "subtree-demo"
+$SubtreeRemotes = Join-Path $Root "subtree-remotes"
 $Build = Join-Path $Root "_build"
 
 $GitConfig = @(
@@ -366,16 +368,83 @@ finally {
     Pop-Location
 }
 
+function New-SubtreeDemo {
+    New-Item -ItemType Directory -Path $SubtreeRemotes -Force | Out-Null
+    $sharedBare = Join-Path $SubtreeRemotes "shared-lib.git"
+    $extraBare = Join-Path $SubtreeRemotes "extra-lib.git"
+    $pushBare = Join-Path $SubtreeRemotes "push-target.git"
+    Invoke-GitCommon init --bare $sharedBare
+    Invoke-GitCommon init --bare $extraBare
+    Invoke-GitCommon init --bare $pushBare
+
+    $sharedBuild = Join-Path $Build "subtree-shared"
+    New-Item -ItemType Directory -Path $sharedBuild -Force | Out-Null
+    Invoke-GitIn $sharedBuild init
+    Set-RepoFile (Join-Path $sharedBuild "README.md") "# shared-lib`n`nReusable library imported as a Git subtree.`n"
+    Set-RepoFile (Join-Path $sharedBuild "lib.rs") "pub fn version() -> &'static str { `"1.0.0`" }`n"
+    Invoke-GitIn $sharedBuild add .
+    Invoke-GitIn $sharedBuild commit -m "shared-lib: initial v1.0.0"
+    Invoke-GitIn $sharedBuild tag shared-v1
+    Invoke-GitIn $sharedBuild remote add origin $sharedBare
+    Invoke-GitIn $sharedBuild push -u origin main
+    Invoke-GitIn $sharedBuild push origin shared-v1
+
+    $extraBuild = Join-Path $Build "subtree-extra"
+    New-Item -ItemType Directory -Path $extraBuild -Force | Out-Null
+    Invoke-GitIn $extraBuild init
+    Set-RepoFile (Join-Path $extraBuild "README.md") "# extra-lib`n`nReady for Remote -> Subtree -> Add.`n"
+    Set-RepoFile (Join-Path $extraBuild "extra.rs") "pub fn extra() -> i32 { 42 }`n"
+    Invoke-GitIn $extraBuild add .
+    Invoke-GitIn $extraBuild commit -m "extra-lib: initial commit"
+    Invoke-GitIn $extraBuild remote add origin $extraBare
+    Invoke-GitIn $extraBuild push -u origin main
+
+    New-Item -ItemType Directory -Path $SubtreeDemo -Force | Out-Null
+    Invoke-GitIn $SubtreeDemo init
+    Invoke-GitIn $SubtreeDemo config user.name "Playground User"
+    Invoke-GitIn $SubtreeDemo config user.email "playground@example.invalid"
+    Set-RepoFile (Join-Path $SubtreeDemo "README.md") "# Subtree Demo`n`nClean repository for testing Remote -> Subtree (Add, Merge, Split, Reset, Push).`n"
+    Set-RepoFile (Join-Path $SubtreeDemo "src\main.rs") "fn main() { println!(`"subtree demo`"); }`n"
+    Invoke-GitIn $SubtreeDemo add .
+    Invoke-GitIn $SubtreeDemo commit -m "initial: app scaffold"
+
+    Invoke-GitIn $SubtreeDemo remote add shared-lib $sharedBare
+    Invoke-GitIn $SubtreeDemo remote add extra-lib $extraBare
+    Invoke-GitIn $SubtreeDemo remote add push-target $pushBare
+    Invoke-GitIn $SubtreeDemo fetch shared-lib --tags
+    Invoke-GitIn $SubtreeDemo fetch extra-lib
+
+    Invoke-GitIn $SubtreeDemo subtree add --prefix=libs/shared --squash shared-lib main
+
+    Set-RepoFile (Join-Path $SubtreeDemo "libs\shared\local_note.txt") "Local edit inside libs/shared for Split and Push testing.`n"
+    Invoke-GitIn $SubtreeDemo add libs/shared/local_note.txt
+    Invoke-GitIn $SubtreeDemo commit -m "libs/shared: add local note"
+
+    # Advance upstream shared-lib to v2.0.0 so Merge has incoming changes
+    Set-RepoFile (Join-Path $sharedBuild "lib.rs") "pub fn version() -> &'static str { `"2.0.0`" }`n"
+    Set-RepoFile (Join-Path $sharedBuild "CHANGELOG.md") "## 2.0.0`n- Upstream update ready for Subtree Merge.`n"
+    Invoke-GitIn $sharedBuild add .
+    Invoke-GitIn $sharedBuild commit -m "shared-lib: release v2.0.0"
+    Invoke-GitIn $sharedBuild push origin main
+    Invoke-GitIn $SubtreeDemo fetch shared-lib
+
+    Remove-Item -LiteralPath $Build -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+New-SubtreeDemo
+
 @"
 Playground ready.
 
   Open in SannyGit:  $Work
+  Subtree demo repo: $SubtreeDemo
   Bare remote:       $Remote
   Extra worktree:    $Worktree  (branch feature/widget)
 
 Includes submodules (nested, LFS pack, deinitialized skin), Git LFS assets, branches,
-tags, stash, and conflict/demo.
+tags, stash, conflict/demo, and a clean Subtree demo repo (libs/shared + remotes).
 Submodule remotes: $SubRemotes
+Subtree remotes:   $SubtreeRemotes
 See tests/manual-playground/README.md in the SannyGit repo.
 
 "@

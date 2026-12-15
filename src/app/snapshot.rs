@@ -21,6 +21,7 @@ impl SannyGitApp {
         self.invalidate_worktree_availability();
         self.invalidate_gitflow_availability();
         self.invalidate_lfs_availability();
+        self.invalidate_subtree_availability();
         self.invalidate_view_reads();
         self.branches.worker = None;
         let same_branch = self.branches.current_branch == snapshot.branch;

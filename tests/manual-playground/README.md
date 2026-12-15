@@ -35,6 +35,8 @@ Use `--force` / `-Force` to delete an existing playground and recreate it from s
 | `~/SannyGit-playground/remote.git` | Bare `origin` for fetch / push / pull |
 | `~/SannyGit-playground/feature-worktree` | Linked worktree on branch `feature/widget` |
 | `~/SannyGit-playground/submodule-remotes/` | Bare `file://` URLs for submodule tests |
+| `~/SannyGit-playground/subtree-demo` | Clean repository with `libs/shared` subtree for testing `Remote → Subtree` |
+| `~/SannyGit-playground/subtree-remotes/` | Bare remotes (`shared-lib.git`, `extra-lib.git`, `push-target.git`) for Subtree tests |
 
 Requires **git-lfs** on `PATH` (`brew install git-lfs && git lfs install` on macOS; `winget install GitHub.GitLFS` on Windows). The script exits with a hint if LFS is missing.
 
@@ -59,6 +61,16 @@ On all platforms the playground lives under your home directory: `~/SannyGit-pla
 | `skins/optional` | Registered in `.gitmodules` but **deinitialized** (`-` in `git submodule status`) |
 
 After clone or reset, run `git submodule update --init --recursive` (except `skins/optional`, intentionally deinit).
+
+### Subtree demo (`~/SannyGit-playground/subtree-demo`)
+
+A clean working copy with `libs/shared` already added from remote `shared-lib` (`v1.0.0`) plus a local commit inside `libs/shared/local_note.txt`:
+
+- **Add…**: Directory `libs/extra`, Repository `extra-lib`, Commit / Ref `main`
+- **Merge…**: Directory `libs/shared`, Repository `shared-lib`, Commit / Ref `main` (pulls upstream `v2.0.0`)
+- **Split…**: Directory `libs/shared`, Branch `shared-split`
+- **Reset…**: Directory `libs/shared`, Repository `shared-lib`, Commit / Ref `shared-v1`
+- **Push…**: Directory `libs/shared`, Repository `push-target`, Target Branch `exported`
 
 ### Branches
 

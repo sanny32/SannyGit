@@ -9,6 +9,17 @@ impl SannyGitApp {
             MenuAction::SubmoduleInitialize
             | MenuAction::SubmoduleSynchronize
             | MenuAction::SubmoduleAdd => self.menu_action_enabled(MenuAction::Submodules),
+            MenuAction::SubtreeAdd => {
+                self.menu_action_enabled(MenuAction::Submodules)
+                    && self.selected_non_current_branch().is_none()
+            }
+            MenuAction::SubtreeMerge => {
+                self.menu_action_enabled(MenuAction::Submodules)
+                    && (self.has_subtrees() || self.selected_non_current_branch().is_some())
+            }
+            MenuAction::SubtreeSplit | MenuAction::SubtreeReset | MenuAction::SubtreePush => {
+                self.menu_action_enabled(MenuAction::Submodules) && self.has_subtrees()
+            }
             MenuAction::SubmoduleReset
             | MenuAction::SubmoduleDeactivate
             | MenuAction::SubmoduleDeinit

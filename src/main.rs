@@ -45,6 +45,7 @@ mod secret_store;
 mod shortcuts;
 mod stash;
 mod submodules;
+mod subtree;
 #[cfg(test)]
 mod test_support;
 mod theme;

@@ -33,6 +33,8 @@ WORK="${ROOT}/working"
 REMOTE="${ROOT}/remote.git"
 WORKTREE="${ROOT}/feature-worktree"
 SUB_REMOTES="${ROOT}/submodule-remotes"
+SUBTREE_DEMO="${ROOT}/subtree-demo"
+SUBTREE_REMOTES="${ROOT}/subtree-remotes"
 BUILD="${ROOT}/_build"
 
 git_common() {
@@ -301,17 +303,84 @@ git_common push origin develop feature/widget hotfix/security experiment/diverge
   release/1.0 conflict/demo old/merged-sidebar
 git_common push origin v0.9.0 v1.0.0
 
+setup_subtree_demo() {
+  mkdir -p "$SUBTREE_REMOTES"
+  local shared_bare="${SUBTREE_REMOTES}/shared-lib.git"
+  local extra_bare="${SUBTREE_REMOTES}/extra-lib.git"
+  local push_bare="${SUBTREE_REMOTES}/push-target.git"
+  git_common init --bare "$shared_bare"
+  git_common init --bare "$extra_bare"
+  git_common init --bare "$push_bare"
+
+  local shared_build="${BUILD}/subtree-shared"
+  mkdir -p "$shared_build"
+  git_in "$shared_build" init
+  write_file "${shared_build}/README.md" "# shared-lib\n\nReusable library imported as a Git subtree.\n"
+  write_file "${shared_build}/lib.rs" "pub fn version() -> &'static str { \"1.0.0\" }\n"
+  git_in "$shared_build" add .
+  git_in "$shared_build" commit -m "shared-lib: initial v1.0.0"
+  git_in "$shared_build" tag shared-v1
+  git_in "$shared_build" remote add origin "$shared_bare"
+  git_in "$shared_build" push -u origin main
+  git_in "$shared_build" push origin shared-v1
+
+  local extra_build="${BUILD}/subtree-extra"
+  mkdir -p "$extra_build"
+  git_in "$extra_build" init
+  write_file "${extra_build}/README.md" "# extra-lib\n\nReady for Remote -> Subtree -> Add.\n"
+  write_file "${extra_build}/extra.rs" "pub fn extra() -> i32 { 42 }\n"
+  git_in "$extra_build" add .
+  git_in "$extra_build" commit -m "extra-lib: initial commit"
+  git_in "$extra_build" remote add origin "$extra_bare"
+  git_in "$extra_build" push -u origin main
+
+  mkdir -p "$SUBTREE_DEMO"
+  git_in "$SUBTREE_DEMO" init
+  git_in "$SUBTREE_DEMO" config user.name "Playground User"
+  git_in "$SUBTREE_DEMO" config user.email "playground@example.invalid"
+  mkdir -p "${SUBTREE_DEMO}/src"
+  write_file "${SUBTREE_DEMO}/README.md" "# Subtree Demo\n\nClean repository for testing Remote -> Subtree (Add, Merge, Split, Reset, Push).\n"
+  write_file "${SUBTREE_DEMO}/src/main.rs" "fn main() { println!(\"subtree demo\"); }\n"
+  git_in "$SUBTREE_DEMO" add .
+  git_in "$SUBTREE_DEMO" commit -m "initial: app scaffold"
+
+  git_in "$SUBTREE_DEMO" remote add shared-lib "$shared_bare"
+  git_in "$SUBTREE_DEMO" remote add extra-lib "$extra_bare"
+  git_in "$SUBTREE_DEMO" remote add push-target "$push_bare"
+  git_in "$SUBTREE_DEMO" fetch shared-lib --tags
+  git_in "$SUBTREE_DEMO" fetch extra-lib
+
+  git_in "$SUBTREE_DEMO" subtree add --prefix=libs/shared --squash shared-lib main
+
+  write_file "${SUBTREE_DEMO}/libs/shared/local_note.txt" "Local edit inside libs/shared for Split and Push testing.\n"
+  git_in "$SUBTREE_DEMO" add libs/shared/local_note.txt
+  git_in "$SUBTREE_DEMO" commit -m "libs/shared: add local note"
+
+  write_file "${shared_build}/lib.rs" "pub fn version() -> &'static str { \"2.0.0\" }\n"
+  write_file "${shared_build}/CHANGELOG.md" "## 2.0.0\n- Upstream update ready for Subtree Merge.\n"
+  git_in "$shared_build" add .
+  git_in "$shared_build" commit -m "shared-lib: release v2.0.0"
+  git_in "$shared_build" push origin main
+  git_in "$SUBTREE_DEMO" fetch shared-lib
+
+  rm -rf "$BUILD"
+}
+
+setup_subtree_demo
+
 cat <<EOF
 
 Playground ready.
 
   Open in SannyGit:  ${WORK}
+  Subtree demo repo: ${SUBTREE_DEMO}
   Bare remote:       ${REMOTE}
   Extra worktree:    ${WORKTREE}  (branch feature/widget)
 
 Includes submodules (nested, LFS pack, deinitialized skin), Git LFS assets, branches,
-tags, stash, and conflict/demo.
+tags, stash, conflict/demo, and a clean Subtree demo repo (libs/shared + remotes).
 Submodule remotes: ${SUB_REMOTES}
+Subtree remotes:   ${SUBTREE_REMOTES}
 See tests/manual-playground/README.md in the SannyGit repo.
 
 EOF

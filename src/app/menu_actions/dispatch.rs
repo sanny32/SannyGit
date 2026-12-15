@@ -67,6 +67,21 @@ impl SannyGitApp {
             | MenuAction::SubmoduleDeactivate
             | MenuAction::SubmoduleDeinit
             | MenuAction::SubmoduleUnregister) => self.open_submodule_form(action),
+            MenuAction::SubtreeAdd => {
+                self.open_subtree_dialog(repositories::SubtreeDialogKind::Add)
+            }
+            MenuAction::SubtreeMerge => {
+                self.open_subtree_dialog(repositories::SubtreeDialogKind::Merge)
+            }
+            MenuAction::SubtreePush => {
+                self.open_subtree_dialog(repositories::SubtreeDialogKind::Push)
+            }
+            MenuAction::SubtreeReset => {
+                self.open_subtree_dialog(repositories::SubtreeDialogKind::Reset)
+            }
+            MenuAction::SubtreeSplit => {
+                self.open_subtree_dialog(repositories::SubtreeDialogKind::Split)
+            }
             MenuAction::LfsInstall => self.open_lfs_install_dialog(),
             MenuAction::LfsTrack => self.open_lfs_track_dialog(),
             MenuAction::LfsLock => self.lock_selected_lfs_files(),

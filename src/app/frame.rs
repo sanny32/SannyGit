@@ -60,6 +60,7 @@ impl SannyGitApp {
         self.update_worktree_availability(ui.ctx());
         self.update_gitflow_availability(ui.ctx());
         self.update_lfs_availability(ui.ctx());
+        self.update_subtree_availability(ui.ctx());
         let root = self
             .repository_list
             .repositories

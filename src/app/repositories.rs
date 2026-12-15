@@ -1,5 +1,7 @@
 mod submodule_workflow;
 pub use submodule_workflow::SubmoduleForm;
+mod subtree_workflow;
+pub use subtree_workflow::{SubtreeDialogKind, SubtreeForm};
 mod availability;
 mod bookmarks;
 mod dialogs;
@@ -18,6 +20,7 @@ use crate::{
     lfs::{InstallOptions, LfsAvailability, LfsOverview, PruneOptions, TrackOptions},
     repository::{self, BookmarkPreferences, SearchResult, Settings, Worktree},
     submodules::Submodule,
+    subtree::SubtreeContext,
 };
 use std::{
     collections::HashMap,
@@ -57,6 +60,11 @@ struct LfsAvailabilityUpdate {
     result: Result<LfsAvailability, String>,
 }
 
+struct SubtreeAvailability {
+    path: String,
+    result: Result<bool, String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LfsDialogKind {
     Install,
@@ -93,6 +101,7 @@ pub enum Dialog {
     AddWorktree,
     Prune,
     Submodules,
+    Subtree(SubtreeDialogKind),
     Lfs(LfsDialogKind),
     GitFlow(GitFlowDialogKind),
     Settings,
@@ -110,6 +119,9 @@ pub struct RepositoryManager {
     gitflow_availability_receiver: Option<TaskHandle<GitFlowAvailability>>,
     gitflow_availability_checked: Option<Instant>,
     pub gitflow_availability: Option<(String, GitFlowState)>,
+    subtree_availability_receiver: Option<TaskHandle<SubtreeAvailability>>,
+    subtree_availability_checked: Option<Instant>,
+    pub subtree_availability: Option<(String, bool)>,
     pub hosting: HashMap<String, crate::clone_source::Provider>,
     hosting_checked: HashMap<String, Instant>,
     hosting_receiver: Option<TaskHandle<HostingUpdate>>,
@@ -157,6 +169,9 @@ pub struct RepositoryManager {
     pub submodule_path: String,
     pub submodule_branch: String,
     pub confirm_reset_submodule: bool,
+    pub subtree_form: SubtreeForm,
+    pub subtree_context: SubtreeContext,
+    pub subtree_loaded: bool,
     pub lfs_overview: Option<LfsOverview>,
     pub lfs_loaded: bool,
     pub selected_lfs_pattern: Option<String>,
@@ -197,6 +212,9 @@ impl Default for RepositoryManager {
             gitflow_availability_receiver: None,
             gitflow_availability_checked: None,
             gitflow_availability: None,
+            subtree_availability_receiver: None,
+            subtree_availability_checked: None,
+            subtree_availability: None,
             hosting: HashMap::new(),
             hosting_checked: HashMap::new(),
             hosting_receiver: None,
@@ -243,6 +261,9 @@ impl Default for RepositoryManager {
             submodule_path: String::new(),
             submodule_branch: String::new(),
             confirm_reset_submodule: false,
+            subtree_form: SubtreeForm::default(),
+            subtree_context: SubtreeContext::default(),
+            subtree_loaded: false,
             lfs_overview: None,
             lfs_loaded: false,
             selected_lfs_pattern: None,
@@ -321,6 +342,8 @@ pub enum Job {
     Prune,
     ListSubmodules,
     SubmoduleWorkflow(SubmoduleForm),
+    InspectSubtrees,
+    SubtreeWorkflow(SubtreeForm),
     InspectLfs,
     InstallLfs(InstallOptions),
     TrackLfs {
@@ -388,6 +411,11 @@ pub enum ResultMessage {
         snapshot: Option<Result<git::Snapshot, String>>,
         status: Option<&'static str>,
         clear_form: bool,
+    },
+    Subtrees(Result<SubtreeContext, String>),
+    SubtreeCompleted {
+        result: Result<String, String>,
+        snapshot: Result<git::Snapshot, String>,
     },
     Lfs {
         result: Result<LfsOverview, String>,

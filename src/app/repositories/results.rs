@@ -184,6 +184,43 @@ impl SannyGitApp {
                     }
                 })
             }
+            ResultMessage::Subtrees(result) => {
+                self.manager.subtree_loaded = true;
+                result.map(|context| {
+                    if let Some(repository) = self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                    {
+                        self.manager.subtree_availability =
+                            Some((repository.path.clone(), !context.subtrees.is_empty()));
+                        self.manager.subtree_availability_checked = Some(Instant::now());
+                    }
+                    if self.manager.subtree_form.prefix.is_empty()
+                        && self.manager.subtree_form.kind != super::SubtreeDialogKind::Add
+                    {
+                        if let Some(first) = context.subtrees.first() {
+                            self.manager.subtree_form.prefix = first.prefix.clone();
+                        }
+                    }
+                    if self.manager.subtree_form.repository.is_empty()
+                        && self.manager.subtree_form.kind == super::SubtreeDialogKind::Push
+                    {
+                        if let Some(first_remote) = context.remotes.first() {
+                            self.manager.subtree_form.repository = first_remote.clone();
+                        }
+                    }
+                    self.manager.subtree_context = context;
+                })
+            }
+            ResultMessage::SubtreeCompleted { result, snapshot } => {
+                self.invalidate_subtree_availability();
+                self.apply_repository_snapshot(snapshot, result.is_ok());
+                result.map(|message| {
+                    self.manager.dialog = None;
+                    self.workspace.status = message;
+                })
+            }
             ResultMessage::Lfs {
                 result,
                 snapshot,

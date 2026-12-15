@@ -30,6 +30,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         submodules_dialog(ui.ctx(), app);
         return;
     }
+    if let Some(Dialog::Subtree(kind)) = app.manager.dialog {
+        super::subtree_dialog::show(ui.ctx(), app, kind);
+        return;
+    }
     if let Some(Dialog::Lfs(kind)) = app.manager.dialog {
         super::lfs_dialogs::show(ui.ctx(), app, kind);
         return;
@@ -86,6 +90,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         Dialog::AddWorktree => "Add Worktree",
         Dialog::Prune => "Prune Obsolete Worktrees",
         Dialog::Submodules => "Submodules",
+        Dialog::Subtree(_) => "Subtree",
         Dialog::Lfs(_) => "Git LFS",
         Dialog::GitFlow(_) => "Git-Flow",
         Dialog::Settings => "Repository Settings",
@@ -174,6 +179,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 | Dialog::RemoveRepository
                 | Dialog::AddWorktree
                 | Dialog::Submodules
+                | Dialog::Subtree(_)
                 | Dialog::Lfs(_)
                 | Dialog::GitFlow(_)
                 | Dialog::RenameGroup

@@ -66,6 +66,8 @@ impl SannyGitApp {
                 | Job::PrepareAddWorktree
                 | Job::AddWorktree { .. }
                 | Job::SubmoduleWorkflow(_)
+                | Job::InspectSubtrees
+                | Job::SubtreeWorkflow(_)
                 | Job::RemoveWorktree(_)
                 | Job::PreviewPrune
                 | Job::Prune
@@ -134,6 +136,14 @@ impl SannyGitApp {
             Job::Prune => "Pruning obsolete worktree metadata…",
             Job::ListSubmodules => "Loading submodules…",
             Job::SubmoduleWorkflow(_) => "Updating submodules…",
+            Job::InspectSubtrees => "Loading subtrees…",
+            Job::SubtreeWorkflow(form) => match form.kind {
+                super::SubtreeDialogKind::Add => "Adding subtree…",
+                super::SubtreeDialogKind::Merge => "Merging subtree…",
+                super::SubtreeDialogKind::Push => "Pushing subtree…",
+                super::SubtreeDialogKind::Reset => "Resetting subtree…",
+                super::SubtreeDialogKind::Split => "Splitting subtree…",
+            },
             Job::InspectLfs => "Loading Git LFS status…",
             Job::InstallLfs(_) => "Installing Git LFS in repository…",
             Job::TrackLfs { .. } => "Tracking Git LFS pattern…",
@@ -170,6 +180,7 @@ impl SannyGitApp {
                 | Job::VerifyDatabase
                 | Job::AddWorktree { .. }
                 | Job::SubmoduleWorkflow(_)
+                | Job::SubtreeWorkflow(_)
                 | Job::LockLfs(_)
                 | Job::UnlockLfs { .. }
                 | Job::PreviewLfsPrune { .. }
@@ -182,6 +193,7 @@ impl SannyGitApp {
                 | Job::Clone { .. }
                 | Job::AddWorktree { .. }
                 | Job::SubmoduleWorkflow(_)
+                | Job::SubtreeWorkflow(_)
                 | Job::RemoveWorktree(_)
                 | Job::Prune
                 | Job::InstallLfs(_)

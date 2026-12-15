@@ -176,11 +176,13 @@ pub const MENUS: &[Menu] = &[
             submenu(
                 "menu.subtree",
                 &[
-                    pending("menu.subtree_add"),
-                    pending("menu.subtree_merge"),
-                    pending("menu.subtree_push"),
-                    pending("menu.subtree_reset"),
-                    pending("menu.subtree_split"),
+                    action("menu.subtree_add", MenuAction::SubtreeAdd),
+                    separator(),
+                    action("menu.subtree_merge", MenuAction::SubtreeMerge),
+                    action("menu.subtree_split", MenuAction::SubtreeSplit),
+                    action("menu.subtree_reset", MenuAction::SubtreeReset),
+                    separator(),
+                    action("menu.subtree_push", MenuAction::SubtreePush),
                 ],
             ),
             separator(),

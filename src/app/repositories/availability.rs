@@ -1,6 +1,8 @@
 use std::time::{Duration, Instant};
 
-use super::{GitFlowAvailability, LfsAvailabilityUpdate, WorktreeAvailability};
+use super::{
+    GitFlowAvailability, LfsAvailabilityUpdate, SubtreeAvailability, WorktreeAvailability,
+};
 use crate::app::tasks::TaskHandle;
 use crate::app::SannyGitApp;
 use crate::{
@@ -347,6 +349,91 @@ impl SannyGitApp {
             return Some("Select one or more tracked files in Changes to unlock");
         }
         None
+    }
+
+    pub(in crate::app) fn invalidate_subtree_availability(&mut self) {
+        self.manager.subtree_availability_receiver = None;
+        self.manager.subtree_availability_checked = None;
+    }
+
+    pub fn has_subtrees(&self) -> bool {
+        let Some(active_path) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|repository| repository.path.as_str())
+        else {
+            return false;
+        };
+        self.manager
+            .subtree_availability
+            .as_ref()
+            .is_some_and(|(path, present)| *present && repository::same_path(path, active_path))
+    }
+
+    pub(in crate::app) fn update_subtree_availability(&mut self, context: &eframe::egui::Context) {
+        if let Some(receiver) = &self.manager.subtree_availability_receiver {
+            match receiver.poll_next() {
+                Some(Ok(update)) => {
+                    self.manager.subtree_availability_receiver = None;
+                    if self
+                        .repository_list
+                        .repositories
+                        .get(self.repository_list.selected_repository)
+                        .is_some_and(|r| repository::same_path(&r.path, &update.path))
+                    {
+                        match update.result {
+                            Ok(present) => {
+                                self.manager.subtree_availability = Some((update.path, present));
+                            }
+                            Err(_) => {
+                                self.manager.subtree_availability = None;
+                            }
+                        }
+                    }
+                }
+                None => return,
+                Some(Err(())) => {
+                    self.manager.subtree_availability_receiver = None;
+                    self.manager.subtree_availability = None;
+                }
+            }
+        }
+        if self.busy()
+            || self
+                .manager
+                .subtree_availability_checked
+                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
+            return;
+        };
+        let path = repository.path.clone();
+        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let context = context.clone();
+        self.manager.subtree_availability_checked = Some(Instant::now());
+        if let Ok(receiver) = TaskHandle::spawn_channel(
+            "sannygit-subtree-availability",
+            None,
+            None,
+            false,
+            move |sender, task_cancel| {
+                let git_context = git_context.with_cancel(task_cancel);
+                let result =
+                    crate::subtree::list_subtrees(&git_context, std::path::Path::new(&path))
+                        .map(|entries| !entries.is_empty());
+                let _ = sender.send(SubtreeAvailability { path, result });
+                context.request_repaint();
+            },
+        ) {
+            self.manager.subtree_availability_receiver = Some(receiver);
+        }
     }
 }
 

@@ -161,6 +161,34 @@ fn remote_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         .map(|item| item.label_key)
         .collect();
     assert_eq!(submenus, vec!["menu.submodule", "menu.subtree"]);
+    let subtree_menu = remote_menu
+        .items
+        .iter()
+        .find(|item| item.label_key == "menu.subtree")
+        .expect("Remote menu should contain Subtree submenu");
+    let subtree_entries: Vec<_> = subtree_menu
+        .children
+        .iter()
+        .map(|item| {
+            if item.separator {
+                None
+            } else {
+                Some(item.action.expect("subtree item should have action"))
+            }
+        })
+        .collect();
+    assert_eq!(
+        subtree_entries,
+        vec![
+            Some(MenuAction::SubtreeAdd),
+            None,
+            Some(MenuAction::SubtreeMerge),
+            Some(MenuAction::SubtreeSplit),
+            Some(MenuAction::SubtreeReset),
+            None,
+            Some(MenuAction::SubtreePush),
+        ]
+    );
     let pending_keys: Vec<_> = remote_menu
         .items
         .iter()
@@ -183,6 +211,11 @@ fn remote_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         MenuAction::AddRemote,
         MenuAction::RenameRemote,
         MenuAction::DeleteRemote,
+        MenuAction::SubtreeAdd,
+        MenuAction::SubtreeMerge,
+        MenuAction::SubtreePush,
+        MenuAction::SubtreeReset,
+        MenuAction::SubtreeSplit,
         MenuAction::SetDepth,
         MenuAction::ManageRemotes,
     ] {
@@ -243,12 +276,47 @@ fn remote_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         MenuAction::AddRemote,
         MenuAction::RenameRemote,
         MenuAction::DeleteRemote,
+        MenuAction::SubtreeAdd,
         MenuAction::SetDepth,
         MenuAction::ManageRemotes,
     ] {
         assert!(
             app.menu_action_enabled(action),
             "{action:?} must be enabled with an open current repository"
+        );
+    }
+    for action in [
+        MenuAction::SubtreeMerge,
+        MenuAction::SubtreeSplit,
+        MenuAction::SubtreeReset,
+        MenuAction::SubtreePush,
+    ] {
+        assert!(
+            !app.menu_action_enabled(action),
+            "{action:?} must be disabled when repository has no subtrees"
+        );
+    }
+    // Selecting a non-current branch disables Add and enables Merge (matching SmartGit).
+    app.branches.selected_branch = "refs/tags/v1.0".into();
+    assert!(!app.menu_action_enabled(MenuAction::SubtreeAdd));
+    assert!(app.menu_action_enabled(MenuAction::SubtreeMerge));
+    assert!(!app.menu_action_enabled(MenuAction::SubtreeSplit));
+    assert!(!app.menu_action_enabled(MenuAction::SubtreeReset));
+    assert!(!app.menu_action_enabled(MenuAction::SubtreePush));
+    app.branches.selected_branch.clear();
+
+    let active_path = app.repository_list.repositories[0].path.clone();
+    app.manager.subtree_availability = Some((active_path, true));
+    for action in [
+        MenuAction::SubtreeAdd,
+        MenuAction::SubtreeMerge,
+        MenuAction::SubtreeSplit,
+        MenuAction::SubtreeReset,
+        MenuAction::SubtreePush,
+    ] {
+        assert!(
+            app.menu_action_enabled(action),
+            "{action:?} must be enabled when repository has subtrees"
         );
     }
     // Push Up To stays disabled until a commit is selected in history.

@@ -216,6 +216,13 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
                         clear_form: false,
                     }
                 }
+                Job::InspectSubtrees => {
+                    ResultMessage::Subtrees(crate::subtree::inspect(git, &root))
+                }
+                Job::SubtreeWorkflow(form) => ResultMessage::SubtreeCompleted {
+                    result: super::subtree_workflow::execute(git, &root, &form, &cancel),
+                    snapshot: git::load(git, &root),
+                },
                 Job::InspectLfs => ResultMessage::Lfs {
                     result: lfs::inspect(git, &root),
                     snapshot: None,

@@ -43,6 +43,7 @@ mod settings;
 mod stash;
 mod status_bar;
 mod submodule_action;
+mod subtree_dialog;
 mod tool_output;
 mod toolbar;
 mod workspace;
