@@ -17,19 +17,32 @@ pub(super) struct PaneOutcome {
     pub(super) ribbon_edit: Option<(usize, DiffEdit, BTreeSet<usize>)>,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn show(
-    ui: &mut Ui,
-    app: &SannyGitApp,
-    versions: &Versions,
-    palette: Palette,
-    layout: Layout,
-    selection: Option<&Block>,
-    jump: Option<Range<usize>>,
-    ready_for_edits: bool,
-    language: &str,
-    scroll_y: &mut f32,
-) -> PaneOutcome {
+pub(super) struct PaneView<'a> {
+    pub(super) app: &'a SannyGitApp,
+    pub(super) versions: &'a Versions,
+    pub(super) palette: Palette,
+    pub(super) layout: Layout,
+    pub(super) selection: Option<&'a Block>,
+    pub(super) jump: Option<Range<usize>>,
+    pub(super) ready_for_edits: bool,
+    pub(super) language: &'a str,
+}
+
+pub(super) fn show(ui: &mut Ui, view: &PaneView<'_>, scroll_y: &mut f32) -> PaneOutcome {
+    let PaneView {
+        versions,
+        palette,
+        layout,
+        selection,
+        jump,
+        language,
+        ..
+    } = view;
+    let palette = *palette;
+    let layout = *layout;
+    let selection = *selection;
+    let jump = jump.clone();
+    let language = *language;
     const TITLES: [&str; 3] = ["HEAD", "Index", "Working Tree"];
     let columns = layout.columns();
     let row_height = ui.text_style_height(&TextStyle::Monospace).ceil() + 4.0;
@@ -207,17 +220,7 @@ pub(super) fn show(
         *scroll_y = actual;
         ui.ctx().request_repaint();
     }
-    outcome.ribbon_edit = draw_ribbons(
-        ui,
-        app,
-        versions,
-        palette,
-        columns,
-        selection,
-        panes,
-        row_height,
-        ready_for_edits,
-    );
+    outcome.ribbon_edit = draw_ribbons(ui, view, columns, panes, row_height);
     outcome
 }
 
@@ -265,18 +268,21 @@ fn style(palette: Palette, present: [bool; 2]) -> (egui::Color32, egui::Color32,
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_ribbons(
     ui: &Ui,
-    app: &SannyGitApp,
-    versions: &Versions,
-    palette: Palette,
+    view: &PaneView<'_>,
     columns: &[usize],
-    selection: Option<&Block>,
     panes: [Option<(Rect, f32)>; 3],
     row_height: f32,
-    ready_for_edits: bool,
 ) -> Option<(usize, DiffEdit, BTreeSet<usize>)> {
+    let PaneView {
+        app,
+        versions,
+        palette,
+        selection,
+        ready_for_edits,
+        ..
+    } = *view;
     let mut ribbon_edit = None;
     for pair_cols in columns.windows(2) {
         let pair = pair_cols[0];

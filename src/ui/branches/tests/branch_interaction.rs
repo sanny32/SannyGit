@@ -172,17 +172,15 @@ fn branch_name_requires_double_click_to_switch() {
                 },
                 |ui| {
                     pointer = ui.next_widget_position() + Vec2::new(70.0, 34.0);
-                    let _ = branch_group(
-                        ui,
-                        &refs,
-                        None,
-                        &mut selected,
-                        &mut selected_group,
-                        RefKind::Local,
-                        theme.palette(),
-                        &mut requested,
-                        &crate::shortcuts::ShortcutBindings::default(),
-                    );
+                    let shortcuts = crate::shortcuts::ShortcutBindings::default();
+                    let mut list_ctx = BranchListCtx {
+                        palette: theme.palette(),
+                        selected: &mut selected,
+                        selected_group: &mut selected_group,
+                        requested: &mut requested,
+                        shortcuts: &shortcuts,
+                    };
+                    let _ = branch_group(ui, &refs, None, RefKind::Local, &mut list_ctx);
                 },
             );
             output.textures_delta.clear();
@@ -354,17 +352,15 @@ fn secondary_click_selects_ref_before_dispatching_a_menu_action() {
                     |ui| {
                         header = ui.next_widget_position() + Vec2::new(70.0, 11.0);
                         row = header + Vec2::new(0.0, 23.0);
-                        branch_group(
-                            ui,
-                            &refs,
-                            None,
-                            &mut selected,
-                            &mut selected_group,
-                            kind,
-                            theme.palette(),
-                            &mut requested,
-                            &crate::shortcuts::ShortcutBindings::default(),
-                        );
+                        let shortcuts = crate::shortcuts::ShortcutBindings::default();
+                        let mut list_ctx = BranchListCtx {
+                            palette: theme.palette(),
+                            selected: &mut selected,
+                            selected_group: &mut selected_group,
+                            requested: &mut requested,
+                            shortcuts: &shortcuts,
+                        };
+                        branch_group(ui, &refs, None, kind, &mut list_ctx);
                     },
                 );
                 output.textures_delta.clear();
@@ -476,17 +472,15 @@ fn group_mouse_click_selects_group_instead_of_branch() {
                 },
                 |ui| {
                     pointer = ui.next_widget_position() + Vec2::new(70.0, 11.0);
-                    let _ = branch_group(
-                        ui,
-                        &refs,
-                        None,
-                        &mut selected,
-                        &mut selected_group,
-                        RefKind::Local,
-                        crate::theme::ThemeChoice::Light.palette(),
-                        &mut requested,
-                        &crate::shortcuts::ShortcutBindings::default(),
-                    );
+                    let shortcuts = crate::shortcuts::ShortcutBindings::default();
+                    let mut list_ctx = BranchListCtx {
+                        palette: crate::theme::ThemeChoice::Light.palette(),
+                        selected: &mut selected,
+                        selected_group: &mut selected_group,
+                        requested: &mut requested,
+                        shortcuts: &shortcuts,
+                    };
+                    let _ = branch_group(ui, &refs, None, RefKind::Local, &mut list_ctx);
                 },
             );
             output.textures_delta.clear();
@@ -533,17 +527,15 @@ fn selected_group_keeps_standard_header_geometry() {
                     },
                     |ui| {
                         if selected_header {
-                            let _ = branch_group(
-                                ui,
-                                &refs,
-                                None,
-                                &mut selected,
-                                &mut selected_group,
-                                RefKind::Local,
-                                theme.palette(),
-                                &mut requested,
-                                &crate::shortcuts::ShortcutBindings::default(),
-                            );
+                            let shortcuts = crate::shortcuts::ShortcutBindings::default();
+                            let mut list_ctx = BranchListCtx {
+                                palette: theme.palette(),
+                                selected: &mut selected,
+                                selected_group: &mut selected_group,
+                                requested: &mut requested,
+                                shortcuts: &shortcuts,
+                            };
+                            let _ = branch_group(ui, &refs, None, RefKind::Local, &mut list_ctx);
                         } else {
                             let _ = section_header(
                                 RichText::new(crate::i18n::tr_msg("Local Branches (1)"))

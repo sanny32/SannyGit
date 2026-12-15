@@ -1,5 +1,5 @@
 use super::{
-    drag::repository_drag,
+    drag::{repository_drag, RepositoryDragTarget},
     menus::{repository_menu_entries, RepositoryAction},
 };
 use crate::{
@@ -463,13 +463,15 @@ pub(super) fn repository_row_in_section(
     let response = repository_drag(
         ui,
         response,
-        &repository.path,
-        label,
-        icon,
-        icon_color,
+        &RepositoryDragTarget {
+            path: &repository.path,
+            label,
+            icon,
+            icon_color,
+            in_favorites,
+        },
         preferences,
         palette,
-        in_favorites,
     );
     let mut action = popup_menu::context(&response, palette, || {
         repository_menu_entries(active, favorite, groups, enabled)

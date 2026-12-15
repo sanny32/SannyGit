@@ -276,16 +276,18 @@ fn pull_rebase_still_requires_a_clean_worktree() {
     .unwrap();
     fs::write(other.join("notes.txt"), "local\n").unwrap();
     let before = head(&SYSTEM_GIT, &other).unwrap();
-    let error = run_with_tags(
+    let error = run_with_options(
         &SYSTEM_GIT,
         &other,
         Operation::Pull,
         "origin",
         "main",
-        Some("main"),
         &AtomicBool::new(false),
-        None,
-        Some(PullStrategy::Rebase),
+        RunOptions {
+            expected_branch: Some("main"),
+            pull_strategy: Some(PullStrategy::Rebase),
+            ..Default::default()
+        },
     )
     .unwrap_err();
     assert!(error.contains("move aside"), "{error}");
@@ -374,16 +376,18 @@ fn pull_rebase_replays_local_commits_when_branches_diverged() {
     )
     .unwrap();
     let remote = head(&SYSTEM_GIT, &source).unwrap();
-    run_with_tags(
+    run_with_options(
         &SYSTEM_GIT,
         &other,
         Operation::Pull,
         "origin",
         "main",
-        Some("main"),
         &AtomicBool::new(false),
-        None,
-        Some(PullStrategy::Rebase),
+        RunOptions {
+            expected_branch: Some("main"),
+            pull_strategy: Some(PullStrategy::Rebase),
+            ..Default::default()
+        },
     )
     .unwrap();
     assert_ne!(head(&SYSTEM_GIT, &other).unwrap(), remote);
@@ -469,16 +473,18 @@ fn pull_tag_option_updates_only_when_requested_and_fetch_only_preserves_work() {
             "refs/tags/new-tag",
         ],
     );
-    run_with_tags(
+    run_with_options(
         &SYSTEM_GIT,
         &other,
         Operation::Pull,
         "origin",
         "main",
-        Some("main"),
         &AtomicBool::new(false),
-        Some(false),
-        None,
+        RunOptions {
+            expected_branch: Some("main"),
+            update_tags: Some(false),
+            ..Default::default()
+        },
     )
     .unwrap();
     assert_eq!(
@@ -495,16 +501,17 @@ fn pull_tag_option_updates_only_when_requested_and_fetch_only_preserves_work() {
     fs::write(other.join("file"), "keep local edits\n").unwrap();
     commit(&source, "later\n");
     command(&source, &["push", "origin", "main"]);
-    run_with_tags(
+    run_with_options(
         &SYSTEM_GIT,
         &other,
         Operation::Fetch,
         "origin",
         "",
-        None,
         &AtomicBool::new(false),
-        Some(true),
-        None,
+        RunOptions {
+            update_tags: Some(true),
+            ..Default::default()
+        },
     )
     .unwrap();
     assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), before);

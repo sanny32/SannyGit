@@ -27,11 +27,10 @@ use network::push_tip;
 #[cfg(test)]
 pub use network::run;
 pub use network::run_with_options;
-#[cfg(test)]
-pub use network::run_with_tags;
 pub use network::set_upstream;
 use network::update_tracking_ref;
 pub use network::PullStrategy;
+pub use network::RunOptions;
 use state::collect_remote_tips;
 use state::head;
 pub use state::load;

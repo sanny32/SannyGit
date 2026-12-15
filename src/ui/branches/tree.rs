@@ -1,21 +1,16 @@
-use super::{row::branch_row, BranchRequests};
+use super::{row::branch_row, BranchListCtx};
 use crate::{
     models::{BranchRef, RefKind},
-    theme::Palette,
     ui::controls::{popup_menu, section_header, tree_indent, tree_step},
 };
 use eframe::egui::{self, RichText, Ui};
-#[allow(clippy::too_many_arguments)]
+
 pub(super) fn branch_group(
     ui: &mut Ui,
     refs: &[BranchRef],
     local_tree: Option<&LocalTree<'_>>,
-    selected: &mut String,
-    selected_group: &mut Option<RefKind>,
     kind: RefKind,
-    palette: Palette,
-    requested: &mut BranchRequests,
-    shortcuts: &crate::shortcuts::ShortcutBindings,
+    ctx: &mut BranchListCtx<'_>,
 ) -> bool {
     let title = match kind {
         RefKind::Local => "Local Branches",
@@ -38,8 +33,8 @@ pub(super) fn branch_group(
     }
     let mut add_tag_requested = false;
     let previous_visuals = ui.visuals().clone();
-    let fill = if *selected_group == Some(kind) {
-        palette.selection
+    let fill = if *ctx.selected_group == Some(kind) {
+        ctx.palette.selection
     } else {
         eframe::egui::Color32::TRANSPARENT
     };
@@ -69,46 +64,24 @@ pub(super) fn branch_group(
         let indent = tree_step(ui);
         if let Some(tree) = tree {
             for branch in &tree.leaves {
-                branch_row(
-                    ui,
-                    branch,
-                    &branch.name,
-                    RefKind::Local,
-                    indent,
-                    palette,
-                    selected,
-                    selected_group,
-                    requested,
-                    shortcuts,
-                );
+                branch_row(ui, branch, &branch.name, RefKind::Local, indent, ctx);
             }
         } else {
             for branch in matching {
-                branch_row(
-                    ui,
-                    branch,
-                    &branch.name,
-                    kind,
-                    indent,
-                    palette,
-                    selected,
-                    selected_group,
-                    requested,
-                    shortcuts,
-                );
+                branch_row(ui, branch, &branch.name, kind, indent, ctx);
             }
         }
     });
     *ui.visuals_mut() = previous_visuals;
     if group.header_response.clicked() || group.header_response.secondary_clicked() {
-        *selected_group = Some(kind);
-        selected.clear();
+        *ctx.selected_group = Some(kind);
+        ctx.selected.clear();
     }
     if kind == RefKind::Tag {
-        add_tag_requested = popup_menu::context(&group.header_response, palette, || {
+        add_tag_requested = popup_menu::context(&group.header_response, ctx.palette, || {
             vec![popup_menu::Entry::item(
                 crate::i18n::tr_msg("Add Tag…"),
-                requested.tag_add_allowed,
+                ctx.requested.tag_add_allowed,
                 (),
             )
             .help(crate::i18n::tr_msg(
@@ -210,56 +183,16 @@ pub(super) fn group_title(segment: &str) -> String {
 }
 
 /// Top-level folder groups such as `Features`, siblings of **Local Branches**.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn local_folder_groups(
-    ui: &mut Ui,
-    tree: &LocalTree<'_>,
-    palette: Palette,
-    selected: &mut String,
-    selected_group: &mut Option<RefKind>,
-    requested: &mut BranchRequests,
-    shortcuts: &crate::shortcuts::ShortcutBindings,
-) {
+pub(super) fn local_folder_groups(ui: &mut Ui, tree: &LocalTree<'_>, ctx: &mut BranchListCtx<'_>) {
     for (segment, child) in &tree.children {
-        local_group(
-            ui,
-            segment,
-            child,
-            segment,
-            palette,
-            selected,
-            selected_group,
-            requested,
-            shortcuts,
-        );
+        local_group(ui, segment, child, segment, ctx);
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn local_tree(
-    ui: &mut Ui,
-    tree: &LocalTree<'_>,
-    path: &str,
-    palette: Palette,
-    selected: &mut String,
-    selected_group: &mut Option<RefKind>,
-    requested: &mut BranchRequests,
-    shortcuts: &crate::shortcuts::ShortcutBindings,
-) {
+fn local_tree(ui: &mut Ui, tree: &LocalTree<'_>, path: &str, ctx: &mut BranchListCtx<'_>) {
     for branch in &tree.leaves {
         let name = branch.name.rsplit('/').next().unwrap_or(&branch.name);
-        branch_row(
-            ui,
-            branch,
-            name,
-            RefKind::Local,
-            tree_step(ui),
-            palette,
-            selected,
-            selected_group,
-            requested,
-            shortcuts,
-        );
+        branch_row(ui, branch, name, RefKind::Local, tree_step(ui), ctx);
     }
     for (segment, child) in &tree.children {
         let path = if path.is_empty() {
@@ -268,32 +201,17 @@ fn local_tree(
             format!("{path}/{segment}")
         };
         tree_indent(ui, ("local-branch-group", &path), |ui| {
-            local_group(
-                ui,
-                segment,
-                child,
-                &path,
-                palette,
-                selected,
-                selected_group,
-                requested,
-                shortcuts,
-            );
+            local_group(ui, segment, child, &path, ctx);
         });
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn local_group(
     ui: &mut Ui,
     segment: &str,
     child: &LocalTree<'_>,
     path: &str,
-    palette: Palette,
-    selected: &mut String,
-    selected_group: &mut Option<RefKind>,
-    requested: &mut BranchRequests,
-    shortcuts: &crate::shortcuts::ShortcutBindings,
+    ctx: &mut BranchListCtx<'_>,
 ) {
     section_header(
         RichText::new(format!("{} ({})", group_title(segment), child.count()))
@@ -302,15 +220,6 @@ fn local_group(
     .id_salt(("local-branch-group", path))
     .default_open(true)
     .show_unindented(ui, |ui| {
-        local_tree(
-            ui,
-            child,
-            path,
-            palette,
-            selected,
-            selected_group,
-            requested,
-            shortcuts,
-        );
+        local_tree(ui, child, path, ctx);
     });
 }

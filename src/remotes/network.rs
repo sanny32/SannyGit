@@ -8,6 +8,17 @@ pub enum PullStrategy {
     Rebase,
 }
 
+/// Optional parameters for [`run_with_options`].
+#[derive(Default)]
+pub struct RunOptions<'a> {
+    pub expected_branch: Option<&'a str>,
+    /// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
+    pub update_tags: Option<bool>,
+    pub pull_strategy: Option<PullStrategy>,
+    /// Enables `--force-with-lease` only for a reviewed non-fast-forward Push.
+    pub force_push: Option<&'a ReviewedForcePush>,
+}
+
 fn require_pull_ready(
     git: &GitContext,
     root: &Path,
@@ -35,68 +46,35 @@ pub fn run(
     expected_branch: Option<&str>,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
-    run_with_tags(
-        git,
-        root,
-        operation,
-        remote,
-        target,
-        expected_branch,
-        cancel,
-        None,
-        None,
-    )
-}
-
-/// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
-#[cfg(test)]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "pass the worker Git context explicitly"
-)]
-pub fn run_with_tags(
-    git: &GitContext,
-    root: &Path,
-    operation: Operation,
-    remote: &str,
-    target: &str,
-    expected_branch: Option<&str>,
-    cancel: &AtomicBool,
-    update_tags: Option<bool>,
-    pull_strategy: Option<PullStrategy>,
-) -> Result<(), String> {
     run_with_options(
         git,
         root,
         operation,
         remote,
         target,
-        expected_branch,
         cancel,
-        update_tags,
-        pull_strategy,
-        None,
+        RunOptions {
+            expected_branch,
+            ..Default::default()
+        },
     )
 }
 
-/// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
-/// `force_push` enables `--force-with-lease` only for a reviewed non-fast-forward Push.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "pass the worker Git context explicitly"
-)]
 pub fn run_with_options(
     git: &GitContext,
     root: &Path,
     operation: Operation,
     remote: &str,
     target: &str,
-    expected_branch: Option<&str>,
     cancel: &AtomicBool,
-    update_tags: Option<bool>,
-    pull_strategy: Option<PullStrategy>,
-    force_push: Option<&ReviewedForcePush>,
+    options: RunOptions<'_>,
 ) -> Result<(), String> {
+    let RunOptions {
+        expected_branch,
+        update_tags,
+        pull_strategy,
+        force_push,
+    } = options;
     if force_push.is_some() && operation != Operation::Push {
         return Err("Force push is only supported for Push operations.".into());
     }

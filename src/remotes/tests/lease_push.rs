@@ -134,11 +134,11 @@ fn force_push_with_lease_requires_review_and_guards_against_stale_state() {
         Operation::Push,
         "origin",
         "main",
-        Some("main"),
         &cancel,
-        None,
-        None,
-        None,
+        RunOptions {
+            expected_branch: Some("main"),
+            ..Default::default()
+        },
     )
     .is_err());
     assert_eq!(remote_head(&origin, "refs/heads/main"), published);
@@ -166,11 +166,12 @@ fn force_push_with_lease_requires_review_and_guards_against_stale_state() {
         Operation::Sync,
         "origin",
         "main",
-        Some("main"),
         &cancel,
-        None,
-        None,
-        Some(&reviewed),
+        RunOptions {
+            expected_branch: Some("main"),
+            force_push: Some(&reviewed),
+            ..Default::default()
+        },
     )
     .is_err());
     assert!(run_with_options(
@@ -179,11 +180,12 @@ fn force_push_with_lease_requires_review_and_guards_against_stale_state() {
         Operation::Pull,
         "origin",
         "main",
-        Some("main"),
         &cancel,
-        None,
-        None,
-        Some(&reviewed),
+        RunOptions {
+            expected_branch: Some("main"),
+            force_push: Some(&reviewed),
+            ..Default::default()
+        },
     )
     .is_err());
 
@@ -194,11 +196,12 @@ fn force_push_with_lease_requires_review_and_guards_against_stale_state() {
         Operation::Push,
         "origin",
         "main",
-        Some("main"),
         &cancel,
-        None,
-        None,
-        Some(&reviewed),
+        RunOptions {
+            expected_branch: Some("main"),
+            force_push: Some(&reviewed),
+            ..Default::default()
+        },
     )
     .is_err());
     assert_eq!(remote_head(&origin, "refs/heads/main"), published);
@@ -231,11 +234,12 @@ fn force_push_with_lease_requires_review_and_guards_against_stale_state() {
         Operation::Push,
         "origin",
         "main",
-        Some("main"),
         &cancel,
-        None,
-        None,
-        Some(&reviewed),
+        RunOptions {
+            expected_branch: Some("main"),
+            force_push: Some(&reviewed),
+            ..Default::default()
+        },
     )
     .is_err());
     assert_eq!(remote_head(&origin, "refs/heads/main"), other_commit);
@@ -261,11 +265,12 @@ fn force_push_with_lease_requires_review_and_guards_against_stale_state() {
         Operation::Push,
         "origin",
         "main",
-        Some("main"),
         &cancel,
-        None,
-        None,
-        Some(&reviewed),
+        RunOptions {
+            expected_branch: Some("main"),
+            force_push: Some(&reviewed),
+            ..Default::default()
+        },
     )
     .unwrap_err();
     assert!(stale_err.contains("changed"), "{stale_err}");
@@ -283,11 +288,12 @@ fn force_push_with_lease_requires_review_and_guards_against_stale_state() {
         Operation::Push,
         "origin",
         "main",
-        Some("main"),
         &cancel,
-        None,
-        None,
-        Some(&fresh_reviewed),
+        RunOptions {
+            expected_branch: Some("main"),
+            force_push: Some(&fresh_reviewed),
+            ..Default::default()
+        },
     )
     .unwrap();
     assert_eq!(remote_head(&origin, "refs/heads/main"), moved_local);

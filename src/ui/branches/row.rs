@@ -1,6 +1,6 @@
 use super::{
     menus::{branch_menu, tag_menu},
-    BranchRequest, BranchRequests,
+    BranchListCtx, BranchRequest,
 };
 use crate::{
     models::{BranchRef, RefKind},
@@ -12,18 +12,13 @@ use crate::{
     },
 };
 use eframe::egui::{self, text::LayoutJob, Align, FontSelection, Layout, RichText, Ui, Vec2};
-#[allow(clippy::too_many_arguments)]
 pub(super) fn branch_row(
     ui: &mut Ui,
     branch: &BranchRef,
     display_name: &str,
     kind: RefKind,
     indent: f32,
-    palette: Palette,
-    selected: &mut String,
-    selected_group: &mut Option<RefKind>,
-    requested: &mut BranchRequests,
-    shortcuts: &crate::shortcuts::ShortcutBindings,
+    ctx: &mut BranchListCtx<'_>,
 ) {
     // Avoid text layout for rows outside the viewport in large ref lists.
     let size = Vec2::new(ui.available_width(), 22.0);
@@ -35,16 +30,16 @@ pub(super) fn branch_row(
     ui.push_id(&branch.full_name, |ui| {
         let response = crate::ui::controls::selectable_row_with_outset(
             ui,
-            selected_group.is_none() && *selected == branch.full_name,
+            ctx.selected_group.is_none() && *ctx.selected == branch.full_name,
             22.0,
             8.0,
             eframe::egui::Sense::click(),
-            |ui| branch_row_contents(ui, branch, display_name, kind, indent, palette),
+            |ui| branch_row_contents(ui, branch, display_name, kind, indent, ctx.palette),
         )
         .help_text(branch_tooltip(branch, kind));
         if response.clicked() || response.secondary_clicked() {
-            *selected_group = None;
-            *selected = branch.full_name.clone();
+            *ctx.selected_group = None;
+            *ctx.selected = branch.full_name.clone();
         }
         response.widget_info(|| {
             let label = if let Some(path) = &branch.worktree_path {
@@ -58,18 +53,18 @@ pub(super) fn branch_row(
             eframe::egui::WidgetInfo::selected(
                 eframe::egui::Role::Button,
                 true,
-                selected_group.is_none() && *selected == branch.full_name,
+                ctx.selected_group.is_none() && *ctx.selected == branch.full_name,
                 label,
             )
         });
         if response.double_clicked() {
-            requested.action = Some(BranchRequest::Switch(branch.full_name.clone()));
+            ctx.requested.action = Some(BranchRequest::Switch(branch.full_name.clone()));
         }
-        if let Some(action) = popup_menu::context(&response, palette, || match kind {
-            RefKind::Tag => tag_menu(branch, requested),
-            RefKind::Local | RefKind::Remote => branch_menu(branch, requested, shortcuts),
+        if let Some(action) = popup_menu::context(&response, ctx.palette, || match kind {
+            RefKind::Tag => tag_menu(branch, ctx.requested),
+            RefKind::Local | RefKind::Remote => branch_menu(branch, ctx.requested, ctx.shortcuts),
         }) {
-            requested.action = Some(action);
+            ctx.requested.action = Some(action);
         }
     });
 }

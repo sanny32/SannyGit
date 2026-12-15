@@ -21,17 +21,20 @@ pub(super) enum StashRequest {
     CopyId(String),
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct StashListCtx<'a> {
+    pub(super) selected_stash: &'a mut Option<usize>,
+    pub(super) selected_branch: &'a mut String,
+    pub(super) selected_ref_group: &'a mut Option<RefKind>,
+    pub(super) selected_stashes_group: &'a mut bool,
+    pub(super) palette: Palette,
+    pub(super) preferences: &'a Preferences,
+    pub(super) stash_allowed: bool,
+}
+
 pub(super) fn group(
     ui: &mut Ui,
     stashes: &[Entry],
-    selected_stash: &mut Option<usize>,
-    selected_branch: &mut String,
-    selected_ref_group: &mut Option<RefKind>,
-    selected_stashes_group: &mut bool,
-    palette: Palette,
-    preferences: &Preferences,
-    stash_allowed: bool,
+    ctx: &mut StashListCtx<'_>,
 ) -> Option<StashRequest> {
     if stashes.is_empty() {
         return None;
@@ -40,8 +43,8 @@ pub(super) fn group(
     let localized_title = crate::i18n::tr_msg(title);
     let mut request = None;
     let previous_visuals = ui.visuals().clone();
-    let fill = if *selected_stashes_group {
-        palette.selection
+    let fill = if *ctx.selected_stashes_group {
+        ctx.palette.selection
     } else {
         Color32::TRANSPARENT
     };
@@ -73,51 +76,32 @@ pub(super) fn group(
         *ui.visuals_mut() = body_visuals;
         let indent = tree_step(ui);
         for (index, entry) in stashes.iter().enumerate() {
-            if let Some(action) = stash_row(
-                ui,
-                index,
-                entry,
-                indent,
-                palette,
-                preferences,
-                selected_stash,
-                selected_branch,
-                selected_ref_group,
-                selected_stashes_group,
-                stash_allowed,
-            ) {
+            if let Some(action) = stash_row(ui, index, entry, indent, ctx) {
                 request = Some(action);
             }
         }
     });
     *ui.visuals_mut() = previous_visuals;
     if header.header_response.clicked() || header.header_response.secondary_clicked() {
-        *selected_stashes_group = true;
-        *selected_stash = None;
-        *selected_ref_group = None;
-        selected_branch.clear();
+        *ctx.selected_stashes_group = true;
+        *ctx.selected_stash = None;
+        *ctx.selected_ref_group = None;
+        ctx.selected_branch.clear();
     }
-    if let Some(header_request) = popup_menu::context(&header.header_response, palette, || {
-        header_menu(stash_allowed)
+    if let Some(header_request) = popup_menu::context(&header.header_response, ctx.palette, || {
+        header_menu(ctx.stash_allowed)
     }) {
         request = Some(header_request);
     }
     request
 }
 
-#[allow(clippy::too_many_arguments)]
 fn stash_row(
     ui: &mut Ui,
     index: usize,
     entry: &Entry,
     indent: f32,
-    palette: Palette,
-    preferences: &Preferences,
-    selected_stash: &mut Option<usize>,
-    selected_branch: &mut String,
-    selected_ref_group: &mut Option<RefKind>,
-    selected_stashes_group: &mut bool,
-    stash_allowed: bool,
+    ctx: &mut StashListCtx<'_>,
 ) -> Option<StashRequest> {
     // Avoid text layout for rows outside the viewport in large stash lists.
     let size = Vec2::new(ui.available_width(), 22.0);
@@ -128,13 +112,13 @@ fn stash_row(
     }
     let mut request = None;
     ui.push_id(("stash", index, &entry.oid), |ui| {
-        let selected = !*selected_stashes_group
-            && selected_ref_group.is_none()
-            && *selected_stash == Some(index);
-        let label = row_label(entry, preferences);
+        let selected = !*ctx.selected_stashes_group
+            && ctx.selected_ref_group.is_none()
+            && *ctx.selected_stash == Some(index);
+        let label = row_label(entry, ctx.preferences);
         let response = selectable_row_with_outset(ui, selected, 22.0, 8.0, Sense::click(), |ui| {
             ui.add_space(ui.spacing().indent + indent);
-            icons::paint(ui, Icon::Stash, palette.text, 14.0);
+            icons::paint(ui, Icon::Stash, ctx.palette.text, 14.0);
             let available = ui.available_width();
             ui.scope(|ui| {
                 ui.set_max_width(available.max(0.0));
@@ -142,31 +126,31 @@ fn stash_row(
                     egui::Label::new(
                         RichText::new(&label)
                             .text_style(TextStyle::Body)
-                            .color(palette.text),
+                            .color(ctx.palette.text),
                     )
                     .truncate()
                     .show_tooltip_when_elided(false),
                 );
             });
         })
-        .help_text(row_tooltip(index, entry, preferences));
+        .help_text(row_tooltip(index, entry, ctx.preferences));
         if response.clicked() || response.secondary_clicked() {
-            *selected_stash = Some(index);
-            *selected_stashes_group = false;
-            *selected_ref_group = None;
-            selected_branch.clear();
+            *ctx.selected_stash = Some(index);
+            *ctx.selected_stashes_group = false;
+            *ctx.selected_ref_group = None;
+            ctx.selected_branch.clear();
         }
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::Button, true, selected, label.clone())
         });
-        if response.double_clicked() && stash_allowed {
+        if response.double_clicked() && ctx.stash_allowed {
             request = Some(StashRequest::OpenEntry {
                 index,
                 focus_rename: false,
             });
         }
-        if let Some(action) = popup_menu::context(&response, palette, || {
-            stash_menu(index, entry, stash_allowed)
+        if let Some(action) = popup_menu::context(&response, ctx.palette, || {
+            stash_menu(index, entry, ctx.stash_allowed)
         }) {
             request = Some(action);
         }

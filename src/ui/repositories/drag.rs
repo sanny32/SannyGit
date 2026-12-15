@@ -180,24 +180,34 @@ fn repository_drop_line(
         .hline(left..=right, y, eframe::egui::Stroke::new(2.0, color));
 }
 
+pub(super) struct RepositoryDragTarget<'a> {
+    pub(super) path: &'a str,
+    pub(super) label: &'a str,
+    pub(super) icon: Icon,
+    pub(super) icon_color: eframe::egui::Color32,
+    pub(super) in_favorites: bool,
+}
+
 /// Click, double-click, and the context menu stay on the row. A drag past the
 /// click threshold reorders within Favorites, within the same group, or within
 /// the ungrouped list.
 ///
 /// The pointer stays the arrow. A small copy of the row follows it, offset
 /// down and to the right, the way a Windows drag image does.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn repository_drag(
     ui: &mut Ui,
     response: eframe::egui::Response,
-    path: &str,
-    label: &str,
-    icon: Icon,
-    icon_color: eframe::egui::Color32,
+    target: &RepositoryDragTarget<'_>,
     preferences: &crate::repository::BookmarkPreferences,
     palette: crate::theme::Palette,
-    in_favorites: bool,
 ) -> eframe::egui::Response {
+    let RepositoryDragTarget {
+        path,
+        label,
+        icon,
+        icon_color,
+        in_favorites,
+    } = *target;
     if ui.input(|input| input.key_pressed(eframe::egui::Key::Escape)) {
         ui.data_mut(|data| data.remove::<RepositoryDrag>(repository_drag_id()));
         return response;

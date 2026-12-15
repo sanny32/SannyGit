@@ -312,11 +312,13 @@ impl SannyGitApp {
                     operation,
                     &remote,
                     &target,
-                    expected_branch.as_deref(),
                     &cancel,
-                    tag_policy,
-                    pull_strategy,
-                    force_push.as_ref(),
+                    remotes::RunOptions {
+                        expected_branch: expected_branch.as_deref(),
+                        update_tags: tag_policy,
+                        pull_strategy,
+                        force_push: force_push.as_ref(),
+                    },
                 )
                 .and_then(|()| {
                     if set_upstream {

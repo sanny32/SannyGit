@@ -56,14 +56,16 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut scroll_y = editor.scroll_y;
     let outcome = panes::show(
         ui,
-        app,
-        versions,
-        palette,
-        layout,
-        selected_block,
-        jump,
-        ready_for_edits,
-        language,
+        &panes::PaneView {
+            app,
+            versions,
+            palette,
+            layout,
+            selection: selected_block,
+            jump,
+            ready_for_edits,
+            language,
+        },
         &mut scroll_y,
     );
     if let Some((row, column)) = outcome.clicked {
