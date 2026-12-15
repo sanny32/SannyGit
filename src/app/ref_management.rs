@@ -270,6 +270,35 @@ impl BranchState {
         self.selected_stashes_group = false;
     }
 
+    pub(super) fn has_open_dialog(&self) -> bool {
+        self.ref_dialog.is_some()
+            || self.remote_checkout.is_some()
+            || self.worktree_checkout.is_some()
+            || self.branch_dialog_open
+            || self.rename_branch_dialog.is_some()
+            || self.tag_dialog_open
+    }
+
+    pub(super) fn clear_for_repository_change(&mut self) {
+        self.selected_branch.clear();
+        self.selected_ref_group = None;
+        self.clear_stash_selection();
+        self.entries.clear();
+        self.stashes.clear();
+        self.branch_head_exists = false;
+        self.branch_dialog_open = false;
+        self.create_from_commit = None;
+        self.rename_branch_dialog = None;
+        self.tag_dialog_open = false;
+        self.tag_from_commit = None;
+        self.new_branch_name.clear();
+        self.new_tag_name.clear();
+        self.new_tag_message.clear();
+        self.remote_checkout = None;
+        self.worktree_checkout = None;
+        self.ref_dialog = None;
+    }
+
     fn apply(&mut self, result: Result<crate::models::RefSnapshot, String>) {
         self.loading = false;
         match result {

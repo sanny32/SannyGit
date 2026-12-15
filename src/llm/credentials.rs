@@ -60,8 +60,7 @@ pub(super) mod macos_credentials {
         PROTECTED_KEYRING_SERVICE,
     };
 
-    const ITEM_NOT_FOUND: i32 = -25_300;
-    const MISSING_ENTITLEMENT: i32 = -34_018;
+    use crate::secret_store::{ITEM_NOT_FOUND, MISSING_ENTITLEMENT};
 
     fn options(user: &str) -> PasswordOptions {
         let mut options = PasswordOptions::new_generic_password(PROTECTED_KEYRING_SERVICE, user);

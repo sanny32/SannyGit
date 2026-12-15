@@ -146,42 +146,10 @@ impl SannyGitApp {
         self.manager.dialog = None;
         self.manager.worktrees.clear();
         self.manager.settings = None;
-        self.branches.selected_branch.clear();
-        self.branches.selected_ref_group = None;
-        self.branches.clear_stash_selection();
-        self.branches.entries.clear();
-        self.branches.stashes.clear();
-        self.branches.branch_head_exists = false;
-        self.branches.branch_dialog_open = false;
-        self.branches.create_from_commit = None;
-        self.branches.rename_branch_dialog = None;
-        self.branches.tag_dialog_open = false;
-        self.branches.tag_from_commit = None;
-        self.branches.new_tag_name.clear();
-        self.branches.new_tag_message.clear();
-        self.branches.remote_checkout = None;
-        self.branches.worktree_checkout = None;
-        self.dialogs.network_dialog = None;
-        self.dialogs.stash_dialog = None;
-        self.dialogs.discard_dialog = None;
-        self.dialogs.diff_discard = None;
-        self.dialogs.rename_dialog = None;
-        self.dialogs.line_endings = None;
-        self.dialogs.case_change = None;
-        self.dialogs.garbage_collection = None;
-        self.dialogs.clean_working_tree = None;
-        self.dialogs.ignore_dialog = None;
-        self.branches.ref_dialog = None;
-        self.dialogs.merge_dialog = None;
-        self.dialogs.push_up_to = None;
-        self.dialogs.edit_message = None;
-        if !self.conflict_solver_open() {
-            self.dialogs.conflict_dialog = None;
-        }
-        self.dialogs.abort_merge_dialog = None;
-        self.dialogs.commit_confirmation = None;
-        self.dialogs.revert_merge_dialog = None;
-        self.branches.new_branch_name.clear();
+        self.branches.clear_for_repository_change();
+        let keep_conflict_solver = self.conflict_solver_open();
+        self.dialogs
+            .clear_for_repository_change(keep_conflict_solver);
         self.workspace.history.commits.clear();
         self.workspace.history.history_session.clear_view();
         self.workspace.history.history_edges.clear();
@@ -331,6 +299,45 @@ impl SannyGitApp {
         }) {
             Ok(receiver) => self.tasks.diff_worker = Some(receiver),
             Err(error) => self.workspace.error = Some(error),
+        }
+    }
+
+    pub(super) fn apply_repository_load_result(
+        &mut self,
+        result: Result<git::Snapshot, String>,
+        duration_ms: Option<u128>,
+    ) {
+        match result {
+            Ok(snapshot) => {
+                let mut event = crate::logging::Event::new(
+                    crate::logging::Level::Info,
+                    crate::logging::Category::Job,
+                    "repo.opened",
+                )
+                .repo(&snapshot.repository.path)
+                .branch_opt((!snapshot.branch.is_empty()).then_some(snapshot.branch.as_str()))
+                .outcome(crate::logging::Outcome::Ok);
+                if let Some(ms) = duration_ms {
+                    event = event.duration_ms(ms);
+                }
+                crate::logging::emit(event);
+                self.apply_snapshot(snapshot);
+                self.workspace.history.reveal_head_on_reload();
+            }
+            Err(error) => {
+                crate::logging::emit(
+                    self.timed_event(
+                        crate::logging::Level::Error,
+                        crate::logging::Category::Job,
+                        "repo.open_failed",
+                        crate::logging::Outcome::Err,
+                        duration_ms,
+                    )
+                    .detail(error.lines().next().unwrap_or(&error)),
+                );
+                self.workspace.error = Some(error);
+                self.workspace.status = "Could not load repository; previous view retained".into();
+            }
         }
     }
 }

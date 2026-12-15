@@ -248,4 +248,30 @@ impl SannyGitApp {
         });
         self.finish_operation_launch(launch, started);
     }
+
+    pub(super) fn apply_amend_message_result(&mut self, result: Result<(String, String), String>) {
+        match result {
+            Ok((head, message)) => {
+                self.workspace.commit.begin_amend(head, message);
+                self.workspace.status = "Ready to amend last commit".into();
+            }
+            Err(error) => {
+                self.workspace.error = Some(error);
+                self.workspace.status = "Could not load last commit".into();
+            }
+        }
+    }
+
+    pub(super) fn apply_revert_merge_parents_result(
+        &mut self,
+        result: Result<RevertMergeDialog, String>,
+    ) {
+        match result {
+            Ok(dialog) => self.apply_revert_merge_parents(dialog),
+            Err(error) => {
+                self.workspace.error = Some(error);
+                self.workspace.status = "Could not prepare revert".into();
+            }
+        }
+    }
 }

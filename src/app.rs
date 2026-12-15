@@ -382,33 +382,28 @@ impl SannyGitApp {
     fn operation_dialog_open(&self) -> bool {
         self.repository_list.open_dialog
             || self.manager.dialog.is_some()
-            || (self.dialogs.network_dialog.is_some() && !self.remote_confirmation_hidden())
-            || self.dialogs.stash_dialog.is_some()
-            || self.dialogs.discard_dialog.is_some()
-            || self.dialogs.diff_discard.is_some()
-            || self.dialogs.rename_dialog.is_some()
-            || self.dialogs.line_endings.is_some()
-            || self.dialogs.case_change.is_some()
-            || self.dialogs.garbage_collection.is_some()
-            || self.dialogs.clean_working_tree.is_some()
-            || self.dialogs.ignore_dialog.is_some()
-            || self.branches.ref_dialog.is_some()
-            || self.dialogs.merge_dialog.is_some()
-            || self.dialogs.push_up_to.is_some()
-            || self.edit_message_dialog_open()
-            || self
-                .dialogs
-                .conflict_dialog
-                .as_ref()
-                .is_some_and(|dialog| dialog.action != crate::conflict::Action::Edit)
-            || self.dialogs.abort_merge_dialog.is_some()
-            || self.dialogs.commit_confirmation.is_some()
-            || self.dialogs.revert_merge_dialog.is_some()
-            || self.branches.remote_checkout.is_some()
-            || self.branches.worktree_checkout.is_some()
-            || self.branches.branch_dialog_open
-            || self.branches.rename_branch_dialog.is_some()
-            || self.branches.tag_dialog_open
+            || self.dialogs.has_operation_dialog(
+                self.dialogs.network_dialog.is_some() && !self.remote_confirmation_hidden(),
+                self.dialogs
+                    .conflict_dialog
+                    .as_ref()
+                    .is_some_and(|dialog| dialog.action != crate::conflict::Action::Edit),
+                self.edit_message_dialog_open(),
+            )
+            || self.branches.has_open_dialog()
+    }
+
+    pub(super) fn tracking_blocked_by_dialog(&self) -> bool {
+        self.repository_list.open_dialog
+            || self.dialogs.welcome_open
+            || self.dialogs.review.is_some()
+            || self.manager.dialog.is_some()
+            || self.dialogs.has_operation_dialog(
+                self.dialogs.network_dialog.is_some(),
+                self.dialogs.conflict_dialog.is_some(),
+                self.edit_message_dialog_open(),
+            )
+            || self.branches.has_open_dialog()
     }
 
     pub(crate) fn open_add_repository_dialog(&mut self) {

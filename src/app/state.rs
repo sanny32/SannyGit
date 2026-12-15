@@ -199,6 +199,120 @@ impl DialogsState {
             welcome_pending: false,
         }
     }
+
+    /// Returns whether any repository operation dialog is active.
+    ///
+    /// Exhaustively destructures `Self` so adding a new dialog field requires
+    /// deciding whether it counts as an operation dialog.
+    pub(super) fn has_operation_dialog(
+        &self,
+        network_open: bool,
+        conflict_open: bool,
+        edit_message_open: bool,
+    ) -> bool {
+        let Self {
+            network_dialog: _,
+            stash_dialog,
+            ignore_dialog,
+            discard_dialog,
+            merge_dialog,
+            edit_message: _,
+            push_up_to,
+            conflict_dialog: _,
+            abort_merge_dialog,
+            commit_confirmation,
+            revert_merge_dialog,
+            rename_dialog,
+            line_endings,
+            clean_working_tree,
+            garbage_collection,
+            case_change,
+            diff_discard,
+            // Handled separately in `modal_dialog_open` or independent windows/workflows.
+            review: _,
+            index_editor: _,
+            about_dialog: _,
+            tool_output: _,
+            pending_apply_patch: _,
+            welcome_open: _,
+            welcome_action: _,
+            welcome_repository: _,
+            welcome_pending: _,
+        } = self;
+
+        network_open
+            || stash_dialog.is_some()
+            || ignore_dialog.is_some()
+            || discard_dialog.is_some()
+            || merge_dialog.is_some()
+            || edit_message_open
+            || push_up_to.is_some()
+            || conflict_open
+            || abort_merge_dialog.is_some()
+            || commit_confirmation.is_some()
+            || revert_merge_dialog.is_some()
+            || rename_dialog.is_some()
+            || line_endings.is_some()
+            || clean_working_tree.is_some()
+            || garbage_collection.is_some()
+            || case_change.is_some()
+            || diff_discard.is_some()
+    }
+
+    /// Clears repository-scoped operation dialogs when switching repositories.
+    ///
+    /// Exhaustively destructures `Self` so new dialog fields are not forgotten.
+    pub(super) fn clear_for_repository_change(&mut self, keep_conflict_solver: bool) {
+        let Self {
+            network_dialog,
+            stash_dialog,
+            ignore_dialog,
+            discard_dialog,
+            merge_dialog,
+            edit_message,
+            push_up_to,
+            conflict_dialog,
+            abort_merge_dialog,
+            commit_confirmation,
+            revert_merge_dialog,
+            rename_dialog,
+            line_endings,
+            clean_working_tree,
+            garbage_collection,
+            case_change,
+            diff_discard,
+            // Closed separately or independent of repository switches.
+            review: _,
+            index_editor: _,
+            about_dialog: _,
+            tool_output: _,
+            pending_apply_patch: _,
+            welcome_open: _,
+            welcome_action: _,
+            welcome_repository: _,
+            welcome_pending: _,
+        } = self;
+
+        *network_dialog = None;
+        *stash_dialog = None;
+        *ignore_dialog = None;
+        *discard_dialog = None;
+        *merge_dialog = None;
+        *edit_message = None;
+        *push_up_to = None;
+        if !keep_conflict_solver {
+            *conflict_dialog = None;
+        }
+        *abort_merge_dialog = None;
+        *commit_confirmation = None;
+        *revert_merge_dialog = None;
+        *rename_dialog = None;
+        *line_endings = None;
+        *clean_working_tree = None;
+        *garbage_collection = None;
+        *case_change = None;
+        *diff_discard = None;
+    }
 }
 
 pub(crate) struct SettingsState {

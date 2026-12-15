@@ -1,8 +1,5 @@
 use super::operation::OperationKind;
-use super::{
-    commit_ops, merge, ref_management, repositories, stash, working_tree, AiConnectionStatus,
-    SannyGitApp,
-};
+use super::{commit_ops, merge, ref_management, repositories, stash, working_tree, SannyGitApp};
 use crate::logging;
 
 pub(super) enum WorkerResult {
@@ -166,66 +163,7 @@ impl SannyGitApp {
             Some(Ok(result)) => result,
             None => return,
             Some(Err(())) => {
-                self.tasks.worker = None;
-                let active = self.tasks.worker_operation.take();
-                let duration_ms = active.as_ref().map(|op| op.started.elapsed().as_millis());
-                let _scope = active.map(|op| logging::enter_operation(op.context));
-                logging::emit(self.timed_event(
-                    logging::Level::Error,
-                    logging::Category::Job,
-                    "job.worker_stopped",
-                    logging::Outcome::WorkerError,
-                    duration_ms,
-                ));
-                if matches!(
-                    self.settings.settings_window.chatgpt_status,
-                    AiConnectionStatus::ChangingSession { .. }
-                ) {
-                    self.settings.settings_window.chatgpt_status = AiConnectionStatus::Unknown;
-                }
-                if matches!(
-                    self.settings.settings_window.copilot_status,
-                    AiConnectionStatus::ChangingSession { .. }
-                ) {
-                    self.settings.settings_window.copilot_status = AiConnectionStatus::Unknown;
-                }
-                self.workspace.background_progress_only = false;
-                self.workspace.commit.generating_message = false;
-                self.workspace.commit.generation_cancel = None;
-                self.manager.cancel = None;
-                self.manager.clone_progress = None;
-                self.workspace.error = Some("Background worker stopped unexpectedly".into());
-                if self.branches.loading && !self.branches.pending {
-                    self.branches.loading = false;
-                    self.branches.current = false;
-                    self.branches.error = self.workspace.error.clone();
-                }
-                if self.workspace.history.history_loading && !self.workspace.history.history_pending
-                {
-                    self.workspace.history.history_loading = false;
-                    self.workspace.history.history_session.cancel = None;
-                    self.workspace.history.history_error = self.workspace.error.clone();
-                }
-                if self.workspace.history.commit_details_open
-                    && self.workspace.history.loaded_commit.is_some()
-                    && self.workspace.history.commit_preview.is_none()
-                {
-                    self.workspace.history.commit_preview_error = self.workspace.error.clone();
-                }
-                self.workspace.status = "Operation failed".into();
-                self.finish_discard(false);
-                if self
-                    .dialogs
-                    .conflict_dialog
-                    .as_ref()
-                    .is_some_and(|dialog| dialog.review.is_none())
-                {
-                    self.dialogs.conflict_dialog = None;
-                }
-                self.ref_worker_failed();
-                if self.remote_confirmation_hidden() {
-                    self.finish_hidden_remote();
-                }
+                self.handle_worker_stopped();
                 return;
             }
         };
@@ -243,6 +181,57 @@ impl SannyGitApp {
             (None, None)
         };
         self.apply_worker_result_timed(result, duration_ms);
+    }
+
+    fn handle_worker_stopped(&mut self) {
+        self.tasks.worker = None;
+        let active = self.tasks.worker_operation.take();
+        let duration_ms = active.as_ref().map(|op| op.started.elapsed().as_millis());
+        let _scope = active.map(|op| logging::enter_operation(op.context));
+        logging::emit(self.timed_event(
+            logging::Level::Error,
+            logging::Category::Job,
+            "job.worker_stopped",
+            logging::Outcome::WorkerError,
+            duration_ms,
+        ));
+        self.reset_ai_connection_sessions();
+        self.workspace.background_progress_only = false;
+        self.workspace.commit.generating_message = false;
+        self.workspace.commit.generation_cancel = None;
+        self.manager.cancel = None;
+        self.manager.clone_progress = None;
+        self.workspace.error = Some("Background worker stopped unexpectedly".into());
+        if self.branches.loading && !self.branches.pending {
+            self.branches.loading = false;
+            self.branches.current = false;
+            self.branches.error = self.workspace.error.clone();
+        }
+        if self.workspace.history.history_loading && !self.workspace.history.history_pending {
+            self.workspace.history.history_loading = false;
+            self.workspace.history.history_session.cancel = None;
+            self.workspace.history.history_error = self.workspace.error.clone();
+        }
+        if self.workspace.history.commit_details_open
+            && self.workspace.history.loaded_commit.is_some()
+            && self.workspace.history.commit_preview.is_none()
+        {
+            self.workspace.history.commit_preview_error = self.workspace.error.clone();
+        }
+        self.workspace.status = "Operation failed".into();
+        self.finish_discard(false);
+        if self
+            .dialogs
+            .conflict_dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.review.is_none())
+        {
+            self.dialogs.conflict_dialog = None;
+        }
+        self.ref_worker_failed();
+        if self.remote_confirmation_hidden() {
+            self.finish_hidden_remote();
+        }
     }
 
     pub(super) fn apply_worker_result(&mut self, result: WorkerResult) {
@@ -274,18 +263,7 @@ impl SannyGitApp {
                 self.apply_index_update(update, staged, outcome);
             }
             WorkerResult::IndexFinished { staged, outcome } => {
-                if let Err(error) = outcome {
-                    self.set_view_current(false);
-                    self.workspace.status = "Operation failed".into();
-                    // Refresh clears a stale error, so put this failure back afterwards.
-                    self.refresh_working_tree();
-                    self.workspace.error = Some(error);
-                } else {
-                    self.log_index_result(staged, duration_ms);
-                    self.set_view_current(true);
-                    // Reconcile a clean worktree without blocking the checkbox.
-                    self.refresh_working_tree();
-                }
+                self.apply_index_finished(staged, outcome, duration_ms);
             }
             WorkerResult::SubmoduleFile(loaded) => self.finish_submodule_file_action(*loaded),
             WorkerResult::SubmoduleIndex { staged, outcome } => {
@@ -303,13 +281,9 @@ impl SannyGitApp {
             WorkerResult::EditMessageChecked(dialog, result) => {
                 self.apply_edit_message_check(*dialog, result)
             }
-            WorkerResult::RevertMergeParents(result) => match result {
-                Ok(dialog) => self.apply_revert_merge_parents(dialog),
-                Err(error) => {
-                    self.workspace.error = Some(error);
-                    self.workspace.status = "Could not prepare revert".into();
-                }
-            },
+            WorkerResult::RevertMergeParents(result) => {
+                self.apply_revert_merge_parents_result(result);
+            }
             WorkerResult::CommitCompare {
                 path,
                 from,
@@ -354,128 +328,29 @@ impl SannyGitApp {
                 generation,
                 result,
             } => self.apply_commit_patch(path, file, hash, generation, result),
-            WorkerResult::AmendMessage(result) => match result {
-                Ok((head, message)) => {
-                    self.workspace.commit.begin_amend(head, message);
-                    self.workspace.status = "Ready to amend last commit".into();
-                }
-                Err(error) => {
-                    self.workspace.error = Some(error);
-                    self.workspace.status = "Could not load last commit".into();
-                }
-            },
+            WorkerResult::AmendMessage(result) => self.apply_amend_message_result(result),
             WorkerResult::CommitMessage {
                 result,
                 config,
                 repository,
                 repository_path,
             } => {
-                self.workspace.commit.generating_message = false;
-                self.workspace.commit.generation_cancel = None;
-                self.cache_unlocked_llm_key(&config, repository.as_deref());
-                match result {
-                    Ok(generation) => {
-                        let mut event = self.timed_event(
-                            logging::Level::Info,
-                            logging::Category::Llm,
-                            "llm.generate_finished",
-                            logging::Outcome::Ok,
-                            duration_ms,
-                        );
-                        if let Some(usage) = generation.usage {
-                            event = event.field("tokens", usage.total);
-                        }
-                        logging::emit(event);
-                        if let Some(usage) = generation.usage {
-                            let usage_repo = repository_path
-                                .or(repository)
-                                .or_else(|| self.current_repo_path().map(str::to_owned));
-                            self.record_llm_token_usage(
-                                usage,
-                                &config,
-                                generation.model.as_deref(),
-                                usage_repo.as_deref(),
-                            );
-                        }
-                        self.workspace.commit.message = generation.message;
-                        self.workspace.status = "Commit message generated".into();
-                    }
-                    Err(error) => {
-                        logging::emit(
-                            self.timed_event(
-                                logging::Level::Error,
-                                logging::Category::Llm,
-                                "llm.generate_finished",
-                                logging::Outcome::Err,
-                                duration_ms,
-                            )
-                            .detail(error.lines().next().unwrap_or(&error)),
-                        );
-                        self.workspace.error = Some(error);
-                        self.workspace.status = "Could not generate commit message".into();
-                    }
-                }
-            }
-            WorkerResult::AiConnection { sign_in, result } => match result {
-                Ok(status) => {
-                    self.settings.settings_window.chatgpt_models.clear();
-                    self.settings.settings_window.chatgpt_status = if sign_in {
-                        AiConnectionStatus::Connected
-                    } else {
-                        AiConnectionStatus::SignedOut
-                    };
-                    self.workspace.status = status;
-                }
-                Err(error) => {
-                    self.settings.settings_window.chatgpt_status = AiConnectionStatus::Unknown;
-                    self.workspace.error = Some(error);
-                    self.workspace.status = "AI connection failed".into();
-                }
-            },
-            WorkerResult::CopilotConnection { sign_in, result } => match result {
-                Ok(status) => {
-                    self.settings.settings_window.copilot_status = if sign_in {
-                        AiConnectionStatus::Connected
-                    } else {
-                        AiConnectionStatus::SignedOut
-                    };
-                    self.workspace.status = status;
-                }
-                Err(error) => {
-                    self.settings.settings_window.copilot_status = AiConnectionStatus::Unknown;
-                    self.workspace.error = Some(error);
-                    self.workspace.status = "GitHub Copilot connection failed".into();
-                }
-            },
-            WorkerResult::Repository(Ok(snapshot)) => {
-                let mut event = logging::Event::new(
-                    logging::Level::Info,
-                    logging::Category::Job,
-                    "repo.opened",
-                )
-                .repo(&snapshot.repository.path)
-                .branch_opt((!snapshot.branch.is_empty()).then_some(snapshot.branch.as_str()))
-                .outcome(logging::Outcome::Ok);
-                if let Some(ms) = duration_ms {
-                    event = event.duration_ms(ms);
-                }
-                logging::emit(event);
-                self.apply_snapshot(snapshot);
-                self.workspace.history.reveal_head_on_reload();
-            }
-            WorkerResult::Repository(Err(error)) => {
-                logging::emit(
-                    self.timed_event(
-                        logging::Level::Error,
-                        logging::Category::Job,
-                        "repo.open_failed",
-                        logging::Outcome::Err,
-                        duration_ms,
-                    )
-                    .detail(error.lines().next().unwrap_or(&error)),
+                self.apply_commit_message_result(
+                    result,
+                    config,
+                    repository,
+                    repository_path,
+                    duration_ms,
                 );
-                self.workspace.error = Some(error);
-                self.workspace.status = "Could not load repository; previous view retained".into();
+            }
+            WorkerResult::AiConnection { sign_in, result } => {
+                self.apply_ai_connection_result(sign_in, result);
+            }
+            WorkerResult::CopilotConnection { sign_in, result } => {
+                self.apply_copilot_connection_result(sign_in, result);
+            }
+            WorkerResult::Repository(result) => {
+                self.apply_repository_load_result(result, duration_ms);
             }
             WorkerResult::Operation {
                 committed,

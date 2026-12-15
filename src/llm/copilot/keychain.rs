@@ -20,8 +20,7 @@ use crate::llm::{macos_credentials, PROTECTED_KEYRING_SERVICE};
 #[link(name = "LocalAuthentication", kind = "framework")]
 unsafe extern "C" {}
 
-const ITEM_NOT_FOUND: i32 = -25_300;
-const MISSING_ENTITLEMENT: i32 = -34_018;
+use crate::secret_store::{ITEM_NOT_FOUND, MISSING_ENTITLEMENT};
 
 /// Keeps Keychain's authorization alive through a single OAuth refresh.
 pub(super) struct Authorization(Retained<AnyObject>);

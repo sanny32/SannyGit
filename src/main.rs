@@ -41,6 +41,7 @@ mod remotes;
 mod repository;
 mod revert;
 mod review;
+mod secret_store;
 mod shortcuts;
 mod stash;
 mod submodules;

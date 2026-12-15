@@ -611,3 +611,33 @@ fn commit_confirmation_defers_cherry_pick_and_revert_until_accepted() {
     assert!(!repo.0.join("change").exists());
     assert!(app.dialogs.commit_confirmation.is_none());
 }
+
+#[test]
+fn tracking_blocked_and_reset_stay_in_sync_for_operation_and_branch_dialogs() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    assert!(!app.tracking_blocked_by_dialog());
+
+    app.branches.branch_dialog_open = true;
+    assert!(app.modal_dialog_open());
+    assert!(app.tracking_blocked_by_dialog());
+
+    app.branches.tag_dialog_open = true;
+    app.dialogs.commit_confirmation = Some(crate::app::commit_ops::CommitConfirmation {
+        operation: crate::app::commit_ops::PickOrRevert::CherryPick,
+        target: crate::app::commit_ops::RevertMergeDialog {
+            root: "repo".into(),
+            commit: "0".repeat(40),
+            parents: Vec::new(),
+            expected_head: "1".repeat(40),
+            expected_branch: "main".into(),
+        },
+    });
+    assert!(app.modal_dialog_open());
+    assert!(app.tracking_blocked_by_dialog());
+
+    app.reset_for_repository_change();
+    assert!(!app.branches.branch_dialog_open);
+    assert!(!app.branches.tag_dialog_open);
+    assert!(app.dialogs.commit_confirmation.is_none());
+    assert!(!app.tracking_blocked_by_dialog());
+}

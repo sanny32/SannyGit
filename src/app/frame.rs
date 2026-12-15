@@ -70,23 +70,7 @@ impl SannyGitApp {
             && !self.workspace.history.history_pending
             && !self.workspace.history.history_loading
             && self.view_is_current()
-            && !self.repository_list.open_dialog
-            && !self.dialogs.welcome_open
-            && self.manager.dialog.is_none()
-            && self.dialogs.network_dialog.is_none()
-            && self.dialogs.stash_dialog.is_none()
-            && self.dialogs.discard_dialog.is_none()
-            && self.dialogs.diff_discard.is_none()
-            && self.dialogs.rename_dialog.is_none()
-            && self.dialogs.ignore_dialog.is_none()
-            && self.branches.ref_dialog.is_none()
-            && self.dialogs.merge_dialog.is_none()
-            && self.dialogs.push_up_to.is_none()
-            && !self.edit_message_dialog_open()
-            && self.dialogs.conflict_dialog.is_none()
-            && self.dialogs.abort_merge_dialog.is_none()
-            && self.branches.remote_checkout.is_none()
-            && self.branches.worktree_checkout.is_none();
+            && !self.tracking_blocked_by_dialog();
         let tracking_recovered = self.tracking.update(
             root,
             allow_tracking,

@@ -335,6 +335,26 @@ impl SannyGitApp {
             self.workspace.clear_diff_selection();
         }
     }
+
+    pub(in crate::app) fn apply_index_finished(
+        &mut self,
+        staged: bool,
+        outcome: Result<(), String>,
+        duration_ms: Option<u128>,
+    ) {
+        if let Err(error) = outcome {
+            self.set_view_current(false);
+            self.workspace.status = "Operation failed".into();
+            // Refresh clears a stale error, so put this failure back afterwards.
+            self.refresh_working_tree();
+            self.workspace.error = Some(error);
+        } else {
+            self.log_index_result(staged, duration_ms);
+            self.set_view_current(true);
+            // Reconcile a clean worktree without blocking the checkbox.
+            self.refresh_working_tree();
+        }
+    }
 }
 
 pub(super) fn attach_ignored(
