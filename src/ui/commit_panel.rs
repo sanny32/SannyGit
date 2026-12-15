@@ -312,7 +312,7 @@ fn token_usage_tooltip(usage: crate::llm::TokenUsage, session_tokens: u64) -> St
     super::ai_status::token_summary_tooltip(usage, session_tokens)
 }
 
-fn draw_generation_animation(ui: &Ui, rect: Rect, time: f64, palette: Palette) {
+pub(crate) fn draw_generation_animation(ui: &Ui, rect: Rect, time: f64, palette: Palette) {
     if !ui.is_rect_visible(rect) || rect.width() < 8.0 || rect.height() < 8.0 {
         return;
     }

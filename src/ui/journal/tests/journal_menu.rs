@@ -47,6 +47,7 @@ fn commit_menu_limits_head_operations_and_pushes_the_current_branch() {
     ];
     app.branches.entries = vec![
         crate::models::BranchRef {
+            created_unix: 0,
             name: "topic".into(),
             full_name: "refs/heads/topic".into(),
             hash: other.clone(),
@@ -60,6 +61,7 @@ fn commit_menu_limits_head_operations_and_pushes_the_current_branch() {
             kind: RefKind::Local,
         },
         crate::models::BranchRef {
+            created_unix: 0,
             name: "copy".into(),
             full_name: "refs/heads/copy".into(),
             hash: other.clone(),

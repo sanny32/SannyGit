@@ -13,6 +13,7 @@ fn branch_ref(name: &str, kind: RefKind) -> BranchRef {
         RefKind::Tag => format!("refs/tags/{name}"),
     };
     BranchRef {
+        created_unix: 0,
         name: name.into(),
         full_name,
         hash: "a".repeat(40),

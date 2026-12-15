@@ -139,6 +139,9 @@ impl SannyGitApp {
     /// Refreshing the same repository keeps this state. Closing a repository
     /// uses the same list, then clears the empty-workspace fields itself.
     pub(super) fn reset_for_repository_change(&mut self) {
+        if self.branches.suggesting_tag {
+            self.cancel_tag_suggestion();
+        }
         self.close_index_editor();
         self.workspace.index_files.clear();
         self.close_tag_log();

@@ -92,6 +92,7 @@ Cancel commit message generation: Cancel commit message generation
 Cancel generation: Cancel generation
 Cancel history loading; keep existing rows, selection and scroll position.: Cancel history loading; keep existing rows, selection and scroll position.
 Cancel removal: Cancel removal
+Cancel tag suggestion: Cancel tag suggestion
 Cancel the background operation: Cancel the background operation
 Cancelled: Cancelled
 Cancelling operation…: Cancelling operation…
@@ -186,6 +187,8 @@ Copy Message: Copy Message
 Copy full commit hash: Copy full commit hash
 Copy path: Copy path
 Could not generate commit message: Could not generate commit message
+Could not read the tag history.: Could not read the tag history.
+Could not suggest a tag: Could not suggest a tag
 Could not load diff: Could not load diff
 Could not load last commit: Could not load last commit
 Could not load repository; previous view retained: Could not load repository; previous view retained
@@ -198,6 +201,7 @@ Create a new branch from HEAD: Create a new branch from HEAD
 Create branch: Create branch
 Create local branch from HEAD: Create local branch from HEAD
 'Create local branch:': 'Create local branch:'
+Create the first commit before suggesting a tag: Create the first commit before suggesting a tag
 Create the tag and push it to the current remote: Create the tag and push it to the current remote
 Creating and pushing tag…: Creating and pushing tag…
 Creating branch…: Creating branch…
@@ -642,7 +646,12 @@ OpenAI-compatible API or local server: OpenAI-compatible API or local server
 'Connection timeout (seconds):': 'Connection timeout (seconds):'
 'Response timeout (seconds):': 'Response timeout (seconds):'
 Timeouts: 'Timeouts'
+'The AI provider did not return a tag suggestion.': 'The AI provider did not return a tag suggestion.'
+'The AI provider could not suggest a tag.': 'The AI provider could not suggest a tag.'
+'The AI provider returned an unreadable tag suggestion. Try again.': 'The AI provider returned an unreadable tag suggestion. Try again.'
+'The AI response ended before the tag suggestion was complete.': 'The AI response ended before the tag suggestion was complete.'
 'The AI server did not complete its response within %{seconds} seconds. Increase the response timeout in AI settings and try again.': 'The AI server did not complete its response within %{seconds} seconds. Increase the response timeout in AI settings and try again.'
+'The suggested tag message is empty.': 'The suggested tag message is empty.'
 Opening external diff tool…: Opening external diff tool…
 Opening external merge tool…: Opening external merge tool…
 Opening terminal…: Opening terminal…
@@ -712,6 +721,7 @@ Rebasing…: Rebasing…
 Refresh branches to load the full commit id: Refresh branches to load the full commit id
 Refresh line endings using .gitattributes: Refresh line endings using .gitattributes
 Refresh the repository and tags before continuing: Refresh the repository and tags before continuing
+Refresh the repository before suggesting a tag: Refresh the repository before suggesting a tag
 Refresh the repository and wait for the current operation: Refresh the repository and wait for the current operation
 Relative path: Relative path
 Reload: Reload
@@ -920,7 +930,11 @@ Synchronize: Synchronize
 Syncing with remote…: Syncing with remote…
 System Default (UTF-8): System Default (UTF-8)
 'System Default (%{name})': 'System Default (%{name})'
+Suggest a tag name and message from the tag history: Suggest a tag name and message from the tag history
+Suggesting a tag…: Suggesting a tag…
+Tag name and message suggested: Tag name and message suggested
 Tag push cancelled: Tag push cancelled
+Tag suggestion cancelled: Tag suggestion cancelled
 'Tag:': 'Tag:'
 Tags: Tags
 'Text File Encoding:': 'Text File Encoding:'

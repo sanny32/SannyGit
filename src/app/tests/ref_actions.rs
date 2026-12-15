@@ -212,6 +212,7 @@ fn remote_checkout_uses_current_tracking_branch_or_shows_choices() {
     assert!(app.branches.remote_checkout.is_none() && !app.busy());
     app.branches.selected_branch = "refs/remotes/origin/new-topic".into();
     app.branches.entries.push(crate::models::BranchRef {
+        created_unix: 0,
         full_name: app.branches.selected_branch.clone(),
         tag_subject: None,
         name: "origin/new-topic".into(),

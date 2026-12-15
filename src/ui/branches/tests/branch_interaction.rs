@@ -68,6 +68,7 @@ fn background_ref_updates_do_not_move_branch_rows() {
             app.repository_list.repositories = crate::mock_data::repositories();
             app.repository_list.selected_repository = 1;
             app.branches.entries = vec![BranchRef {
+                created_unix: 0,
                 name: "feature".into(),
                 full_name: "refs/heads/feature".into(),
                 hash: "a".repeat(40),
@@ -134,6 +135,7 @@ fn branch_name_requires_double_click_to_switch() {
         crate::theme::install_fonts(&ctx);
         theme.apply(&ctx);
         let refs = vec![BranchRef {
+            created_unix: 0,
             name: "feature".into(),
             full_name: "refs/heads/feature".into(),
             hash: "a".repeat(40),
@@ -202,6 +204,7 @@ fn local_branch_push_claims_configured_shortcut_and_a_remote_branch_does_not() {
     app.set_view_current(true);
     app.branches.current = true;
     app.branches.entries = vec![BranchRef {
+        created_unix: 0,
         name: "main".into(),
         full_name: "refs/heads/main".into(),
         hash: "b".repeat(40),
@@ -240,6 +243,7 @@ fn remote_branch_copy_shortcut_targets_only_the_selected_ref() {
     let ctx = Context::default();
     let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
     app.branches.entries = vec![BranchRef {
+        created_unix: 0,
         name: "origin/team/topic".into(),
         full_name: "refs/remotes/origin/team/topic".into(),
         hash: "a".repeat(40),
@@ -305,6 +309,7 @@ fn secondary_click_selects_ref_before_dispatching_a_menu_action() {
                 RefKind::Tag => "refs/tags",
             };
             let reference = BranchRef {
+                created_unix: 0,
                 name: "target".into(),
                 full_name: format!("{prefix}/target"),
                 hash: "a".repeat(40),
@@ -434,6 +439,7 @@ fn group_mouse_click_selects_group_instead_of_branch() {
         let ctx = Context::default();
         crate::theme::install_fonts(&ctx);
         let refs = vec![BranchRef {
+            created_unix: 0,
             name: "feature".into(),
             full_name: "refs/heads/feature".into(),
             hash: "a".repeat(40),
@@ -501,6 +507,7 @@ fn selected_group_keeps_standard_header_geometry() {
         egui_extras::install_image_loaders(&ctx);
         theme.apply(&ctx);
         let refs = vec![BranchRef {
+            created_unix: 0,
             name: "feature".into(),
             full_name: "refs/heads/feature".into(),
             hash: "a".repeat(40),

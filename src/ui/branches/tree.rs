@@ -18,7 +18,10 @@ pub(super) fn branch_group(
         RefKind::Tag => "Tags",
     };
     let localized_title = crate::i18n::tr_msg(title);
-    let matching: Vec<_> = refs.iter().filter(|r| r.kind == kind).collect();
+    let mut matching: Vec<_> = refs.iter().filter(|r| r.kind == kind).collect();
+    if kind == RefKind::Tag {
+        matching.sort_by(|left, right| crate::branches::compare_tags_newest_first(left, right));
+    }
     if matching.is_empty() && kind != RefKind::Tag {
         return false;
     }

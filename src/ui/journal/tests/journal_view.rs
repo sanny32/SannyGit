@@ -23,6 +23,7 @@ fn view_menu_toggles_labels_columns_and_avatar() {
     let hash = "ab".repeat(20);
     app.workspace.history.commits = vec![sample(&hash, "Hello", "Дмитрий")];
     app.branches.entries = vec![crate::models::BranchRef {
+        created_unix: 0,
         name: "topic".into(),
         full_name: "refs/heads/topic".into(),
         hash: hash.clone(),

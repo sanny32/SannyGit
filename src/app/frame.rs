@@ -44,6 +44,7 @@ impl SannyGitApp {
         ui.set_style(ui.ctx().global_style());
         self.poll_worker();
         self.poll_conflict_ai();
+        self.poll_tag_suggestion();
         self.refresh_visible_subscription_session(ui.ctx());
         self.poll_refs();
         self.poll_tag_message(ui.ctx());
@@ -174,6 +175,9 @@ impl SannyGitApp {
         }
         if let Some(worker) = self.tasks.conflict_ai_worker.take() {
             worker.cancel();
+        }
+        if self.branches.suggesting_tag {
+            self.cancel_tag_suggestion();
         }
         if let Some(cancel) = &self.workspace.history.history_session.cancel {
             crate::git::signal_cancel(cancel);

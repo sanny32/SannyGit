@@ -200,6 +200,7 @@ fn remote_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         app.branches.current = true;
         app.branches.entries = vec![
             BranchRef {
+                created_unix: 0,
                 name: "main".into(),
                 full_name: "refs/heads/main".into(),
                 hash: "0123456789abcdef0123456789abcdef01234567".into(),
@@ -213,6 +214,7 @@ fn remote_menu_matches_smartgit_structure_and_enables_actions_by_context() {
                 kind: RefKind::Local,
             },
             BranchRef {
+                created_unix: 0,
                 name: "v1.0".into(),
                 full_name: "refs/tags/v1.0".into(),
                 hash: "0123456789abcdef0123456789abcdef01234567".into(),
@@ -462,6 +464,7 @@ fn local_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         app.branches.branch_head_exists = true;
         app.branches.head_commit = head.into();
         app.branches.entries = vec![BranchRef {
+            created_unix: 0,
             name: "main".into(),
             full_name: "refs/heads/main".into(),
             hash: head.into(),

@@ -115,6 +115,7 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         app.branches.current_branch = "main".into();
         app.branches.entries = vec![
             BranchRef {
+                created_unix: 0,
                 name: "main".into(),
                 full_name: "refs/heads/main".into(),
                 hash: head.into(),
@@ -128,6 +129,7 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
                 tag_subject: None,
             },
             BranchRef {
+                created_unix: 0,
                 name: "feature".into(),
                 full_name: "refs/heads/feature".into(),
                 hash: other.into(),
@@ -141,6 +143,7 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
                 tag_subject: None,
             },
             BranchRef {
+                created_unix: 0,
                 name: "origin/main".into(),
                 full_name: "refs/remotes/origin/main".into(),
                 hash: head.into(),
@@ -154,6 +157,7 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
                 tag_subject: None,
             },
             BranchRef {
+                created_unix: 0,
                 name: "v1.0".into(),
                 full_name: "refs/tags/v1.0".into(),
                 hash: other.into(),
@@ -346,6 +350,7 @@ fn query_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         app.set_view_current(true);
         app.branches.entries = vec![
             BranchRef {
+                created_unix: 0,
                 name: "main".into(),
                 full_name: "refs/heads/main".into(),
                 hash: head.into(),
@@ -359,6 +364,7 @@ fn query_menu_matches_smartgit_structure_and_enables_actions_by_context() {
                 tag_subject: None,
             },
             BranchRef {
+                created_unix: 0,
                 name: "v1.0".into(),
                 full_name: "refs/tags/v1.0".into(),
                 hash: head.into(),

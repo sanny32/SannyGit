@@ -93,6 +93,7 @@ fn head_log_opens_the_current_commit_and_closes_a_ref_log() {
         ),
     ];
     app.branches.entries.push(crate::models::BranchRef {
+        created_unix: 0,
         name: "main".into(),
         full_name: "refs/heads/main".into(),
         hash: head.clone(),

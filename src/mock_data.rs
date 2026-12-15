@@ -51,6 +51,7 @@ pub fn refs() -> Vec<BranchRef> {
     .into_iter()
     .flat_map(|(kind, prefix, names)| {
         names.into_iter().map(move |name| BranchRef {
+            created_unix: 0,
             name: name.into(),
             full_name: format!("{prefix}{name}"),
             hash: "a".repeat(40),
@@ -224,6 +225,7 @@ pub fn merge_dialog() -> crate::app::merge::Dialog {
     }
     let refs = vec![
         BranchRef {
+            created_unix: 0,
             name: "main".into(),
             full_name: "refs/heads/main".into(),
             hash: commits[1].hash.clone(),
@@ -237,6 +239,7 @@ pub fn merge_dialog() -> crate::app::merge::Dialog {
             kind: RefKind::Local,
         },
         BranchRef {
+            created_unix: 0,
             name: "feature".into(),
             full_name: "refs/heads/feature".into(),
             hash: commits[2].hash.clone(),
@@ -250,6 +253,7 @@ pub fn merge_dialog() -> crate::app::merge::Dialog {
             kind: RefKind::Local,
         },
         BranchRef {
+            created_unix: 0,
             name: "origin/main".into(),
             full_name: "refs/remotes/origin/main".into(),
             hash: commits[0].hash.clone(),

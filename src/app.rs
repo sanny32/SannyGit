@@ -41,6 +41,7 @@ pub mod stash;
 mod state;
 mod submodule_changes;
 mod tag_actions;
+mod tag_suggestion;
 mod tasks;
 pub(crate) mod tools;
 mod tracking;
@@ -311,8 +312,9 @@ impl SannyGitApp {
     }
 
     pub(crate) fn readiness(&self) -> state::Readiness {
-        let generating =
-            self.workspace.commit.generating_message || self.tasks.conflict_ai_worker.is_some();
+        let generating = self.workspace.commit.generating_message
+            || self.tasks.conflict_ai_worker.is_some()
+            || self.branches.suggesting_tag;
         let worker = self.tasks.worker.is_some()
             || self
                 .workspace

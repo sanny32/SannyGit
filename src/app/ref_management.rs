@@ -202,6 +202,9 @@ pub struct BranchState {
     pub new_branch_name: String,
     pub new_tag_name: String,
     pub new_tag_message: String,
+    pub suggesting_tag: bool,
+    /// Bumped when a suggestion is cancelled so a finished request cannot fill the dialog.
+    pub(super) tag_suggestion_epoch: u64,
     pub switch_to_new_branch: bool,
     pub selected_branch: String,
     pub selected_ref_group: Option<crate::models::RefKind>,
@@ -239,6 +242,8 @@ impl Default for BranchState {
             new_branch_name: String::new(),
             new_tag_name: String::new(),
             new_tag_message: String::new(),
+            suggesting_tag: false,
+            tag_suggestion_epoch: 0,
             switch_to_new_branch: true,
             selected_branch: String::new(),
             selected_ref_group: None,
@@ -294,6 +299,7 @@ impl BranchState {
         self.new_branch_name.clear();
         self.new_tag_name.clear();
         self.new_tag_message.clear();
+        self.suggesting_tag = false;
         self.remote_checkout = None;
         self.worktree_checkout = None;
         self.ref_dialog = None;

@@ -396,6 +396,9 @@ pub(super) struct TasksState {
     pub(super) generation_operation: Option<ActiveOperation>,
     pub(super) conflict_ai_worker: Option<TaskHandle<super::conflict::AiSolveMessage>>,
     pub(super) conflict_ai_operation: Option<ActiveOperation>,
+    pub(super) tag_suggestion_worker:
+        Option<TaskHandle<super::tag_suggestion::TagSuggestionMessage>>,
+    pub(super) tag_suggestion_operation: Option<ActiveOperation>,
     pub(super) external_reader: Option<TaskHandle<WorkerResult>>,
     pub(super) external_merge_watchers: Vec<(String, TaskHandle<()>)>,
     pub(super) index_repaint: Option<eframe::egui::Context>,

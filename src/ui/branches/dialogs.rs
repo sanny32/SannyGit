@@ -1,88 +1,218 @@
 use crate::{
     app::SannyGitApp,
-    models::RefKind,
-    ui::controls::{dialog_style::DialogResponse, icons::Icon, tooltips::TooltipResponse},
+    ui::controls::{
+        dialog_style::DialogResponse,
+        icons::{self, Icon},
+        tooltips::TooltipResponse,
+    },
 };
-use eframe::egui::{RichText, TextEdit, Ui};
+use eframe::egui::{Button, Frame, Margin, RichText, ScrollArea, StrokeKind, TextEdit, Ui, Vec2};
 pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     if !app.branches.tag_dialog_open {
         return;
     }
     let ctx = ui.ctx().clone();
     let palette = app.palette();
-    let tag_names: Vec<_> = app
-        .branches
-        .entries
-        .iter()
-        .filter(|reference| reference.kind == RefKind::Tag)
-        .map(|reference| reference.name.clone())
-        .collect();
+    let tag_names = crate::branches::tags_newest_first(&app.branches.entries);
     let mut keep = true;
     let busy = app.busy();
+    let generating = app.branches.suggesting_tag;
+    let inputs_enabled = !busy && !generating;
     let title = if app.branches.tag_from_commit.is_some() {
         "Add tag to selected commit"
     } else {
         "Add tag to current branch (HEAD)"
     };
-    crate::ui::controls::dialog_style::DialogScaffold::new("branches.add.tag", 500.0).header(title, "Enter the name of the tag to create. If entering a message, an annotated tag is created.", crate::ui::controls::icons::Icon::Repository).show(&ctx, palette, |ui| {
-        crate::ui::controls::dialog_style::section(
-            ui,
-            palette.header,
-            eframe::egui::Margin::same(18),
-            |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                ui.add_enabled_ui(!busy, |ui| {
-                if let Some(hash) = &app.branches.tag_from_commit {
-                    ui.label(RichText::new(&hash[..12]).monospace()).help_text(hash);
-                }
-                ui.horizontal(|ui| {
+    crate::ui::controls::dialog_style::DialogScaffold::new("branches.add.tag", 500.0)
+        .header(
+            title,
+            "Enter the name of the tag to create. If entering a message, an annotated tag is created.",
+            Icon::Tag,
+        )
+        .show(&ctx, palette, |ui| {
+            crate::ui::controls::dialog_style::section(
+                ui,
+                palette.header,
+                Margin::same(18),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    if let Some(hash) = &app.branches.tag_from_commit {
+                        ui.label(RichText::new(&hash[..12]).monospace())
+                            .help_text(hash);
+                    }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
                         ui.label(crate::i18n::tr_msg("Tag:"));
-                        let combo_width = ui.available_width();
-                        crate::ui::controls::editable_combobox::show(
-                            ui,
-                            ui.make_persistent_id("tag.name"),
-                            &mut app.branches.new_tag_name,
-                            &tag_names,
-                            combo_width,
-                            palette,
-                            "No existing tags",
-                        );
+                        let action_size = crate::theme::CONTROL_HEIGHT;
+                        let combo_width = (ui.available_width()
+                            - action_size
+                            - ui.spacing().item_spacing.x)
+                            .max(40.0);
+                        let combo = ui
+                            .add_enabled_ui(inputs_enabled, |ui| {
+                                crate::ui::controls::editable_combobox::show(
+                                    ui,
+                                    ui.make_persistent_id("tag.name"),
+                                    &mut app.branches.new_tag_name,
+                                    &tag_names,
+                                    combo_width,
+                                    palette,
+                                    "No existing tags",
+                                )
+                            })
+                            .inner;
+                        if generating {
+                            let time = ui.input(|input| input.time);
+                            crate::ui::commit_panel::draw_generation_animation(
+                                ui,
+                                combo.rect,
+                                time,
+                                palette,
+                            );
+                        }
+                        let blocker = app.suggest_tag_blocker();
+                        let enabled = generating || blocker.is_none();
+                        let icon = if generating {
+                            Icon::Stop
+                        } else {
+                            Icon::Sparkles
+                        };
+                        let icon_color = if enabled {
+                            palette.text
+                        } else {
+                            palette.muted
+                        };
+                        let button = ui
+                            .add_enabled_ui(enabled, |ui| {
+                                ui.spacing_mut().button_padding = Vec2::ZERO;
+                                ui.add_sized(
+                                    Vec2::splat(action_size),
+                                    Button::image(icons::image(icon, icon_color, 14.0)),
+                                )
+                            })
+                            .inner
+                            .help_text(if generating {
+                                crate::i18n::tr_msg("Cancel tag suggestion")
+                            } else {
+                                crate::i18n::tr_msg(
+                                    "Suggest a tag name and message from the tag history",
+                                )
+                            })
+                            .disabled_help_text(crate::i18n::tr_blocker(blocker));
+                        if button.clicked() {
+                            if generating {
+                                app.cancel_tag_suggestion();
+                            } else {
+                                app.suggest_tag();
+                            }
+                        }
                     });
-                ui.label(crate::i18n::tr_msg("Annotated Tag Message:"));
-                let message = ui.add_sized(
-                    [ui.available_width(), 120.0],
-                    TextEdit::multiline(&mut app.branches.new_tag_message)
-                        .margin(eframe::egui::Margin::symmetric(6, 4)),
-                );
-                crate::ui::controls::dialog_style::preserve_multiline_enter(&message);
-                });
-            },
-        );
-        crate::ui::controls::dialog_style::section(
-            ui,
-            palette.header,
-            eframe::egui::Margin::symmetric(18, 12),
-            |ui| {
-                crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                    let blocker = app.create_tag_blocker();
-                    if ui.add_enabled(blocker.is_none(), crate::ui::controls::dialog_style::button("Add Tag & Push"))
-                        .disabled_help_text(crate::i18n::tr_blocker(blocker))
-                        .on_hover_text(crate::i18n::tr_msg("Create the tag and push it to the current remote"))
-                        .clicked() {
-                        app.create_tag(true);
+                    ui.label(crate::i18n::tr_msg("Annotated Tag Message:"));
+                    let editor_width = ui.available_width();
+                    let editor_height = 120.0;
+                    let corner_radius = ui.visuals().widgets.inactive.corner_radius;
+                    let editor = ui
+                        .add_enabled_ui(inputs_enabled, |ui| {
+                            ui.set_max_width(editor_width);
+                            Frame::new()
+                                .fill(ui.visuals().text_edit_bg_color())
+                                .corner_radius(corner_radius)
+                                .show(ui, |ui| {
+                                    ui.set_max_width(editor_width);
+                                    ScrollArea::vertical()
+                                        .id_salt("tag.message.scroll")
+                                        .max_width(editor_width)
+                                        .min_scrolled_height(editor_height)
+                                        .max_height(editor_height)
+                                        .auto_shrink([false, false])
+                                        .show(ui, |ui| {
+                                            let response = ui.add(
+                                                TextEdit::multiline(
+                                                    &mut app.branches.new_tag_message,
+                                                )
+                                                .frame(
+                                                    Frame::NONE
+                                                        .inner_margin(Margin::symmetric(6, 4)),
+                                                )
+                                                .desired_rows(1)
+                                                .desired_width(ui.available_width())
+                                                .min_size(Vec2::new(0.0, editor_height)),
+                                            );
+                                            crate::ui::controls::dialog_style::preserve_multiline_enter(
+                                                &response,
+                                            );
+                                            response
+                                        })
+                                        .inner
+                                })
+                        })
+                        .inner;
+                    let border = if editor.inner.has_focus() {
+                        ui.visuals().widgets.hovered.bg_stroke
+                    } else {
+                        ui.style().interact(&editor.inner).bg_stroke
+                    };
+                    ui.painter().rect_stroke(
+                        editor.response.rect,
+                        corner_radius,
+                        border,
+                        StrokeKind::Inside,
+                    );
+                    if generating {
+                        let time = ui.input(|input| input.time);
+                        crate::ui::commit_panel::draw_generation_animation(
+                            ui,
+                            editor.response.rect,
+                            time,
+                            palette,
+                        );
                     }
-                    if ui.add_enabled(blocker.is_none(), crate::ui::controls::dialog_style::primary("Add Tag", palette))
-                        .disabled_help_text(crate::i18n::tr_blocker(blocker)).dialog_accept() {
-                        app.create_tag(false);
-                    }
-                    if ui.add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel")).dialog_cancel() {
-                        keep = false;
-                    }
-                });
-            },
-        );
-    });
+                },
+            );
+            crate::ui::controls::dialog_style::section(
+                ui,
+                palette.header,
+                Margin::symmetric(18, 12),
+                |ui| {
+                    crate::ui::controls::dialog_style::button_row(ui, |ui| {
+                        let blocker = app.create_tag_blocker();
+                        if ui
+                            .add_enabled(
+                                blocker.is_none(),
+                                crate::ui::controls::dialog_style::button("Add Tag & Push"),
+                            )
+                            .disabled_help_text(crate::i18n::tr_blocker(blocker))
+                            .on_hover_text(crate::i18n::tr_msg(
+                                "Create the tag and push it to the current remote",
+                            ))
+                            .clicked()
+                        {
+                            app.create_tag(true);
+                        }
+                        if ui
+                            .add_enabled(
+                                blocker.is_none(),
+                                crate::ui::controls::dialog_style::primary("Add Tag", palette),
+                            )
+                            .disabled_help_text(crate::i18n::tr_blocker(blocker))
+                            .dialog_accept()
+                        {
+                            app.create_tag(false);
+                        }
+                        if ui
+                            .add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel"))
+                            .dialog_cancel()
+                        {
+                            keep = false;
+                        }
+                    });
+                },
+            );
+        });
     if !keep {
+        if app.branches.suggesting_tag {
+            app.cancel_tag_suggestion();
+        }
         app.branches.tag_dialog_open = false;
         app.branches.tag_from_commit = None;
         app.branches.new_tag_name.clear();

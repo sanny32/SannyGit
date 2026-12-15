@@ -20,8 +20,17 @@ fn tag_dialog_keeps_geometry_during_validation_progress_and_errors() {
             app.branches.branch_head_exists = true;
             app.branches.tag_dialog_open = true;
             let mut geometry = Vec::new();
-            for stage in 0..4 {
+            for stage in 0..6 {
                 app.branches.new_tag_name = if stage == 0 { "" } else { "feature/new" }.into();
+                app.branches.new_tag_message = if stage == 5 {
+                    (0..20)
+                        .map(|i| format!("Release note line {i}"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                } else {
+                    String::new()
+                };
+                app.branches.suggesting_tag = stage == 4;
                 app.branches.current = stage != 2;
                 app.workspace.error = (stage == 3).then(|| "Long error message. ".repeat(100));
                 for frame in 0..3 {

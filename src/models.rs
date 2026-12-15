@@ -73,6 +73,9 @@ pub struct BranchRef {
     /// Path of another worktree where this local branch is checked out.
     pub worktree_path: Option<String>,
     pub tag_subject: Option<String>,
+    /// Creation time in Unix seconds. Annotated tags use the tagger time.
+    /// Lightweight tags use the tagged commit's time. Zero when Git did not report one.
+    pub created_unix: i64,
     pub current: bool,
     pub kind: RefKind,
 }

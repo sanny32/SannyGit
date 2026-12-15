@@ -166,6 +166,110 @@ fn lists_current_local_remote_upstream_and_annotated_tags_without_writes() {
         .unwrap();
     assert!(read_tag_message(&SYSTEM_GIT, &repo.0, &lightweight.hash).is_err());
     assert_eq!(std::fs::read(repo.0.join(".git/index")).unwrap(), index);
+    assert!(snapshot
+        .refs
+        .iter()
+        .filter(|reference| reference.kind == RefKind::Tag)
+        .all(|reference| reference.created_unix > 0));
+}
+
+#[test]
+fn tags_follow_creation_time_with_the_later_name_first_when_times_match() {
+    let repo = committed_repo();
+    git_at(
+        &repo,
+        "2020-01-02 03:04:05 +0000",
+        &["tag", "-a", "z-tag", "-m", "From 2020"],
+    );
+    repo.git(&["commit", "--allow-empty", "-m", "middle"]);
+    git_at(
+        &repo,
+        "2024-06-01 03:04:05 +0000",
+        &["tag", "-a", "a-tag", "-m", "From 2024\n\nDetails"],
+    );
+    repo.git(&["commit", "--allow-empty", "-m", "tip-commit"]);
+    let snapshot = load(&SYSTEM_GIT, &repo.0).unwrap();
+    assert_eq!(
+        tags_newest_first(&snapshot.refs),
+        vec!["a-tag".to_string(), "z-tag".to_string()]
+    );
+    let newer = snapshot
+        .refs
+        .iter()
+        .find(|reference| reference.name == "a-tag")
+        .unwrap();
+    let older = snapshot
+        .refs
+        .iter()
+        .find(|reference| reference.name == "z-tag")
+        .unwrap();
+    assert!(newer.created_unix > older.created_unix);
+    let same_time = [
+        tag_ref("2026.09.28", 10),
+        tag_ref("2026.09.28-1", 10),
+        tag_ref("2026.09.29", 11),
+    ];
+    assert_eq!(
+        tags_newest_first(&same_time),
+        ["2026.09.29", "2026.09.28-1", "2026.09.28"]
+    );
+    let source = load_tag_suggestion_source(&SYSTEM_GIT, &repo.0, None).unwrap();
+    assert_eq!(source.tags[0].name, "a-tag");
+    assert!(source.tags[0].message.contains("From 2024"));
+    assert!(source.tags[0].message.contains("Details"));
+    assert_eq!(source.since_tag.as_deref(), Some("a-tag"));
+    assert!(source
+        .commits
+        .iter()
+        .any(|line| line.ends_with(" tip-commit")));
+    assert!(source
+        .commits
+        .iter()
+        .all(|line| !line.contains("middle") && !line.contains("fixture")));
+}
+
+fn git_at(repo: &TempRepo, date: &str, args: &[&str]) {
+    let output = crate::test_support::git_command()
+        .current_dir(&repo.0)
+        .env("GIT_AUTHOR_DATE", date)
+        .env("GIT_COMMITTER_DATE", date)
+        .args([
+            "-c",
+            "user.name=SannyGit Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "tag.gpgSign=false",
+            "-c",
+            "core.hooksPath=disabled-test-hooks",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn tag_ref(name: &str, created_unix: i64) -> BranchRef {
+    BranchRef {
+        name: name.into(),
+        full_name: format!("refs/tags/{name}"),
+        hash: "a".repeat(40),
+        tag_subject: None,
+        created_unix,
+        upstream: None,
+        upstream_remote: None,
+        upstream_delta: None,
+        upstream_gone: false,
+        worktree_path: None,
+        current: false,
+        kind: RefKind::Tag,
+    }
 }
 #[test]
 fn marks_only_configured_remote_upstreams_missing_from_loaded_remote_refs() {

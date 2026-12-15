@@ -2,8 +2,12 @@
 
 mod operations;
 mod reset_delete;
+mod tag_context;
 mod undo_last_commit;
 
+pub(crate) use tag_context::{load_tag_suggestion_source, TagSuggestionSource};
+#[cfg(test)]
+pub(crate) use tag_context::TagHistoryEntry;
 pub(crate) use undo_last_commit::{
     preview_undo_last_commit, undo_last_commit, UndoPreview, UndoRetention,
 };
@@ -37,7 +41,7 @@ pub fn load(git: &GitContext, root: &Path) -> Result<RefSnapshot, String> {
             "for-each-ref",
             "--sort=refname",
             "--count=5001",
-            "--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:remotename)%00%(HEAD)%00%(symref)%00%(upstream:track,nobracket)%00%(if:equals=tag)%(objecttype)%(then)%(contents:subject)%(end)%00",
+            "--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:remotename)%00%(HEAD)%00%(symref)%00%(upstream:track,nobracket)%00%(creatordate:unix)%00%(if:equals=tag)%(objecttype)%(then)%(contents:subject)%(end)%00",
             "refs/heads/",
             "refs/remotes/",
             "refs/tags/",
@@ -148,12 +152,15 @@ fn parse(bytes: &[u8]) -> Result<Vec<BranchRef>, String> {
         let record = record
             .strip_suffix(&[0])
             .ok_or("Malformed Git ref record")?;
-        let mut parts = record.splitn(8, |b| *b == 0);
+        let mut parts = record.splitn(9, |b| *b == 0);
         let fields: Vec<_> = parts
             .by_ref()
-            .take(7)
+            .take(8)
             .map(|s| std::str::from_utf8(s).map_err(|_| "Non-UTF-8 ref names are not supported"))
             .collect::<Result<_, _>>()?;
+        if fields.len() != 8 {
+            return Err("Malformed Git ref record".into());
+        }
         let subject = parts.next().ok_or("Malformed Git ref record")?;
         if subject.contains(&0) {
             return Err("Malformed Git ref record".into());
@@ -191,8 +198,10 @@ fn parse(bytes: &[u8]) -> Result<Vec<BranchRef>, String> {
             None
         };
         upstream_refs.push((!fields[2].is_empty()).then(|| fields[2].to_owned()));
+        let created_unix = parse_unix(fields[7])?;
         refs.push(BranchRef {
             tag_subject,
+            created_unix,
             name: name.into(),
             full_name: fields[0].into(),
             hash: fields[1].into(),
@@ -218,6 +227,33 @@ fn parse(bytes: &[u8]) -> Result<Vec<BranchRef>, String> {
     }
     mark_missing_upstreams(&mut refs, upstream_refs);
     Ok(refs)
+}
+
+fn parse_unix(value: &str) -> Result<i64, String> {
+    if value.is_empty() {
+        return Ok(0);
+    }
+    value
+        .parse()
+        .map_err(|_| "Invalid Git ref metadata".to_owned())
+}
+
+/// Newest tag first. Equal timestamps keep the later name first, so `2026.09.28-1`
+/// stays above `2026.09.28` when both were created in the same second.
+pub(crate) fn compare_tags_newest_first(left: &BranchRef, right: &BranchRef) -> std::cmp::Ordering {
+    right
+        .created_unix
+        .cmp(&left.created_unix)
+        .then_with(|| right.name.cmp(&left.name))
+}
+
+pub(crate) fn tags_newest_first(refs: &[BranchRef]) -> Vec<String> {
+    let mut tags: Vec<_> = refs
+        .iter()
+        .filter(|reference| reference.kind == RefKind::Tag)
+        .collect();
+    tags.sort_by(|left, right| compare_tags_newest_first(left, right));
+    tags.into_iter().map(|tag| tag.name.clone()).collect()
 }
 
 fn parse_delta(track: &str) -> Option<(usize, usize)> {

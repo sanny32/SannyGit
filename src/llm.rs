@@ -11,6 +11,7 @@ mod config;
 mod conflict;
 mod credentials;
 mod prompt;
+mod tag_suggestion;
 mod usage;
 
 #[cfg(test)]
@@ -68,6 +69,9 @@ pub use prompt::prepare_patch_for_llm;
 #[cfg(test)]
 use prompt::request_body;
 pub(crate) use prompt::validate_generated_message;
+pub use tag_suggestion::suggest_tag;
+pub use tag_suggestion::tag_suggestion_prompt;
+pub use tag_suggestion::TagSuggestion;
 pub use usage::{
     format_token_count, format_token_count_u64, model_usage_key, provider_usage_key,
     provider_usage_label, SessionTokenUsage, TokenTotals, TokenUsage, TokenUsageStats,
