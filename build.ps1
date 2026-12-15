@@ -119,7 +119,11 @@ try {
     }
     Push-Location $PSScriptRoot
     try {
-        $buildOutput = & cargo build --release --message-format=json-render-diagnostics
+        $cargoBuildCommand = @('build')
+        if (Get-Command cargo-gc -CommandType Application -ErrorAction SilentlyContinue) {
+            $cargoBuildCommand = @('gc', 'build')
+        }
+        $buildOutput = & cargo @cargoBuildCommand --release --message-format=json-render-diagnostics
         if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE)." }
         $binary = $null
         foreach ($line in $buildOutput) {

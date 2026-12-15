@@ -213,7 +213,11 @@ cargo_profile_options=()
 if [ "$debug_build" -eq 0 ]; then
     cargo_profile_options=(--release)
 fi
-binary="$(cd "$PROJECT_DIR" && cargo build ${cargo_profile_options[@]+"${cargo_profile_options[@]}"} --message-format=json-render-diagnostics | "$PYTHON_BIN" -c '
+cargo_build_command=(build)
+if command -v cargo-gc >/dev/null 2>&1; then
+    cargo_build_command=(gc build)
+fi
+binary="$(cd "$PROJECT_DIR" && cargo "${cargo_build_command[@]}" ${cargo_profile_options[@]+"${cargo_profile_options[@]}"} --message-format=json-render-diagnostics | "$PYTHON_BIN" -c '
 import json, sys
 executables = []
 for line in sys.stdin:

@@ -45,6 +45,7 @@ On Windows:
 Linux dependency setup uses apt, dnf, zypper or pacman and may require sudo.
 macOS requires Xcode Command Line Tools; missing tools use Homebrew or rustup.
 Windows dependency setup requires winget and may request elevation.
+The build scripts use `cargo gc build` when `cargo-gc` is on `PATH`.
 
 For macOS Keychain access across updates, sign each build with the same certificate:
 `./build.sh --sign="Certificate name or SHA-1 identity" --install`. The certificate
