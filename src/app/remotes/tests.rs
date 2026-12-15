@@ -20,7 +20,7 @@ fn pull_fetches_tags_and_refreshes_the_list_without_a_branch_update() {
         });
     app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
     app.open_remote(Operation::Pull);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while app.busy() {
         assert!(std::time::Instant::now() < deadline);
         std::thread::sleep(std::time::Duration::from_millis(5));

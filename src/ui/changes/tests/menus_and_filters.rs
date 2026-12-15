@@ -429,7 +429,7 @@ fn view_menu_navigation_and_visibility_toggles_update_changes_list() {
     let with_rename_source = render_texts(&mut app);
     assert!(with_rename_source
         .iter()
-        .any(|t| t == "src/old_name.rs в†’ src/new_name.rs"));
+        .any(|t| t == "src/old_name.rs → src/new_name.rs"));
 
     // Show Only Staged Files filters to staged rows and checks the menu item.
     app.handle_menu_action(MenuAction::ShowOnlyStagedFiles, &ctx);

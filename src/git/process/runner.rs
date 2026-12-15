@@ -29,6 +29,7 @@ pub(super) fn execute_command(
         .args(&credential_helper)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_EDITOR", "true")
         .env(
             "GIT_LITERAL_PATHSPECS",
             if matches!(mode, CommandMode::Stash) {

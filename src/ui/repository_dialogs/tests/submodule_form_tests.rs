@@ -118,9 +118,9 @@ fn forms_fit_both_themes_and_keep_size_between_add_steps() {
                     previous = Some(rect.size());
                     if action == MenuAction::SubmoduleAdd {
                         let expected_steps = if step == 0 {
-                            ["вЂє Repository", "Path"]
+                            ["› Repository", "Path"]
                         } else {
-                            ["Repository", "вЂє Path"]
+                            ["Repository", "› Path"]
                         };
                         assert_steps_panel_reaches_dialog_bottom(&output.shapes, expected_steps[0]);
                         let mut previous_pos: Option<egui::Pos2> = None;

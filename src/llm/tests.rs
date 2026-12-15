@@ -20,7 +20,7 @@ fn commit_message_language_defaults_and_updates_instructions() {
         CommitMessageLanguage::English
     );
     config.apply_commit_message_language(CommitMessageLanguage::Russian);
-    assert!(config.instructions.contains("СЂСѓСЃСЃРєРѕРј"));
+    assert!(config.instructions.contains("русском"));
     assert!(config.instructions.contains("60"));
     let restored: Config = serde_json::from_value(json!({})).unwrap();
     assert_eq!(restored.max_patch_bytes, DEFAULT_MAX_PATCH_BYTES);

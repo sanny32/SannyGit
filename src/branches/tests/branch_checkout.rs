@@ -294,7 +294,7 @@ fn validates_names_rejects_duplicates_and_handles_unborn_head() {
 }
 #[test]
 fn rejects_malformed_ref_records_and_bounds_ref_count() {
-    let record = format!("refs/heads/main\0{}\0\0\0*\0\0\0\0\n", "a".repeat(40));
+    let record = format!("refs/heads/main\0{}\0\0\0*\0\0\0\0\0\n", "a".repeat(40));
     assert_eq!(parse(record.as_bytes()).unwrap()[0].name, "main");
     assert!(parse(&record.as_bytes()[..record.len() - 1]).is_err());
     assert!(parse(b"short\0\n").is_err());
@@ -304,7 +304,7 @@ fn rejects_malformed_ref_records_and_bounds_ref_count() {
     bytes[12] = 255;
     assert!(parse(&bytes).is_err());
     let many: String = (0..=REF_LIMIT)
-        .map(|i| format!("refs/heads/b{i}\0{}\0\0\0 \0\0\0\0\n", "a".repeat(40)))
+        .map(|i| format!("refs/heads/b{i}\0{}\0\0\0 \0\0\0\0\0\n", "a".repeat(40)))
         .collect();
     assert!(parse(many.as_bytes()).is_err_and(|error| error.contains("5,000")));
 }

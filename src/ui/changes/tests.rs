@@ -231,7 +231,7 @@ fn filters_conflicts_and_reverses_status_order_without_losing_selection() {
         let output = click(&mut app, find(&output, "Status").unwrap());
         assert!(find(&output, &added).unwrap().y < find(&output, &conflict).unwrap().y);
         assert_eq!(app.workspace.selection.active, 0);
-        let output = click(&mut app, find(&output, "Status в†‘").unwrap());
+        let output = click(&mut app, find(&output, "Status ↑").unwrap());
         assert!(find(&output, &added).unwrap().y > find(&output, &conflict).unwrap().y);
         assert_eq!(app.workspace.selection.active, 0);
         let output = click(&mut app, find(&output, "Conflicted").unwrap());
@@ -558,25 +558,25 @@ fn file_menu_targets_right_clicked_row_and_preserves_disabled_operations() {
                 let output = render(&mut app, vec![]);
                 for label in [
                     "Show Changes",
-                    "CommitвЂ¦",
+                    "Commit…",
                     "Stage",
                     "Unstage",
-                    "IgnoreвЂ¦",
+                    "Ignore…",
                     "Select Directory",
                     "Select Repository Root",
-                    "DiscardвЂ¦",
+                    "Discard…",
                     "Copy Name",
                     "Copy Path",
                     "Copy Relative Path",
                 ] {
                     position(&output, label);
                 }
-                for label in ["RenameвЂ¦", "Stash SelectionвЂ¦"] {
+                for label in ["Rename…", "Stash Selection…"] {
                     position(&output, label);
                 }
                 assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape,
                     eframe::egui::Shape::Text(text) if matches!(text.galley.job.text.as_str(),
-                        "DeleteвЂ¦" | "Blame"))));
+                        "Delete…" | "Blame"))));
                 let pointer = position(&output, action);
                 render(&mut app, vec![Event::PointerMoved(pointer)]);
                 let mut copied = None;

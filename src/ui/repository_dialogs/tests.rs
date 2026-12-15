@@ -443,7 +443,7 @@ mod search_tests {
 
                 let mut expected_rect = None;
                 for (loaded, entries, expected_message) in [
-                    (false, Vec::new(), Some("Loading submodulesвЂ¦")),
+                    (false, Vec::new(), Some("Loading submodules…")),
                     (
                         true,
                         Vec::new(),
@@ -570,7 +570,7 @@ mod search_tests {
                         for cell in [
                             "libs/core",
                             "Clean",
-                            "main В· v1.0.0",
+                            "main · v1.0.0",
                             "1234567",
                             "https://example.com/core.git",
                         ] {
@@ -584,8 +584,7 @@ mod search_tests {
                     // All operation controls stay on a single horizontal row without wrapping.
                     let mut action_y: Option<f32> = None;
                     let mut prev_action_x = f32::NEG_INFINITY;
-                    for button in ["Open", "AddвЂ¦", "InitializeвЂ¦", "SynchronizeвЂ¦", "More"]
-                    {
+                    for button in ["Open", "Add…", "Initialize…", "Synchronize…", "More"] {
                         let (btn_rect, rows) = shape_text_rect(&output.shapes, button)
                             .unwrap_or_else(|| panic!("Missing action button {button}"));
                         assert_eq!(rows, 1, "Action button wrapped: {button}");
@@ -745,7 +744,7 @@ mod search_tests {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let font = egui::TextStyle::Button.resolve(ui.style());
             let mut row_width = 0.0;
-            for (index, key) in ["Open", "AddвЂ¦", "InitializeвЂ¦", "SynchronizeвЂ¦", "More"]
+            for (index, key) in ["Open", "Add…", "Initialize…", "Synchronize…", "More"]
                 .iter()
                 .enumerate()
             {
