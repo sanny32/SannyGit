@@ -31,7 +31,9 @@ pub fn tag_suggestion_prompt(source: &TagSuggestionSource, language: &str) -> St
         text.push_str(branch);
         text.push(')');
     }
-    text.push_str(".\n\nExisting tags, newest first:\n");
+    text.push_str(
+        ".\n\nAnnotated tag messages, newest first. Continue this structure in the new message:\n",
+    );
     if source.tags.is_empty() {
         text.push_str("(none)\n");
     }
@@ -52,11 +54,11 @@ pub fn tag_suggestion_prompt(source: &TagSuggestionSource, language: &str) -> St
     }
     match source.since_tag.as_deref() {
         Some(name) => {
-            text.push_str("Commits since ");
+            text.push_str("Commits the new message must describe since ");
             text.push_str(name);
             text.push_str(":\n");
         }
-        None => text.push_str("Recent commits:\n"),
+        None => text.push_str("Commits the new message must describe:\n"),
     }
     if source.commits.is_empty() {
         text.push_str("(none)\n");
@@ -188,7 +190,7 @@ mod tests {
         assert!(prompt.contains("Requested language: Russian"));
         assert!(prompt.contains("branch main"));
         assert!(prompt.contains("Сентябрьский выпуск"));
-        assert!(prompt.contains("Commits since 2026.09.29"));
+        assert!(prompt.contains("Commits the new message must describe since 2026.09.29"));
         assert!(prompt.contains("Add the tag dialog"));
     }
 

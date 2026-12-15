@@ -1,5 +1,24 @@
+use super::{icons, tooltips::TooltipResponse};
 use crate::theme::{Palette, CONTROL_HEIGHT};
 use eframe::egui::{self, Align2, Frame, Id, Popup, Rect, Response, Sense, StrokeKind, Ui};
+
+pub struct TrailingAction<'a> {
+    pub icon: icons::Icon,
+    pub enabled: bool,
+    pub tooltip: &'a str,
+    pub disabled_tooltip: &'a str,
+}
+
+pub struct ComboConfig<'a> {
+    pub empty_text: &'a str,
+    pub editable: bool,
+    pub action: Option<TrailingAction<'a>>,
+}
+
+pub struct ComboOutcome {
+    pub response: Response,
+    pub action_clicked: bool,
+}
 
 fn field_border(palette: Palette, focused: bool, hovered: bool) -> egui::Color32 {
     if focused || hovered {
@@ -19,6 +38,38 @@ pub fn show(
     palette: Palette,
     empty_text: &str,
 ) -> Response {
+    show_with_action(
+        ui,
+        id,
+        value,
+        options,
+        width,
+        palette,
+        ComboConfig {
+            empty_text,
+            editable: true,
+            action: None,
+        },
+    )
+    .response
+}
+
+/// Editable text with a full-width dropdown and an optional trailing icon button
+/// inside the field (left of the dropdown arrow).
+pub fn show_with_action(
+    ui: &mut Ui,
+    id: Id,
+    value: &mut String,
+    options: &[String],
+    width: f32,
+    palette: Palette,
+    config: ComboConfig<'_>,
+) -> ComboOutcome {
+    let ComboConfig {
+        empty_text,
+        editable,
+        action,
+    } = config;
     let edit_id = id.with("editor");
     let focused = ui.memory(|memory| memory.has_focus(edit_id));
     let height = ui.spacing().interact_size.y.max(CONTROL_HEIGHT);
@@ -36,25 +87,95 @@ pub fn show(
         egui::pos2(rect.right() - icon_width - 2.0 * right_padding, rect.top()),
         rect.max,
     );
+    let (editor_right, action_rect) = if action.is_some() {
+        let side = (height - 4.0).max(18.0);
+        let right = button_rect.left() - 2.0;
+        let action_rect = Rect::from_center_size(
+            egui::pos2(right - side * 0.5, rect.center().y),
+            egui::vec2(side, side),
+        );
+        (action_rect.left() - 4.0, Some(action_rect))
+    } else {
+        (button_rect.left() - 4.0, None)
+    };
     // Match the theme's editor minimum: a shorter inset rect expands
     // downward and shifts the text below the center, especially at Retina scale.
     let editor_rect = Rect::from_min_max(
         rect.min + egui::vec2(6.0, 0.0),
-        egui::pos2(button_rect.left() - 4.0, rect.bottom()),
+        egui::pos2(editor_right.max(rect.min.x + 12.0), rect.bottom()),
     );
-    let editor = ui.put(
-        editor_rect,
-        crate::ui::controls::singleline(value)
-            .id(edit_id)
-            .frame(Frame::NONE)
-            .margin(0)
-            .min_size(editor_rect.size())
-            .align(Align2::LEFT_CENTER)
-            .text_color(palette.text),
-    );
+    let editor = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(editor_rect), |ui| {
+            if !editable {
+                ui.disable();
+            }
+            ui.add_sized(
+                editor_rect.size(),
+                crate::ui::controls::singleline(value)
+                    .id(edit_id)
+                    .frame(Frame::NONE)
+                    .margin(0)
+                    .min_size(editor_rect.size())
+                    .align(Align2::LEFT_CENTER)
+                    .text_color(palette.text),
+            )
+        })
+        .inner;
+    let mut action_clicked = false;
+    let mut action_hovered = false;
+    if let (Some(action), Some(action_rect)) = (action, action_rect) {
+        // Subtle divider between the trailing action and the dropdown arrow.
+        ui.painter().line_segment(
+            [
+                egui::pos2(button_rect.left(), rect.top() + 5.0),
+                egui::pos2(button_rect.left(), rect.bottom() - 5.0),
+            ],
+            (1.0, palette.border),
+        );
+        let sense = if action.enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let action_response = ui
+            .interact(action_rect, id.with("action"), sense)
+            .help_text(if action.enabled {
+                action.tooltip
+            } else {
+                action.disabled_tooltip
+            });
+        action_hovered = action_response.hovered();
+        if action.enabled && (action_response.hovered() || action_response.has_focus()) {
+            ui.painter()
+                .rect_filled(action_rect, 3.0, ui.visuals().widgets.hovered.weak_bg_fill);
+        }
+        let color = if action.enabled {
+            if action_response.hovered() {
+                palette.accent
+            } else {
+                palette.text
+            }
+        } else {
+            palette.muted
+        };
+        let icon_rect = Rect::from_center_size(action_rect.center(), egui::Vec2::splat(14.0));
+        let painter = ui.painter().clone();
+        icons::paint_at(ui, &painter, action.icon, color, icon_rect, 0.0);
+        if action.enabled && action_response.clicked() {
+            action_clicked = true;
+        }
+    }
     // The editor and arrow form a single stop in the Tab order.
-    let button = ui.interact(button_rect, id.with("arrow"), Sense::CLICK);
-    if button.clicked() {
+    let button = ui.interact(
+        button_rect,
+        id.with("arrow"),
+        if editable {
+            Sense::CLICK
+        } else {
+            Sense::hover()
+        },
+    );
+    if editable && button.clicked() {
         editor.request_focus();
     }
     // Match egui's standard ComboBox icon geometry and interaction color.
@@ -78,7 +199,7 @@ pub fn show(
     ));
     let editor_changed = editor.changed();
     let mut response = response.union(button).union(editor);
-    let border = field_border(palette, focused, response.hovered());
+    let border = field_border(palette, focused, response.hovered() || action_hovered);
     ui.painter()
         .rect_stroke(rect, 4, (1.0, border), StrokeKind::Inside);
     if editor_changed {
@@ -86,36 +207,41 @@ pub fn show(
     }
     let popup_id = id.with("popup");
     // Let egui move focus normally while dismissing the dropdown.
-    if ui.input(|input| input.key_pressed(egui::Key::Tab)) {
+    if !editable || ui.input(|input| input.key_pressed(egui::Key::Tab)) {
         Popup::close_id(ui.ctx(), popup_id);
     } else if focused
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown))
     {
         Popup::open_id(ui.ctx(), popup_id);
     }
-    Popup::menu(&response).id(popup_id).width(width).show(|ui| {
-        ui.set_min_width((width - 16.0).max(120.0));
-        if options.is_empty() {
-            ui.add_enabled(false, egui::Label::new(crate::i18n::tr_msg(empty_text)));
-        }
-        egui::ScrollArea::vertical()
-            .max_height(220.0)
-            .show(ui, |ui| {
-                for option in options {
-                    if ui.selectable_label(*value == *option, option).clicked() {
-                        if *value != *option {
-                            value.clone_from(option);
-                            response.mark_changed();
+    if editable {
+        Popup::menu(&response).id(popup_id).width(width).show(|ui| {
+            ui.set_min_width((width - 16.0).max(120.0));
+            if options.is_empty() {
+                ui.add_enabled(false, egui::Label::new(crate::i18n::tr_msg(empty_text)));
+            }
+            egui::ScrollArea::vertical()
+                .max_height(220.0)
+                .show(ui, |ui| {
+                    for option in options {
+                        if ui.selectable_label(*value == *option, option).clicked() {
+                            if *value != *option {
+                                value.clone_from(option);
+                                response.mark_changed();
+                            }
+                            ui.close();
                         }
-                        ui.close();
                     }
-                }
-            });
-    });
+                });
+        });
+    }
     // `put` advances to the inset editor; keep following controls outside the
     // entire field, including its dropdown arrow.
     ui.advance_cursor_after_rect(rect);
-    response
+    ComboOutcome {
+        response,
+        action_clicked,
+    }
 }
 
 #[cfg(test)]

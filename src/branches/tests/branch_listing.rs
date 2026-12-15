@@ -226,6 +226,14 @@ fn tags_follow_creation_time_with_the_later_name_first_when_times_match() {
         .commits
         .iter()
         .all(|line| !line.contains("middle") && !line.contains("fixture")));
+    repo.git(&["tag", "-a", "head-tag", "-m", "Same commit"]);
+    let retag = load_tag_suggestion_source(&SYSTEM_GIT, &repo.0, None).unwrap();
+    assert_eq!(retag.tags[0].name, "head-tag");
+    assert_eq!(retag.since_tag.as_deref(), Some("a-tag"));
+    assert!(retag
+        .commits
+        .iter()
+        .any(|line| line.ends_with(" tip-commit")));
 }
 
 fn git_at(repo: &TempRepo, date: &str, args: &[&str]) {

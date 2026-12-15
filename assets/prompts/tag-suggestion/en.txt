@@ -2,6 +2,6 @@ Choose the next Git tag name and the annotated tag message.
 
 Continue the naming pattern of the existing tags. When names are calendar dates, use the supplied current date with the same separators. Do not use the day after the latest tag. If that current-date name already exists, add the same numeric suffix the history uses, starting at -1. When names are versions, increment the same component the history increments. Never reuse a listed name.
 
-Write the message in the language of the recent tag messages. When those messages do not share a language, use the requested language. Summarize only the listed commits, in the style of the existing tag messages. Keep the message under 500 characters. If no commits are listed, write a short message and do not invent changes.
+Build the annotated message from the history of annotated tag messages. Copy their language, headings, punctuation, list style, and length. Describe only the listed commits inside that same structure. Do not invent a new kind of message. Do not write that there are no changes or that the version is unchanged. If no commits are listed, adapt the latest annotated message to this tag and change only its date or version token. When the recent messages do not share a language, use the requested language. Keep the message under 500 characters.
 
 Return only a JSON object with string fields "name" and "message". Do not use markdown.

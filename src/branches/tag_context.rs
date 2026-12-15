@@ -39,9 +39,14 @@ pub(crate) fn load_tag_suggestion_source(
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty());
     let tags = read_recent_tags(git, root)?;
+    // A tag already on this commit has an empty range. The message still describes
+    // the commits since the previous tag that points at a different commit.
     let mut since_tag = None;
     let mut since_commit = None;
     for tag in &tags {
+        if tag.commit.eq_ignore_ascii_case(&target) {
+            continue;
+        }
         if git::is_ancestor(git, root, &tag.commit, &target)? {
             since_tag = Some(tag.name.clone());
             since_commit = Some(tag.commit.clone());
@@ -91,7 +96,7 @@ fn read_recent_tags(git: &GitContext, root: &Path) -> Result<Vec<TagHistoryEntry
             "for-each-ref",
             "--sort=-creatordate",
             &format!("--count={TAG_LIMIT}"),
-            "--format=%(refname:short)%00%(creatordate:unix)%00%(creatordate:short)%00%(*objectname)%00%(objectname)%00%(contents:subject)%00%(contents:body)%x1e",
+            "--format=%(refname:short)%00%(creatordate:unix)%00%(creatordate:short)%00%(*objectname)%00%(objectname)%00%(contents:subject)%00%(contents:body)%00",
             "refs/tags/",
         ],
     )?;
@@ -135,24 +140,20 @@ fn commits_since(
 fn parse_tag_history(bytes: &[u8]) -> Result<Vec<TagHistoryEntry>, String> {
     let text = String::from_utf8(bytes.to_vec())
         .map_err(|_| "Could not read the tag history.".to_owned())?;
+    // Git prints one NUL-terminated field sequence per tag and then a newline.
+    // The newline stays attached to the next name, so each field is trimmed.
+    // name, unix time, short date, peeled commit, object, subject, body.
+    let parts: Vec<&str> = text.split('\0').collect();
     let mut tags = Vec::new();
-    for record in text.split('\u{1e}') {
-        let record = record.trim();
-        if record.is_empty() {
-            continue;
-        }
+    let mut index = 0;
+    while index + 7 <= parts.len() {
         if tags.len() == TAG_LIMIT {
             break;
         }
-        // name, unix time, short date, peeled commit, object, subject, body.
-        let parts: Vec<_> = record.splitn(7, '\0').collect();
-        if parts.len() != 7 {
-            return Err("Could not read the tag history.".into());
-        }
-        let name = parts[0].trim();
-        let created_on = parts[2].trim();
-        let peeled = parts[3].trim();
-        let object = parts[4].trim();
+        let name = parts[index].trim();
+        let created_on = parts[index + 2].trim();
+        let peeled = parts[index + 3].trim();
+        let object = parts[index + 4].trim();
         if name.is_empty() {
             return Err("Could not read the tag history.".into());
         }
@@ -167,8 +168,15 @@ fn parse_tag_history(bytes: &[u8]) -> Result<Vec<TagHistoryEntry>, String> {
             name: name.to_owned(),
             created_on: created_on.to_owned(),
             commit: commit.to_owned(),
-            message: limit_chars(&join_message(parts[5], parts[6]), MESSAGE_CHARS),
+            message: limit_chars(
+                &join_message(parts[index + 5], parts[index + 6]),
+                MESSAGE_CHARS,
+            ),
         });
+        index += 7;
+    }
+    if tags.len() < TAG_LIMIT && parts[index..].iter().any(|part| !part.trim().is_empty()) {
+        return Err("Could not read the tag history.".into());
     }
     Ok(tags)
 }
@@ -207,7 +215,7 @@ mod tests {
 
     fn history_record(fields: &[&str]) -> String {
         let mut record = fields.join("\u{0}");
-        record.push('\u{1e}');
+        record.push('\u{0}');
         record.push('\n');
         record
     }
@@ -233,6 +241,7 @@ mod tests {
         assert_eq!(tags[0].created_on, "2026-09-29");
         assert_eq!(tags[0].commit, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         assert_eq!(tags[0].message, "Release\n\nLine one\nLine two");
+        assert_eq!(tags[1].name, "2026.09.28");
         assert_eq!(tags[1].commit, "cccccccccccccccccccccccccccccccccccccccc");
         assert!(tags[1].message.is_empty());
     }

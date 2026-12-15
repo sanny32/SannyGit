@@ -5,9 +5,9 @@ mod reset_delete;
 mod tag_context;
 mod undo_last_commit;
 
-pub(crate) use tag_context::{load_tag_suggestion_source, TagSuggestionSource};
 #[cfg(test)]
 pub(crate) use tag_context::TagHistoryEntry;
+pub(crate) use tag_context::{load_tag_suggestion_source, TagSuggestionSource};
 pub(crate) use undo_last_commit::{
     preview_undo_last_commit, undo_last_commit, UndoPreview, UndoRetention,
 };
