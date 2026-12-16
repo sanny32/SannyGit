@@ -1850,3 +1850,50 @@ This commit has already been pushed. To edit it, enable Allow modifying pushed c
 "Bisect marked commit as bad": "Bisect marked commit as bad"
 "Bisect reset": "Bisect reset"
 "Rewriting merge commits is not supported": "Rewriting merge commits is not supported"
+"Show line-by-line commit attribution for this file": "Show line-by-line commit attribution for this file"
+"Investigate line range, text, or symbol history for this file": "Investigate line range, text, or symbol history for this file"
+"%{file} - Blame": "%{file} - Blame"
+"%{file} - Investigate": "%{file} - Investigate"
+blame:
+  back: Back
+  forward: Forward
+  head: Working Tree
+  ignore_whitespace: Ignore Whitespace
+  detect_moves: Detect Moves
+  filter_placeholder: Filter lines, author, or commit…
+  loading: Loading blame…
+  empty: No lines to display.
+  truncated: Output truncated to 50,000 lines.
+  uncommitted: Not Committed Yet
+  blame_parent: Blame Previous Revision
+  investigate_line: Investigate Line
+  open_in_log: Open in Log
+  copy_id: Copy Commit ID
+  select_line_hint: Select a line to inspect its commit details.
+  col_commit: Commit
+  col_author: Author
+  col_date: Date
+  col_line: Line
+  col_code: Code
+  lines_count: "%{shown} / %{total} lines"
+investigate:
+  mode_lines: Line Range
+  mode_text: Text (-S)
+  mode_regex: Regex (-G)
+  mode_symbol: Symbol (-L)
+  from_line: From
+  to_line: To
+  query_placeholder_text: Search added/removed text…
+  query_placeholder_regex: Regular expression…
+  query_placeholder_symbol: Function or symbol name…
+  ignore_whitespace: Ignore Whitespace
+  run: Search
+  loading: Investigating history…
+  empty: No matching commits found.
+  commits_found: "%{count} commits"
+  blame_at_commit: Blame at Commit
+  blame_parent: Blame Parent
+  open_in_log: Open in Log
+  copy_id: Copy Commit ID
+  select_commit_hint: Select a commit to inspect its patch.
+  no_patch: No diff hunks for this commit.

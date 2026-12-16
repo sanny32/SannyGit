@@ -1,4 +1,5 @@
 mod bisect;
+pub(crate) mod blame;
 mod branches;
 mod case_change;
 mod clean_working_tree;
@@ -22,6 +23,7 @@ mod history;
 pub(crate) mod index_editor;
 mod index_flags;
 pub(crate) mod interactive_rebase;
+pub(crate) mod investigate;
 mod line_endings;
 mod llm_actions;
 mod llm_models;

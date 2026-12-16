@@ -364,8 +364,8 @@ pub const MENUS: &[Menu] = &[
             action("query.conflict_solver", MenuAction::QueryConflictSolver),
             separator(),
             action("query.log", MenuAction::ReloadHistory),
-            pending("query.blame"),
-            pending("query.investigate"),
+            action("query.blame", MenuAction::Blame),
+            action("query.investigate", MenuAction::Investigate),
         ],
     },
     Menu {

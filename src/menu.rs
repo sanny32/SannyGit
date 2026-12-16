@@ -146,6 +146,8 @@ pub enum MenuAction {
     ShowChanges,
     QueryConflictSolver,
     ReloadHistory,
+    Blame,
+    Investigate,
     ToolsOpenFile,
     OpenInFileManager,
     OpenInTerminal,

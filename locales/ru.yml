@@ -1850,3 +1850,50 @@ This commit has already been pushed. To edit it, enable Allow modifying pushed c
 "Bisect marked commit as bad": "Коммит отмечен как плохой"
 "Bisect reset": "Бисекция сброшена"
 "Rewriting merge commits is not supported": "Перезапись коммитов слияния не поддерживается"
+"Show line-by-line commit attribution for this file": "Показать авторство каждой строки файла по коммитам"
+"Investigate line range, text, or symbol history for this file": "Исследовать историю диапазона строк, текста или символа в этом файле"
+"%{file} - Blame": "%{file} - Авторство строк"
+"%{file} - Investigate": "%{file} - Исследование"
+blame:
+  back: Назад
+  forward: Вперёд
+  head: Рабочее дерево
+  ignore_whitespace: Игнорировать пробелы
+  detect_moves: Отслеживать перемещения
+  filter_placeholder: Фильтр по строкам, автору или коммиту…
+  loading: Загрузка авторства строк…
+  empty: Нет строк для отображения.
+  truncated: Вывод ограничен 50 000 строками.
+  uncommitted: Ещё не закоммичено
+  blame_parent: Авторство в предыдущей ревизии
+  investigate_line: Исследовать строку
+  open_in_log: Открыть в журнале
+  copy_id: Копировать ID коммита
+  select_line_hint: Выберите строку, чтобы просмотреть детали коммита.
+  col_commit: Коммит
+  col_author: Автор
+  col_date: Дата
+  col_line: Строка
+  col_code: Код
+  lines_count: "%{shown} / %{total} строк"
+investigate:
+  mode_lines: Диапазон строк
+  mode_text: Текст (-S)
+  mode_regex: Регулярное выражение (-G)
+  mode_symbol: Символ (-L)
+  from_line: От
+  to_line: До
+  query_placeholder_text: Поиск добавленного/удалённого текста…
+  query_placeholder_regex: Регулярное выражение…
+  query_placeholder_symbol: Имя функции или символа…
+  ignore_whitespace: Игнорировать пробелы
+  run: Найти
+  loading: Исследование истории…
+  empty: Подходящие коммиты не найдены.
+  commits_found: "Коммитов: %{count}"
+  blame_at_commit: Авторство в коммите
+  blame_parent: Авторство в родителе
+  open_in_log: Открыть в журнале
+  copy_id: Копировать ID коммита
+  select_commit_hint: Выберите коммит для просмотра патча.
+  no_patch: Нет изменений для этого коммита.

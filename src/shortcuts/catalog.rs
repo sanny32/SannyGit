@@ -446,6 +446,8 @@ pub fn catalog() -> &'static [ShortcutCommand] {
             branch: Some(B::Log),
             default: Some(KeyboardShortcut::new(EDIT_PRIMARY, L)),
         },
+        menu("query.blame", QUERY, Blame),
+        menu("query.investigate", QUERY, Investigate),
         branch_key("branch.push", B::Push, REMOTE_MODIFIERS, PageUp),
         branch_key("branch.push_to", B::PushTo, ALT_SHIFT, PageUp),
         branch_key("branch.reset", B::Reset, PRIMARY_MODIFIERS, R),

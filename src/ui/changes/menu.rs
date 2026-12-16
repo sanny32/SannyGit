@@ -24,6 +24,8 @@ pub(crate) enum FileAction {
     Copy(String),
     ShowChanges,
     LogFile(String),
+    Blame,
+    Investigate,
     Commit,
     Stage,
     Unstage,
@@ -147,6 +149,18 @@ fn build_file_menu(
             FileAction::LogFile(change.path.clone()),
         )
         .help("Open the history of this file"),
+        E::item(
+            crate::i18n::tr_key("query.blame"),
+            app.can_open_blame(),
+            FileAction::Blame,
+        )
+        .help("Show line-by-line commit attribution for this file"),
+        E::item(
+            crate::i18n::tr_key("query.investigate"),
+            app.can_open_investigate(),
+            FileAction::Investigate,
+        )
+        .help("Investigate line range, text, or symbol history for this file"),
         E::Separator,
         E::item(
             "Commit…",
@@ -433,6 +447,8 @@ pub(crate) fn apply_file_action(
             app.open_file_log(path);
             crate::ui::journal::focus_history(ctx);
         }
+        FileAction::Blame => app.open_blame(ctx),
+        FileAction::Investigate => app.open_investigate(ctx),
         FileAction::Commit => ctx.memory_mut(|memory| {
             memory.request_focus(eframe::egui::Id::unique("commit.message"));
         }),

@@ -168,6 +168,8 @@ pub(crate) struct DialogsState {
     pub(crate) garbage_collection: Option<super::garbage_collection::Dialog>,
     pub(crate) case_change: Option<super::case_change::Dialog>,
     pub(crate) index_editor: Option<super::index_editor::Editor>,
+    pub(crate) blame: Option<super::blame::BlameWindow>,
+    pub(crate) investigate: Option<super::investigate::InvestigateWindow>,
     pub(crate) diff_discard: Option<crate::hunk::Request>,
     pub(crate) about_dialog: bool,
     pub(crate) tool_output: Option<super::tools::ToolOutputDialog>,
@@ -205,6 +207,8 @@ impl DialogsState {
             garbage_collection: None,
             clean_working_tree: None,
             index_editor: None,
+            blame: None,
+            investigate: None,
             diff_discard: None,
             about_dialog: false,
             tool_output: None,
@@ -253,6 +257,8 @@ impl DialogsState {
             // Handled separately in `modal_dialog_open` or independent windows/workflows.
             review: _,
             index_editor: _,
+            blame: _,
+            investigate: _,
             about_dialog: _,
             tool_output: _,
             pending_apply_patch: _,
@@ -314,6 +320,8 @@ impl DialogsState {
             garbage_collection,
             case_change,
             diff_discard,
+            blame,
+            investigate,
             // Closed separately or independent of repository switches.
             review: _,
             index_editor: _,
@@ -351,6 +359,8 @@ impl DialogsState {
         *garbage_collection = None;
         *case_change = None;
         *diff_discard = None;
+        *blame = None;
+        *investigate = None;
     }
 }
 

@@ -1,7 +1,7 @@
 # SannyGit roadmap compared with SmartGit
 
 Compared on 2026-11-22. Parity audit for implemented phases: 2026-11-23.
-**Working Tree menu implementation audited against source on 2026-12-07.**
+**Working Tree menu implementation audited against source on 2026-12-16.**
 
 The reference is the installed application `/Applications/SmartGit.app`,
 build 261056, dated 2026-09-29. Command names come from the English catalog
@@ -26,17 +26,17 @@ parity). Phase 7 continues only as an explicit project decision.
 
 | Phase | Focus | Status | ~done |
 | --- | --- | --- | ---: |
-| 1 | Wire Log toolbar, tag merge helpers | **Complete** | 100% |
+| 1 | Wire Log toolbar, tag merge helpers, Blame & Investigate | **Complete** | 100% |
 | 2 | Diff index editor, changes view, file actions | **Complete** | 100% |
 | 3 | Commit/journal operations, sequence UI | **Complete** for phase scope | 100% |
 | 4 | Pull, push safety, tracking, worktrees, remotes | **Complete** (including Fetch All, Push To, table-view Manage Remotes) | 100% |
-| 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** | 100% |
-| 6 | Submodule, subtree, LFS, notes, bisect, interactive rebase, clean | **In progress** (LFS, Git-Flow, Subtree, and full Submodule commands + table dialog ship) | 55% |
+| 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** (all 164 menu entries wired) | 100% |
+| 6 | Submodule, subtree, LFS, notes, bisect, interactive rebase, clean | **In progress** (Submodule + submodule files, Subtree, LFS, Git-Flow, Bisect, Interactive Rebase, Clean Working Tree ship; Notes and explicit signed-tag UX remain) | ~85% |
 | 7 | Hosting Review, Standard window | **Started** (GitHub.com Review menu: Create PR, Sync, Configure) | ~15% |
 | 8 | In-app application updates | **Not started** | 0% |
 
-**Phases 1–6 combined (~equal weight): ~93%.** Including phases 7–8 in the
-denominator: **~71%.**
+**Phases 1–6 combined (~equal weight): ~98%.** Including phases 7–8 in the
+denominator: **~75%.**
 
 See [Gap by SmartGit menu](#gap-by-smartgit-menu) for the comparison with
 SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
@@ -44,16 +44,10 @@ SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
 
 ## Working Tree menu implementation
 
-The shared menu catalog has **151 entries with handlers out of 164 (92%)**.
+The shared menu catalog has **164 entries with handlers out of 164 (100%)**.
 The count covers command rows at every submenu depth and excludes separators
-and submenu headings. The 151 rows map to 148 distinct actions. New Window,
-Full Screen, and Fast-Forward Merge each appear twice. These are counts of
-SannyGit menu entries. The feature comparison below covers a wider scope,
-including context menus and operations available from other controls.
-
-**Implementation against the proposed menu scope: 151 of 161 entries (94%).**
-The proposed scope excludes the 2 placeholders marked **Hide** below.
-All Branch menu commands are now implemented; only 2 disabled placeholders remain (under Query).
+and submenu headings. All menu entries across all 11 menus now have handlers;
+no disabled placeholders remain.
 
 | Menu | With handlers | Disabled placeholders | Pending commands |
 | --- | ---: | ---: | --- |
@@ -63,12 +57,12 @@ All Branch menu commands are now implemented; only 2 disabled placeholders remai
 | Remote | 26 | 0 | — |
 | Local | 35 | 0 | — |
 | Branch | 35 | 0 | — |
-| Query | 4 | 2 | Blame, Investigate |
+| Query | 6 | 0 | — |
 | Tools | 15 | 0 | — |
 | Review | 3 | 0 | — |
 | Window | 4 | 0 | — |
 | Help | 1 | 0 | — |
-| **Total** | **162** | **2** | |
+| **Total** | **164** | **0** | |
 
 The native macOS menu and the in-window menu on Windows and Linux share the
 catalog and dispatch rules. Commands with handlers can be disabled according
@@ -78,13 +72,6 @@ available for the selected repository. Git LFS availability and
 operation-specific conditions gate LFS commands. Submodule Reset, Deactivate,
 Deinit, and Unregister require a submodule target. The counts come from static
 inspection of the catalog, dispatch, and availability rules.
-
-### Remaining disabled commands
-
-| Priority | Menu and commands | Count | Rationale and scope |
-| --- | --- | ---: | --- |
-| **Hide** | Query → Blame, Investigate | 2 | File Log provides the available file-history entry point. Basic line attribution can be reconsidered as a separate feature. DeepGit perspectives remain out of scope. |
-| **Total** | **2 hide** | **2** | |
 
 ## Already in SannyGit
 
@@ -96,7 +83,7 @@ inspection of the catalog, dispatch, and availability rules.
 | Working tree | Status, unified and side-by-side diff (ignore whitespace), stage and unstage whole files, hunk and line stage/unstage/discard in the diff, ignore and **Edit Ignore File**, move or rename, **Remove** (tracked) and **Delete** (untracked/ignored), commit and amend, staged-only commit, AI commit messages; directory grouping, staged/unstaged scope, file filter |
 | Discard | Reviewed discard/remove/delete for one or more selected paths (each reviewed file up to 2 MiB); directories, submodule gitlinks, and conflicts outside an active merge are refused |
 | Stash | Save all or selection (including untracked files), apply, pop, drop, rename entry, with preview; collapsible **Stashes** section inside the Branches panel (with dates, double-click preview/manage, and context menu) plus dedicated `Local` menu actions |
-| History & Query | Journal graph, search over loaded commits, history window for a selected ref/commit/file, 500 commits per page, 10,000 loaded commits maximum; file log (`git rev-list --follow`); SmartGit-style **Query** menu (Open, Show Changes, Conflict Solver, context-aware Log) |
+| History & Query | Journal graph, search over loaded commits, history window for a selected ref/commit/file, 500 commits per page, 10,000 loaded commits maximum; file log (`git rev-list --follow`); SmartGit-style **Query** menu (Open, Show Changes, Conflict Solver, context-aware Log, **Blame**, **Investigate**) |
 | Branches | Create (**Add Branch…**), switch (**Check Out…**), rename, delete local (merged or confirmed unmerged), remote, or tag; local branch menu and **Branch** menu: merge, cherry-pick, revert, rebase, fast-forward merge, continue/abort sequence, log, push, push to, reset, reset advanced, set/stop tracking, copy message and id |
 | Tags | Lightweight tag without message; annotated tag when a message is entered (`tag.gpgSign` from Git config is honored, never forced on); checkout as detached HEAD, push, push to, delete, format patch |
 | Merge | Create merge-commit, merge into the working tree, fast-forward and squash from the main merge dialog, abort, text conflict solver |
@@ -192,7 +179,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Query: Open, Show Changes, Conflict Solver, Log | Present (`Query → Log` adapts to selected file, branch/tag, commit, or repository) |
 | Log, graph, current branch and all branches | Present, with the load limits below |
 | Journal: incoming, outgoing, and rewritten commits | Partial. Ahead/behind tracking exists; the journal does not color incoming, outgoing, or rewritten commits, and has no second comparison branch |
-| Blame, Investigate | Absent (disabled stubs in `Query`) |
+| Blame, Investigate | Present (`Query → Blame` / `Query → Investigate` and Changes context menu). Blame runs `git blame --porcelain` with parent-revision navigation (Back/Forward/Working Tree), whitespace/move options, line filtering, and commit details. Investigate traces line ranges (`-L`), text pickaxe (`-S`), regex (`-G`), and symbols (`-L :sym:`) with unified diff patches and cross-links to Blame and Log |
 | Commit context menu: Log, Merge, Rebase, Reset, Reset Advanced, Push Up To, Copy Message, Copy ID | Journal and history menus group these actions with Cherry-Pick, Revert, Add Branch…, Add Tag…, and Use Message for Commit. Edit Message is available for commits on the current local branch. The history window also offers Check Out and comparisons. |
 | Compare two commits, compare with HEAD, reveal commit | Partial. Compare with HEAD and two-commit compare (set comparison commit) are present. No **Reveal commit** command |
 | File log | Present from `Query → Log` and the changes list (`open_file_log`) |
@@ -237,7 +224,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Toolbar Log | Opens the Log window on HEAD | **Done:** `open_current_branch_log` on the current local branch (detached HEAD falls back to `open_head_log`) | — | Phase 1 |
 | Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
-| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | 13 disabled placeholders are listed in the [menu inventory](#working-tree-menu-implementation) | Phase 5 complete for phase scope |
+| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | — (all 164 menu entries have handlers) | Phase 5 complete for phase scope |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, Shift-click ranges, drag-selected text, and a standalone three-pane editor | — | Phase 2 complete |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, visibility toggles including unchanged and index flags, side-by-side, ignore-whitespace, compact layout, line-ending markers and conversion, and split index/working-tree diff | — | Phase 2 complete |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
@@ -288,7 +275,7 @@ Wire or remove the disabled controls whose meaning is already clear.
 - Fast-Forward Merge on a tag via the merge confirmation. **Implemented.**
 - Copy Message for a tag. **Implemented.**
 
-Blame and Investigate are disabled and proposed for removal from the menu. Review commands are available for GitHub.com. Format Patch works on selected commits and tags via `Tools → Format Patch`.
+Blame and Investigate are implemented under `Query` and the Changes context menu. Review commands are available for GitHub.com. Format Patch works on selected commits and tags via `Tools → Format Patch`.
 
 ### 2. Working-tree diff and file commands — **complete**
 

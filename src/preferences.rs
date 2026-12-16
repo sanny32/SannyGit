@@ -57,7 +57,7 @@ impl DateFormat {
         }
     }
 
-    fn pattern(self) -> &'static str {
+    pub(crate) fn pattern(self) -> &'static str {
         match self {
             Self::Iso => "%Y-%m-%d",
             Self::DayMonthYear => "%d.%m.%Y",
@@ -81,7 +81,7 @@ impl TimeFormat {
         }
     }
 
-    fn pattern(self) -> &'static str {
+    pub(crate) fn pattern(self) -> &'static str {
         match self {
             Self::Hours24 => "%H:%M",
             Self::Hours12 => "%I:%M %p",

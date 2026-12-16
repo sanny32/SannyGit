@@ -364,8 +364,8 @@ fn query_menu_matches_smartgit_structure_and_enables_actions_by_context() {
             ),
             (true, "", None),
             (false, "query.log", Some(MenuAction::ReloadHistory)),
-            (false, "query.blame", None),
-            (false, "query.investigate", None),
+            (false, "query.blame", Some(MenuAction::Blame)),
+            (false, "query.investigate", Some(MenuAction::Investigate)),
         ]
     );
 
@@ -424,6 +424,8 @@ fn query_menu_matches_smartgit_structure_and_enables_actions_by_context() {
     assert!(!app.menu_action_enabled(MenuAction::QueryOpen));
     assert!(!app.menu_action_enabled(MenuAction::ShowChanges));
     assert!(!app.menu_action_enabled(MenuAction::QueryConflictSolver));
+    assert!(!app.menu_action_enabled(MenuAction::Blame));
+    assert!(!app.menu_action_enabled(MenuAction::Investigate));
     assert!(app.menu_action_enabled(MenuAction::ReloadHistory));
 
     // Selected tag opens ref log via Query -> Log.
@@ -460,7 +462,19 @@ fn query_menu_matches_smartgit_structure_and_enables_actions_by_context() {
     app.workspace.selection.active = usize::MAX;
     assert!(app.menu_action_enabled(MenuAction::QueryOpen));
     assert!(app.menu_action_enabled(MenuAction::ShowChanges));
+    assert!(app.menu_action_enabled(MenuAction::Blame));
+    assert!(app.menu_action_enabled(MenuAction::Investigate));
     assert!(!app.menu_action_enabled(MenuAction::QueryConflictSolver));
+    app.handle_menu_action(MenuAction::Blame, &ctx);
+    assert_eq!(
+        app.dialogs.blame.as_ref().map(|w| w.path.as_str()),
+        Some("src/lib.rs")
+    );
+    app.handle_menu_action(MenuAction::Investigate, &ctx);
+    assert_eq!(
+        app.dialogs.investigate.as_ref().map(|w| w.path.as_str()),
+        Some("src/lib.rs")
+    );
     app.handle_menu_action(MenuAction::ShowChanges, &ctx);
     assert_eq!(app.workspace.selection.active, 0);
     app.handle_menu_action(MenuAction::ReloadHistory, &ctx);

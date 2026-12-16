@@ -22,6 +22,7 @@ use std::{
 };
 
 mod atomic_write;
+pub(crate) mod blame;
 pub(crate) mod case_change;
 pub(crate) mod clean_working_tree;
 mod commit;
@@ -34,6 +35,7 @@ mod helpers;
 mod ignore;
 pub(crate) mod index_editor;
 pub(crate) mod index_files;
+pub(crate) mod investigate;
 pub(crate) mod line_endings;
 mod process;
 mod staging;

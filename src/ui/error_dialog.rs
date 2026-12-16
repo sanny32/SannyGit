@@ -49,7 +49,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             Icon::Warning,
         )
         .show(ui.ctx(), palette, |ui| {
-            dialog_style::section(ui, palette.panel, Margin::same(18), |ui| {
+            dialog_style::section(ui, palette.header, Margin::same(18), |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ScrollArea::vertical()
                     .id_salt("application.error.message")
@@ -83,7 +83,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         let show_details = |ui: &mut Ui| {
                             ui.add_space(4.0);
                             Frame::new()
-                                .fill(palette.header)
+                                .fill(palette.panel)
                                 .stroke((1.0, palette.border))
                                 .inner_margin(8)
                                 .show(ui, |ui| {
@@ -123,7 +123,9 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                 }
             });
-            dialog_style::footer(ui, palette, |ui| {
+            dialog_style::DialogFooter::new(palette)
+                .fill(palette.header)
+                .show(ui, |ui| {
                 if let Some(Recovery::TrustRepository(directory)) = recovery.as_ref() {
                     if ui
                         .add_enabled(!busy, dialog_style::primary("Try fix", palette))

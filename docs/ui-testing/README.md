@@ -184,8 +184,8 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Show Changes](query-show-changes.md) — `query.show_changes`
 - [Conflict Solver](query-conflict-solver.md) — `query.conflict_solver`
 - [Log](query-log.md) — `query.log`
-- [Blame](query-blame.md) *(stub)* — `query.blame`
-- [Investigate](query-investigate.md) *(stub)* — `query.investigate`
+- [Blame](query-blame.md) — `query.blame`
+- [Investigate](query-investigate.md) — `query.investigate`
 
 ### Tools
 

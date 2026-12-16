@@ -192,6 +192,8 @@ impl SannyGitApp {
                 self.can_run_git_info_tool()
             }
             MenuAction::ShowChanges => self.can_show_changes(),
+            MenuAction::Blame => self.can_open_blame(),
+            MenuAction::Investigate => self.can_open_investigate(),
             MenuAction::ReviewCreatePullRequest
             | MenuAction::ReviewSync
             | MenuAction::ReviewConfigure => self.review_blocker(action).is_none(),

@@ -571,12 +571,13 @@ fn file_menu_targets_right_clicked_row_and_preserves_disabled_operations() {
                 ] {
                     position(&output, label);
                 }
-                for label in ["Rename…", "Stash Selection…"] {
+                for label in ["Blame", "Investigate", "Rename…", "Stash Selection…"] {
                     position(&output, label);
                 }
-                assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape,
-                    eframe::egui::Shape::Text(text) if matches!(text.galley.job.text.as_str(),
-                        "Delete…" | "Blame"))));
+                assert!(
+                    !output.shapes.iter().any(|shape| matches!(&shape.shape,
+                    eframe::egui::Shape::Text(text) if text.galley.job.text.as_str() == "Delete…"))
+                );
                 let pointer = position(&output, action);
                 render(&mut app, vec![Event::PointerMoved(pointer)]);
                 let mut copied = None;

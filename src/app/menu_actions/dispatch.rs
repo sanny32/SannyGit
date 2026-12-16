@@ -394,6 +394,8 @@ impl SannyGitApp {
             MenuAction::GitConfig => self.run_git_config(),
             MenuAction::ShowChanges => self.show_selected_changes(context),
             MenuAction::ReloadHistory => self.open_query_log(context),
+            MenuAction::Blame => self.open_blame(context),
+            MenuAction::Investigate => self.open_investigate(context),
             MenuAction::Preferences => self.open_settings(),
             MenuAction::Close | MenuAction::Exit => {
                 context.send_viewport_cmd(eframe::egui::ViewportCommand::Close)

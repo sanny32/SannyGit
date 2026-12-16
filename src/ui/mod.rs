@@ -4,6 +4,7 @@ pub(crate) use controls::popup_menu::Entry as PopupMenuEntry;
 mod about;
 mod ai_status;
 mod bisect;
+mod blame;
 mod branches;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use branches::branch_shortcut_handles;
@@ -26,6 +27,7 @@ mod error_dialog;
 mod garbage_collection;
 mod index_editor;
 mod interactive_rebase;
+mod investigate;
 use error_dialog::show as show_errors;
 mod gitflow_dialog;
 mod ignore;
@@ -161,6 +163,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     toolbar::show(ui, app);
     settings::show(ui, app);
     index_editor::show(ui.ctx(), app);
+    blame::show(ui.ctx(), app);
+    investigate::show(ui.ctx(), app);
     if !app.workspace.background_progress_only {
         repository_dialogs::show(ui, app);
         stash::show(ui.ctx(), app);
@@ -221,6 +225,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             && (context.embed_viewports()
                 || (!app.history_window().commit_details_open
                     && !app.dialogs.about_dialog
+                    && !app.dialogs.blame.as_ref().is_some_and(|w| w.focused)
+                    && !app.dialogs.investigate.as_ref().is_some_and(|w| w.focused)
                     && !app.conflict_solver_open()))
         {
             show_errors(ui, app);
@@ -290,6 +296,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     .index_editor
                     .as_ref()
                     .is_some_and(|editor| editor.focused)
+                && !app.dialogs.blame.as_ref().is_some_and(|w| w.focused)
+                && !app.dialogs.investigate.as_ref().is_some_and(|w| w.focused)
                 && !app.conflict_solver_open()))
     {
         show_errors(ui, app);
