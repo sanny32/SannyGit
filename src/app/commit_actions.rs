@@ -14,7 +14,11 @@ pub(crate) enum CommitAction {
     AddTag(String),
     UseMessage(String),
     EditMessage(String),
-    Unavailable,
+    EditAuthor(String),
+    Modify(String),
+    Split(String),
+    Squash(String),
+    RebaseInteractiveFrom(String),
     CompareWithHead,
     SetComparison(String),
     CompareWithComparison,
@@ -40,6 +44,11 @@ impl CommitAction {
             Self::ResetAdvanced(_) => "local.reset_advanced",
             Self::PushUpTo(_) => "remote.push_up_to",
             Self::EditMessage(_) => "branch.edit_commit_message",
+            Self::EditAuthor(_) => "branch.edit_commit_author",
+            Self::Modify(_) => "branch.modify_commit",
+            Self::Split(_) => "branch.split_commit",
+            Self::Squash(_) => "branch.squash_commits",
+            Self::RebaseInteractiveFrom(_) => "branch.rebase_interactive_from",
             Self::UseMessage(_) => "local.use_commit_message",
             Self::CopyMessage(_) => "edit.copy_message",
             Self::CopyId(_) => "edit.copy_id",
@@ -82,13 +91,21 @@ impl SannyGitApp {
             CommitAction::AddBranch(hash) => self.open_branch_at_commit(hash),
             CommitAction::AddTag(hash) => self.open_tag_dialog(Some(hash)),
             CommitAction::EditMessage(hash) => self.open_edit_commit_message(ctx, &hash),
+            CommitAction::EditAuthor(hash) => self.open_edit_commit_author(ctx, &hash),
+            CommitAction::Modify(hash) => {
+                self.open_modify_or_split(ctx, super::interactive_rebase::ModifyKind::Modify, &hash)
+            }
+            CommitAction::Split(hash) => {
+                self.open_modify_or_split(ctx, super::interactive_rebase::ModifyKind::Split, &hash)
+            }
+            CommitAction::Squash(hash) => self.open_squash(ctx, &hash),
+            CommitAction::RebaseInteractiveFrom(hash) => self.open_interactive_rebase(ctx, &hash),
             CommitAction::UseMessage(message) => {
                 if self.can_use_commit_message(&message) {
                     self.workspace.commit.message = message;
                     self.workspace.commit.last_generation_tokens = None;
                 }
             }
-            CommitAction::Unavailable => {}
             CommitAction::CompareWithHead => self.compare_selected_with_head(),
             CommitAction::SetComparison(hash) => self.set_comparison_commit(hash),
             CommitAction::CompareWithComparison => self.compare_selected_with_marker(),

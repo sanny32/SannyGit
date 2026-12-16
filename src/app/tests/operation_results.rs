@@ -67,6 +67,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                                     sequencing: Default::default(),
                                     merging: false,
                                     merge_message: None,
+                                    bisect: None,
                                 })
                             },
                         },
@@ -292,6 +293,7 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                             sequencing: Default::default(),
                             merging: false,
                             merge_message: None,
+                            bisect: None,
                         })
                     };
                     deliver(

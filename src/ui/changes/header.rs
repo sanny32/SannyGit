@@ -233,6 +233,8 @@ pub(super) fn merge_banner(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                 });
             });
         });
+    } else if app.workspace.bisect.is_some() {
+        crate::ui::bisect::banner(ui, app, palette, MERGE_BANNER_HEIGHT);
     }
 }
 

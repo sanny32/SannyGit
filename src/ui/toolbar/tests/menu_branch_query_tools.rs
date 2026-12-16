@@ -33,7 +33,12 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
             MenuAction::AddTag,
             MenuAction::RenameBranch,
             MenuAction::DeleteBranch,
+            MenuAction::ModifyCommit,
+            MenuAction::SplitCommit,
+            MenuAction::SquashCommits,
             MenuAction::EditCommitMessage,
+            MenuAction::EditCommitAuthor,
+            MenuAction::RebaseInteractiveFrom,
             MenuAction::SetTrackedBranch,
             MenuAction::StopTracking,
         ]
@@ -59,7 +64,25 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
             .iter()
             .filter_map(|item| item.action)
             .collect::<Vec<_>>(),
-        vec![MenuAction::Rebase]
+        vec![MenuAction::Rebase, MenuAction::RebaseToHead]
+    );
+    let bisect_menu = branch_menu
+        .items
+        .iter()
+        .find(|item| item.label_key == "menu.bisect")
+        .expect("Bisect submenu");
+    assert_eq!(
+        bisect_menu
+            .children
+            .iter()
+            .filter_map(|item| item.action)
+            .collect::<Vec<_>>(),
+        vec![
+            MenuAction::BisectStart,
+            MenuAction::BisectGood,
+            MenuAction::BisectBad,
+            MenuAction::BisectReset,
+        ]
     );
     let pending_keys: Vec<_> = branch_menu
         .items
@@ -67,15 +90,9 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         .filter(|item| !item.separator && item.action.is_none() && item.children.is_empty())
         .map(|item| item.label_key)
         .collect();
-    assert_eq!(
-        pending_keys,
-        vec![
-            "branch.modify_commit",
-            "branch.split_commit",
-            "branch.squash_commits",
-            "branch.edit_commit_author",
-            "branch.rebase_interactive_from",
-        ]
+    assert!(
+        pending_keys.is_empty(),
+        "unexpected pending branch items: {pending_keys:?}"
     );
 
     let empty = SannyGitApp::with_theme(ThemeChoice::Light);
@@ -85,6 +102,11 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         MenuAction::CherryPick,
         MenuAction::Revert,
         MenuAction::Rebase,
+        MenuAction::RebaseToHead,
+        MenuAction::BisectStart,
+        MenuAction::BisectGood,
+        MenuAction::BisectBad,
+        MenuAction::BisectReset,
         MenuAction::FastForwardMerge,
         MenuAction::ContinueSequence,
         MenuAction::AbortSequence,
@@ -92,7 +114,12 @@ fn branch_menu_matches_smartgit_structure_and_enables_actions_by_context() {
         MenuAction::AddTag,
         MenuAction::RenameBranch,
         MenuAction::DeleteBranch,
+        MenuAction::ModifyCommit,
+        MenuAction::SplitCommit,
+        MenuAction::SquashCommits,
         MenuAction::EditCommitMessage,
+        MenuAction::EditCommitAuthor,
+        MenuAction::RebaseInteractiveFrom,
         MenuAction::SetTrackedBranch,
         MenuAction::StopTracking,
     ] {

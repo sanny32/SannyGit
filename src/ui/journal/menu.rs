@@ -83,20 +83,56 @@ pub(super) fn commit_menu(
         ),
         Entry::Separator,
     ];
-    for label in ["Modify…", "Split…", "Squash…"] {
-        entries
-            .push(Entry::item(label, false, CommitAction::Unavailable).help("Not implemented yet"));
-    }
-    entries.push(item(
-        "Edit Message…",
-        app.can_edit_commit_message(hash),
-        CommitAction::EditMessage(hash.clone()),
-        "Select a commit on the current branch and wait for the current operation",
-    ));
-    for label in ["Edit Author…", "Rebase Interactive From…"] {
-        entries
-            .push(Entry::item(label, false, CommitAction::Unavailable).help("Not implemented yet"));
-    }
+    let rewrite_ready = app.can_rewrite_commit(hash);
+    let rebase_rewrite_ready = rewrite_ready && !merge_commit;
+    let rewrite_help = "Select a commit on the current branch and wait for the current operation";
+    let rebase_rewrite_help = if rewrite_ready && merge_commit {
+        "Rewriting merge commits is not supported"
+    } else {
+        rewrite_help
+    };
+    entries.extend([
+        item(
+            "Modify…",
+            rebase_rewrite_ready,
+            CommitAction::Modify(hash.clone()),
+            rebase_rewrite_help,
+        ),
+        item(
+            "Split…",
+            rebase_rewrite_ready,
+            CommitAction::Split(hash.clone()),
+            rebase_rewrite_help,
+        ),
+        item(
+            "Squash…",
+            app.can_squash_from(hash) && !merge_commit,
+            CommitAction::Squash(hash.clone()),
+            if rewrite_ready && merge_commit {
+                "Rewriting merge commits is not supported"
+            } else {
+                "Select a commit on the current branch to squash with its descendants"
+            },
+        ),
+        item(
+            "Edit Message…",
+            app.can_edit_commit_message(hash),
+            CommitAction::EditMessage(hash.clone()),
+            rewrite_help,
+        ),
+        item(
+            "Edit Author…",
+            app.can_edit_commit_author(hash),
+            CommitAction::EditAuthor(hash.clone()),
+            rewrite_help,
+        ),
+        item(
+            "Rebase Interactive From…",
+            rebase_rewrite_ready,
+            CommitAction::RebaseInteractiveFrom(hash.clone()),
+            rebase_rewrite_help,
+        ),
+    ]);
     entries.extend([
         Entry::Separator,
         item(

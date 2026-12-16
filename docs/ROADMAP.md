@@ -52,9 +52,8 @@ SannyGit menu entries. The feature comparison below covers a wider scope,
 including context menus and operations available from other controls.
 
 **Implementation against the proposed menu scope: 151 of 161 entries (94%).**
-The proposed scope excludes the 3 placeholders marked **Hide** below.
-It includes 10 remaining commands across P2–P3. The current build still shows
-all 164 entries, including the 13 disabled placeholders.
+The proposed scope excludes the 2 placeholders marked **Hide** below.
+All Branch menu commands are now implemented; only 2 disabled placeholders remain (under Query).
 
 | Menu | With handlers | Disabled placeholders | Pending commands |
 | --- | ---: | ---: | --- |
@@ -63,13 +62,13 @@ all 164 entries, including the 13 disabled placeholders.
 | View | 15 | 0 | — |
 | Remote | 26 | 0 | — |
 | Local | 35 | 0 | — |
-| Branch | 24 | 11 | Rebase To HEAD, Bisect Start/Good/Bad/Reset, Modify Commit, Split Commit, Squash, Edit Commit Message, Edit Commit Author, Rebase Interactive From |
+| Branch | 35 | 0 | — |
 | Query | 4 | 2 | Blame, Investigate |
 | Tools | 15 | 0 | — |
 | Review | 3 | 0 | — |
 | Window | 4 | 0 | — |
 | Help | 1 | 0 | — |
-| **Total** | **151** | **13** | |
+| **Total** | **162** | **2** | |
 
 The native macOS menu and the in-window menu on Windows and Linux share the
 catalog and dispatch rules. Commands with handlers can be disabled according
@@ -80,21 +79,12 @@ operation-specific conditions gate LFS commands. Submodule Reset, Deactivate,
 Deinit, and Unregister require a submodule target. The counts come from static
 inspection of the catalog, dispatch, and availability rules.
 
-### Priorities for the 13 disabled commands
-
-This is the proposed order for menu work. It leaves the phase completion
-figures above unchanged. Within each priority, the rows are listed in
-implementation order. Commands marked **Hide** can be removed from both menu
-presentations in a future change. Every command in this table is still
-disabled in the current build.
+### Remaining disabled commands
 
 | Priority | Menu and commands | Count | Rationale and scope |
 | --- | --- | ---: | --- |
-| **P2** | Branch → Bisect → Start, Good, Bad, Reset | 4 | Ship one recoverable workflow. Detect sessions started in the CLI, show the current revision and next action, and include Reset in the first release. |
-| **P3** | Branch → Rebase Interactive From, Edit Commit Message, Squash, Edit Commit Author, Modify Commit, Split Commit | 6 | Build a shared interactive-rebase workflow first. Deliver message editing and squash after the todo editor and recovery controls, then author editing, amend, and split. Each operation needs preview and safe continuation or abort. |
-| **Hide** | Branch → Rebase → Rebase To HEAD | 1 | Switching to the source branch and using Rebase HEAD To covers the common case when the original HEAD is available as a target. Revisit if users need to start from the selected branch without a separate checkout action. |
 | **Hide** | Query → Blame, Investigate | 2 | File Log provides the available file-history entry point. Basic line attribution can be reconsidered as a separate feature. DeepGit perspectives remain out of scope. |
-| **Total** | **4 P2, 6 P3, 3 hide** | **13** | |
+| **Total** | **2 hide** | **2** | |
 
 ## Already in SannyGit
 
@@ -173,9 +163,9 @@ Status means the SannyGit command, not a partial visual similarity.
 | Add Tag | Partial. Lightweight tag without message; annotated tag when a message is entered. Signed tags follow repository `tag.gpgSign`; SannyGit does not enable signing by itself |
 | Merge: Create Merge-Commit, Merge to Working Tree | Present |
 | Fast-Forward, Squash | Present in the main merge dialog (`merge::Mode`), on `Branch`/`Tools` **Fast-Forward Merge**, and when merging a tag |
-| Rebase HEAD To a commit | Present for a clean branch onto one selected commit (`Branch → Rebase → Rebase HEAD To…`; `Rebase To HEAD…` is a disabled stub) |
-| Edit Message | Present in Branch and commit context menus. Rewrites the selected commit and its descendants on the current local branch. |
-| Rebase Interactive From, modify, split, squash, edit author | Absent (disabled stubs in `Branch`). Non-interactive rebase disables interactive options, autostash, and update-refs |
+| Rebase HEAD To / Rebase To HEAD | Present for a clean branch (`Branch → Rebase → Rebase HEAD To…` and `Rebase To HEAD…`) |
+| Edit Message / Edit Author | Present in Branch and commit context menus. Rewrites the selected commit and its descendants on the current local branch. |
+| Rebase Interactive From, modify, split, squash | Present in `Branch` and commit context menus with todo editor, squash message editor, and Modify/Split pause workflows (Continue/Skip/Step/Abort). Non-interactive rebase disables interactive options, autostash, and update-refs |
 | Continue, Skip, Abort, Step during rebase, cherry-pick, or revert | Continue, Skip, and Abort on the Changes banner (and Continue/Abort in `Branch`); text conflict solver during those sequences. **Step** advances a merge-backend rebase by one queued commit. |
 | Cherry-Pick, Revert | Present from `Branch`, journal, and history commit menus (optional confirmation under Preferences → General) |
 | Reset, Reset Advanced | Present from `Local`, remote branch, tag, journal commit, and local branch menus |
@@ -231,7 +221,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Submodule: add, initialize, synchronize, reset, deactivate, deinit, unregister, open | Partial. `Remote → Submodule` provides dedicated dialogs plus the table-view **Submodules…** manager (`Open`, `Add…`, `Initialize…`, `Synchronize…`, `More`). Parent Fetch/Pull do not recurse and `Show Files From Submodules` lists and previews changes in initialized submodules |
 | Subtree: add, merge, push, reset, split | Present. `Remote → Subtree` provides Add…, Merge… (local merge and remote pull), Push…, Reset… (staged or committed with subtree trailers), and Split… |
 | LFS: install, track, lock, unlock, prune | Present. `Local → LFS` and the Changes **LFS** submenu: Install…, Track…, Lock, Unlock, Prune…, with availability-gated enablement |
-| Bisect: start, good, bad, reset | Absent (disabled stubs under `Branch → Bisect`) |
+| Bisect: start, good, bad, reset | Present under `Branch → Bisect` and Changes banner (detects CLI-started bisect sessions as well) |
 | Review: pull requests, merge requests, comments, CI | Partial. GitHub.com `Review` menu: browser PR creation (`Create Pull Request…`), read-only `Sync` for open PR presence and latest Actions run, and `Configure…` for per-repo token storage |
 | Git Notes | Absent. History reads with `--no-notes`; no Notes UI |
 | Standard window: My History, feature flow, integrate main, favorite branches | Absent |
@@ -278,7 +268,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase Continue/Skip/Abort/Step + solver; optional cherry-pick/revert confirmation | Reveal commit |
 | 4 | Pull merge/rebase; Fetch All, Fetch More, Set Depth; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes (including Rename) | — |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Conflict Solver inner-line/whitespace/find |
-| 6 | LFS; Git-Flow; full Submodule commands + table manager; Subtree (Add, Merge, Push, Reset, Split); annotated tags (no forced signing); Clean Working Tree; manual garbage collection | Notes; bisect; interactive rebase; signed-tag workflow; recursive submodule fetch/pull |
+| 6 | LFS; Git-Flow; full Submodule commands + table manager; Subtree (Add, Merge, Push, Reset, Split); annotated tags (no forced signing); Clean Working Tree; manual garbage collection; Bisect (Start/Good/Bad/Reset); Rebase To HEAD; Interactive Rebase, Squash, Modify, Split, Edit Message, Edit Author | Notes; signed-tag workflow; recursive submodule fetch/pull |
 | 7 | GitHub.com Review menu (`Create Pull Request…`, `Sync`, `Configure…`) | Other hosting providers, integrated PR lists/comments/merge, AI explain/reword, Standard window |
 | 8 | — | Check for updates, release download, per-platform install or hand-off, release notes |
 
@@ -373,9 +363,9 @@ These are separate backends, each with its own tests.
 - Show Files From Submodules. **Implemented**. The parent view lists changed files and shows diffs for initialized submodules. Index checkboxes stage and unstage in each owning submodule. Other repository commands in the file context menu use the owning submodule’s working tree, index, and history. The parent Changes list remains open while the standard command dialogs are shown.
 - Git LFS install, track, lock, unlock, prune. **Implemented.**
 - Git Notes on a commit. **Not started** (history uses `--no-notes`).
-- Bisect start, good, bad, and reset. **Not started** (disabled stubs in `Branch → Bisect`).
+- Bisect start, good, bad, and reset. **Implemented** (`Branch → Bisect` and Changes banner).
 - Annotated tags without enabling `tag.gpgSign` by surprise. **Partial** (message → annotated; empty → lightweight).
-- Interactive rebase, modify, split, squash, and edit author from a selected commit. **Not started** (disabled stubs in `Branch`).
+- Interactive rebase, modify, split, squash, and edit author from a selected commit. **Implemented** (`Branch` and Journal commit menus).
 - Git-Flow feature, release, hotfix, and support sequence. **Implemented** (shipped ahead of strict phase ordering).
 - Clean Working Tree. **Implemented** with a read-only Git preview and explicit confirmation.
 - Subtree add, merge, push, reset, split. **Implemented** (`Remote → Subtree`: Add…, Merge…, Push…, Reset…, Split…).

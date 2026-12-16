@@ -101,6 +101,8 @@ pub(crate) struct WorkspaceState {
     pub(crate) view_readiness: ViewReadiness,
     pub(crate) merging: bool,
     pub(crate) sequencing: crate::git::Sequencing,
+    pub(crate) bisect: Option<crate::bisect::BisectState>,
+    pub(crate) bisect_message: Option<String>,
     pub(crate) background_progress_only: bool,
 }
 
@@ -134,6 +136,8 @@ impl WorkspaceState {
             view_readiness: ViewReadiness::Stale,
             merging: false,
             sequencing: crate::git::Sequencing::None,
+            bisect: None,
+            bisect_message: None,
             background_progress_only: false,
         }
     }
@@ -146,7 +150,13 @@ pub(crate) struct DialogsState {
     pub(crate) ignore_dialog: Option<super::file_selection::IgnoreDialog>,
     pub(crate) discard_dialog: Option<super::discard::Dialog>,
     pub(crate) merge_dialog: Option<super::merge::Dialog>,
+    pub(crate) rebase_to_head: Option<super::interactive_rebase::RebaseToHeadDialog>,
+    pub(crate) bisect_start: Option<super::bisect::StartDialog>,
     pub(crate) edit_message: Option<super::edit_message::Dialog>,
+    pub(crate) edit_author: Option<super::edit_author::Dialog>,
+    pub(crate) interactive_rebase: Option<super::interactive_rebase::InteractiveRebaseDialog>,
+    pub(crate) squash: Option<super::interactive_rebase::SquashDialog>,
+    pub(crate) modify_split: Option<super::interactive_rebase::ModifySplitDialog>,
     pub(crate) push_up_to: Option<super::push_up_to::Dialog>,
     pub(crate) conflict_dialog: Option<super::conflict::Dialog>,
     pub(crate) abort_merge_dialog: Option<String>,
@@ -177,7 +187,13 @@ impl DialogsState {
             ignore_dialog: None,
             discard_dialog: None,
             merge_dialog: None,
+            rebase_to_head: None,
+            bisect_start: None,
             edit_message: None,
+            edit_author: None,
+            interactive_rebase: None,
+            squash: None,
+            modify_split: None,
             push_up_to: None,
             conflict_dialog: None,
             abort_merge_dialog: None,
@@ -216,7 +232,13 @@ impl DialogsState {
             ignore_dialog,
             discard_dialog,
             merge_dialog,
+            rebase_to_head,
+            bisect_start,
             edit_message: _,
+            edit_author: _,
+            interactive_rebase,
+            squash,
+            modify_split,
             push_up_to,
             conflict_dialog: _,
             abort_merge_dialog,
@@ -245,7 +267,12 @@ impl DialogsState {
             || ignore_dialog.is_some()
             || discard_dialog.is_some()
             || merge_dialog.is_some()
+            || rebase_to_head.is_some()
+            || bisect_start.is_some()
             || edit_message_open
+            || interactive_rebase.is_some()
+            || squash.is_some()
+            || modify_split.is_some()
             || push_up_to.is_some()
             || conflict_open
             || abort_merge_dialog.is_some()
@@ -269,7 +296,13 @@ impl DialogsState {
             ignore_dialog,
             discard_dialog,
             merge_dialog,
+            rebase_to_head,
+            bisect_start,
             edit_message,
+            edit_author,
+            interactive_rebase,
+            squash,
+            modify_split,
             push_up_to,
             conflict_dialog,
             abort_merge_dialog,
@@ -298,7 +331,13 @@ impl DialogsState {
         *ignore_dialog = None;
         *discard_dialog = None;
         *merge_dialog = None;
+        *rebase_to_head = None;
+        *bisect_start = None;
         *edit_message = None;
+        *edit_author = None;
+        *interactive_rebase = None;
+        *squash = None;
+        *modify_split = None;
         *push_up_to = None;
         if !keep_conflict_solver {
             *conflict_dialog = None;

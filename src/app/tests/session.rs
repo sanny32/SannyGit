@@ -231,6 +231,7 @@ fn repository_error_retains_view_and_refresh_preserves_selection() {
         sequencing: Default::default(),
         merging: false,
         merge_message: None,
+        bisect: None,
     };
     deliver(&mut app, WorkerResult::Repository(Ok(snapshot)));
     assert_eq!(

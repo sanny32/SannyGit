@@ -182,6 +182,54 @@ impl SannyGitApp {
                     self.open_edit_commit_message(context, &hash);
                 }
             }
+            MenuAction::EditCommitAuthor => {
+                if let Some(hash) = self
+                    .selected_history_commit()
+                    .map(|commit| commit.hash.clone())
+                {
+                    self.open_edit_commit_author(context, &hash);
+                }
+            }
+            MenuAction::ModifyCommit => {
+                if let Some(hash) = self
+                    .selected_history_commit()
+                    .map(|commit| commit.hash.clone())
+                {
+                    self.open_modify_or_split(
+                        context,
+                        super::super::interactive_rebase::ModifyKind::Modify,
+                        &hash,
+                    );
+                }
+            }
+            MenuAction::SplitCommit => {
+                if let Some(hash) = self
+                    .selected_history_commit()
+                    .map(|commit| commit.hash.clone())
+                {
+                    self.open_modify_or_split(
+                        context,
+                        super::super::interactive_rebase::ModifyKind::Split,
+                        &hash,
+                    );
+                }
+            }
+            MenuAction::SquashCommits => {
+                if let Some(hash) = self
+                    .selected_history_commit()
+                    .map(|commit| commit.hash.clone())
+                {
+                    self.open_squash(context, &hash);
+                }
+            }
+            MenuAction::RebaseInteractiveFrom => {
+                if let Some(hash) = self
+                    .selected_history_commit()
+                    .map(|commit| commit.hash.clone())
+                {
+                    self.open_interactive_rebase(context, &hash);
+                }
+            }
             MenuAction::CopyMessage => {
                 if let Some(commit) = self.selected_history_commit() {
                     super::super::copy_to_clipboard(context, commit.message.clone());
@@ -300,6 +348,14 @@ impl SannyGitApp {
             MenuAction::CherryPick => self.cherry_pick_selected(),
             MenuAction::Revert => self.revert_selected(),
             MenuAction::Rebase => self.open_rebase(),
+            MenuAction::RebaseToHead => {
+                let selected = self.branches.selected_branch.clone();
+                self.open_rebase_to_head((!selected.is_empty()).then_some(selected.as_str()));
+            }
+            MenuAction::BisectStart => self.open_bisect_start(),
+            MenuAction::BisectGood => self.bisect_mark(true),
+            MenuAction::BisectBad => self.bisect_mark(false),
+            MenuAction::BisectReset => self.bisect_reset(),
             MenuAction::FastForwardMerge => self.open_fast_forward_branch(),
             MenuAction::ContinueSequence => self.continue_sequence(),
             MenuAction::AbortSequence => self.open_abort_merge(),

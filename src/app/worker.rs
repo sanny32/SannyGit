@@ -116,6 +116,27 @@ pub(super) enum WorkerResult {
         snapshot: Result<crate::git::Snapshot, String>,
     },
     EditMessageChecked(Box<super::edit_message::Dialog>, Result<(), String>),
+    EditAuthorPrepared(
+        Box<super::edit_author::Dialog>,
+        Result<(String, String), String>,
+    ),
+    InteractivePlanLoaded {
+        root: String,
+        branch: String,
+        head: String,
+        viewport: eframe::egui::ViewportId,
+        squash: bool,
+        result: Result<crate::rebase::interactive::InteractivePlan, String>,
+    },
+    ModifySplitChecked(
+        Box<super::interactive_rebase::ModifySplitDialog>,
+        Result<(), String>,
+    ),
+    BisectStep {
+        kind: OperationKind,
+        outcome: Result<String, String>,
+        snapshot: Result<crate::git::Snapshot, String>,
+    },
     RevertMergeParents(Result<commit_ops::RevertMergeDialog, String>),
     CommitCompare {
         path: String,
@@ -284,6 +305,25 @@ impl SannyGitApp {
             WorkerResult::EditMessageChecked(dialog, result) => {
                 self.apply_edit_message_check(*dialog, result)
             }
+            WorkerResult::EditAuthorPrepared(dialog, result) => {
+                self.apply_edit_author_prepared(*dialog, result)
+            }
+            WorkerResult::InteractivePlanLoaded {
+                root,
+                branch,
+                head,
+                viewport,
+                squash,
+                result,
+            } => self.apply_interactive_plan_loaded(root, branch, head, viewport, squash, result),
+            WorkerResult::ModifySplitChecked(dialog, result) => {
+                self.apply_modify_split_checked(*dialog, result)
+            }
+            WorkerResult::BisectStep {
+                kind,
+                outcome,
+                snapshot,
+            } => self.apply_bisect_step(kind, outcome, snapshot, duration_ms),
             WorkerResult::RevertMergeParents(result) => {
                 self.apply_revert_merge_parents_result(result);
             }

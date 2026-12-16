@@ -1,3 +1,4 @@
+mod bisect;
 mod branches;
 mod case_change;
 mod clean_working_tree;
@@ -11,6 +12,7 @@ mod compare;
 pub mod conflict;
 pub mod diff_actions;
 pub mod discard;
+mod edit_author;
 mod edit_message;
 mod errors;
 pub(crate) mod file_selection;
@@ -19,6 +21,7 @@ mod garbage_collection;
 mod history;
 pub(crate) mod index_editor;
 mod index_flags;
+pub(crate) mod interactive_rebase;
 mod line_endings;
 mod llm_actions;
 mod llm_models;
@@ -390,7 +393,7 @@ impl SannyGitApp {
                     .conflict_dialog
                     .as_ref()
                     .is_some_and(|dialog| dialog.action != crate::conflict::Action::Edit),
-                self.edit_message_dialog_open(),
+                self.edit_message_dialog_open() || self.edit_author_dialog_open(),
             )
             || self.branches.has_open_dialog()
     }
@@ -403,7 +406,7 @@ impl SannyGitApp {
             || self.dialogs.has_operation_dialog(
                 self.dialogs.network_dialog.is_some(),
                 self.dialogs.conflict_dialog.is_some(),
-                self.edit_message_dialog_open(),
+                self.edit_message_dialog_open() || self.edit_author_dialog_open(),
             )
             || self.branches.has_open_dialog()
     }

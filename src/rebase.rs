@@ -1,8 +1,8 @@
 //! Rebase only after checking the HEAD and branch reviewed in the dialog.
+pub(crate) mod interactive;
+
 use crate::git;
 use crate::git::GitContext;
-#[cfg(test)]
-use crate::merge;
 use std::path::Path;
 
 pub fn execute(
@@ -37,6 +37,67 @@ pub fn execute(
     ])
     .map(|_| ())
     .map_err(|error| format!("{error}\nIf conflicts occurred, resolve them in the working tree, then use Continue or Abort."))
+}
+
+/// Rebase a selected local branch onto the current HEAD commit.
+pub fn execute_to_head(
+    git: &GitContext,
+    root: &Path,
+    expected_head: &str,
+    expected_branch: &str,
+    source_branch: &str,
+) -> Result<(), String> {
+    let source_branch = source_branch.trim();
+    if source_branch.is_empty() || source_branch.starts_with('-') {
+        return Err("Select a valid local branch before rebasing.".into());
+    }
+    if source_branch == expected_branch {
+        return Err("Select a branch other than the current branch.".into());
+    }
+    let rev = format!("refs/heads/{source_branch}^{{commit}}");
+    let source_oid = git::text(git::run(
+        git,
+        root,
+        &["rev-parse", "--verify", "--end-of-options", &rev],
+    )?)?
+    .trim()
+    .to_owned();
+    git::preflight_target(
+        git,
+        root,
+        expected_head,
+        expected_branch,
+        &source_oid,
+        git::PreflightOptions {
+            allow_untracked: false,
+            check_untracked_collisions: false,
+            head_changed: "HEAD changed. Close and reopen Rebase To HEAD before retrying.",
+            branch_changed:
+                "The current branch changed. Close and reopen Rebase To HEAD before retrying.",
+            local_changes: "Commit or stash local changes before rebasing.",
+        },
+    )?;
+    git::run(
+        git,
+        root,
+        &[
+            "rebase",
+            "--merge",
+            "--no-autostash",
+            "--no-autosquash",
+            "--no-rebase-merges",
+            "--no-update-refs",
+            "--no-fork-point",
+            expected_head,
+            source_branch,
+        ],
+    )
+    .map(|_| ())
+    .map_err(|error| {
+        format!(
+            "{error}\nIf conflicts occurred, resolve them in the working tree, then use Continue or Abort."
+        )
+    })
 }
 
 pub fn abort(git: &GitContext, root: &Path) -> Result<(), String> {
@@ -125,158 +186,4 @@ pub fn skip(git: &GitContext, root: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::TempRepo;
-    use crate::test_support::SYSTEM_GIT;
-
-    fn fixture() -> (TempRepo, String, String) {
-        let repo = TempRepo::new();
-        repo.write("base", "base\n");
-        repo.git(&["add", "."]);
-        repo.git(&["commit", "-m", "base"]);
-        repo.git(&["checkout", "-b", "upstream"]);
-        repo.write("upstream", "upstream\n");
-        repo.git(&["add", "."]);
-        repo.git(&["commit", "-m", "upstream"]);
-        let target = merge::head(&SYSTEM_GIT, &repo.0).unwrap();
-        repo.git(&["checkout", "main"]);
-        repo.write("local", "local\n");
-        repo.git(&["add", "."]);
-        repo.git(&["commit", "-m", "local"]);
-        let before = merge::head(&SYSTEM_GIT, &repo.0).unwrap();
-        (repo, before, target)
-    }
-
-    #[test]
-    fn replays_commits_without_updating_other_branches() {
-        let (repo, before, target) = fixture();
-        repo.git(&["branch", "keep"]);
-        repo.git(&["config", "rebase.updateRefs", "true"]);
-        repo.git(&["config", "rebase.autoStash", "true"]);
-        execute(&SYSTEM_GIT, &repo.0, &before, "main", &target).unwrap();
-        assert_ne!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
-        assert_eq!(
-            repo.git(&["show", "-s", "--format=%P", "HEAD"]).trim(),
-            target
-        );
-        assert_eq!(repo.git(&["rev-parse", "keep"]).trim(), before);
-        assert_eq!(repo.git(&["rev-parse", "upstream"]).trim(), target);
-        assert_eq!(
-            std::fs::read_to_string(repo.0.join("local")).unwrap(),
-            "local\n"
-        );
-        assert!(git::load(&SYSTEM_GIT, &repo.0).unwrap().changes.is_empty());
-    }
-
-    #[test]
-    fn rejects_stale_head_changed_branch_invalid_target_and_local_changes() {
-        let (repo, before, target) = fixture();
-        assert!(execute(&SYSTEM_GIT, &repo.0, &target, "main", &target).is_err());
-        assert!(execute(&SYSTEM_GIT, &repo.0, &before, "main", "--all").is_err());
-        assert!(execute(&SYSTEM_GIT, &repo.0, &before, "other", &target).is_err());
-        repo.write("local", "keep\n");
-        assert!(execute(&SYSTEM_GIT, &repo.0, &before, "main", &target).is_err());
-        repo.git(&["add", "local"]);
-        assert!(execute(&SYSTEM_GIT, &repo.0, &before, "main", &target).is_err());
-        assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
-        assert_eq!(
-            std::fs::read_to_string(repo.0.join("local")).unwrap(),
-            "keep\n"
-        );
-    }
-
-    #[test]
-    fn reports_conflicts_blocks_retries_and_allows_external_abort() {
-        let (repo, before, target) = fixture();
-        repo.git(&["checkout", "upstream"]);
-        repo.write("local", "conflicting\n");
-        repo.git(&["add", "."]);
-        repo.git(&["commit", "-m", "conflict"]);
-        let conflicting = merge::head(&SYSTEM_GIT, &repo.0).unwrap();
-        repo.git(&["checkout", "main"]);
-        let error = execute(&SYSTEM_GIT, &repo.0, &before, "main", &conflicting).unwrap_err();
-        assert!(error.contains("Continue or Abort"));
-        assert!(git::load(&SYSTEM_GIT, &repo.0)
-            .unwrap()
-            .changes
-            .iter()
-            .any(|file| file.kind == crate::models::ChangeKind::Conflicted));
-        assert!(execute(&SYSTEM_GIT, &repo.0, &before, "main", &target)
-            .unwrap_err()
-            .contains("in-progress"));
-        repo.git(&["rebase", "--abort"]);
-        assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
-    }
-
-    #[test]
-    fn step_applies_one_queued_commit_and_finishes_on_last_step() {
-        let repo = paused_rebase(false);
-        assert!(step(&SYSTEM_GIT, &repo.0).unwrap());
-        assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "next");
-        assert!(!repo.0.join("last").exists());
-        assert_eq!(
-            git::load(&SYSTEM_GIT, &repo.0).unwrap().sequencing,
-            git::Sequencing::Rebase
-        );
-        assert!(!step(&SYSTEM_GIT, &repo.0).unwrap());
-        assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "last");
-        assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "main");
-    }
-
-    #[test]
-    fn conflict_during_step_leaves_continue_free_to_finish() {
-        let repo = paused_rebase(true);
-        assert!(step(&SYSTEM_GIT, &repo.0).is_err());
-        assert!(git::load(&SYSTEM_GIT, &repo.0)
-            .unwrap()
-            .changes
-            .iter()
-            .any(|file| file.kind == crate::models::ChangeKind::Conflicted));
-        repo.write("other", "resolved next conflict\n");
-        repo.git(&["add", "other"]);
-        continue_rebase(&SYSTEM_GIT, &repo.0).unwrap();
-        assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "last");
-        assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "main");
-    }
-
-    fn paused_rebase(second_conflict: bool) -> TempRepo {
-        let (repo, _, _) = fixture();
-        repo.git(&["config", "core.editor", "true"]);
-        repo.git(&["checkout", "upstream"]);
-        repo.write("local", "conflict\n");
-        if second_conflict {
-            repo.write("other", "upstream\n");
-        }
-        repo.git(&["add", "."]);
-        repo.git(&["commit", "-m", "upstream conflicts"]);
-        let target = merge::head(&SYSTEM_GIT, &repo.0).unwrap();
-        repo.git(&["checkout", "main"]);
-        repo.write("other", "next\n");
-        repo.git(&["add", "other"]);
-        repo.git(&["commit", "-m", "next"]);
-        repo.write("last", "last\n");
-        repo.git(&["add", "last"]);
-        repo.git(&["commit", "-m", "last"]);
-        let before = merge::head(&SYSTEM_GIT, &repo.0).unwrap();
-        assert!(execute(&SYSTEM_GIT, &repo.0, &before, "main", &target).is_err());
-        repo.write("local", "resolved first conflict\n");
-        repo.git(&["add", "local"]);
-        repo
-    }
-
-    #[test]
-    fn preserves_ignored_files_that_collide_with_the_target() {
-        let (repo, before, target) = fixture();
-        repo.write(".git/info/exclude", "upstream\n");
-        repo.write("upstream", "keep ignored bytes\n");
-        assert!(git::load(&SYSTEM_GIT, &repo.0).unwrap().changes.is_empty());
-        assert!(execute(&SYSTEM_GIT, &repo.0, &before, "main", &target).is_err());
-        assert_eq!(merge::head(&SYSTEM_GIT, &repo.0).unwrap(), before);
-        assert_eq!(
-            std::fs::read_to_string(repo.0.join("upstream")).unwrap(),
-            "keep ignored bytes\n"
-        );
-        assert!(git::load(&SYSTEM_GIT, &repo.0).unwrap().changes.is_empty());
-    }
-}
+mod tests;

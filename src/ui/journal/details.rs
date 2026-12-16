@@ -249,6 +249,8 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
         }
         app.with_history_window(|app| history_contents(ui, app));
         crate::ui::edit_message::show(ui.ctx(), app);
+        crate::ui::edit_author::show(ui.ctx(), app);
+        crate::ui::interactive_rebase::show(ui.ctx(), app);
         crate::ui::show_errors(ui, app);
         // Immediate viewport commands run after painting and swapping.
         if !ui.data(|data| data.get_temp::<bool>(shown_id).unwrap_or(false)) {

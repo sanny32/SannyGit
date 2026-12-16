@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod bisect;
 mod branches;
 mod branding;
 mod cherry_pick;

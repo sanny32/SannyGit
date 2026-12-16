@@ -141,6 +141,10 @@ impl SannyGitApp {
             self.with_history_window(|app| app.queue_history_read(automatic));
         }
         self.workspace.sequencing = snapshot.sequencing;
+        self.workspace.bisect = snapshot.bisect;
+        if self.workspace.bisect.is_none() || !same_repository {
+            self.workspace.bisect_message = None;
+        }
         self.update_merge_message(snapshot.merging, snapshot.merge_message, same_repository);
         if self.settings.preferences.show_ignored_files
             || self.settings.preferences.shows_index_files()

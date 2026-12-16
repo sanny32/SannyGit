@@ -134,6 +134,17 @@ impl SannyGitApp {
             MenuAction::EditCommitMessage => self
                 .selected_history_commit()
                 .is_some_and(|commit| self.can_edit_commit_message(&commit.hash)),
+            MenuAction::EditCommitAuthor => self
+                .selected_history_commit()
+                .is_some_and(|commit| self.can_edit_commit_author(&commit.hash)),
+            MenuAction::ModifyCommit
+            | MenuAction::SplitCommit
+            | MenuAction::RebaseInteractiveFrom => self
+                .selected_history_commit()
+                .is_some_and(|commit| self.can_rewrite_commit(&commit.hash)),
+            MenuAction::SquashCommits => self
+                .selected_history_commit()
+                .is_some_and(|commit| self.can_squash_from(&commit.hash)),
             MenuAction::CopyMessage => self.selected_history_commit().is_some(),
             MenuAction::CopyId => self
                 .selected_history_commit()
@@ -235,6 +246,11 @@ impl SannyGitApp {
             MenuAction::ApplyStash => self.can_apply_stash(),
             MenuAction::RenameStash | MenuAction::DropStash => self.can_manage_selected_stash(),
             MenuAction::Merge | MenuAction::Rebase => self.merge_allowed(),
+            MenuAction::RebaseToHead => self.can_rebase_to_head(),
+            MenuAction::BisectStart => self.can_bisect_start(),
+            MenuAction::BisectGood | MenuAction::BisectBad | MenuAction::BisectReset => {
+                self.can_bisect_step()
+            }
             MenuAction::CherryPick | MenuAction::Revert => {
                 self.selected_history_operation_commit().is_some()
             }

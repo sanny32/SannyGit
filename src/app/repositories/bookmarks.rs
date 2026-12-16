@@ -438,6 +438,8 @@ impl SannyGitApp {
         self.workspace.commit.merge_default_message = None;
         self.workspace.merging = false;
         self.workspace.sequencing = git::Sequencing::None;
+        self.workspace.bisect = None;
+        self.workspace.bisect_message = None;
         self.workspace.error = None;
         self.workspace.status = "Ready".into();
     }

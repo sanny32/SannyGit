@@ -49,6 +49,7 @@ pub struct Snapshot {
     pub sequencing: Sequencing,
     pub merging: bool,
     pub merge_message: Option<String>,
+    pub bisect: Option<crate::bisect::BisectState>,
 }
 
 /// Resolve markers through Git so linked worktrees use their own operation state.
@@ -68,7 +69,11 @@ pub(crate) fn check_operation(
     root: &Path,
     allow_merge: bool,
 ) -> Result<bool, String> {
-    let state = OperationState::read(&operation_directory(git, root)?)?;
+    let directory = operation_directory(git, root)?;
+    if crate::bisect::is_active(&directory)? {
+        return Err("Finish or reset the in-progress bisect before retrying this action.".into());
+    }
+    let state = OperationState::read(&directory)?;
     if state.sequencing == Sequencing::None {
         return Ok(false);
     }
@@ -196,6 +201,7 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
     } else {
         None
     };
+    let bisect = crate::bisect::detect(&directory, &head)?;
     Ok(Snapshot {
         repository: Repository {
             name: path
@@ -210,6 +216,7 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
         sequencing,
         merging,
         merge_message,
+        bisect,
     })
 }
 
