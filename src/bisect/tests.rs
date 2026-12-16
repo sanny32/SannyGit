@@ -39,7 +39,7 @@ fn start_mark_and_reset_finds_first_bad_commit() {
             .parse()
             .unwrap();
         let result = mark(&SYSTEM_GIT, &repo.0, step < 4).unwrap();
-        if result.contains("is the first bad commit") {
+        if super::reports_first_bad_commit(&result) {
             found = result;
             break;
         }
@@ -55,6 +55,19 @@ fn start_mark_and_reset_finds_first_bad_commit() {
     assert!(after.bisect.is_none());
     assert_eq!(after.branch, "main");
     assert_eq!(after.head, commits[4]);
+}
+
+#[test]
+fn first_bad_commit_summary_accepts_plain_and_quoted_git_wording() {
+    let hash = "262d23155cbe6b48be77fd7a4b160dbdfd684a7e";
+    for line in [
+        format!("{hash} is the first bad commit"),
+        format!("{hash} is the first 'bad' commit"),
+    ] {
+        let summary = super::summarize_output(&format!("noise\n{line}\n"), "fallback");
+        assert_eq!(summary, line);
+        assert!(summary.starts_with(hash));
+    }
 }
 
 #[test]

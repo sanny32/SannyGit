@@ -120,13 +120,18 @@ fn validate_rev_opt(rev: Option<&str>, label: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Git 2.56 quotes the term: `is the first 'bad' commit`. Older Git does not.
+fn reports_first_bad_commit(line: &str) -> bool {
+    line.contains("is the first bad commit") || line.contains("is the first 'bad' commit")
+}
+
 fn summarize_output(output: &str, fallback: &str) -> String {
     for line in output
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
     {
-        if line.contains("is the first bad commit") {
+        if reports_first_bad_commit(line) {
             return line.to_owned();
         }
     }
