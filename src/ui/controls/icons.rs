@@ -57,6 +57,7 @@ pub enum Icon {
     GitFork,
     GitMerge,
     GitPullRequest,
+    GitPullRequestClosed,
 }
 
 impl Icon {
@@ -128,6 +129,7 @@ impl Icon {
             Self::GitFork => svg!("git-fork"),
             Self::GitMerge => svg!("git-merge"),
             Self::GitPullRequest => svg!("git-pull-request"),
+            Self::GitPullRequestClosed => svg!("git-pull-request-closed"),
             Self::Rebase => svg!("rebase"),
             Self::Stash => svg!("stash"),
             Self::Discard => svg!("discard"),

@@ -32,4 +32,4 @@ Stroke color is white for theme tinting; stroke width is adjusted to 1.65 to mat
 
 The navigation icons `device-desktop.svg`, `command.svg`, and
 `sparkles-outline.svg`, as well as `git-fork.svg`, `git-merge.svg`, and
-`git-pull-request.svg`, are also from Tabler Icons (MIT), with stroke width 1.65.
+`git-pull-request.svg`, and `git-pull-request-closed.svg`, are also from Tabler Icons (MIT), with stroke width 1.65.
