@@ -11,6 +11,8 @@ use eframe::egui::{
 };
 
 const ROW_HEIGHT: f32 = 24.0;
+const DEFAULT_SIZE: egui::Vec2 = egui::Vec2::new(1200.0, 800.0);
+const MIN_SIZE: [f32; 2] = [1100.0, 700.0];
 
 #[derive(Default)]
 enum BoardAction {
@@ -32,14 +34,15 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let title = i18n::tr_key("review.board_title");
     let id = crate::branding::dialog_viewport(ctx, "sannygit.review_board");
     if ctx.embed_viewports() {
-        let size = ctx.content_rect().size() - egui::vec2(36.0, 55.0);
         let mut open = true;
         egui::Window::new(title)
             .id(Id::unique(("sannygit.review_board", "embedded")))
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .collapsible(false)
             .open(&mut open)
-            .fixed_size(size.max(egui::vec2(520.0, 360.0)))
+            .default_size([1000.0, 600.0])
+            .min_size([900.0, 540.0])
+            .max_size(ctx.content_rect().size() - egui::Vec2::splat(40.0))
             .show(ctx, |ui| {
                 ui.take_available_space();
                 contents(ui, app);
@@ -51,23 +54,24 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 
     let geometry = board.initial_window_geometry.get_or_insert_with(|| {
-        let fallback_size = ctx.viewport_rect().size();
-        ctx.input(|input| {
-            let viewport = input.viewport();
-            WindowGeometry {
-                inner_size: viewport
-                    .inner_rect
-                    .map_or(fallback_size, |rect| rect.size()),
-                outer_position: viewport.outer_rect.map(|rect| rect.min),
-                maximized: viewport.maximized.unwrap_or(false),
-            }
-        })
+        let outer_position = ctx.input(|input| {
+            input.viewport().outer_rect.map(|outer| {
+                egui::pos2(
+                    (outer.center().x - DEFAULT_SIZE.x * 0.5).max(outer.min.x + 24.0),
+                    (outer.center().y - DEFAULT_SIZE.y * 0.5).max(outer.min.y + 24.0),
+                )
+            })
+        });
+        WindowGeometry {
+            inner_size: DEFAULT_SIZE,
+            outer_position,
+            maximized: false,
+        }
     });
     let mut builder = crate::theme::native_viewport()
         .with_title(&title)
         .with_inner_size(geometry.inner_size)
-        .with_maximized(geometry.maximized)
-        .with_min_inner_size([820.0, 500.0])
+        .with_min_inner_size(MIN_SIZE)
         .with_clamp_size_to_monitor_size(true)
         .with_decorations(true);
     if let Some(position) = geometry.outer_position {
