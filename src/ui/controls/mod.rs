@@ -1,5 +1,6 @@
 //! Shared SannyGit controls. Keep repository state and actions in the calling panels.
 //! Prefer these controls for application styling; use egui directly for standard widgets.
+pub(super) mod branch_badges;
 pub(super) mod dialog_footer;
 pub(super) mod dialog_header;
 pub(super) mod dialog_style;

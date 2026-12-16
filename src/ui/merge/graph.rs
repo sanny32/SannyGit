@@ -204,39 +204,20 @@ pub(super) fn graph(
                             );
                         });
                         row.col(|ui| {
-                            let refs: Vec<_> = snapshot
-                                .refs
-                                .iter()
-                                .filter(|entry| {
-                                    entry.hash == commit.hash && entry.kind != RefKind::Tag
-                                })
-                                .collect();
-                            let mut text = egui::text::LayoutJob::default();
-                            let badge = egui::TextFormat {
-                                font_id: egui::TextStyle::Body.resolve(ui.style()),
-                                color: palette.accent,
-                                background: palette.selection,
-                                valign: Align::Center,
-                                ..Default::default()
-                            };
-                            for entry in refs.iter().take(2) {
-                                text.append(&format!(" {} ", entry.name), 0.0, badge.clone());
-                                text.append(" ", 0.0, egui::TextFormat::default());
-                            }
-                            if refs.len() > 2 {
-                                text.append(&format!(" +{} ", refs.len() - 2), 0.0, badge);
-                            }
-                            text.append(
-                                commit.subject(),
-                                4.0,
-                                egui::TextFormat {
-                                    font_id: egui::TextStyle::Body.resolve(ui.style()),
-                                    color: palette.text,
-                                    valign: Align::Center,
-                                    ..Default::default()
-                                },
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            controls::branch_badges::branch_badges(
+                                ui,
+                                &snapshot.refs,
+                                &snapshot.head,
+                                &commit.hash,
+                                palette,
                             );
-                            ui.add(Label::new(text).truncate().selectable(false));
+                            ui.add(
+                                Label::new(commit.subject())
+                                    .truncate()
+                                    .selectable(false)
+                                    .show_tooltip_when_elided(false),
+                            );
                         });
                         row.col(|ui| {
                             ui.add(

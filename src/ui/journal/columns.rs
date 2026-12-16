@@ -170,9 +170,16 @@ fn pair_drag_delta(
 
 fn message_cell(ui: &mut Ui, app: &SannyGitApp, index: usize) {
     ui.spacing_mut().item_spacing.x = 4.0;
-    let hash = app.workspace.history.commits[index].hash.clone();
-    super::details::branch_badges(ui, app, &hash);
     let commit = &app.workspace.history.commits[index];
+    if app.settings.preferences.journal_show_branch_labels {
+        crate::ui::controls::branch_badges::branch_badges(
+            ui,
+            &app.branches.entries,
+            &app.branches.head_commit,
+            &commit.hash,
+            app.palette(),
+        );
+    }
     ui.add(Label::new(commit.subject()).show_tooltip_when_elided(false))
         .help_text(&commit.message);
 }

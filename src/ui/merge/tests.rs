@@ -211,3 +211,94 @@ fn rebase_confirmation_keeps_its_size_as_the_commit_check_loads() {
         }
     }
 }
+
+#[test]
+fn commit_picker_paints_journal_style_branch_badges() {
+    fn visit_shapes(shape: &egui::Shape, f: &mut impl FnMut(&egui::Shape)) {
+        f(shape);
+        if let egui::Shape::Vec(children) = shape {
+            for child in children {
+                visit_shapes(child, f);
+            }
+        }
+    }
+
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        let mut dialog = crate::mock_data::merge_dialog();
+        if let Some(snapshot) = dialog.snapshot.as_mut() {
+            let head = snapshot.head.clone();
+            for entry in &mut snapshot.refs {
+                if entry.name == "origin/main" {
+                    entry.hash = head.clone();
+                }
+            }
+        }
+        app.dialogs.merge_dialog = Some(dialog);
+        let mut output = egui::FullOutput::default();
+        for frame in 0..4 {
+            output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1100.0, 700.0),
+                    )),
+                    time: Some(frame as f64),
+                    ..Default::default()
+                },
+                |ui| show(ui.ctx(), &mut app),
+            );
+            output.textures_delta.clear();
+        }
+        let palette = app.palette();
+        let remote_fill =
+            crate::ui::controls::branch_badges::badge_fill(crate::models::RefKind::Remote, palette);
+        let local_fill =
+            crate::ui::controls::branch_badges::badge_fill(crate::models::RefKind::Local, palette);
+        let badge_rect = |fill: egui::Color32| {
+            let mut found = None;
+            for clipped in &output.shapes {
+                visit_shapes(&clipped.shape, &mut |shape| {
+                    if found.is_none() {
+                        if let egui::Shape::Rect(rect) = shape {
+                            if rect.fill == fill
+                                && rect.corner_radius == egui::CornerRadius::same(3)
+                                && (rect.rect.height() - 16.0).abs() < 0.5
+                            {
+                                found = Some(rect.rect);
+                            }
+                        }
+                    }
+                });
+            }
+            found
+        };
+        let remote = badge_rect(remote_fill).expect("remote branch pill should be painted");
+        let local = badge_rect(local_fill).expect("local branch pill should be painted");
+        assert!(
+            remote.left() < local.left(),
+            "remote badge should appear before local badge, matching Journal ({theme:?})"
+        );
+        let text_pos = |needle: &str| {
+            let mut found = None;
+            for clipped in &output.shapes {
+                visit_shapes(&clipped.shape, &mut |shape| {
+                    if found.is_none() {
+                        if let egui::Shape::Text(text) = shape {
+                            if text.galley.job.text == needle {
+                                found = Some(text.pos);
+                            }
+                        }
+                    }
+                });
+            }
+            found.unwrap_or_else(|| panic!("missing text {needle}"))
+        };
+        assert!(text_pos("origin/main").x < text_pos("main").x);
+        assert!(text_pos("main").x < text_pos("Add commit panel and shortcuts").x);
+    }
+}

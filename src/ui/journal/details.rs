@@ -3,10 +3,7 @@ use super::{
     history_viewport, rows,
 };
 use crate::{
-    app::SannyGitApp,
-    models::{HistoryEdge, RefKind},
-    theme::Palette,
-    ui::controls::tooltips::TooltipResponse,
+    app::SannyGitApp, models::HistoryEdge, theme::Palette, ui::controls::tooltips::TooltipResponse,
 };
 use eframe::egui::{
     self, CentralPanel, Frame, Label, Margin, Panel, RichText, Sense, Ui, Vec2, ViewportCommand,
@@ -73,85 +70,6 @@ pub(super) fn graph(
     );
     if let Some(text) = help {
         response.help_text(text);
-    }
-}
-
-pub(super) fn branch_badges(ui: &mut Ui, app: &SannyGitApp, hash: &str) {
-    if !app.settings.preferences.journal_show_branch_labels {
-        return;
-    }
-    let labels = commit_labels(app, hash);
-    let font = eframe::egui::FontId::proportional(11.0);
-    for label in labels {
-        let galley = ui.painter().layout_no_wrap(
-            label.name.clone(),
-            font.clone(),
-            eframe::egui::Color32::WHITE,
-        );
-        let width = galley.size().x + 10.0;
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 16.0), Sense::hover());
-        ui.painter()
-            .rect_filled(rect, eframe::egui::CornerRadius::same(3), label.fill);
-        ui.painter().galley(
-            eframe::egui::pos2(rect.left() + 5.0, rect.center().y - galley.size().y * 0.5),
-            galley,
-            eframe::egui::Color32::WHITE,
-        );
-        response.help_text(label.tip);
-    }
-}
-
-struct BranchBadge {
-    name: String,
-    tip: String,
-    fill: eframe::egui::Color32,
-}
-
-fn commit_labels(app: &SannyGitApp, hash: &str) -> Vec<BranchBadge> {
-    let mut labels: Vec<(u8, BranchBadge)> = app
-        .branches
-        .entries
-        .iter()
-        .filter(|entry| entry.hash == hash)
-        .map(|entry| {
-            (
-                match entry.kind {
-                    RefKind::Remote => 0,
-                    RefKind::Local if entry.current => 1,
-                    RefKind::Local => 2,
-                    RefKind::Tag => 3,
-                },
-                BranchBadge {
-                    name: entry.name.clone(),
-                    tip: entry.full_name.clone(),
-                    fill: badge_fill(entry.kind, app.palette()),
-                },
-            )
-        })
-        .collect();
-    if labels.is_empty() && app.branches.head_commit == hash {
-        labels.push((
-            1,
-            BranchBadge {
-                name: "HEAD".to_owned(),
-                tip: "HEAD".to_owned(),
-                fill: app.palette().accent,
-            },
-        ));
-    }
-    labels.sort_by(|left, right| {
-        left.0
-            .cmp(&right.0)
-            .then_with(|| left.1.name.cmp(&right.1.name))
-    });
-    labels.into_iter().map(|(_, badge)| badge).collect()
-}
-
-fn badge_fill(kind: RefKind, palette: Palette) -> eframe::egui::Color32 {
-    match kind {
-        RefKind::Remote => eframe::egui::Color32::from_rgb(32, 145, 78),
-        RefKind::Local => palette.accent,
-        RefKind::Tag => eframe::egui::Color32::from_rgb(176, 98, 18),
     }
 }
 
