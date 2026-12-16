@@ -307,14 +307,16 @@ fn branch_confirmation_size_is_stable_from_loading_through_progress_and_errors()
                                     );
                                 });
                                 let size = response.response.rect.size();
+                                // Body text is 12px on Windows, 13px on macOS, and 14px on Linux.
+                                // A blank row is much taller than this slack.
+                                let max_height = if operation == Operation::Sync {
+                                    290.0
+                                } else {
+                                    200.0
+                                } + 12.0;
                                 assert!(
-                                    size.y
-                                        <= if operation == Operation::Sync {
-                                            290.0
-                                        } else {
-                                            200.0
-                                        },
-                                    "Push dialog has excess blank space: {size:?}"
+                                    size.y <= max_height,
+                                    "Push dialog has excess blank space: {size:?}, limit {max_height}"
                                 );
                                 sizes.push(size);
                             },
