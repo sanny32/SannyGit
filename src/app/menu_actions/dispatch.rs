@@ -244,10 +244,17 @@ impl SannyGitApp {
             MenuAction::PreviousChange => self.step_change(-1),
             MenuAction::NextChange => self.step_change(1),
             MenuAction::ReviewPullRequests => self.open_review_board(context),
-            MenuAction::ReviewCreatePullRequest
-            | MenuAction::ReviewSync
-            | MenuAction::ReviewConfigure => {
-                self.run_review(action);
+            MenuAction::ReviewCreatePullRequest | MenuAction::ReviewSync => {
+                self.run_review(action, crate::app::review::ReviewDialogHost::Main);
+            }
+            MenuAction::ReviewConfigure => {
+                // The Pull Requests window invokes this on its own viewport.
+                let host = if context.viewport_id() == eframe::egui::ViewportId::ROOT {
+                    crate::app::review::ReviewDialogHost::Main
+                } else {
+                    crate::app::review::ReviewDialogHost::ReviewBoard
+                };
+                self.run_review(action, host);
             }
             MenuAction::Refresh => self.refresh(),
             MenuAction::ShowToolbar => {

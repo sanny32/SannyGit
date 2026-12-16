@@ -92,7 +92,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         if let Some(board) = &mut app.dialogs.review_board {
             board.focused = focused;
         }
-        contents(ui, app);
+        super::review::show_over_board(ui, app, contents);
         if let Some(board) = &mut app.dialogs.review_board {
             if !board.revealed {
                 board.revealed = true;

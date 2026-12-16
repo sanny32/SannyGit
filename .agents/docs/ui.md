@@ -11,6 +11,11 @@
 
 - Keep the OS-provided title bar and window controls. Do not replace them with
   custom controls in the application toolbar.
+- Dialogs stay open when the user clicks outside them. Dismiss a dialog with
+  its own buttons, with Escape when that dialog already treats Escape as
+  cancel or close, or with the window close control. Do not call
+  `ModalResponse::should_close`: it also treats a backdrop click as
+  dismissal. Use `dialog_style::dismissed` for Escape and explicit close.
 - All dialogs except Settings must use the shared header from
   `src/ui/controls/dialog_style.rs` (`header` / `header_with_icon`): the standard
   title, description, icon, typography, background and spacing. Keep this header

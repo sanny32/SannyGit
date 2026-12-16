@@ -84,7 +84,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp, kind: SubtreeDialogKind)
     if submit {
         let form = app.manager.subtree_form.clone();
         app.run_repository_job(Job::SubtreeWorkflow(form));
-    } else if close || (response.should_close() && !busy) {
+    } else if close || (style::dismissed(&response) && !busy) {
         app.manager.dialog = None;
     }
 }

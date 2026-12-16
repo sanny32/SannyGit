@@ -155,7 +155,7 @@ fn show_add_wizard(ctx: &egui::Context, app: &mut SannyGitApp) {
         );
     });
 
-    if close || response.should_close() {
+    if close || style::dismissed(&response) {
         app.manager.dialog = None;
     } else if start {
         let form = app.manager.submodule_form.clone();
@@ -309,7 +309,7 @@ fn show_action_form(ctx: &egui::Context, app: &mut SannyGitApp, action: MenuActi
             close = ui.add(style::button("Cancel")).dialog_cancel();
         });
     });
-    if close || response.should_close() {
+    if close || style::dismissed(&response) {
         app.manager.dialog = None;
     } else if start {
         let form = app.manager.submodule_form.clone();

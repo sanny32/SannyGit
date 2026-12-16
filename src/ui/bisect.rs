@@ -54,7 +54,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
-    if cancel || prompt.should_close() {
+    if cancel || dialog_style::dismissed(&prompt) {
         app.dialogs.bisect_start = None;
     } else if start {
         app.submit_bisect_start();

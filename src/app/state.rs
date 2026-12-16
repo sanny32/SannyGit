@@ -336,7 +336,8 @@ impl DialogsState {
             review_board,
             standard_window,
             // Closed separately or independent of repository switches.
-            review: _,
+            // Configure owned by the Pull Requests window closes with that window.
+            review,
             index_editor: _,
             about_dialog: _,
             tool_output: _,
@@ -377,6 +378,12 @@ impl DialogsState {
         *investigate = None;
         *review_board = None;
         *standard_window = None;
+        if review
+            .as_ref()
+            .is_some_and(|form| form.host == super::review::ReviewDialogHost::ReviewBoard)
+        {
+            *review = None;
+        }
     }
 }
 

@@ -90,7 +90,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 }
             });
         });
-    if cancel || prompt.should_close() {
+    if cancel || dialog_style::dismissed(&prompt) {
         app.dialogs.git_note = None;
     } else if remove {
         app.submit_remove_commit_note();

@@ -64,7 +64,7 @@ fn show_rebase_to_head(ctx: &egui::Context, app: &mut SannyGitApp) {
                 cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
-    if cancel || prompt.should_close() {
+    if cancel || dialog_style::dismissed(&prompt) {
         app.dialogs.rebase_to_head = None;
     } else if accept {
         app.submit_rebase_to_head();
@@ -200,7 +200,7 @@ fn show_interactive(ctx: &egui::Context, app: &mut SannyGitApp) {
                 cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
-    if cancel || prompt.should_close() {
+    if cancel || dialog_style::dismissed(&prompt) {
         app.dialogs.interactive_rebase = None;
     } else if start {
         app.submit_interactive_rebase();
@@ -274,7 +274,7 @@ fn show_squash(ctx: &egui::Context, app: &mut SannyGitApp) {
                 cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
-    if cancel || prompt.should_close() {
+    if cancel || dialog_style::dismissed(&prompt) {
         app.dialogs.squash = None;
     } else if accept {
         app.submit_squash();
@@ -323,7 +323,7 @@ fn show_modify_split(ctx: &egui::Context, app: &mut SannyGitApp) {
                 cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
-    if cancel || prompt.should_close() {
+    if cancel || dialog_style::dismissed(&prompt) {
         app.dialogs.modify_split = None;
     } else if accept {
         app.submit_modify_or_split();

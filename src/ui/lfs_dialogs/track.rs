@@ -249,7 +249,7 @@ pub(super) fn track_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
 
-    if !busy && (close || response.should_close()) {
+    if !busy && (close || style::dismissed(&response)) {
         app.manager.dialog = None;
     } else if let Some(job) = job {
         app.run_repository_job(job);

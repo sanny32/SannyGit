@@ -712,3 +712,68 @@ fn dialog_header_uses_white_in_light_theme_and_supports_custom_fill() {
         "DialogHeader should paint its configured fill color"
     );
 }
+
+#[test]
+fn click_outside_a_dialog_does_not_dismiss_it() {
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    let palette = ThemeChoice::Light.palette();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+    let mut frame = 0u32;
+    let mut render = |events: Vec<egui::Event>| {
+        let mut dismissed_now = false;
+        let mut backdrop_clicked = false;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                time: Some(f64::from(frame) * 0.1),
+                ..Default::default()
+            },
+            |ui| {
+                let response =
+                    DialogScaffold::new("dismiss.outside", 280.0).show(ui.ctx(), palette, |ui| {
+                        ui.label("Configure Review");
+                    });
+                dismissed_now = dismissed(&response);
+                backdrop_clicked = response.backdrop_response.clicked();
+            },
+        );
+        output.textures_delta.clear();
+        frame += 1;
+        (dismissed_now, backdrop_clicked)
+    };
+
+    let (dismissed_now, backdrop_clicked) = render(vec![]);
+    assert!(!dismissed_now);
+    assert!(!backdrop_clicked);
+    let dialog = ctx
+        .memory(|memory| memory.area_rect(Id::unique("dismiss.outside")))
+        .unwrap();
+    let outside = egui::pos2(screen.right() - 8.0, screen.bottom() - 8.0);
+    assert!(
+        screen.contains(outside) && !dialog.contains(outside),
+        "{outside:?} {dialog:?}"
+    );
+
+    let press = |pressed| egui::Event::PointerButton {
+        pos: outside,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    render(vec![egui::Event::PointerMoved(outside)]);
+    let (dismissed_now, _) = render(vec![egui::Event::PointerMoved(outside), press(true)]);
+    assert!(!dismissed_now);
+    let (dismissed_now, backdrop_clicked) =
+        render(vec![egui::Event::PointerMoved(outside), press(false)]);
+    assert!(backdrop_clicked);
+    assert!(!dismissed_now);
+
+    let (dismissed_now, _) = render(vec![key_event(
+        egui::Key::Escape,
+        false,
+        egui::Modifiers::NONE,
+    )]);
+    assert!(dismissed_now);
+}

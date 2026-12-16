@@ -151,7 +151,7 @@ pub(super) fn submodules_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 group: app.manager.preferences.selected_group.clone(),
             });
         }
-    } else if !busy && (close || (!popup_was_open && response.should_close())) {
+    } else if !busy && (close || (!popup_was_open && style::dismissed(&response))) {
         app.manager.dialog = None;
     } else if let Some(action) = action {
         app.open_submodule_form(action);

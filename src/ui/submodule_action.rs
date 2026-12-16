@@ -30,7 +30,7 @@ pub(super) fn show(ui: &mut Ui, parent: &mut SannyGitApp) {
                 });
                 close = ui.button(crate::i18n::tr_msg("Close")).clicked();
             });
-        if close || response.should_close() {
+        if close || dialog_style::dismissed(&response) {
             session.commit_open = false;
         }
     }

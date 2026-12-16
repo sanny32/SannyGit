@@ -110,7 +110,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .dialog_cancel();
         });
     });
-    if !busy && (cancel || response.should_close()) {
+    if !busy && (cancel || dialog_style::dismissed(&response)) {
         app.dialogs.ignore_dialog = None;
     } else if submit {
         app.confirm_ignore();

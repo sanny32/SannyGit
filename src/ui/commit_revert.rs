@@ -84,7 +84,7 @@ fn show_commit_confirmation(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     if confirmed {
         app.confirm_commit_operation();
-    } else if cancelled || response.should_close() {
+    } else if cancelled || dialog_style::dismissed(&response) {
         app.dialogs.commit_confirmation = None;
     }
 }

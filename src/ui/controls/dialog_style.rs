@@ -73,6 +73,17 @@ impl<T> DialogOutcome<T> {
     }
 }
 
+/// Escape or an explicit close request. A click outside the dialog does not dismiss it.
+pub fn dismissed<T>(response: &egui::ModalResponse<T>) -> bool {
+    let escape = response.is_top_modal
+        && !response.any_popup_open
+        && response
+            .response
+            .ctx
+            .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    escape || response.response.should_close()
+}
+
 /// Keyboard activation shares the exact availability and action of a dialog button.
 pub trait DialogResponse {
     fn dialog_accept(self) -> bool;

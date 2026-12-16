@@ -76,6 +76,14 @@ impl SannyGitApp {
     }
 
     pub(crate) fn close_review_board(&mut self) {
+        if self
+            .dialogs
+            .review
+            .as_ref()
+            .is_some_and(|form| form.host == super::review::ReviewDialogHost::ReviewBoard)
+        {
+            self.dialogs.review = None;
+        }
         self.dialogs.review_board = None;
     }
 

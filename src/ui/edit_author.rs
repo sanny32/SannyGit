@@ -74,7 +74,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
-    if cancel || prompt.should_close() {
+    if cancel || dialog_style::dismissed(&prompt) {
         app.dialogs.edit_author = None;
     } else if save {
         app.submit_edit_commit_author();

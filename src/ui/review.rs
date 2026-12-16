@@ -1,7 +1,10 @@
 use eframe::egui::{self, Label, Margin};
 
 use super::controls::{dialog_style, singleline, tooltips::TooltipResponse};
-use crate::{app::SannyGitApp, i18n::tr_key};
+use crate::{
+    app::{review::ReviewDialogHost, SannyGitApp},
+    i18n::tr_key,
+};
 
 #[derive(Clone, Copy)]
 enum Choice {
@@ -11,7 +14,35 @@ enum Choice {
     Close,
 }
 
+/// Grey the Pull Requests window, then paint Configure on that viewport.
+pub(super) fn show_over_board(
+    ui: &mut egui::Ui,
+    app: &mut SannyGitApp,
+    contents: impl FnOnce(&mut egui::Ui, &mut SannyGitApp),
+) {
+    if app
+        .dialogs
+        .review
+        .as_ref()
+        .is_some_and(|form| form.host == ReviewDialogHost::ReviewBoard)
+    {
+        ui.disable();
+    }
+    contents(ui, app);
+    show(ui.ctx(), app);
+}
+
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
+    let Some(host) = app.dialogs.review.as_ref().map(|form| form.host) else {
+        return;
+    };
+    let shown_here = match host {
+        ReviewDialogHost::Main => ctx.viewport_id() == egui::ViewportId::ROOT,
+        ReviewDialogHost::ReviewBoard => ctx.viewport_id() != egui::ViewportId::ROOT,
+    };
+    if !shown_here {
+        return;
+    }
     let palette = app.palette();
     let can_edit_remotes = app.menu_action_enabled(crate::menu::MenuAction::ManageRemotes);
     let Some(form) = app.dialogs.review.as_mut() else {
@@ -86,7 +117,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     let choice = response
         .inner
-        .or_else(|| response.should_close().then_some(Choice::Close));
+        .or_else(|| dialog_style::dismissed(&response).then_some(Choice::Close));
     match choice {
         Some(Choice::Save) => app.save_review_token(false),
         Some(Choice::Remove) => app.save_review_token(true),

@@ -190,7 +190,7 @@ pub(super) fn remote_form(
                     .clicked();
             });
         });
-    if cancel || response.should_close() {
+    if cancel || style::dismissed(&response) {
         editor.form = None;
         editor.select(editor.selected.clone());
         style::DialogOutcome::Closed

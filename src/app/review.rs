@@ -8,10 +8,19 @@ use crate::{
     review::{self, Target},
 };
 
+/// Which window owns the Configure dialog. The dialog blocks that window only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum ReviewDialogHost {
+    #[default]
+    Main,
+    ReviewBoard,
+}
+
 pub(crate) struct Configuration {
     pub(crate) target: Option<Target>,
     pub(crate) has_token: bool,
     pub(crate) token: String,
+    pub(crate) host: ReviewDialogHost,
 }
 
 pub(super) enum Outcome {
@@ -33,7 +42,7 @@ impl SannyGitApp {
         ) {
             return None;
         }
-        if self.busy() || self.modal_dialog_open() {
+        if self.dialogs.review.is_some() || self.busy() || self.modal_dialog_open() {
             return Some("review.busy");
         }
         let Some(root) = self.current_repo_path() else {
@@ -64,7 +73,15 @@ impl SannyGitApp {
         None
     }
 
-    pub(super) fn run_review(&mut self, action: MenuAction) {
+    /// Configure opened from the Pull Requests window blocks that window, not the main one.
+    pub(super) fn review_dialog_blocks_main(&self) -> bool {
+        self.dialogs
+            .review
+            .as_ref()
+            .is_some_and(|form| form.host == ReviewDialogHost::Main)
+    }
+
+    pub(super) fn run_review(&mut self, action: MenuAction, host: ReviewDialogHost) {
         let Some(root) = self.current_repo_path().map(PathBuf::from) else {
             return;
         };
@@ -93,6 +110,7 @@ impl SannyGitApp {
                         target,
                         has_token,
                         token: String::new(),
+                        host,
                     }));
                 }
                 let target = target?;
@@ -128,6 +146,7 @@ impl SannyGitApp {
             token: form.token.clone(),
             target: form.target.clone(),
             has_token: form.has_token,
+            host: form.host,
         };
         self.workspace.status = "review.saving".into();
         let started = self.start_background_operation(move |_| {
@@ -144,7 +163,11 @@ impl SannyGitApp {
 
     pub(super) fn finish_review(&mut self, result: Result<Outcome, String>) {
         self.workspace.status = match result {
-            Ok(Outcome::Configure(form)) => {
+            Ok(Outcome::Configure(mut form)) => {
+                if form.host == ReviewDialogHost::ReviewBoard && self.dialogs.review_board.is_none()
+                {
+                    form.host = ReviewDialogHost::Main;
+                }
                 self.dialogs.review = Some(form);
                 "Idle".into()
             }
@@ -174,5 +197,61 @@ impl SannyGitApp {
                 "Operation failed".into()
             }
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{menu::MenuAction, theme::ThemeChoice};
+
+    fn form(host: ReviewDialogHost) -> Configuration {
+        Configuration {
+            target: None,
+            has_token: false,
+            token: String::new(),
+            host,
+        }
+    }
+
+    #[test]
+    fn configure_on_the_pull_request_window_leaves_the_main_window_usable() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.dialogs.review = Some(form(ReviewDialogHost::ReviewBoard));
+        assert!(!app.modal_dialog_open());
+        assert!(!app.tracking_blocked_by_dialog());
+        assert_eq!(
+            app.review_blocker(MenuAction::ReviewConfigure),
+            Some("review.busy")
+        );
+
+        app.dialogs.review = Some(form(ReviewDialogHost::Main));
+        assert!(app.modal_dialog_open());
+        assert!(app.tracking_blocked_by_dialog());
+    }
+
+    #[test]
+    fn closing_the_pull_request_window_closes_only_its_configure_dialog() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.dialogs.review = Some(form(ReviewDialogHost::ReviewBoard));
+        app.close_review_board();
+        assert!(app.dialogs.review.is_none());
+
+        app.dialogs.review = Some(form(ReviewDialogHost::Main));
+        app.close_review_board();
+        assert_eq!(
+            app.dialogs.review.as_ref().map(|form| form.host),
+            Some(ReviewDialogHost::Main)
+        );
+    }
+
+    #[test]
+    fn configure_opened_for_a_closed_board_falls_back_to_the_main_window() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.finish_review(Ok(Outcome::Configure(form(ReviewDialogHost::ReviewBoard))));
+        assert_eq!(
+            app.dialogs.review.as_ref().map(|form| form.host),
+            Some(ReviewDialogHost::Main)
+        );
     }
 }

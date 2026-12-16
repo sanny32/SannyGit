@@ -373,7 +373,8 @@ impl SannyGitApp {
     }
 
     /// A modal dialog owns interaction with the main window. Secondary windows
-    /// like commit details and Conflict Solver remain independent.
+    /// like commit details and Conflict Solver remain independent. Configure
+    /// opened from the Pull Requests window blocks that window only.
     pub fn modal_dialog_open(&self) -> bool {
         self.workspace
             .submodule_action
@@ -381,7 +382,7 @@ impl SannyGitApp {
             .is_some_and(|session| session.has_ui())
             || self.settings.settings_window.open
             || self.dialogs.welcome_open
-            || self.dialogs.review.is_some()
+            || self.review_dialog_blocks_main()
             || self.dialogs.about_dialog
             || self.dialogs.tool_output.is_some()
             || (!self.workspace.background_progress_only && self.operation_dialog_open())
@@ -406,7 +407,7 @@ impl SannyGitApp {
     pub(super) fn tracking_blocked_by_dialog(&self) -> bool {
         self.repository_list.open_dialog
             || self.dialogs.welcome_open
-            || self.dialogs.review.is_some()
+            || self.review_dialog_blocks_main()
             || self.manager.dialog.is_some()
             || self.dialogs.has_operation_dialog(
                 self.dialogs.network_dialog.is_some(),

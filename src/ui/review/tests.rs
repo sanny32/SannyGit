@@ -27,6 +27,7 @@ fn configuration_fits_both_themes_and_masks_the_token() {
                     target: Some(target.clone()),
                     has_token: true,
                     token: value.into(),
+                    host: crate::app::review::ReviewDialogHost::Main,
                 });
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
                 let mut output = egui::FullOutput::default();
@@ -113,6 +114,7 @@ fn unsupported_state_aligns_message_with_manage_remotes_button() {
             target: None,
             has_token: false,
             token: String::new(),
+            host: crate::app::review::ReviewDialogHost::Main,
         });
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
         let mut output = egui::FullOutput::default();
@@ -157,4 +159,29 @@ fn unsupported_state_aligns_message_with_manage_remotes_button() {
         assert!(remotes.bottom() < close.top(), "{remotes:?} {close:?}");
         assert!(message.bottom() < close.top(), "{message:?} {close:?}");
     }
+}
+
+#[test]
+fn pull_request_configure_is_not_painted_on_the_main_window() {
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.dialogs.review = Some(crate::app::review::Configuration {
+        target: None,
+        has_token: false,
+        token: String::new(),
+        host: crate::app::review::ReviewDialogHost::ReviewBoard,
+    });
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| show(ui.ctx(), &mut app),
+    );
+    output.textures_delta.clear();
+    assert!(ctx
+        .memory(|memory| memory.area_rect(egui::Id::unique("review.configure")))
+        .is_none());
 }
