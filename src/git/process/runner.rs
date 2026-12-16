@@ -30,6 +30,9 @@ pub(super) fn execute_command(
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_EDITOR", "true")
+        // Inherited GIT_SEQUENCE_EDITOR outranks `-c sequence.editor`. A Windows
+        // path in that variable is also broken when Git runs it through a POSIX shell.
+        .env_remove("GIT_SEQUENCE_EDITOR")
         .env(
             "GIT_LITERAL_PATHSPECS",
             if matches!(mode, CommandMode::Stash) {
