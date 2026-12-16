@@ -128,18 +128,20 @@ fn checking_and_up_to_date_keep_identical_dialog_size() {
     };
 
     let checking = measure(UpdateDialog::checking());
-    let up_to_date = measure(UpdateDialog {
-        state: UpdateDialogState::UpToDate {
-            current: Version::parse("1.0.0").unwrap(),
-            latest: None,
-        },
-        release: None,
-        downloaded: None,
-        progress: None,
-        auto_install_after_download: false,
-    });
-    assert!(
-        (checking.x - up_to_date.x).abs() <= 1.0 && (checking.y - up_to_date.y).abs() <= 1.0,
-        "Dialog size changed between Checking ({checking:?}) and UpToDate ({up_to_date:?})"
-    );
+    for latest in [None, Some(Version::parse("1.0.0").unwrap())] {
+        let up_to_date = measure(UpdateDialog {
+            state: UpdateDialogState::UpToDate {
+                current: Version::parse("1.0.0").unwrap(),
+                latest,
+            },
+            release: None,
+            downloaded: None,
+            progress: None,
+            auto_install_after_download: false,
+        });
+        assert!(
+            (checking.x - up_to_date.x).abs() <= 1.0 && (checking.y - up_to_date.y).abs() <= 1.0,
+            "Dialog size changed between Checking ({checking:?}) and UpToDate ({up_to_date:?})"
+        );
+    }
 }

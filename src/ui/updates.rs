@@ -20,7 +20,7 @@ use eframe::egui::{
 };
 
 const COMPACT_WIDTH: f32 = 420.0;
-const COMPACT_BODY_HEIGHT: f32 = 84.0;
+const COMPACT_BODY_HEIGHT: f32 = 88.0;
 const RELEASE_WIDTH: f32 = 540.0;
 
 enum DialogAction {
@@ -115,13 +115,15 @@ fn render_body(
             let extra_lines = usize::from(latest.is_some()) + usize::from(updates::is_dev_build());
             let top_pad = match extra_lines {
                 0 => 20.0,
-                1 => 10.0,
-                _ => 2.0,
+                1 => 8.0,
+                _ => 0.0,
             };
             let size = egui::vec2(ui.available_width(), COMPACT_BODY_HEIGHT);
             ui.allocate_ui_with_layout(size, Layout::top_down(Align::Center), |ui| {
                 ui.set_min_size(size);
-                ui.add_space(top_pad);
+                if top_pad > 0.0 {
+                    ui.add_space(top_pad);
+                }
                 ui.label(
                     RichText::new(i18n::tr_key("updates.up_to_date")).family(semibold_family()),
                 );
@@ -142,11 +144,13 @@ fn render_body(
                     );
                 }
                 if updates::is_dev_build() {
-                    ui.label(
-                        RichText::new(i18n::tr_key("updates.dev_build_note"))
-                            .small()
-                            .color(palette.muted),
-                    );
+                    let note = i18n::tr_key("updates.dev_build_note");
+                    ui.add(
+                        Label::new(RichText::new(&note).small().color(palette.muted))
+                            .truncate()
+                            .show_tooltip_when_elided(false),
+                    )
+                    .help_text(&note);
                 }
             });
         }
