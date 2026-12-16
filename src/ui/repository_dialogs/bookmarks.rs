@@ -309,3 +309,6 @@ pub(in crate::ui) fn group_picker(
         })
         .response
 }
+
+#[cfg(test)]
+mod tests;

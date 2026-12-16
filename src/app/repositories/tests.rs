@@ -8,6 +8,7 @@ use std::{collections::HashMap, path::Path};
 mod bookmark_persistence;
 mod list_refresh;
 mod repository_removal;
+mod results_and_dialogs;
 
 #[derive(Default)]
 struct Storage(HashMap<String, String>);

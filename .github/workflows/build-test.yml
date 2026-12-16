@@ -66,7 +66,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
+          components: rustfmt, clippy, llvm-tools-preview
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
       - name: Check formatting
@@ -80,7 +80,30 @@ jobs:
           python3 .github/macos/test_keychain_entitlements.py
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Install cargo-llvm-cov
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Test with coverage
+        if: runner.os == 'Linux'
+        run: |
+          cargo llvm-cov --locked --ignore-filename-regex '(tests\.rs|tests/|test_support\.rs|mock_data\.rs)' --lcov --output-path lcov.info
+          cargo llvm-cov report --summary-only --ignore-filename-regex '(tests\.rs|tests/|test_support\.rs|mock_data\.rs)' | tee coverage-summary.txt
+          {
+            echo "## Test Coverage (Linux)"
+            echo '```'
+            tail -n 3 coverage-summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage report
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-report
+          path: |
+            lcov.info
+            coverage-summary.txt
       - name: Test
+        if: runner.os != 'Linux'
         run: cargo test --locked
       - name: Build
         run: cargo build --locked

@@ -349,3 +349,6 @@ fn contents(ui: &mut Ui, app: &mut SannyGitApp) {
         BlameAction::CopyText(text) => ui.ctx().copy_text(text),
     }
 }
+
+#[cfg(test)]
+mod tests;

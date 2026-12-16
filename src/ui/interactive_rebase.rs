@@ -372,3 +372,6 @@ fn framed_multiline(
     );
     editor.inner
 }
+
+#[cfg(test)]
+mod tests;

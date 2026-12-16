@@ -515,3 +515,6 @@ fn contents(ui: &mut Ui, app: &mut SannyGitApp) {
         BoardAction::Merge => app.review_board_merge(ui.ctx()),
     }
 }
+
+#[cfg(test)]
+mod tests;

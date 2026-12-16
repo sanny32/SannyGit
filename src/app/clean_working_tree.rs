@@ -89,3 +89,6 @@ impl SannyGitApp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

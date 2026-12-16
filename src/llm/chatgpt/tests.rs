@@ -109,3 +109,28 @@ fn response_requires_completion_and_reassembles_text() {
     assert_eq!(parsed.message, "Fix parsing");
     assert_eq!(parsed.usage.unwrap().total, 13);
 }
+
+#[test]
+fn chatgpt_http_error_and_access_token_validity_helpers() {
+    assert!(http_error(reqwest::StatusCode::UNAUTHORIZED).contains("Sign in"));
+    assert!(http_error(reqwest::StatusCode::FORBIDDEN).contains("plan"));
+    assert!(http_error(reqwest::StatusCode::TOO_MANY_REQUESTS).contains("usage limit"));
+    assert!(http_error(reqwest::StatusCode::BAD_GATEWAY).contains("502"));
+
+    let now = chrono::Utc::now().timestamp();
+    let valid = Access {
+        token: "tok-valid".into(),
+        expires: now + 300,
+    };
+    assert_eq!(valid.valid_token(), Some("tok-valid"));
+
+    let expiring = Access {
+        token: "tok-expiring".into(),
+        expires: now + 10,
+    };
+    assert_eq!(expiring.valid_token(), None);
+
+    assert!(runtime().is_ok());
+    assert!(client().is_ok());
+    assert!(random::<16>().is_ok());
+}

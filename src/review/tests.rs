@@ -90,4 +90,123 @@ fn reports_missing_pending_and_completed_workflow_runs() {
         let response: Runs = serde_json::from_str(json).unwrap();
         assert_eq!(workflow_state(response.workflow_runs.first()), expected);
     }
+    assert_eq!(workflow_state(None), "review.ci_none");
+    let cancelled: Runs = serde_json::from_str(
+        r#"{"workflow_runs":[{"status":"completed","conclusion":"cancelled"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        workflow_state(cancelled.workflow_runs.first()),
+        "review.ci_cancelled"
+    );
+    let neutral: Runs = serde_json::from_str(
+        r#"{"workflow_runs":[{"status":"completed","conclusion":"neutral"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        workflow_state(neutral.workflow_runs.first()),
+        "review.ci_completed"
+    );
+}
+
+#[test]
+fn target_provider_names_urls_and_azure_remote_parsing() {
+    let azure = Target::from_remote("https://dev.azure.com/myorg/myproj/_git/myrepo.git")
+        .expect("azure remote parsed");
+    assert_eq!(azure.provider, Provider::Azure);
+    assert_eq!(azure.owner, "myorg/myproj");
+    assert_eq!(azure.repo, "myrepo");
+    assert_eq!(azure.provider_name(), "Azure DevOps");
+    assert!(!azure.supports_integrated_api());
+    assert_eq!(
+        azure.web_url(),
+        "https://dev.azure.com/myorg/myproj/_git/myrepo"
+    );
+    assert!(azure.compare_url("feat/x").contains("sourceRef=feat%2Fx"));
+
+    for (provider, expected_name, api) in [
+        (Provider::GitHub, "GitHub", true),
+        (Provider::GitLab, "GitLab", true),
+        (Provider::Bitbucket, "Bitbucket", false),
+        (Provider::Azure, "Azure DevOps", false),
+        (Provider::Url, "Git", false),
+    ] {
+        let target = Target {
+            provider,
+            owner: "org".into(),
+            repo: "repo".into(),
+        };
+        assert_eq!(target.provider_name(), expected_name);
+        assert_eq!(target.supports_integrated_api(), api);
+        assert!(!target.web_url().is_empty());
+        assert!(!target.compare_url("main").is_empty());
+    }
+}
+
+#[test]
+fn review_api_deserializers_status_codes_and_browser_only_errors() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    // Browser-only providers return review.api_browser_only without network I/O.
+    let bb = Target {
+        provider: Provider::Bitbucket,
+        owner: "team".into(),
+        repo: "repo".into(),
+    };
+    assert_eq!(
+        rt.block_on(api::list_pull_requests(&bb, PrStateFilter::Open, None)),
+        Err("review.api_browser_only".into())
+    );
+    assert_eq!(
+        rt.block_on(api::fetch_comments(&bb, 1, None)),
+        Err("review.api_browser_only".into())
+    );
+    assert_eq!(
+        rt.block_on(api::post_comment(&bb, 1, "hi", "tok")),
+        Err("review.api_browser_only".into())
+    );
+    assert_eq!(
+        rt.block_on(api::merge_pull_request(&bb, 1, MergeMethod::Merge, "tok")),
+        Err("review.api_browser_only".into())
+    );
+
+    // Local TCP mock server tests fetch() across 200, 401, 403, 404, 500, and invalid JSON.
+    let client = reqwest::Client::new();
+    for (status_line, body, expected_err) in [
+        ("200 OK", r#"{"workflow_runs":[]}"#, None),
+        ("401 Unauthorized", "{}", Some("review.auth_error")),
+        ("403 Forbidden", "{}", Some("review.access_error")),
+        ("404 Not Found", "{}", Some("review.not_found")),
+        (
+            "500 Internal Server Error",
+            "{}",
+            Some("review.network_error"),
+        ),
+        ("200 OK", "not-json", Some("review.network_error")),
+    ] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let response = format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let server = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                use std::io::{Read, Write};
+                let mut buf = [0u8; 512];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        let req = client.get(format!("http://{addr}/test"));
+        let res: Result<Runs, String> = rt.block_on(fetch(req));
+        let _ = server.join();
+        match expected_err {
+            None => assert!(res.is_ok(), "{status_line}"),
+            Some(key) => assert_eq!(res.err().as_deref(), Some(key), "{status_line}"),
+        }
+    }
 }

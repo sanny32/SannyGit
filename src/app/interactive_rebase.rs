@@ -454,3 +454,6 @@ impl SannyGitApp {
         self.finish_operation_launch(launch, started);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -499,3 +499,6 @@ fn contents(ui: &mut Ui, app: &mut SannyGitApp) {
         StandardAction::Commit => app.handle_menu_action(MenuAction::Commit, ui.ctx()),
     }
 }
+
+#[cfg(test)]
+mod tests;

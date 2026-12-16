@@ -292,3 +292,6 @@ fn reasoning_label(effort: &str) -> &str {
         _ => effort,
     }
 }
+
+#[cfg(test)]
+mod tests;

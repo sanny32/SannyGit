@@ -468,3 +468,6 @@ fn patch_line_colors(line: &str, palette: Palette) -> (egui::Color32, egui::Colo
         (palette.panel, palette.text)
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -199,3 +199,6 @@ fn depth_message(
         Ok(_) => String::new(),
     }
 }
+
+#[cfg(test)]
+mod tests;
