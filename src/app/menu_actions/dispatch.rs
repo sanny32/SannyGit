@@ -23,6 +23,7 @@ impl SannyGitApp {
         use crate::menu::MenuAction;
         match action {
             MenuAction::NewWindow => self.run_repository_job(RepositoryJob::NewWindow),
+            MenuAction::StandardWindow => self.open_standard_window(context),
             MenuAction::MaximizeWindow => {
                 context.send_viewport_cmd(eframe::egui::ViewportCommand::Maximized(true))
             }
@@ -242,6 +243,7 @@ impl SannyGitApp {
             }
             MenuAction::PreviousChange => self.step_change(-1),
             MenuAction::NextChange => self.step_change(1),
+            MenuAction::ReviewPullRequests => self.open_review_board(context),
             MenuAction::ReviewCreatePullRequest
             | MenuAction::ReviewSync
             | MenuAction::ReviewConfigure => {

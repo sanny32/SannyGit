@@ -29,6 +29,7 @@ impl SannyGitApp {
             MenuAction::ReviewConfigure
                 | MenuAction::ReviewCreatePullRequest
                 | MenuAction::ReviewSync
+                | MenuAction::ReviewPullRequests
         ) {
             return None;
         }
@@ -41,8 +42,16 @@ impl SannyGitApp {
         if action == MenuAction::ReviewConfigure {
             return None;
         }
-        if self.manager.hosting.get(root) != Some(&Provider::GitHub) {
+        let Some(provider) = self.manager.hosting.get(root) else {
             return Some(review::UNSUPPORTED);
+        };
+        if action == MenuAction::ReviewPullRequests {
+            return None;
+        }
+        if action == MenuAction::ReviewSync
+            && !matches!(provider, Provider::GitHub | Provider::GitLab)
+        {
+            return Some("review.api_browser_only");
         }
         if !self.allows(super::Action::RefsReady)
             || !self.branches.branch_head_exists

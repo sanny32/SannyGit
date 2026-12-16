@@ -32,11 +32,11 @@ parity). Phase 7 continues only as an explicit project decision.
 | 4 | Pull, push safety, tracking, worktrees, remotes | **Complete** (including Fetch All, Push To, table-view Manage Remotes) | 100% |
 | 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** (all 164 menu entries wired) | 100% |
 | 6 | Submodule, subtree, LFS, notes, bisect, interactive rebase, clean | **Complete** (Submodule + submodule files + recursive Fetch/Pull, Subtree, LFS, Git-Flow, Git Notes, signed tags `-s`/`-u`, Bisect, Interactive Rebase, Clean Working Tree) | 100% |
-| 7 | Hosting Review, Standard window | **Started** (GitHub.com Review menu: Create PR, Sync, Configure) | ~15% |
+| 7 | Hosting Review, Standard window | **Complete** (Multi-provider Hosting Review for GitHub/GitLab/Bitbucket/Azure DevOps with integrated Pull Requests/Comments/Merge board + Standard Window with Favorite Branches, My History, and feature workflow) | 100% |
 | 8 | In-app application updates | **Not started** | 0% |
 
-**Phases 1–6 combined (~equal weight): 100%.** Including phases 7–8 in the
-denominator: **~77%.**
+**Phases 1–7 combined (~equal weight): 100%.** Including phase 8 in the
+denominator: **~88%.**
 
 See [Gap by SmartGit menu](#gap-by-smartgit-menu) for the comparison with
 SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
@@ -44,7 +44,7 @@ SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
 
 ## Working Tree menu implementation
 
-The shared menu catalog has **164 entries with handlers out of 164 (100%)**.
+The shared menu catalog has **166 entries with handlers out of 166 (100%)**.
 The count covers command rows at every submenu depth and excludes separators
 and submenu headings. All menu entries across all 11 menus now have handlers;
 no disabled placeholders remain.
@@ -59,10 +59,10 @@ no disabled placeholders remain.
 | Branch | 35 | 0 | — |
 | Query | 6 | 0 | — |
 | Tools | 15 | 0 | — |
-| Review | 3 | 0 | — |
-| Window | 4 | 0 | — |
+| Review | 4 | 0 | — |
+| Window | 5 | 0 | — |
 | Help | 1 | 0 | — |
-| **Total** | **164** | **0** | |
+| **Total** | **166** | **0** | |
 
 The native macOS menu and the in-window menu on Windows and Linux share the
 catalog and dispatch rules. Commands with handlers can be disabled according
@@ -96,7 +96,8 @@ inspection of the catalog, dispatch, and availability rules.
 | LFS | Install, track/untrack, lock, unlock, prune (**Local → LFS** and Changes context menu, availability-gated) |
 | Submodule | Recursive clone; status lists gitlinks and can show changed files from initialized submodules; **Remote → Submodule** for Add wizard, Initialize/Synchronize with optional Pull, Deactivate, Deinit, Unregister, Reset, and redesigned table-view **Submodules…** dialog with single-row actions |
 | Subtree | **Remote → Subtree** for **Add…**, **Merge…** (local merge and remote pull), **Push…**, **Reset…** (staged or committed with subtree trailers), and **Split…**, with detected subtree prefix, remote, and branch pickers |
-| Review | **Review** menu for GitHub.com remotes: **Create Pull Request…** (opens browser compare view), **Sync** (read-only open PR presence and latest Actions run), and **Configure…** (detected URL + optional per-repository token in system credential store) |
+| Review | Multi-provider **Review** menu (GitHub, GitLab, Bitbucket, Azure DevOps): **Pull Requests…** integrated board (PR/MR list, Open/Closed/All filter, descriptions, review comments, comment composer, Merge/Squash/Rebase for GitHub & GitLab), **Create Pull Request…** (browser compare view), **Sync** (open PR/MR + CI status), and **Configure…** (per-provider token in system credential store) |
+| Standard Window | **Window → Standard Window**: Favorite Branches (pin/unpin & one-click checkout), **My History** (author-filtered commit log with search), feature workflow bar (**Start Feature…**, **Integrate Main**, Pull, Push, Pull Requests), and compact Local Changes with quick Commit |
 | Settings & AI | Light/dark themes, Classic/Modern style, **English and Russian** UI languages, customizable **Keyboard Shortcuts**, Git executable, date format, confirmation skips, structured application logging, repository and user Git config, external diff/merge tools; AI providers (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, local server) with per-model and per-repository **Token usage** statistics |
 | Application updates | **Not yet.** Version comes from `CARGO_PKG_VERSION`, with `+<commit>` when HEAD is not a Git tag (About, window title, log). No check-for-updates, download, or install flow |
 | Tools & Conflict Solver | **Conflict Solver** for text conflicts during merge, cherry-pick, revert, and rebase: ours/theirs/recreate, 4 pane layouts (`Left + Merge`, `All` 3-way, `Merge + Right`, `Merge Below`), `Base Changes` view, direct Working Tree editing, Save & stage, External Merge launch, and **AI Solver** (LLM-powered resolution draft); SmartGit-style **Tools** menu (`Open File`, `Open in Explorer/Finder/File Manager`, `Open in Terminal`, `Reveal`, `Edit`, `Open in Git-Shell`, `Set/Unset Executable Flag`, `Format Patch`, `Apply Patch`, `Verify Database`, `Fast-Forward Merge`, `Git Version`, `Git-LFS Version`, `Git Config`) with reusable output dialog |
@@ -209,9 +210,9 @@ Status means the SannyGit command, not a partial visual similarity.
 | Subtree: add, merge, push, reset, split | Present. `Remote → Subtree` provides Add…, Merge… (local merge and remote pull), Push…, Reset… (staged or committed with subtree trailers), and Split… |
 | LFS: install, track, lock, unlock, prune | Present. `Local → LFS` and the Changes **LFS** submenu: Install…, Track…, Lock, Unlock, Prune…, with availability-gated enablement |
 | Bisect: start, good, bad, reset | Present under `Branch → Bisect` and Changes banner (detects CLI-started bisect sessions as well) |
-| Review: pull requests, merge requests, comments, CI | Partial. GitHub.com `Review` menu: browser PR creation (`Create Pull Request…`), read-only `Sync` for open PR presence and latest Actions run, and `Configure…` for per-repo token storage |
+| Review: pull requests, merge requests, comments, CI | Present. Multi-provider `Review` menu (GitHub, GitLab, Bitbucket, Azure DevOps): integrated **Pull Requests…** window (list, filter, comments, post comment, Merge/Squash/Rebase on GitHub & GitLab; browser fallback on Bitbucket & Azure DevOps), **Create Pull Request…**, **Sync** (PR/MR + CI), and **Configure…** |
 | Git Notes | Present (`Git Note…` on Journal and History commit context menus: read, add/edit, and remove notes via `git notes show/add -f/remove` without rewriting commit history) |
-| Standard window: My History, feature flow, integrate main, favorite branches | Absent |
+| Standard window: My History, feature flow, integrate main, favorite branches | Present (`Window → Standard Window`: Favorite Branches, My History filter, Start Feature, Integrate Main, Pull/Push/Pull Requests, and compact Local Changes) |
 
 ## Parity audit: mismatch and required work
 
@@ -244,7 +245,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Submodule | Full submodule window | **Done:** commands, confirmation dialogs, table-view **Submodules…** manager, and optional `Recurse into submodules` on Fetch and Pull | — | Phase 6 |
 | LFS | Install, track, lock, prune | **Done:** menus and dialogs | Status surfacing in Changes if gaps remain | Phase 6 |
 | Git-Flow | Feature, release, hotfix, support | **Done:** `Branch → Git-Flow` | — | Shipped (listed in phase 6) |
-| Review | Multi-provider PRs, comments, CI, merge | **Partial:** GitHub.com browser PR creation, read-only open PR + Actions sync, token config | Other providers, integrated PR list/comments, merge actions | Phase 7 |
+| Review | Multi-provider PRs, comments, CI, merge | **Done:** GitHub, GitLab, Bitbucket, and Azure DevOps detection; integrated PR/MR list, comments, and Merge/Squash/Rebase for GitHub & GitLab; browser compare & token config | — | Phase 7 |
 
 ### Phase completion notes (vs SmartGit)
 
@@ -256,7 +257,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | 4 | Pull merge/rebase; Fetch All, Fetch More, Set Depth; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes (including Rename) | — |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Conflict Solver inner-line/whitespace/find |
 | 6 | LFS; Git-Flow; full Submodule commands + table manager + recursive Fetch/Pull; Subtree (Add, Merge, Push, Reset, Split); annotated & signed tags (`-s`/`-u`); Git Notes (`Git Note…`); Clean Working Tree; manual garbage collection; Bisect (Start/Good/Bad/Reset); Rebase To HEAD; Interactive Rebase, Squash, Modify, Split, Edit Message, Edit Author | — |
-| 7 | GitHub.com Review menu (`Create Pull Request…`, `Sync`, `Configure…`) | Other hosting providers, integrated PR lists/comments/merge, AI explain/reword, Standard window |
+| 7 | Multi-provider Review (GitHub, GitLab, Bitbucket, Azure DevOps), integrated Pull Requests/Comments/Merge board (`Review → Pull Requests…`), `Create Pull Request…`, `Sync`, `Configure…`, and `Window → Standard Window` (Favorite Branches, My History, feature workflow) | AI explain/reword (optional future enhancement) |
 | 8 | — | Check for updates, release download, per-platform install or hand-off, release notes |
 
 ## Proposed order
@@ -357,11 +358,13 @@ These are separate backends, each with its own tests.
 - Clean Working Tree. **Implemented** with a read-only Git preview and explicit confirmation.
 - Subtree add, merge, push, reset, split. **Implemented** (`Remote → Subtree`: Add…, Merge…, Push…, Reset…, Split…).
 
-### 7. Hosting and the Standard window — **started**
+### 7. Hosting and the Standard window — **complete**
 
-Review detects GitHub.com from the repository remote, opens the branch comparison in the browser (`Create Pull Request…`), and queries GitHub for open PR presence and the latest Actions run for the checked-out branch (`Sync`). `Configure…` shows the detected URL and manages an optional per-repository token in the system credential store. Other providers, integrated PR lists and comments, merge actions, and the Standard window remain open.
+Review supports GitHub, GitLab, Bitbucket, and Azure DevOps remotes. `Review → Pull Requests…` opens an integrated PR/MR board with state filtering (`Open` / `Closed` / `All`), PR descriptions, review comments, comment posting, and `Merge` / `Squash` / `Rebase` actions for GitHub and GitLab (with browser hand-off for Bitbucket and Azure DevOps). `Create Pull Request…` opens the provider's branch comparison page, `Sync` checks open PR/MR and CI status, and `Configure…` manages per-repository tokens in the system credential store.
 
-AI explain, reword, and stash descriptions belong with that decision as well. Commit-message generation and AI Conflict Solver already ship and use the configured AI provider (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server).
+`Window → Standard Window` provides a streamlined SmartGit-style view with **Favorite Branches**, **My History** (filtered by repository Git author), a feature workflow toolbar (**Start Feature…**, **Integrate Main**, Pull, Push, Pull Requests), and compact Local Changes with quick Commit.
+
+AI commit-message generation and AI Conflict Solver already ship and use the configured AI provider (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server); AI explain/reword remains optional future work.
 
 ### 8. Application updates — **not started**
 

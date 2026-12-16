@@ -45,7 +45,9 @@ mod remote_dialog;
 mod repositories;
 mod repository_dialogs;
 mod review;
+mod review_board;
 mod settings;
+mod standard_window;
 mod stash;
 mod status_bar;
 mod submodule_action;
@@ -166,6 +168,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     index_editor::show(ui.ctx(), app);
     blame::show(ui.ctx(), app);
     investigate::show(ui.ctx(), app);
+    review_board::show(ui.ctx(), app);
+    standard_window::show(ui.ctx(), app);
     if !app.workspace.background_progress_only {
         repository_dialogs::show(ui, app);
         stash::show(ui.ctx(), app);
@@ -229,6 +233,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     && !app.dialogs.about_dialog
                     && !app.dialogs.blame.as_ref().is_some_and(|w| w.focused)
                     && !app.dialogs.investigate.as_ref().is_some_and(|w| w.focused)
+                    && !app.dialogs.review_board.as_ref().is_some_and(|w| w.focused)
+                    && !app
+                        .dialogs
+                        .standard_window
+                        .as_ref()
+                        .is_some_and(|w| w.focused)
                     && !app.conflict_solver_open()))
         {
             show_errors(ui, app);
@@ -300,6 +310,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     .is_some_and(|editor| editor.focused)
                 && !app.dialogs.blame.as_ref().is_some_and(|w| w.focused)
                 && !app.dialogs.investigate.as_ref().is_some_and(|w| w.focused)
+                && !app.dialogs.review_board.as_ref().is_some_and(|w| w.focused)
+                && !app
+                    .dialogs
+                    .standard_window
+                    .as_ref()
+                    .is_some_and(|w| w.focused)
                 && !app.conflict_solver_open()))
     {
         show_errors(ui, app);

@@ -1195,9 +1195,34 @@ repository:
 select a commit: select a commit
 selected remote: selected remote
 review:
+  pull_requests: 'Pull Requests…'
+  board_title: 'Pull Requests & Review'
   create: 'Create Pull Request…'
   sync: 'Sync'
   configure: 'Configure…'
+  refresh: 'Refresh'
+  state_open: 'Open'
+  state_closed: 'Closed'
+  state_all: 'All'
+  loading_prs: 'Loading pull requests…'
+  no_prs: 'No pull requests found.'
+  select_pr_hint: 'Select a pull request to view its description and comments.'
+  open_browser: 'Open in Browser'
+  merge_pr: 'Merge'
+  merge_commit: 'Merge commit'
+  merge_squash: 'Squash and merge'
+  merge_rebase: 'Rebase and merge'
+  loading_comments: 'Loading comments…'
+  no_comments: 'No comments yet.'
+  comment_placeholder: 'Write a review comment…'
+  post_comment: 'Post Comment'
+  posting_comment: 'Posting comment…'
+  comment_posted: 'Comment posted'
+  merging_pr: 'Merging pull request…'
+  pr_merged: 'Pull request merged'
+  token_required: 'Configure a hosting token in Review → Configure… to comment or merge.'
+  api_browser_only: 'Integrated PR API supports GitHub and GitLab. Use Open in Browser for this provider.'
+  merge_conflict: 'Pull request cannot be merged cleanly in its current state.'
   title: 'Configure Review'
   description: 'Configure GitHub access for review synchronization.'
   unsupported: 'Review needs a GitHub.com remote.'
@@ -1313,6 +1338,7 @@ view:
   show_unchanged: Show Unchanged Files
   show_unversioned: Show Unversioned Files
 window:
+  standard_window: Standard Window
   full_screen: Full Screen
   maximize: Maximize
   minimize: Minimize
@@ -1917,3 +1943,17 @@ investigate:
 "Recurse into submodules": "Recurse into submodules"
 "Fetch updated commits for initialized submodules on demand (--recurse-submodules=on-demand).": "Fetch updated commits for initialized submodules on demand (--recurse-submodules=on-demand)."
 "Fetch and update initialized submodules alongside the parent repository.": "Fetch and update initialized submodules alongside the parent repository."
+standard:
+  title: 'Standard Window'
+  start_feature: 'Start Feature…'
+  integrate_main: 'Integrate %{branch}'
+  favorite_branches: 'Favorite Branches'
+  no_favorites: 'Star a branch below to pin it here.'
+  all_branches: 'Local Branches'
+  local_changes: 'Local Changes'
+  commit_placeholder: 'Quick commit message…'
+  clean_tree: 'Working tree is clean.'
+  my_history: 'My History'
+  only_my_commits: 'My commits only'
+  filter_commits: 'Filter commits…'
+  no_commits: 'No matching commits.'

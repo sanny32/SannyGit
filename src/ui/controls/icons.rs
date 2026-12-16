@@ -54,6 +54,9 @@ pub enum Icon {
     Warning,
     Star,
     Sparkles,
+    GitFork,
+    GitMerge,
+    GitPullRequest,
 }
 
 impl Icon {
@@ -122,6 +125,9 @@ impl Icon {
             Self::Fetch => svg!("fetch"),
             Self::Branch => svg!("branch"),
             Self::Merge => svg!("merge"),
+            Self::GitFork => svg!("git-fork"),
+            Self::GitMerge => svg!("git-merge"),
+            Self::GitPullRequest => svg!("git-pull-request"),
             Self::Rebase => svg!("rebase"),
             Self::Stash => svg!("stash"),
             Self::Discard => svg!("discard"),

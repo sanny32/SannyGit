@@ -19,7 +19,7 @@ const TOOLBAR_ICON_SIZE: f32 = 22.0;
 const HOVER_ANIMATION_TIME: f32 = 0.12;
 const PRESS_ANIMATION_TIME: f32 = 0.07;
 
-fn action_button_width(ui: &mut Ui, caption: &str, font_size: f32) -> f32 {
+pub(super) fn action_button_width(ui: &mut Ui, caption: &str, font_size: f32) -> f32 {
     let text_width = ui.fonts_mut(|fonts| {
         fonts
             .layout_no_wrap(
@@ -33,7 +33,7 @@ fn action_button_width(ui: &mut Ui, caption: &str, font_size: f32) -> f32 {
     (text_width.ceil() + TOOLBAR_BUTTON_PADDING_X * 2.0).max(TOOLBAR_BUTTON_MIN_WIDTH)
 }
 
-fn action_button(
+pub(super) fn action_button(
     ui: &mut Ui,
     icon: Icon,
     label: &str,
@@ -177,7 +177,7 @@ pub(super) fn toolbar_button(
     response
 }
 
-fn brand(ui: &mut Ui, palette: Palette) {
+pub(super) fn brand(ui: &mut Ui, palette: Palette) {
     use eframe::egui::{text::LayoutJob, TextFormat};
 
     let mut title = LayoutJob::default();

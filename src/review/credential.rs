@@ -1,9 +1,18 @@
 use super::Target;
+use crate::clone_source::Provider;
 
 const SERVICE: &str = "SannyGit GitHub Review";
 
 fn account(target: &Target) -> String {
-    format!("{}/{}", target.owner, target.repo).to_ascii_lowercase()
+    match target.provider {
+        Provider::GitHub => format!("{}/{}", target.owner, target.repo).to_ascii_lowercase(),
+        Provider::GitLab => format!("gitlab:{}/{}", target.owner, target.repo).to_ascii_lowercase(),
+        Provider::Bitbucket => {
+            format!("bitbucket:{}/{}", target.owner, target.repo).to_ascii_lowercase()
+        }
+        Provider::Azure => format!("azure:{}/{}", target.owner, target.repo).to_ascii_lowercase(),
+        _ => format!("{}/{}", target.owner, target.repo).to_ascii_lowercase(),
+    }
 }
 
 pub(crate) fn load_token(target: &Target) -> Result<Option<String>, String> {

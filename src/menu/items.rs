@@ -397,6 +397,7 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.review",
         items: &[
+            action("review.pull_requests", MenuAction::ReviewPullRequests),
             action("review.create", MenuAction::ReviewCreatePullRequest),
             separator(),
             action("review.sync", MenuAction::ReviewSync),
@@ -408,6 +409,7 @@ pub const MENUS: &[Menu] = &[
         title_key: "menu_title.window",
         items: &[
             action("repository.new_window", MenuAction::NewWindow),
+            action("window.standard_window", MenuAction::StandardWindow),
             separator(),
             action("window.maximize", MenuAction::MaximizeWindow),
             action("window.minimize", MenuAction::MinimizeWindow),

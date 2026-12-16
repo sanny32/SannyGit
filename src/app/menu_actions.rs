@@ -194,9 +194,11 @@ impl SannyGitApp {
             MenuAction::ShowChanges => self.can_show_changes(),
             MenuAction::Blame => self.can_open_blame(),
             MenuAction::Investigate => self.can_open_investigate(),
-            MenuAction::ReviewCreatePullRequest
+            MenuAction::ReviewPullRequests
+            | MenuAction::ReviewCreatePullRequest
             | MenuAction::ReviewSync
             | MenuAction::ReviewConfigure => self.review_blocker(action).is_none(),
+            MenuAction::StandardWindow => self.can_open_standard_window(),
             MenuAction::Refresh | MenuAction::ReloadHistory => self.allows(Action::Refresh),
             MenuAction::Stage => self.selected_staging_allowed(true),
             MenuAction::Unstage => self.selected_staging_allowed(false),

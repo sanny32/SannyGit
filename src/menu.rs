@@ -6,6 +6,7 @@ pub use self::items::{MENUS, OPEN_IN_FILE_MANAGER_LABEL_KEY, REVEAL_LABEL_KEY};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuAction {
     NewWindow,
+    StandardWindow,
     MaximizeWindow,
     MinimizeWindow,
     FullScreen,
@@ -45,6 +46,7 @@ pub enum MenuAction {
     PreviousChange,
     NextChange,
     Refresh,
+    ReviewPullRequests,
     ReviewCreatePullRequest,
     ReviewSync,
     ReviewConfigure,

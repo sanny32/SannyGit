@@ -171,6 +171,8 @@ pub(crate) struct DialogsState {
     pub(crate) index_editor: Option<super::index_editor::Editor>,
     pub(crate) blame: Option<super::blame::BlameWindow>,
     pub(crate) investigate: Option<super::investigate::InvestigateWindow>,
+    pub(crate) review_board: Option<super::review_board::ReviewBoardWindow>,
+    pub(crate) standard_window: Option<super::standard_window::StandardWindow>,
     pub(crate) diff_discard: Option<crate::hunk::Request>,
     pub(crate) about_dialog: bool,
     pub(crate) tool_output: Option<super::tools::ToolOutputDialog>,
@@ -211,6 +213,8 @@ impl DialogsState {
             index_editor: None,
             blame: None,
             investigate: None,
+            review_board: None,
+            standard_window: None,
             diff_discard: None,
             about_dialog: false,
             tool_output: None,
@@ -262,6 +266,8 @@ impl DialogsState {
             index_editor: _,
             blame: _,
             investigate: _,
+            review_board: _,
+            standard_window: _,
             about_dialog: _,
             tool_output: _,
             pending_apply_patch: _,
@@ -327,6 +333,8 @@ impl DialogsState {
             diff_discard,
             blame,
             investigate,
+            review_board,
+            standard_window,
             // Closed separately or independent of repository switches.
             review: _,
             index_editor: _,
@@ -367,6 +375,8 @@ impl DialogsState {
         *diff_discard = None;
         *blame = None;
         *investigate = None;
+        *review_board = None;
+        *standard_window = None;
     }
 }
 

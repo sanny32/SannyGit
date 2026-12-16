@@ -1195,9 +1195,34 @@ repository:
 select a commit: 'выберите коммит'
 selected remote: 'выбранный удалённый репозиторий'
 review:
+  pull_requests: 'Запросы на слияние…'
+  board_title: 'Запросы на слияние и обзор'
   create: 'Создать pull request…'
   sync: 'Синхронизировать'
   configure: 'Настроить…'
+  refresh: 'Обновить'
+  state_open: 'Открытые'
+  state_closed: 'Закрытые'
+  state_all: 'Все'
+  loading_prs: 'Загрузка запросов на слияние…'
+  no_prs: 'Запросы на слияние не найдены.'
+  select_pr_hint: 'Выберите запрос на слияние для просмотра описания и комментариев.'
+  open_browser: 'Открыть в браузере'
+  merge_pr: 'Слить'
+  merge_commit: 'Коммит слияния'
+  merge_squash: 'Объединить (Squash)'
+  merge_rebase: 'Перебазировать (Rebase)'
+  loading_comments: 'Загрузка комментариев…'
+  no_comments: 'Комментариев пока нет.'
+  comment_placeholder: 'Написать комментарий к обзору…'
+  post_comment: 'Отправить'
+  posting_comment: 'Отправка комментария…'
+  comment_posted: 'Комментарий отправлен'
+  merging_pr: 'Выполнение слияния…'
+  pr_merged: 'Слияние выполнено'
+  token_required: 'Настройте токен в Обзор → Настроить…, чтобы комментировать или выполнять слияние.'
+  api_browser_only: 'Встроенный API поддерживается для GitHub и GitLab. Для этого провайдера откройте в браузере.'
+  merge_conflict: 'Запрос на слияние нельзя слить автоматически в текущем состоянии.'
   title: 'Настройки ревью'
   description: 'Настройте доступ к GitHub для синхронизации ревью.'
   unsupported: 'Для ревью нужен удалённый репозиторий на GitHub.com.'
@@ -1313,6 +1338,7 @@ view:
   show_unchanged: Показать неизменённые файлы
   show_unversioned: Показать неотслеживаемые файлы
 window:
+  standard_window: Стандартное окно
   full_screen: Полный экран
   maximize: Развернуть
   minimize: Свернуть
@@ -1917,3 +1943,17 @@ investigate:
 "Recurse into submodules": "Рекурсивно для субмодулей"
 "Fetch updated commits for initialized submodules on demand (--recurse-submodules=on-demand).": "Получать новые коммиты для инициализированных субмодулей по требованию (--recurse-submodules=on-demand)."
 "Fetch and update initialized submodules alongside the parent repository.": "Получать и обновлять инициализированные субмодули вместе с родительским репозиторием."
+standard:
+  title: 'Стандартное окно'
+  start_feature: 'Новая ветка фичи…'
+  integrate_main: 'Интегрировать %{branch}'
+  favorite_branches: 'Избранные ветки'
+  no_favorites: 'Отметьте ветку звёздочкой ниже, чтобы закрепить её здесь.'
+  all_branches: 'Локальные ветки'
+  local_changes: 'Локальные изменения'
+  commit_placeholder: 'Быстрое сообщение коммита…'
+  clean_tree: 'Рабочее дерево чистое.'
+  my_history: 'Моя история'
+  only_my_commits: 'Только мои коммиты'
+  filter_commits: 'Фильтр коммитов…'
+  no_commits: 'Подходящие коммиты не найдены.'

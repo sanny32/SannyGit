@@ -1,0 +1,376 @@
+use std::time::Duration;
+
+use reqwest::Url;
+use serde::Deserialize;
+
+use super::{
+    fetch, url_encode_segment, MergeMethod, PrStateFilter, PullRequest, ReviewComment, Summary,
+    Target,
+};
+use crate::clone_source::Provider;
+
+fn http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent("SannyGit")
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "review.network_error".into())
+}
+
+fn gitlab_project_id(target: &Target) -> String {
+    url_encode_segment(&format!("{}/{}", target.owner, target.repo))
+}
+
+pub(super) async fn sync_gitlab(
+    target: &Target,
+    branch: &str,
+    token: Option<&str>,
+) -> Result<Summary, String> {
+    let client = http_client()?;
+    let project = gitlab_project_id(target);
+    let base = format!("https://gitlab.com/api/v4/projects/{project}");
+    let build = |suffix: &str, query: &[(&str, &str)]| -> Result<_, String> {
+        let url = Url::parse_with_params(&format!("{base}/{suffix}"), query)
+            .map_err(|_| "review.network_error")?;
+        let req = client.get(url);
+        Ok(match token {
+            Some(tok) => req.header("PRIVATE-TOKEN", tok),
+            None => req,
+        })
+    };
+    let mrs = build(
+        "merge_requests",
+        &[
+            ("state", "opened"),
+            ("source_branch", branch),
+            ("per_page", "1"),
+        ],
+    )?;
+    let pipes = build("pipelines", &[("ref", branch), ("per_page", "1")])?;
+    let (mrs, pipes): (Vec<GitLabMrSummary>, Vec<GitLabPipeline>) =
+        tokio::try_join!(fetch(mrs), fetch(pipes))?;
+    let workflow = match pipes.first().map(|p| p.status.as_str()) {
+        None => "review.ci_none",
+        Some("success") => "review.ci_success",
+        Some("failed") => "review.ci_failure",
+        Some("canceled" | "cancelled") => "review.ci_cancelled",
+        Some("running" | "pending" | "created" | "waiting_for_resource" | "preparing") => {
+            "review.ci_pending"
+        }
+        Some(_) => "review.ci_completed",
+    };
+    Ok(Summary {
+        has_pull: !mrs.is_empty(),
+        workflow,
+    })
+}
+
+pub(super) async fn list_pull_requests(
+    target: &Target,
+    filter: PrStateFilter,
+    token: Option<&str>,
+) -> Result<Vec<PullRequest>, String> {
+    let client = http_client()?;
+    match target.provider {
+        Provider::GitHub => {
+            let state = match filter {
+                PrStateFilter::Open => "open",
+                PrStateFilter::Closed => "closed",
+                PrStateFilter::All => "all",
+            };
+            let url = Url::parse_with_params(
+                &format!(
+                    "https://api.github.com/repos/{}/{}/pulls",
+                    target.owner, target.repo
+                ),
+                &[("state", state), ("per_page", "30")],
+            )
+            .map_err(|_| "review.network_error")?;
+            let mut req = client
+                .get(url)
+                .header("Accept", "application/vnd.github+json");
+            if let Some(tok) = token {
+                req = req.bearer_auth(tok);
+            }
+            let items: Vec<GhPull> = fetch(req).await?;
+            Ok(items.into_iter().map(PullRequest::from).collect())
+        }
+        Provider::GitLab => {
+            let state = match filter {
+                PrStateFilter::Open => "opened",
+                PrStateFilter::Closed => "closed",
+                PrStateFilter::All => "all",
+            };
+            let project = gitlab_project_id(target);
+            let url = Url::parse_with_params(
+                &format!("https://gitlab.com/api/v4/projects/{project}/merge_requests"),
+                &[("state", state), ("per_page", "30")],
+            )
+            .map_err(|_| "review.network_error")?;
+            let mut req = client.get(url);
+            if let Some(tok) = token {
+                req = req.header("PRIVATE-TOKEN", tok);
+            }
+            let items: Vec<GlMergeRequest> = fetch(req).await?;
+            Ok(items.into_iter().map(PullRequest::from).collect())
+        }
+        _ => Err("review.api_browser_only".into()),
+    }
+}
+
+pub(super) async fn fetch_comments(
+    target: &Target,
+    number: u64,
+    token: Option<&str>,
+) -> Result<Vec<ReviewComment>, String> {
+    let client = http_client()?;
+    match target.provider {
+        Provider::GitHub => {
+            let url = format!(
+                "https://api.github.com/repos/{}/{}/issues/{number}/comments?per_page=50",
+                target.owner, target.repo
+            );
+            let mut req = client
+                .get(url)
+                .header("Accept", "application/vnd.github+json");
+            if let Some(tok) = token {
+                req = req.bearer_auth(tok);
+            }
+            let items: Vec<GhComment> = fetch(req).await?;
+            Ok(items
+                .into_iter()
+                .map(|c| ReviewComment {
+                    author: c.user.map_or_else(|| "unknown".into(), |u| u.login),
+                    body: c.body.unwrap_or_default(),
+                    created_at: c.created_at,
+                })
+                .collect())
+        }
+        Provider::GitLab => {
+            let project = gitlab_project_id(target);
+            let url = format!(
+                "https://gitlab.com/api/v4/projects/{project}/merge_requests/{number}/notes?per_page=50"
+            );
+            let mut req = client.get(url);
+            if let Some(tok) = token {
+                req = req.header("PRIVATE-TOKEN", tok);
+            }
+            let items: Vec<GlNote> = fetch(req).await?;
+            Ok(items
+                .into_iter()
+                .filter(|n| !n.system)
+                .map(|n| ReviewComment {
+                    author: n.author.map_or_else(|| "unknown".into(), |a| a.username),
+                    body: n.body,
+                    created_at: n.created_at,
+                })
+                .collect())
+        }
+        _ => Err("review.api_browser_only".into()),
+    }
+}
+
+pub(super) async fn post_comment(
+    target: &Target,
+    number: u64,
+    body: &str,
+    token: &str,
+) -> Result<(), String> {
+    let client = http_client()?;
+    let response = match target.provider {
+        Provider::GitHub => {
+            let url = format!(
+                "https://api.github.com/repos/{}/{}/issues/{number}/comments",
+                target.owner, target.repo
+            );
+            client
+                .post(url)
+                .header("Accept", "application/vnd.github+json")
+                .bearer_auth(token)
+                .json(&serde_json::json!({ "body": body }))
+                .send()
+                .await
+                .map_err(|_| "review.network_error")?
+        }
+        Provider::GitLab => {
+            let project = gitlab_project_id(target);
+            let url = format!(
+                "https://gitlab.com/api/v4/projects/{project}/merge_requests/{number}/notes"
+            );
+            client
+                .post(url)
+                .header("PRIVATE-TOKEN", token)
+                .json(&serde_json::json!({ "body": body }))
+                .send()
+                .await
+                .map_err(|_| "review.network_error")?
+        }
+        _ => return Err("review.api_browser_only".into()),
+    };
+    check_status(response.status())
+}
+
+pub(super) async fn merge_pull_request(
+    target: &Target,
+    number: u64,
+    method: MergeMethod,
+    token: &str,
+) -> Result<(), String> {
+    let client = http_client()?;
+    let response = match target.provider {
+        Provider::GitHub => {
+            let url = format!(
+                "https://api.github.com/repos/{}/{}/pulls/{number}/merge",
+                target.owner, target.repo
+            );
+            let merge_method = match method {
+                MergeMethod::Merge => "merge",
+                MergeMethod::Squash => "squash",
+                MergeMethod::Rebase => "rebase",
+            };
+            client
+                .put(url)
+                .header("Accept", "application/vnd.github+json")
+                .bearer_auth(token)
+                .json(&serde_json::json!({ "merge_method": merge_method }))
+                .send()
+                .await
+                .map_err(|_| "review.network_error")?
+        }
+        Provider::GitLab => {
+            let project = gitlab_project_id(target);
+            let url = format!(
+                "https://gitlab.com/api/v4/projects/{project}/merge_requests/{number}/merge"
+            );
+            let squash = matches!(method, MergeMethod::Squash);
+            client
+                .put(url)
+                .header("PRIVATE-TOKEN", token)
+                .json(&serde_json::json!({ "squash": squash }))
+                .send()
+                .await
+                .map_err(|_| "review.network_error")?
+        }
+        _ => return Err("review.api_browser_only".into()),
+    };
+    check_status(response.status())
+}
+
+fn check_status(status: reqwest::StatusCode) -> Result<(), String> {
+    if status.is_success() {
+        return Ok(());
+    }
+    let key = match status.as_u16() {
+        401 => "review.auth_error",
+        403 | 429 => "review.access_error",
+        404 => "review.not_found",
+        405 | 409 | 422 => "review.merge_conflict",
+        _ => "review.network_error",
+    };
+    Err(key.into())
+}
+
+#[derive(Deserialize)]
+struct GitLabMrSummary {}
+
+#[derive(Deserialize)]
+struct GitLabPipeline {
+    status: String,
+}
+
+#[derive(Deserialize)]
+struct GhUser {
+    login: String,
+}
+
+#[derive(Deserialize)]
+struct GhRef {
+    #[serde(rename = "ref")]
+    ref_name: String,
+}
+
+#[derive(Deserialize)]
+struct GhPull {
+    number: u64,
+    title: String,
+    state: String,
+    user: Option<GhUser>,
+    head: GhRef,
+    base: GhRef,
+    #[serde(default)]
+    draft: bool,
+    body: Option<String>,
+    html_url: String,
+    updated_at: String,
+}
+
+impl From<GhPull> for PullRequest {
+    fn from(pr: GhPull) -> Self {
+        Self {
+            number: pr.number,
+            title: pr.title,
+            state: pr.state,
+            author: pr.user.map_or_else(|| "unknown".into(), |u| u.login),
+            head_branch: pr.head.ref_name,
+            base_branch: pr.base.ref_name,
+            draft: pr.draft,
+            body: pr.body.unwrap_or_default(),
+            html_url: pr.html_url,
+            updated_at: pr.updated_at,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct GhComment {
+    user: Option<GhUser>,
+    body: Option<String>,
+    created_at: String,
+}
+
+#[derive(Deserialize)]
+struct GlAuthor {
+    username: String,
+}
+
+#[derive(Deserialize)]
+struct GlMergeRequest {
+    iid: u64,
+    title: String,
+    state: String,
+    author: Option<GlAuthor>,
+    source_branch: String,
+    target_branch: String,
+    #[serde(default)]
+    draft: bool,
+    description: Option<String>,
+    web_url: String,
+    updated_at: String,
+}
+
+impl From<GlMergeRequest> for PullRequest {
+    fn from(mr: GlMergeRequest) -> Self {
+        Self {
+            number: mr.iid,
+            title: mr.title,
+            state: mr.state,
+            author: mr.author.map_or_else(|| "unknown".into(), |a| a.username),
+            head_branch: mr.source_branch,
+            base_branch: mr.target_branch,
+            draft: mr.draft,
+            body: mr.description.unwrap_or_default(),
+            html_url: mr.web_url,
+            updated_at: mr.updated_at,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct GlNote {
+    author: Option<GlAuthor>,
+    body: String,
+    created_at: String,
+    #[serde(default)]
+    system: bool,
+}

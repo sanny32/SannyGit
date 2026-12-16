@@ -27,6 +27,30 @@ fn detects_github_remote_and_builds_browser_link_without_credentials() {
         "origin",
         "https://gitlab.com/group/project.git",
     ]);
+    let gl = Target::discover(&SYSTEM_GIT, &repo.0).unwrap();
+    assert_eq!(gl.provider, Provider::GitLab);
+    assert_eq!(gl.web_url(), "https://gitlab.com/group/project");
+    assert_eq!(
+        gl.compare_url("feat/login"),
+        "https://gitlab.com/group/project/-/merge_requests/new?merge_request[source_branch]=feat%2Flogin"
+    );
+
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "https://bitbucket.org/team/repo.git",
+    ]);
+    let bb = Target::discover(&SYSTEM_GIT, &repo.0).unwrap();
+    assert_eq!(bb.provider, Provider::Bitbucket);
+    assert_eq!(bb.web_url(), "https://bitbucket.org/team/repo");
+
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "https://example.com/group/project.git",
+    ]);
     assert_eq!(
         Target::discover(&SYSTEM_GIT, &repo.0),
         Err(UNSUPPORTED.into())

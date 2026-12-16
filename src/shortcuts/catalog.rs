@@ -158,6 +158,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         #[cfg(not(target_os = "macos"))]
         menu("review.create", REVIEW, ReviewCreatePullRequest),
         menu_key("review.sync", REVIEW, ReviewSync, Modifiers::SHIFT, F5),
+        menu("review.pull_requests", REVIEW, ReviewPullRequests),
         menu("review.configure", REVIEW, ReviewConfigure),
         menu_key("repository.new_window", REPO, NewWindow, CTRL_SHIFT, N),
         menu_key("repository.add_or_create", REPO, Open, CTRL, O),
@@ -285,6 +286,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         ),
         menu("view.show_submodule_files", VIEW, ShowSubmoduleFiles),
         menu("view.separate_wt_index", VIEW, SeparateWorkingTreeAndIndex),
+        menu("window.standard_window", WINDOW, StandardWindow),
         menu("window.maximize", WINDOW, MaximizeWindow),
         menu("window.minimize", WINDOW, MinimizeWindow),
         menu_key(
