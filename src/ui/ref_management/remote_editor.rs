@@ -172,24 +172,22 @@ pub(super) fn remote_form(
             let valid = ready
                 && validation.is_none()
                 && (form != RemoteForm::Remove || editor.confirm_remove);
-            style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                style::button_row(ui, |ui| {
-                    let button = ui.add_enabled(valid, style::primary(submit_label, palette));
-                    let button = if let Some(reason) = validation {
-                        button.disabled_help_text(tr_msg(reason))
-                    } else {
-                        button
-                    };
-                    submit = if form == RemoteForm::Remove {
-                        button.clicked()
-                    } else {
-                        button.dialog_accept()
-                    };
-                    cancel = ui.add(style::button("Cancel")).dialog_cancel();
-                    reload = ui
-                        .add_enabled(idle && !editor.current, style::button("Reload details"))
-                        .clicked();
-                });
+            style::footer(ui, palette, |ui| {
+                let button = ui.add_enabled(valid, style::primary(submit_label, palette));
+                let button = if let Some(reason) = validation {
+                    button.disabled_help_text(tr_msg(reason))
+                } else {
+                    button
+                };
+                submit = if form == RemoteForm::Remove {
+                    button.clicked()
+                } else {
+                    button.dialog_accept()
+                };
+                cancel = ui.add(style::button("Cancel")).dialog_cancel();
+                reload = ui
+                    .add_enabled(idle && !editor.current, style::button("Reload details"))
+                    .clicked();
             });
         });
     if cancel || response.should_close() {

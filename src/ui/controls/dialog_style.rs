@@ -1,6 +1,8 @@
 //! Compact desktop dialog chrome shared by repository dialogs.
-use super::icons::{self, Icon};
-use crate::theme::{semibold_family, Palette, DIALOG_TITLE_FONT_SIZE};
+pub use super::dialog_footer::DialogFooter;
+pub use super::dialog_header::DialogHeader;
+use super::icons::Icon;
+use crate::theme::Palette;
 use eframe::egui::{self, Button, Frame, Id, Margin, Modal, RichText, Ui};
 
 /// Shared dialog chrome. Sections inside the body retain their own compact margins.
@@ -161,27 +163,9 @@ impl DialogModal {
         contents: impl FnOnce(&mut Ui) -> T,
     ) -> egui::ModalResponse<T> {
         self.0.show(ctx, |ui| {
-            let header_id = ui.layer_id().id.with("dialog.header");
-            ui.data_mut(|data| data.insert_temp(header_id, None::<DialogHeader>));
+            super::dialog_header::begin_modal_header(ui);
             let inner = contents(ui);
-            let header = ui
-                .data_mut(|data| data.remove_temp::<Option<DialogHeader>>(header_id))
-                .flatten();
-            if let Some(header) = header {
-                let mut rect = header.rect;
-                rect.max.x = ui.min_rect().right();
-                header.paint(ui, rect);
-
-                let layer = ui.layer_id();
-                if ctx.memory(|memory| memory.top_modal_layer()) == Some(layer) {
-                    let drag = ui.interact(rect, layer.id.with("header_drag"), egui::Sense::drag());
-                    if drag.dragged_by(egui::PointerButton::Primary) {
-                        ctx.set_cursor_icon(egui::CursorIcon::Move);
-                    } else if drag.hovered() {
-                        ctx.set_cursor_icon(egui::CursorIcon::Default);
-                    }
-                }
-            }
+            super::dialog_header::finish_modal_header(ui, ctx);
             inner
         })
     }
@@ -264,6 +248,7 @@ pub fn section(ui: &mut Ui, fill: egui::Color32, margin: Margin, contents: impl 
 }
 
 /// Keep action rows compact when the preceding dialog content shrinks.
+#[cfg(test)]
 pub fn button_row(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), 28.0),
@@ -272,8 +257,13 @@ pub fn button_row(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
     );
 }
 
+/// Shared bottom dialog footer with configurable theme background (`palette.dialog_footer`).
+pub fn footer<R>(ui: &mut Ui, palette: Palette, buttons: impl FnOnce(&mut Ui) -> R) -> R {
+    DialogFooter::new(palette).show(ui, buttons)
+}
+
 pub fn header(ui: &mut Ui, palette: Palette, title: &str, description: &str) -> egui::Rect {
-    header_with_icon(ui, palette, title, description, Icon::Repository)
+    DialogHeader::new(palette, title, description).show(ui)
 }
 
 pub fn header_with_icon(
@@ -283,54 +273,9 @@ pub fn header_with_icon(
     description: &str,
     icon: Icon,
 ) -> egui::Rect {
-    header_with_icon_and_gap(ui, palette, title, description, icon, 6.0)
-}
-
-#[derive(Clone)]
-struct DialogHeader {
-    background: egui::layers::ShapeIdx,
-    rect: egui::Rect,
-    palette: Palette,
-    icon: Icon,
-}
-
-impl DialogHeader {
-    fn paint(&self, ui: &Ui, rect: egui::Rect) {
-        if !ui.is_visible() {
-            return;
-        }
-        ui.painter().set(
-            self.background,
-            egui::Shape::rect_filled(
-                rect,
-                egui::CornerRadius {
-                    nw: 7,
-                    ne: 7,
-                    sw: 0,
-                    se: 0,
-                },
-                self.palette.panel,
-            ),
-        );
-        let warning = self.icon == Icon::Warning;
-        let center = egui::pos2(
-            if warning {
-                rect.left() + 42.0
-            } else {
-                rect.right() - 42.0
-            },
-            rect.center().y,
-        );
-        let color = if warning {
-            self.palette.warning
-        } else {
-            self.palette.accent
-        };
-        icons::image(self.icon, color, 48.0).paint_at(
-            ui,
-            egui::Rect::from_center_size(center, egui::Vec2::splat(48.0)),
-        );
-    }
+    DialogHeader::new(palette, title, description)
+        .icon(icon)
+        .show(ui)
 }
 
 pub fn header_with_icon_and_gap(
@@ -341,67 +286,10 @@ pub fn header_with_icon_and_gap(
     icon: Icon,
     title_gap: f32,
 ) -> egui::Rect {
-    let title = crate::i18n::tr_msg(title);
-    let description = crate::i18n::tr_msg(description);
-    let width = ui.available_width();
-    let background = ui.painter().add(egui::Shape::Noop);
-    let rect = Frame::new()
-        .inner_margin(18)
-        .show(ui, |ui| {
-            ui.set_width(width - 36.0);
-            ui.spacing_mut().item_spacing.y = title_gap;
-            let origin = ui.next_widget_position();
-            let content_width = ui.available_width();
-            let warning = icon == Icon::Warning;
-            let text_origin = if warning {
-                origin + egui::vec2(64.0, 0.0)
-            } else {
-                origin
-            };
-            let mut text = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(egui::Rect::from_min_size(
-                        text_origin,
-                        egui::vec2(content_width - 64.0, 0.0),
-                    ))
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            text.add(
-                egui::Label::new(
-                    RichText::new(title)
-                        .size(DIALOG_TITLE_FONT_SIZE)
-                        .family(semibold_family()),
-                )
-                .selectable(false),
-            );
-            text.add(egui::Label::new(description).wrap().selectable(false));
-            // Size the row from its text. A fixed 48px floor left a gap under a
-            // title and one description line and pushed the action button down.
-            let height = text.min_rect().height();
-            ui.allocate_exact_size(egui::vec2(content_width, height), egui::Sense::hover());
-        })
-        .response
-        .rect;
-    let header = DialogHeader {
-        background,
-        rect,
-        palette,
-        icon,
-    };
-    let header_id = ui.layer_id().id.with("dialog.header");
-    // Keep the background behind the text, then fill it once the body has been laid out.
-    let deferred = ui.data_mut(|data| {
-        if data.get_temp::<Option<DialogHeader>>(header_id).is_some() {
-            data.insert_temp(header_id, Some(header.clone()));
-            true
-        } else {
-            false
-        }
-    });
-    if !deferred {
-        header.paint(ui, rect);
-    }
-    rect
+    DialogHeader::new(palette, title, description)
+        .icon(icon)
+        .title_gap(title_gap)
+        .show(ui)
 }
 
 /// Reserve a stable row while keeping short or truncated text left-aligned.

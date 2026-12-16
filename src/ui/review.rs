@@ -70,29 +70,27 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     }
                 },
             );
-            dialog_style::section(ui, palette.header, Margin::symmetric(18, 10), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    if form.target.is_some()
-                        && ui
-                            .add_enabled(
-                                !form.token.trim().is_empty(),
-                                dialog_style::primary("review.save_token", palette),
-                            )
-                            .clicked()
-                    {
-                        choice = Some(Choice::Save);
-                    }
-                    if ui.add(dialog_style::button("Close")).clicked() {
-                        choice = Some(Choice::Close);
-                    }
-                    if form.has_token
-                        && ui
-                            .add(dialog_style::button("review.remove_token"))
-                            .clicked()
-                    {
-                        choice = Some(Choice::Remove);
-                    }
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                if form.target.is_some()
+                    && ui
+                        .add_enabled(
+                            !form.token.trim().is_empty(),
+                            dialog_style::primary("review.save_token", palette),
+                        )
+                        .clicked()
+                {
+                    choice = Some(Choice::Save);
+                }
+                if ui.add(dialog_style::button("Close")).clicked() {
+                    choice = Some(Choice::Close);
+                }
+                if form.has_token
+                    && ui
+                        .add(dialog_style::button("review.remove_token"))
+                        .clicked()
+                {
+                    choice = Some(Choice::Remove);
+                }
             });
             choice
         });

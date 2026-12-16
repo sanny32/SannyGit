@@ -281,24 +281,38 @@ fn configure_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
             );
         });
 
-        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
-            let draft = &app.manager.gitflow_config_draft;
-            let can_save = !busy
-                && app.manager.gitflow_loaded
-                && match draft.mode {
-                    GitFlowMode::Light => {
-                        !draft.develop.trim().is_empty() && !draft.feature_prefix.trim().is_empty()
-                    }
-                    GitFlowMode::Full => {
-                        !draft.master.trim().is_empty()
-                            && !draft.develop.trim().is_empty()
-                            && !draft.feature_prefix.trim().is_empty()
-                            && !draft.release_prefix.trim().is_empty()
-                            && !draft.hotfix_prefix.trim().is_empty()
-                            && !draft.support_prefix.trim().is_empty()
-                    }
-                };
-            ui.horizontal(|ui| {
+        let draft = &app.manager.gitflow_config_draft;
+        let can_save = !busy
+            && app.manager.gitflow_loaded
+            && match draft.mode {
+                GitFlowMode::Light => {
+                    !draft.develop.trim().is_empty() && !draft.feature_prefix.trim().is_empty()
+                }
+                GitFlowMode::Full => {
+                    !draft.master.trim().is_empty()
+                        && !draft.develop.trim().is_empty()
+                        && !draft.feature_prefix.trim().is_empty()
+                        && !draft.release_prefix.trim().is_empty()
+                        && !draft.hotfix_prefix.trim().is_empty()
+                        && !draft.support_prefix.trim().is_empty()
+                }
+            };
+        style::footer(ui, palette, |ui| {
+            if ui
+                .add_enabled(can_save, style::primary("OK", palette))
+                .dialog_accept()
+            {
+                job = Some(Job::ConfigureGitFlow(
+                    app.manager.gitflow_config_draft.clone(),
+                ));
+            }
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            if busy {
+                ui.spinner();
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(
                         !busy && app.manager.gitflow_loaded,
@@ -310,23 +324,6 @@ fn configure_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                     app.manager.gitflow_config_draft =
                         GitFlowConfig::defaults(mode, &default_master, &default_remote);
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.set_width(ui.available_width());
-                    if ui
-                        .add_enabled(can_save, style::primary("OK", palette))
-                        .dialog_accept()
-                    {
-                        job = Some(Job::ConfigureGitFlow(
-                            app.manager.gitflow_config_draft.clone(),
-                        ));
-                    }
-                    close = ui
-                        .add_enabled(!busy, style::button("Cancel"))
-                        .dialog_cancel();
-                    if busy {
-                        ui.spinner();
-                    }
-                });
             });
         });
     });

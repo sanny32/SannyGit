@@ -57,23 +57,21 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     });
                 }
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    let can_submit = enabled
-                        && dialog
-                            .preview
-                            .as_ref()
-                            .is_none_or(|preview| !preview.entries.is_empty());
-                    let label = if review {
-                        "Delete Files"
-                    } else {
-                        "local.clean_working_tree_button"
-                    };
-                    submit = ui
-                        .add_enabled(can_submit, dialog_style::primary(label, palette))
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                let can_submit = enabled
+                    && dialog
+                        .preview
+                        .as_ref()
+                        .is_none_or(|preview| !preview.entries.is_empty());
+                let label = if review {
+                    "Delete Files"
+                } else {
+                    "local.clean_working_tree_button"
+                };
+                submit = ui
+                    .add_enabled(can_submit, dialog_style::primary(label, palette))
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel {

@@ -57,25 +57,23 @@ pub(super) fn depth_confirmation(
                 parsed_depth.is_ok()
             }
     });
-    dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-        dialog_style::button_row(ui, |ui| {
-            if ui
-                .add_enabled(
-                    !busy && valid && view.current,
-                    dialog_style::primary(dialog.operation.label(), palette),
-                )
-                .dialog_accept()
-            {
-                *submit = true;
+    dialog_style::footer(ui, palette, |ui| {
+        if ui
+            .add_enabled(
+                !busy && valid && view.current,
+                dialog_style::primary(dialog.operation.label(), palette),
+            )
+            .dialog_accept()
+        {
+            *submit = true;
+        }
+        if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
+            if busy && view.cancellable {
+                view.cancel.set(true);
+            } else {
+                *keep = false;
             }
-            if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
-                if busy && view.cancellable {
-                    view.cancel.set(true);
-                } else {
-                    *keep = false;
-                }
-            }
-        });
+        }
     });
 }
 

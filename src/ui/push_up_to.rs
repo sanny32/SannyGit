@@ -108,7 +108,7 @@ fn confirmation(ctx: &egui::Context, prompt: Prompt<'_>, palette: Palette) -> (b
     let mut close = false;
     let mut push = false;
     dialog_style::DialogScaffold::new("push.up_to", 560.0).header("Push", "All commits up to the selected commit will be pushed to the remote repository.", Icon::Push).show(ctx, palette, |ui| {
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+        dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let commit_line =
                 crate::i18n::tr_args("Commit: %{subject}", &[("subject", prompt.subject)]);
@@ -152,20 +152,20 @@ fn confirmation(ctx: &egui::Context, prompt: Prompt<'_>, palette: Palette) -> (b
                 20.0,
             )
             .help_text(prompt.status);
-            let action_label = if *prompt.force_with_lease && prompt.force_oid.is_some() {
-                "Force Push"
-            } else {
-                "Push"
-            };
-            dialog_style::button_row(ui, |ui| {
-                close = ui
-                    .add_enabled(!prompt.busy, dialog_style::button("Cancel"))
-                    .dialog_cancel();
-                push = ui
-                    .add_enabled(prompt.ready, dialog_style::primary(action_label, palette))
-                    .help_text(prompt.status)
-                    .dialog_accept();
-            });
+        });
+        let action_label = if *prompt.force_with_lease && prompt.force_oid.is_some() {
+            "Force Push"
+        } else {
+            "Push"
+        };
+        dialog_style::footer(ui, palette, |ui| {
+            close = ui
+                .add_enabled(!prompt.busy, dialog_style::button("Cancel"))
+                .dialog_cancel();
+            push = ui
+                .add_enabled(prompt.ready, dialog_style::primary(action_label, palette))
+                .help_text(prompt.status)
+                .dialog_accept();
         });
     });
     (close, push)

@@ -95,16 +95,14 @@ pub(super) fn search_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
             )
             .on_hover_text(&status);
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(12, 10), |ui| {
-            style::button_row(ui, |ui| {
-                cancel = ui.add(style::button("Cancel")).dialog_cancel();
-                accept = ui
-                    .add_enabled(
-                        !busy && app.manager.found.iter().any(|r| r.2),
-                        style::primary("OK", palette),
-                    )
-                    .dialog_accept();
-            });
+        style::footer(ui, palette, |ui| {
+            cancel = ui.add(style::button("Cancel")).dialog_cancel();
+            accept = ui
+                .add_enabled(
+                    !busy && app.manager.found.iter().any(|r| r.2),
+                    style::primary("OK", palette),
+                )
+                .dialog_accept();
         });
     });
     if cancel {
@@ -175,31 +173,26 @@ pub(super) fn settings_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                         });
                 });
         });
-        crate::ui::controls::dialog_style::section(
-            ui,
-            palette.header,
-            egui::Margin::symmetric(12, 8),
-            |ui| {
-                crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                        let settings = app.manager.settings.clone();
-                        if ui
-                            .add_enabled(
-                                !busy && settings.is_some(),
-                                crate::ui::controls::dialog_style::primary("OK", palette),
-                            )
-                            .dialog_accept()
-                        {
-                            if let Some(settings) = settings {
-                                job = Some(Job::SaveSettings(settings));
-                            }
-                        }
-                        if ui.add(crate::ui::controls::dialog_style::button("Cancel")).dialog_cancel() {
-                            close = true;
-                        }
-                    },
-                );
-            },
-        );
+        crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+            let settings = app.manager.settings.clone();
+            if ui
+                .add_enabled(
+                    !busy && settings.is_some(),
+                    crate::ui::controls::dialog_style::primary("OK", palette),
+                )
+                .dialog_accept()
+            {
+                if let Some(settings) = settings {
+                    job = Some(Job::SaveSettings(settings));
+                }
+            }
+            if ui
+                .add(crate::ui::controls::dialog_style::button("Cancel"))
+                .dialog_cancel()
+            {
+                close = true;
+            }
+        });
     });
     if close {
         app.manager.dialog = None;

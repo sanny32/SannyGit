@@ -123,12 +123,10 @@ pub(super) fn submodules_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .color(palette.muted),
             );
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
-            style::button_row(ui, |ui| {
-                close = ui
-                    .add_enabled(!busy, style::button("Close"))
-                    .dialog_cancel();
-            });
+        style::footer(ui, palette, |ui| {
+            close = ui
+                .add_enabled(!busy, style::button("Close"))
+                .dialog_cancel();
         });
     });
 

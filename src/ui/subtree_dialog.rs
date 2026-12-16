@@ -69,17 +69,15 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp, kind: SubtreeDialogKind)
                 options_section(ui, label_width, kind, form, palette.warning);
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-            let can_submit = !busy && form_ready(&app.manager.subtree_form);
-            style::button_row(ui, |ui| {
-                submit = ui
-                    .add_enabled(can_submit, style::primary(kind.action_label(), palette))
-                    .disabled_help_text(crate::i18n::tr_msg(missing_fields_hint(kind)))
-                    .dialog_accept();
-                close = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-            });
+        let can_submit = !busy && form_ready(&app.manager.subtree_form);
+        style::footer(ui, palette, |ui| {
+            submit = ui
+                .add_enabled(can_submit, style::primary(kind.action_label(), palette))
+                .disabled_help_text(crate::i18n::tr_msg(missing_fields_hint(kind)))
+                .dialog_accept();
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
         });
     });
 

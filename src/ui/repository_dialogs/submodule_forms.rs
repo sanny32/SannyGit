@@ -302,13 +302,11 @@ fn show_action_form(ctx: &egui::Context, app: &mut SannyGitApp, action: MenuActi
                 }
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
-            style::button_row(ui, |ui| {
-                start = ui
-                    .add_enabled(!busy, style::primary(accept, palette))
-                    .dialog_accept();
-                close = ui.add(style::button("Cancel")).dialog_cancel();
-            });
+        style::footer(ui, palette, |ui| {
+            start = ui
+                .add_enabled(!busy, style::primary(accept, palette))
+                .dialog_accept();
+            close = ui.add(style::button("Cancel")).dialog_cancel();
         });
     });
     if close || response.should_close() {

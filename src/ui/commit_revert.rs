@@ -25,7 +25,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             "Choose the parent to keep when reverting a merge commit.",
             crate::ui::controls::icons::Icon::Warning,
         );
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+        dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
             ui.label(
                 RichText::new(crate::i18n::tr_args(
                     "Commit %{commit}",
@@ -43,9 +43,9 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     parent = Some((index + 1) as u8);
                 }
             }
-            dialog_style::button_row(ui, |ui| {
-                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-            });
+        });
+        dialog_style::footer(ui, palette, |ui| {
+            cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
         });
     });
     if cancel {
@@ -70,16 +70,16 @@ fn show_commit_confirmation(ctx: &egui::Context, app: &mut SannyGitApp) {
             crate::ui::controls::icons::Icon::Warning,
         )
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
                 let commit = &dialog.target.commit;
                 ui.label(crate::i18n::tr_args(
                     "Commit %{commit}",
                     &[("commit", &commit[..12.min(commit.len())])],
                 ));
-                dialog_style::button_row(ui, |ui| {
-                    confirmed = ui.add(dialog_style::primary(label, palette)).clicked();
-                    cancelled = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            });
+            dialog_style::footer(ui, palette, |ui| {
+                confirmed = ui.add(dialog_style::primary(label, palette)).clicked();
+                cancelled = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if confirmed {

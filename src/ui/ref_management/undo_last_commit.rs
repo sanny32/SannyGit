@@ -36,34 +36,52 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         .show(ctx, palette, |ui| {
             dialog_style::section(ui, palette.panel, egui::Margin::symmetric(18, 10), |ui| {
                 for (key, argument, value) in [
-                    ("Branch: %{branch}", "branch", prepared.as_ref().map(|value| &value.branch)),
-                    ("Current HEAD: %{head}", "head", prepared.as_ref().map(|value| &value.head)),
-                    ("Target: %{target}", "target", prepared.as_ref().map(|value| &value.target)),
+                    (
+                        "Branch: %{branch}",
+                        "branch",
+                        prepared.as_ref().map(|value| &value.branch),
+                    ),
+                    (
+                        "Current HEAD: %{head}",
+                        "head",
+                        prepared.as_ref().map(|value| &value.head),
+                    ),
+                    (
+                        "Target: %{target}",
+                        "target",
+                        prepared.as_ref().map(|value| &value.target),
+                    ),
                 ] {
-                    line(ui, tr_args(key, &[(argument, value.unwrap_or(&placeholder))]), palette.text);
+                    line(
+                        ui,
+                        tr_args(key, &[(argument, value.unwrap_or(&placeholder))]),
+                        palette.text,
+                    );
                 }
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    close = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                    reload = ui.add_enabled(!app.busy(), dialog_style::button("Reload Details")).clicked();
-                    let unstaged = ui
-                        .add_enabled(enabled && !has_staged_changes, dialog_style::button("Keep Unstaged"));
-                    if has_staged_changes {
-                        unstaged.clone().disabled_help_text(tr_msg(
-                            "The index contains staged changes. Choose Keep Staged to preserve them.",
-                        ));
-                    }
-                    if unstaged.clicked() {
-                        retention = Some(UndoRetention::Unstaged);
-                    }
-                    if ui
-                        .add_enabled(enabled, dialog_style::primary("Keep Staged", palette))
-                        .clicked()
-                    {
-                        retention = Some(UndoRetention::Staged);
-                    }
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                close = ui.add(dialog_style::button("Cancel")).dialog_cancel();
+                reload = ui
+                    .add_enabled(!app.busy(), dialog_style::button("Reload Details"))
+                    .clicked();
+                let unstaged = ui.add_enabled(
+                    enabled && !has_staged_changes,
+                    dialog_style::button("Keep Unstaged"),
+                );
+                if has_staged_changes {
+                    unstaged.clone().disabled_help_text(tr_msg(
+                        "The index contains staged changes. Choose Keep Staged to preserve them.",
+                    ));
+                }
+                if unstaged.clicked() {
+                    retention = Some(UndoRetention::Unstaged);
+                }
+                if ui
+                    .add_enabled(enabled, dialog_style::primary("Keep Staged", palette))
+                    .clicked()
+                {
+                    retention = Some(UndoRetention::Staged);
+                }
             });
         });
     if close {

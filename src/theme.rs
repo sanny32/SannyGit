@@ -376,6 +376,8 @@ pub struct Palette {
     pub panel: Color32,
     pub panel_alt: Color32,
     pub header: Color32,
+    pub dialog_header: Color32,
+    pub dialog_footer: Color32,
     #[cfg(any(not(target_os = "macos"), test))]
     pub menu_background: Color32,
     pub editor: Color32,
@@ -416,6 +418,8 @@ impl Palette {
             panel: Color32::from_gray(39),
             panel_alt: Color32::from_gray(43),
             header: Color32::from_gray(40),
+            dialog_header: Color32::from_gray(39),
+            dialog_footer: Color32::from_gray(39),
             #[cfg(any(not(target_os = "macos"), test))]
             menu_background: Color32::from_gray(31),
             editor: Color32::from_gray(34),
@@ -456,6 +460,8 @@ impl Palette {
             panel: Color32::from_rgb(255, 255, 255),
             panel_alt: Color32::from_rgb(246, 246, 246),
             header: Color32::from_rgb(236, 236, 236),
+            dialog_header: Color32::WHITE,
+            dialog_footer: Color32::WHITE,
             #[cfg(any(not(target_os = "macos"), test))]
             menu_background: Color32::WHITE,
             editor: Color32::from_rgb(255, 255, 255),

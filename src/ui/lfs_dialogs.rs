@@ -100,29 +100,27 @@ fn install_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ));
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(16, 10), |ui| {
-            style::button_row(ui, |ui| {
-                let can_install = !busy && loaded && installed;
-                submit = ui
-                    .add_enabled(can_install, style::primary("Install", palette))
-                    .help_text(crate::i18n::tr_msg(
-                        "Configure Git LFS filters and hooks locally for this repository (git lfs install --local)",
-                    ))
-                    .disabled_help_text(if !loaded {
-                        crate::i18n::tr_msg("Loading Git LFS status…")
-                    } else {
-                        crate::i18n::tr_msg(
-                            "Install Git LFS on this system to configure repository filters",
-                        )
-                    })
-                    .dialog_accept();
-                close = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-                if busy {
-                    ui.spinner();
-                }
-            });
+        style::footer(ui, palette, |ui| {
+            let can_install = !busy && loaded && installed;
+            submit = ui
+                .add_enabled(can_install, style::primary("Install", palette))
+                .help_text(crate::i18n::tr_msg(
+                    "Configure Git LFS filters and hooks locally for this repository (git lfs install --local)",
+                ))
+                .disabled_help_text(if !loaded {
+                    crate::i18n::tr_msg("Loading Git LFS status…")
+                } else {
+                    crate::i18n::tr_msg(
+                        "Install Git LFS on this system to configure repository filters",
+                    )
+                })
+                .dialog_accept();
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            if busy {
+                ui.spinner();
+            }
         });
     });
 
@@ -223,31 +221,29 @@ fn prune_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ));
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(16, 10), |ui| {
-            style::button_row(ui, |ui| {
-                let can_prune = !busy && loaded;
-                if ui
-                    .add_enabled(can_prune, style::primary("Prune", palette))
-                    .help_text(crate::i18n::tr_msg(
-                        "Run git lfs prune to remove old local LFS objects",
-                    ))
-                    .disabled_help_text(crate::i18n::tr_msg(
-                        "Calculating prunable Git LFS objects…",
-                    ))
-                    .dialog_accept()
-                {
-                    job = Some(Job::PruneLfs(PruneOptions {
-                        recent: app.manager.lfs_prune_recent,
-                        verify_remote: app.manager.lfs_prune_verify_remote,
-                    }));
-                }
-                close = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-                if busy {
-                    ui.spinner();
-                }
-            });
+        style::footer(ui, palette, |ui| {
+            let can_prune = !busy && loaded;
+            if ui
+                .add_enabled(can_prune, style::primary("Prune", palette))
+                .help_text(crate::i18n::tr_msg(
+                    "Run git lfs prune to remove old local LFS objects",
+                ))
+                .disabled_help_text(crate::i18n::tr_msg(
+                    "Calculating prunable Git LFS objects…",
+                ))
+                .dialog_accept()
+            {
+                job = Some(Job::PruneLfs(PruneOptions {
+                    recent: app.manager.lfs_prune_recent,
+                    verify_remote: app.manager.lfs_prune_verify_remote,
+                }));
+            }
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            if busy {
+                ui.spinner();
+            }
         });
     });
 

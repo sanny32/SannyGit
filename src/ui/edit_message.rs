@@ -28,7 +28,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             Icon::TextFile,
         )
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 let label = ui.label(i18n::tr_args(
                     "Commit message (%{id})",
@@ -71,22 +71,22 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     stroke,
                     egui::StrokeKind::Inside,
                 );
-                let invalid = crate::git::validate_message(&dialog.message).err();
-                dialog_style::button_row(ui, |ui| {
-                    save = ui
-                        .add_enabled(
-                            ready && invalid.is_none() && dialog.message != dialog.original,
-                            dialog_style::primary("Save Message", palette),
-                        )
-                        .help_text(if ready {
-                            invalid.as_deref().unwrap_or("Save the edited commit message")
-                        } else {
-                            "The current branch or HEAD changed. Reopen Edit Message to retry."
-                        })
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                })
-            })
+            });
+            let invalid = crate::git::validate_message(&dialog.message).err();
+            dialog_style::footer(ui, palette, |ui| {
+                save = ui
+                    .add_enabled(
+                        ready && invalid.is_none() && dialog.message != dialog.original,
+                        dialog_style::primary("Save Message", palette),
+                    )
+                    .help_text(if ready {
+                        invalid.as_deref().unwrap_or("Save the edited commit message")
+                    } else {
+                        "The current branch or HEAD changed. Reopen Edit Message to retry."
+                    })
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
+            });
         });
     if cancel || prompt.should_close() {
         app.dialogs.edit_message = None;

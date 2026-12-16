@@ -130,13 +130,8 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     let _ = editor;
                 },
             );
-            crate::ui::controls::dialog_style::section(
-                ui,
-                palette.header,
-                Margin::symmetric(18, 12),
-                |ui| {
-                    crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                        let blocker = app.create_tag_blocker();
+            crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+                let blocker = app.create_tag_blocker();
                         if ui
                             .add_enabled(
                                 blocker.is_none(),
@@ -231,9 +226,7 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                                 }
                             }
                         });
-                    });
-                },
-            );
+            });
         });
     if !keep {
         if app.branches.suggesting_tag {
@@ -297,32 +290,25 @@ pub(super) fn rename_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     .help_text(status);
                 },
             );
-            crate::ui::controls::dialog_style::section(
-                ui,
-                palette.header,
-                eframe::egui::Margin::symmetric(18, 12),
-                |ui| {
-                    crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                        let blocker = app.rename_branch_blocker();
-                        if ui
-                            .add_enabled(
-                                blocker.is_none(),
-                                crate::ui::controls::dialog_style::primary("Rename", palette),
-                            )
-                            .disabled_help_text(crate::i18n::tr_blocker(blocker))
-                            .dialog_accept()
-                        {
-                            app.rename_branch();
-                        }
-                        if ui
-                            .add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel"))
-                            .dialog_cancel()
-                        {
-                            cancel = true;
-                        }
-                    });
-                },
-            );
+            crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+                let blocker = app.rename_branch_blocker();
+                if ui
+                    .add_enabled(
+                        blocker.is_none(),
+                        crate::ui::controls::dialog_style::primary("Rename", palette),
+                    )
+                    .disabled_help_text(crate::i18n::tr_blocker(blocker))
+                    .dialog_accept()
+                {
+                    app.rename_branch();
+                }
+                if ui
+                    .add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel"))
+                    .dialog_cancel()
+                {
+                    cancel = true;
+                }
+            });
         });
     if cancel {
         app.branches.rename_branch_dialog = None;
@@ -388,32 +374,25 @@ pub(super) fn create_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     .help_text(status);
                 },
             );
-            crate::ui::controls::dialog_style::section(
-                ui,
-                palette.header,
-                eframe::egui::Margin::symmetric(18, 12),
-                |ui| {
-                    crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                        let blocker = app.create_branch_blocker();
-                        if ui
-                            .add_enabled(
-                                blocker.is_none(),
-                                crate::ui::controls::dialog_style::primary("Create", palette),
-                            )
-                            .disabled_help_text(crate::i18n::tr_blocker(blocker))
-                            .dialog_accept()
-                        {
-                            app.create_branch();
-                        }
-                        if ui
-                            .add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel"))
-                            .dialog_cancel()
-                        {
-                            cancel = true;
-                        }
-                    });
-                },
-            );
+            crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+                let blocker = app.create_branch_blocker();
+                if ui
+                    .add_enabled(
+                        blocker.is_none(),
+                        crate::ui::controls::dialog_style::primary("Create", palette),
+                    )
+                    .disabled_help_text(crate::i18n::tr_blocker(blocker))
+                    .dialog_accept()
+                {
+                    app.create_branch();
+                }
+                if ui
+                    .add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel"))
+                    .dialog_cancel()
+                {
+                    cancel = true;
+                }
+            });
         });
     if cancel {
         app.branches.branch_dialog_open = false;

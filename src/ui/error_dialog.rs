@@ -123,33 +123,28 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                 }
             });
-            dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    if let Some(Recovery::TrustRepository(directory)) = recovery.as_ref() {
-                        if ui
-                            .add_enabled(
-                                !busy,
-                                dialog_style::primary("Try fix", palette),
-                            )
-                            .help_text(crate::i18n::tr_msg(
-                                "Add this directory to Git's global safe.directory list and open it.",
-                            ))
-                            .clicked()
-                        {
-                            trust = Some(directory.clone());
-                        }
-                        if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
-                            dismiss = true;
-                        }
-                    } else if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
+            dialog_style::footer(ui, palette, |ui| {
+                if let Some(Recovery::TrustRepository(directory)) = recovery.as_ref() {
+                    if ui
+                        .add_enabled(!busy, dialog_style::primary("Try fix", palette))
+                        .help_text(crate::i18n::tr_msg(
+                            "Add this directory to Git's global safe.directory list and open it.",
+                        ))
+                        .clicked()
+                    {
+                        trust = Some(directory.clone());
+                    }
+                    if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
                         dismiss = true;
                     }
-                    if let Some(text) = copy_text.take() {
-                        if ui.add(dialog_style::button("Copy details")).clicked() {
-                            ui.ctx().copy_text(text);
-                        }
+                } else if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
+                    dismiss = true;
+                }
+                if let Some(text) = copy_text.take() {
+                    if ui.add(dialog_style::button("Copy details")).clicked() {
+                        ui.ctx().copy_text(text);
                     }
-                });
+                }
             });
         });
     if let Some(directory) = trust {

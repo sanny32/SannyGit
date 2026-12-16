@@ -44,15 +44,13 @@ pub(super) fn show_discard(ctx: &egui::Context, app: &mut SannyGitApp) {
                 let summary = request.summary.clone();
                 dialog_style::text_line(ui, RichText::new(&summary), 44.0).help_text(&summary);
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    confirm = ui
-                        .add_enabled(!busy, dialog_style::primary("Discard", palette))
-                        .dialog_accept();
-                    cancel = ui
-                        .add_enabled(!busy, dialog_style::button("Cancel"))
-                        .dialog_cancel();
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                confirm = ui
+                    .add_enabled(!busy, dialog_style::primary("Discard", palette))
+                    .dialog_accept();
+                cancel = ui
+                    .add_enabled(!busy, dialog_style::button("Cancel"))
+                    .dialog_cancel();
             });
         });
     if cancel {
@@ -88,20 +86,18 @@ fn show_rename(ctx: &egui::Context, app: &mut SannyGitApp) {
                     crate::ui::controls::singleline(&mut dialog.to).desired_width(f32::INFINITY),
                 );
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    let ready =
-                        !busy && crate::app::diff_actions::destination_error(&dialog.to).is_none();
-                    confirm = ui
-                        .add_enabled(ready, dialog_style::primary("Rename", palette))
-                        .disabled_help_text(crate::i18n::tr_msg(
-                            "Enter a different relative path inside the repository.",
-                        ))
-                        .dialog_accept();
-                    cancel = ui
-                        .add_enabled(!busy, dialog_style::button("Cancel"))
-                        .dialog_cancel();
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                let ready =
+                    !busy && crate::app::diff_actions::destination_error(&dialog.to).is_none();
+                confirm = ui
+                    .add_enabled(ready, dialog_style::primary("Rename", palette))
+                    .disabled_help_text(crate::i18n::tr_msg(
+                        "Enter a different relative path inside the repository.",
+                    ))
+                    .dialog_accept();
+                cancel = ui
+                    .add_enabled(!busy, dialog_style::button("Cancel"))
+                    .dialog_cancel();
             });
         });
     match dialog_style::DialogOutcome::from_actions(cancel, confirm.then_some(()), false) {

@@ -633,3 +633,82 @@ fn primary_button_highlights_on_hover_and_press_without_affecting_disabled_or_ne
         }
     }
 }
+
+#[test]
+fn dialog_footer_uses_white_in_light_theme_and_supports_custom_fill() {
+    let light = crate::theme::InterfaceStyle::Modern.palette(ThemeChoice::Light);
+    assert_eq!(light.dialog_footer, egui::Color32::WHITE);
+    let classic_light = crate::theme::InterfaceStyle::Classic.palette(ThemeChoice::Light);
+    assert_eq!(classic_light.dialog_footer, egui::Color32::WHITE);
+
+    let custom = egui::Color32::from_rgb(240, 244, 248);
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(520.0, 200.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            ui.set_width(480.0);
+            DialogFooter::new(light).fill(custom).show(ui, |ui| {
+                let _ = ui.add(primary("Save", light));
+                let _ = ui.add(button("Cancel"));
+            });
+        },
+    );
+    output.textures_delta.clear();
+    let has_custom_fill = output.shapes.iter().any(|clipped| {
+        matches!(
+            &clipped.shape,
+            egui::Shape::Rect(rect) if rect.fill == custom
+        )
+    });
+    assert!(
+        has_custom_fill,
+        "DialogFooter should paint its configured fill color"
+    );
+}
+
+#[test]
+fn dialog_header_uses_white_in_light_theme_and_supports_custom_fill() {
+    let light = crate::theme::InterfaceStyle::Modern.palette(ThemeChoice::Light);
+    assert_eq!(light.dialog_header, egui::Color32::WHITE);
+    let classic_light = crate::theme::InterfaceStyle::Classic.palette(ThemeChoice::Light);
+    assert_eq!(classic_light.dialog_header, egui::Color32::WHITE);
+
+    let custom = egui::Color32::from_rgb(235, 240, 248);
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(520.0, 200.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            ui.set_width(480.0);
+            DialogHeader::new(light, "Title", "Description")
+                .fill(custom)
+                .show(ui);
+        },
+    );
+    output.textures_delta.clear();
+    let has_custom_fill = output.shapes.iter().any(|clipped| {
+        matches!(
+            &clipped.shape,
+            egui::Shape::Rect(rect) if rect.fill == custom
+        )
+    });
+    assert!(
+        has_custom_fill,
+        "DialogHeader should paint its configured fill color"
+    );
+}

@@ -85,15 +85,13 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             };
             super::controls::dialog_style::text_line(ui, RichText::new(&message).color(color), 26.0).help_text(&message);
         });
-        super::controls::dialog_style::section(ui, palette.header, egui::Margin::symmetric(18,12), |ui| {
-            super::controls::dialog_style::button_row(ui, |ui| {
-                let valid = dialog.state.as_ref().is_some_and(|state| state.remotes.contains(&dialog.remote)
-                    && (dialog.operation == Operation::Fetch || (state.branch.is_some() && crate::branches::name_hint(&dialog.branch).is_none())));
-                if ui.add_enabled(!busy && valid && view.current, super::controls::dialog_style::primary(dialog.operation.label(), palette)).dialog_accept() { submit = true; }
-                if ui.add(super::controls::dialog_style::button("Cancel")).dialog_cancel() {
-                    if busy && view.cancellable { view.cancel.set(true); } else { keep = false; }
-                }
-            });
+        super::controls::dialog_style::footer(ui, palette, |ui| {
+            let valid = dialog.state.as_ref().is_some_and(|state| state.remotes.contains(&dialog.remote)
+                && (dialog.operation == Operation::Fetch || (state.branch.is_some() && crate::branches::name_hint(&dialog.branch).is_none())));
+            if ui.add_enabled(!busy && valid && view.current, super::controls::dialog_style::primary(dialog.operation.label(), palette)).dialog_accept() { submit = true; }
+            if ui.add(super::controls::dialog_style::button("Cancel")).dialog_cancel() {
+                if busy && view.cancellable { view.cancel.set(true); } else { keep = false; }
+            }
         });
     });
     if !keep {
@@ -201,39 +199,37 @@ fn pull_confirmation(
     } else {
         String::new()
     };
-    dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-        let valid_remote = dialog
-            .state
-            .as_ref()
-            .is_some_and(|state| state.remotes.contains(&dialog.remote));
-        let valid_branch = dialog
-            .state
-            .as_ref()
-            .is_some_and(|state| state.branch.is_some())
-            && crate::branches::name_hint(&dialog.branch).is_none();
-        dialog_style::button_row(ui, |ui| {
-            *fetch_only = ui
-                .add_enabled(
-                    !busy && valid_remote && view.current,
-                    dialog_style::button("Fetch Only"),
-                )
-                .clicked();
-            *submit = ui
-                .add_enabled(
-                    !busy && valid_remote && valid_branch && view.current,
-                    dialog_style::primary("Pull", palette),
-                )
-                .dialog_accept();
-            if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
-                if busy && view.cancellable {
-                    view.cancel.set(true);
-                } else {
-                    *keep = false;
-                }
+    let valid_remote = dialog
+        .state
+        .as_ref()
+        .is_some_and(|state| state.remotes.contains(&dialog.remote));
+    let valid_branch = dialog
+        .state
+        .as_ref()
+        .is_some_and(|state| state.branch.is_some())
+        && crate::branches::name_hint(&dialog.branch).is_none();
+    dialog_style::footer(ui, palette, |ui| {
+        *fetch_only = ui
+            .add_enabled(
+                !busy && valid_remote && view.current,
+                dialog_style::button("Fetch Only"),
+            )
+            .clicked();
+        *submit = ui
+            .add_enabled(
+                !busy && valid_remote && valid_branch && view.current,
+                dialog_style::primary("Pull", palette),
+            )
+            .dialog_accept();
+        if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
+            if busy && view.cancellable {
+                view.cancel.set(true);
+            } else {
+                *keep = false;
             }
-            dialog_style::text_line(ui, RichText::new(&message).color(palette.muted), 28.0)
-                .help_text(&message);
-        });
+        }
+        dialog_style::text_line(ui, RichText::new(&message).color(palette.muted), 28.0)
+            .help_text(&message);
     });
 }
 

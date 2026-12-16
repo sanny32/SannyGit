@@ -103,34 +103,32 @@ pub(super) fn start_dialog(ctx: &egui::Context, app: &mut SannyGitApp, kind: Flo
             });
         });
 
-        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
-            style::button_row(ui, |ui| {
-                let can_start = !busy
-                    && app.manager.gitflow_loaded
-                    && !app.manager.gitflow_start_name.trim().is_empty();
-                if ui
-                    .add_enabled(can_start, style::primary(kind.start_title(), palette))
-                    .dialog_accept()
-                {
-                    job = Some(if kind == FlowKind::Support {
-                        Job::StartGitFlowSupport {
-                            name: app.manager.gitflow_start_name.clone(),
-                            base_ref: app.manager.gitflow_support_base.clone(),
-                        }
-                    } else {
-                        Job::StartGitFlow {
-                            kind,
-                            name: app.manager.gitflow_start_name.clone(),
-                        }
-                    });
-                }
-                close = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-                if busy {
-                    ui.spinner();
-                }
-            });
+        style::footer(ui, palette, |ui| {
+            let can_start = !busy
+                && app.manager.gitflow_loaded
+                && !app.manager.gitflow_start_name.trim().is_empty();
+            if ui
+                .add_enabled(can_start, style::primary(kind.start_title(), palette))
+                .dialog_accept()
+            {
+                job = Some(if kind == FlowKind::Support {
+                    Job::StartGitFlowSupport {
+                        name: app.manager.gitflow_start_name.clone(),
+                        base_ref: app.manager.gitflow_support_base.clone(),
+                    }
+                } else {
+                    Job::StartGitFlow {
+                        kind,
+                        name: app.manager.gitflow_start_name.clone(),
+                    }
+                });
+            }
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            if busy {
+                ui.spinner();
+            }
         });
     });
 
@@ -189,21 +187,19 @@ pub(super) fn integrate_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
             }
         });
 
-        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
-            style::button_row(ui, |ui| {
-                if ui
-                    .add_enabled(can_integrate, style::primary("Integrate", palette))
-                    .dialog_accept()
-                {
-                    job = Some(Job::IntegrateGitFlowDevelop);
-                }
-                close = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-                if busy {
-                    ui.spinner();
-                }
-            });
+        style::footer(ui, palette, |ui| {
+            if ui
+                .add_enabled(can_integrate, style::primary("Integrate", palette))
+                .dialog_accept()
+            {
+                job = Some(Job::IntegrateGitFlowDevelop);
+            }
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            if busy {
+                ui.spinner();
+            }
         });
     });
 
@@ -357,34 +353,32 @@ pub(super) fn finish_dialog(ctx: &egui::Context, app: &mut SannyGitApp, kind: Fl
             });
         });
 
-        style::section(ui, palette.header, egui::Margin::symmetric(14, 10), |ui| {
-            style::button_row(ui, |ui| {
-                let can_finish = !busy && app.manager.gitflow_loaded && selected.is_some();
-                if ui
-                    .add_enabled(can_finish, style::primary(kind.finish_title(), palette))
-                    .dialog_accept()
-                {
-                    if let Some(branch) = &selected {
-                        let custom_tag = app.manager.gitflow_finish_tag_name.trim();
-                        job = Some(Job::FinishGitFlow {
-                            kind: branch.kind,
-                            branch: branch.full_branch.clone(),
-                            options: FinishOptions {
-                                delete_branch: app.manager.gitflow_finish_delete,
-                                create_tag: branch.kind.supports_tag()
-                                    && app.manager.gitflow_finish_create_tag,
-                                tag_name: (!custom_tag.is_empty()).then(|| custom_tag.to_owned()),
-                            },
-                        });
-                    }
+        style::footer(ui, palette, |ui| {
+            let can_finish = !busy && app.manager.gitflow_loaded && selected.is_some();
+            if ui
+                .add_enabled(can_finish, style::primary(kind.finish_title(), palette))
+                .dialog_accept()
+            {
+                if let Some(branch) = &selected {
+                    let custom_tag = app.manager.gitflow_finish_tag_name.trim();
+                    job = Some(Job::FinishGitFlow {
+                        kind: branch.kind,
+                        branch: branch.full_branch.clone(),
+                        options: FinishOptions {
+                            delete_branch: app.manager.gitflow_finish_delete,
+                            create_tag: branch.kind.supports_tag()
+                                && app.manager.gitflow_finish_create_tag,
+                            tag_name: (!custom_tag.is_empty()).then(|| custom_tag.to_owned()),
+                        },
+                    });
                 }
-                close = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-                if busy {
-                    ui.spinner();
-                }
-            });
+            }
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            if busy {
+                ui.spinner();
+            }
         });
     });
 

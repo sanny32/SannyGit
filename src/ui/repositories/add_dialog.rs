@@ -61,27 +61,25 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                         });
                 });
             });
-            dialog_style::section(ui, palette.header, Margin::symmetric(18, 8), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    if ui
-                        .add_enabled(
-                            !busy && !app.repository_list.repository_path.trim().is_empty(),
-                            dialog_style::primary("OK", palette),
-                        )
-                        .dialog_accept()
-                    {
-                        app.run_repository_job(RepositoryJob::AddOrCreate {
-                            path: app.repository_list.repository_path.clone(),
-                            group: app.repository_list.add_group.clone(),
-                        });
-                    }
-                    if ui
-                        .add_enabled(!busy, dialog_style::button("Cancel"))
-                        .dialog_cancel()
-                    {
-                        app.repository_list.open_dialog = false;
-                    }
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                if ui
+                    .add_enabled(
+                        !busy && !app.repository_list.repository_path.trim().is_empty(),
+                        dialog_style::primary("OK", palette),
+                    )
+                    .dialog_accept()
+                {
+                    app.run_repository_job(RepositoryJob::AddOrCreate {
+                        path: app.repository_list.repository_path.clone(),
+                        group: app.repository_list.add_group.clone(),
+                    });
+                }
+                if ui
+                    .add_enabled(!busy, dialog_style::button("Cancel"))
+                    .dialog_cancel()
+                {
+                    app.repository_list.open_dialog = false;
+                }
             });
         });
 }

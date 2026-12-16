@@ -132,31 +132,29 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
                         }
                     });
             });
-            dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    if dialog.loading {
-                        if dialog.cancel.is_some() {
-                            if ui
-                                .add_enabled(!dialog.cancelling, dialog_style::button("Cancel"))
-                                .dialog_cancel()
-                            {
-                                cancel_operation = true;
-                            }
-                        } else {
-                            ui.add_enabled(false, dialog_style::primary("OK", palette));
-                            ui.add_enabled(false, dialog_style::button("Copy"));
+            dialog_style::footer(ui, palette, |ui| {
+                if dialog.loading {
+                    if dialog.cancel.is_some() {
+                        if ui
+                            .add_enabled(!dialog.cancelling, dialog_style::button("Cancel"))
+                            .dialog_cancel()
+                        {
+                            cancel_operation = true;
                         }
                     } else {
-                        if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
-                            dismiss = true;
-                        }
-                        if !dialog.output.trim().is_empty()
-                            && ui.add(dialog_style::button("Copy")).clicked()
-                        {
-                            copy_output = true;
-                        }
+                        ui.add_enabled(false, dialog_style::primary("OK", palette));
+                        ui.add_enabled(false, dialog_style::button("Copy"));
                     }
-                });
+                } else {
+                    if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
+                        dismiss = true;
+                    }
+                    if !dialog.output.trim().is_empty()
+                        && ui.add(dialog_style::button("Copy")).clicked()
+                    {
+                        copy_output = true;
+                    }
+                }
             });
         });
     if cancel_operation {

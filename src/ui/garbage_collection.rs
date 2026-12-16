@@ -37,13 +37,11 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     tr_msg("Expire reflogs now and delete all stashes"),
                 );
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    run = ui
-                        .add_enabled(enabled, dialog_style::primary(title, palette))
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                run = ui
+                    .add_enabled(enabled, dialog_style::primary(title, palette))
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel {

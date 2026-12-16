@@ -383,20 +383,21 @@ fn welcome(ui: &mut Ui, app: &mut SannyGitApp) {
                 });
             });
         });
-        dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
-            ui.horizontal(|ui| {
+        dialog_style::footer(ui, palette, |ui| {
+            let can_accept = !busy
+                && (app.dialogs.welcome_action != WelcomeAction::Reopen
+                    || app.dialogs.welcome_repository.is_some());
+            accept |= ui
+                .add_enabled(can_accept, dialog_style::primary("OK", palette))
+                .dialog_accept();
+            if ui.add(dialog_style::button("Close")).dialog_cancel() {
+                app.dialogs.welcome_open = false;
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.checkbox(
                     &mut app.settings.preferences.show_welcome,
                     crate::i18n::tr_msg("Show this dialog if no repository was opened"),
                 );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let can_accept = !busy && (app.dialogs.welcome_action != WelcomeAction::Reopen
-                        || app.dialogs.welcome_repository.is_some());
-                    accept |= ui.add_enabled(can_accept, dialog_style::primary("OK", palette)).dialog_accept();
-                    if ui.add(dialog_style::button("Close")).dialog_cancel() {
-                        app.dialogs.welcome_open = false;
-                    }
-                });
             });
         });
     });

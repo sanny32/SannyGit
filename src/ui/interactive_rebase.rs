@@ -34,7 +34,7 @@ fn show_rebase_to_head(ctx: &egui::Context, app: &mut SannyGitApp) {
             Icon::Branch,
         )
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 ui.label(i18n::tr_args(
                     "Target HEAD: %{branch} (%{id})",
@@ -52,16 +52,16 @@ fn show_rebase_to_head(ctx: &egui::Context, app: &mut SannyGitApp) {
                             ui.selectable_value(&mut dialog.selected, branch.clone(), branch);
                         }
                     });
-                dialog_style::button_row(ui, |ui| {
-                    accept = ui
-                        .add_enabled(
-                            ready && !dialog.selected.is_empty(),
-                            dialog_style::primary("Rebase", palette),
-                        )
-                        .help_text("Rebase the selected branch onto HEAD")
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            });
+            dialog_style::footer(ui, palette, |ui| {
+                accept = ui
+                    .add_enabled(
+                        ready && !dialog.selected.is_empty(),
+                        dialog_style::primary("Rebase", palette),
+                    )
+                    .help_text("Rebase the selected branch onto HEAD")
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel || prompt.should_close() {
@@ -93,7 +93,7 @@ fn show_interactive(ctx: &egui::Context, app: &mut SannyGitApp) {
             Icon::Branch,
         )
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 let count = dialog.plan.entries.len();
                 let mut move_up = None;
@@ -153,7 +153,7 @@ fn show_interactive(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ui.separator();
                 if let Some(entry) = dialog.plan.entries.get_mut(dialog.selected_index) {
                     let editable = matches!(entry.action, TodoAction::Reword | TodoAction::Squash);
-                    ui.label(if editable {
+                    let label = ui.label(if editable {
                         i18n::tr_args("Commit message (%{id})", &[("id", &entry.short_hash)])
                     } else {
                         i18n::tr_args(
@@ -161,46 +161,43 @@ fn show_interactive(ctx: &egui::Context, app: &mut SannyGitApp) {
                             &[("id", &entry.short_hash)],
                         )
                     });
-                    egui::ScrollArea::vertical()
-                        .id_salt("rebase.interactive.msg")
-                        .max_height(110.0)
-                        .min_scrolled_height(110.0)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            if editable {
-                                let editor = ui.add(
-                                    egui::TextEdit::multiline(&mut entry.edited_message)
-                                        .id_salt("rebase.interactive.msg_input")
-                                        .desired_width(f32::INFINITY)
-                                        .min_size(egui::vec2(0.0, 100.0)),
-                                );
-                                dialog_style::preserve_multiline_enter(&editor);
-                            } else {
-                                let mut preview = entry.full_message.as_str();
-                                ui.add(
-                                    egui::TextEdit::multiline(&mut preview)
-                                        .desired_width(f32::INFINITY)
-                                        .min_size(egui::vec2(0.0, 100.0)),
-                                );
-                            }
-                        });
+                    if editable {
+                        let editor = framed_multiline(
+                            ui,
+                            "rebase.interactive.msg",
+                            "rebase.interactive.msg_input",
+                            &mut entry.edited_message,
+                            110.0,
+                            label.id,
+                        );
+                        dialog_style::preserve_multiline_enter(&editor);
+                    } else {
+                        let mut preview = entry.full_message.as_str();
+                        framed_multiline(
+                            ui,
+                            "rebase.interactive.msg",
+                            "rebase.interactive.msg_preview",
+                            &mut preview,
+                            110.0,
+                            label.id,
+                        );
+                    }
                 }
-
-                let invalid = validate_plan(&dialog.plan.entries).err();
-                dialog_style::button_row(ui, |ui| {
-                    start = ui
-                        .add_enabled(
-                            ready && invalid.is_none(),
-                            dialog_style::primary("Start Rebase", palette),
-                        )
-                        .help_text(
-                            invalid
-                                .as_deref()
-                                .unwrap_or("Start interactive rebase with the selected plan"),
-                        )
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            });
+            let invalid = validate_plan(&dialog.plan.entries).err();
+            dialog_style::footer(ui, palette, |ui| {
+                start = ui
+                    .add_enabled(
+                        ready && invalid.is_none(),
+                        dialog_style::primary("Start Rebase", palette),
+                    )
+                    .help_text(
+                        invalid
+                            .as_deref()
+                            .unwrap_or("Start interactive rebase with the selected plan"),
+                    )
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel || prompt.should_close() {
@@ -232,7 +229,7 @@ fn show_squash(ctx: &egui::Context, app: &mut SannyGitApp) {
             Icon::Branch,
         )
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 ui.label(i18n::tr_args(
                     "Commits to squash (%{count})",
@@ -248,40 +245,33 @@ fn show_squash(ctx: &egui::Context, app: &mut SannyGitApp) {
                         }
                     });
                 let label = ui.label(i18n::tr_msg("Combined commit message"));
-                let editor = egui::ScrollArea::vertical()
-                    .id_salt("rebase.squash.msg")
-                    .max_height(140.0)
-                    .min_scrolled_height(140.0)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::TextEdit::multiline(&mut dialog.message)
-                                .id_salt("rebase.squash.msg_input")
-                                .desired_width(f32::INFINITY)
-                                .min_size(egui::vec2(0.0, 130.0)),
-                        )
-                        .labelled_by(label.id)
-                    })
-                    .inner;
+                let editor = framed_multiline(
+                    ui,
+                    "rebase.squash.msg",
+                    "rebase.squash.msg_input",
+                    &mut dialog.message,
+                    140.0,
+                    label.id,
+                );
                 dialog_style::preserve_multiline_enter(&editor);
                 if std::mem::take(&mut dialog.focus) {
                     editor.request_focus();
                 }
-                let invalid = crate::git::validate_message(&dialog.message).err();
-                dialog_style::button_row(ui, |ui| {
-                    accept = ui
-                        .add_enabled(
-                            ready && invalid.is_none(),
-                            dialog_style::primary("Squash", palette),
-                        )
-                        .help_text(
-                            invalid
-                                .as_deref()
-                                .unwrap_or("Squash the listed commits into one commit"),
-                        )
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            });
+            let invalid = crate::git::validate_message(&dialog.message).err();
+            dialog_style::footer(ui, palette, |ui| {
+                accept = ui
+                    .add_enabled(
+                        ready && invalid.is_none(),
+                        dialog_style::primary("Squash", palette),
+                    )
+                    .help_text(
+                        invalid
+                            .as_deref()
+                            .unwrap_or("Squash the listed commits into one commit"),
+                    )
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel || prompt.should_close() {
@@ -323,15 +313,14 @@ fn show_modify_split(ctx: &egui::Context, app: &mut SannyGitApp) {
     let prompt = DialogScaffold::new("rebase.modify_split", 480.0)
         .header(title, description, Icon::Branch)
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
                 ui.add(egui::Label::new(summary).truncate());
-                dialog_style::button_row(ui, |ui| {
-                    accept = ui
-                        .add_enabled(ready, dialog_style::primary(button_label, palette))
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            });
+            dialog_style::footer(ui, palette, |ui| {
+                accept = ui
+                    .add_enabled(ready, dialog_style::primary(button_label, palette))
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel || prompt.should_close() {
@@ -339,4 +328,47 @@ fn show_modify_split(ctx: &egui::Context, app: &mut SannyGitApp) {
     } else if accept {
         app.submit_modify_or_split();
     }
+}
+
+fn framed_multiline(
+    ui: &mut egui::Ui,
+    scroll_id: &str,
+    input_id: &str,
+    text: &mut dyn egui::TextBuffer,
+    height: f32,
+    label_id: egui::Id,
+) -> egui::Response {
+    let corner_radius = ui.visuals().widgets.inactive.corner_radius;
+    let editor = egui::Frame::new()
+        .fill(ui.visuals().text_edit_bg_color())
+        .corner_radius(corner_radius)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(scroll_id)
+                .max_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .id_salt(input_id)
+                            .frame(egui::Frame::NONE.inner_margin(ui.spacing().button_padding))
+                            .desired_width(f32::INFINITY)
+                            .min_size(egui::vec2(0.0, height)),
+                    )
+                    .labelled_by(label_id)
+                })
+                .inner
+        });
+    let stroke = if editor.inner.has_focus() {
+        ui.visuals().widgets.active.bg_stroke
+    } else {
+        ui.style().interact(&editor.inner).bg_stroke
+    };
+    ui.painter().rect_stroke(
+        editor.response.rect,
+        corner_radius,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    editor.inner
 }

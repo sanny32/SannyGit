@@ -94,22 +94,20 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 });
             });
         });
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            dialog_style::button_row(ui, |ui| {
-                let valid = !dialog.use_pattern || git::valid_ignore_glob(&dialog.pattern);
-                submit = ui
-                    .add_enabled(
-                        !busy && current && valid,
-                        dialog_style::primary("Ignore", palette),
-                    )
-                    .disabled_help_text(crate::i18n::tr_msg(
-                        "Enter a filename pattern or wait for the working tree to refresh",
-                    ))
-                    .dialog_accept();
-                cancel = ui
-                    .add_enabled(!busy, dialog_style::button("Cancel"))
-                    .dialog_cancel();
-            });
+        dialog_style::footer(ui, palette, |ui| {
+            let valid = !dialog.use_pattern || git::valid_ignore_glob(&dialog.pattern);
+            submit = ui
+                .add_enabled(
+                    !busy && current && valid,
+                    dialog_style::primary("Ignore", palette),
+                )
+                .disabled_help_text(crate::i18n::tr_msg(
+                    "Enter a filename pattern or wait for the working tree to refresh",
+                ))
+                .dialog_accept();
+            cancel = ui
+                .add_enabled(!busy, dialog_style::button("Cancel"))
+                .dialog_cancel();
         });
     });
     if !busy && (cancel || response.should_close()) {

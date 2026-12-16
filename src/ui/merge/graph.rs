@@ -127,6 +127,7 @@ pub(super) fn graph(
                 .column(Column::exact(134.0))
                 .min_scrolled_height(338.0)
                 .max_scroll_height(338.0)
+                .auto_shrink(false)
                 .body(|body| {
                     body.rows(COMMIT_ROW_HEIGHT, commits.len(), |mut row| {
                         let index = row.index();
@@ -361,12 +362,10 @@ pub(super) fn branches(ctx: &egui::Context, dialog: &mut Dialog, palette: Palett
                     crate::i18n::tr_msg("Include tracked remote branches"),
                 );
             });
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(dialog_style::button("Close")).dialog_close() {
-                        dialog.branches_open = false;
-                    }
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                if ui.add(dialog_style::button("Close")).dialog_close() {
+                    dialog.branches_open = false;
+                }
             });
         });
 }

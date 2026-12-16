@@ -65,24 +65,22 @@ pub(super) fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp) {
                 };
                 dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 18.0);
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    close = ui
-                        .add_enabled(!busy, dialog_style::button("Cancel"))
-                        .dialog_close();
-                    if !busy && prepared.is_none() && dialog.error.is_some() {
-                        reload = ui.add(dialog_style::button("Reload Details")).clicked();
-                    } else {
-                        submit = ui
-                            .add_enabled(
-                                !busy
-                                    && app.workspace.view_readiness.is_current()
-                                    && prepared.is_some(),
-                                dialog_style::primary("Delete", palette),
-                            )
-                            .clicked();
-                    }
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                close = ui
+                    .add_enabled(!busy, dialog_style::button("Cancel"))
+                    .dialog_close();
+                if !busy && prepared.is_none() && dialog.error.is_some() {
+                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
+                } else {
+                    submit = ui
+                        .add_enabled(
+                            !busy
+                                && app.workspace.view_readiness.is_current()
+                                && prepared.is_some(),
+                            dialog_style::primary("Delete", palette),
+                        )
+                        .clicked();
+                }
             });
         });
     dialog.confirmed = submit && !close;
@@ -152,53 +150,48 @@ pub(super) fn show_tag_reset(ctx: &egui::Context, app: &mut SannyGitApp) {
                     palette.muted,
                 );
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    let step = egui::Id::unique("ref.tag.reset.choose_changes");
-                    let entering_choices = ui.data_mut(|data| {
-                        let was_choosing = data.get_temp::<bool>(step).unwrap_or_default();
-                        data.insert_temp(step, *choose_changes);
-                        *choose_changes && !was_choosing
-                    });
-                    close = ui
-                        .add_enabled(!busy, dialog_style::button("Cancel"))
-                        .dialog_cancel();
-                    if *choose_changes {
-                        if ui
-                            .push_id("reset.discard", |ui| {
-                                ui.add_enabled(enabled, dialog_style::button("Discard"))
-                            })
-                            .inner
-                            .clicked()
-                        {
-                            mode = Some(ResetMode::Discard);
-                        }
-                        let save = ui
-                            .push_id("reset.save_stash", |ui| {
-                                ui.add_enabled(
-                                    enabled,
-                                    dialog_style::primary("Save Stash", palette),
-                                )
-                            })
-                            .inner;
-                        if entering_choices && enabled {
-                            save.request_focus();
-                        }
-                        if save.dialog_accept() {
-                            mode = Some(ResetMode::SaveStash);
-                        }
-                    } else if !busy && prepared.is_none() && dialog.error.is_some() {
-                        reload = ui.add(dialog_style::button("Reload Details")).clicked();
-                    } else if ui
-                        .push_id("reset.confirm", |ui| {
-                            ui.add_enabled(enabled, dialog_style::primary("Reset", palette))
+            dialog_style::footer(ui, palette, |ui| {
+                let step = egui::Id::unique("ref.tag.reset.choose_changes");
+                let entering_choices = ui.data_mut(|data| {
+                    let was_choosing = data.get_temp::<bool>(step).unwrap_or_default();
+                    data.insert_temp(step, *choose_changes);
+                    *choose_changes && !was_choosing
+                });
+                close = ui
+                    .add_enabled(!busy, dialog_style::button("Cancel"))
+                    .dialog_cancel();
+                if *choose_changes {
+                    if ui
+                        .push_id("reset.discard", |ui| {
+                            ui.add_enabled(enabled, dialog_style::button("Discard"))
                         })
                         .inner
-                        .dialog_accept()
+                        .clicked()
                     {
-                        mode = Some(ResetMode::Clean);
+                        mode = Some(ResetMode::Discard);
                     }
-                });
+                    let save = ui
+                        .push_id("reset.save_stash", |ui| {
+                            ui.add_enabled(enabled, dialog_style::primary("Save Stash", palette))
+                        })
+                        .inner;
+                    if entering_choices && enabled {
+                        save.request_focus();
+                    }
+                    if save.dialog_accept() {
+                        mode = Some(ResetMode::SaveStash);
+                    }
+                } else if !busy && prepared.is_none() && dialog.error.is_some() {
+                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
+                } else if ui
+                    .push_id("reset.confirm", |ui| {
+                        ui.add_enabled(enabled, dialog_style::primary("Reset", palette))
+                    })
+                    .inner
+                    .dialog_accept()
+                {
+                    mode = Some(ResetMode::Clean);
+                }
             });
         });
     if close {
@@ -315,19 +308,17 @@ pub(super) fn show_advanced_reset(ctx: &egui::Context, app: &mut SannyGitApp) {
             dialog_style::text_line(ui, RichText::new(&notice).color(palette.muted), 18.0)
                 .help_text(&notice);
         });
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            dialog_style::button_row(ui, |ui| {
-                close = ui
-                    .add_enabled(!busy, dialog_style::button("Cancel"))
-                    .dialog_cancel();
-                if !busy && prepared.is_none() && dialog.error.is_some() {
-                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
-                } else {
-                    submit = ui
-                        .add_enabled(enabled, dialog_style::primary("Reset", palette))
-                        .dialog_accept();
-                }
-            });
+        dialog_style::footer(ui, palette, |ui| {
+            close = ui
+                .add_enabled(!busy, dialog_style::button("Cancel"))
+                .dialog_cancel();
+            if !busy && prepared.is_none() && dialog.error.is_some() {
+                reload = ui.add(dialog_style::button("Reload Details")).clicked();
+            } else {
+                submit = ui
+                    .add_enabled(enabled, dialog_style::primary("Reset", palette))
+                    .dialog_accept();
+            }
         });
     });
     if close {

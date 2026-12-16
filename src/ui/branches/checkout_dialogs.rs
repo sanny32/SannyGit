@@ -89,19 +89,17 @@ pub(super) fn remote_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                 );
             });
         });
-        crate::ui::controls::dialog_style::section(ui, palette.header, eframe::egui::Margin::symmetric(18, 12), |ui| {
-            crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                let valid = match dialog.mode {
-                    0 => app.branches.entries.iter().any(|r| r.kind == RefKind::Local && r.full_name == dialog.local),
-                    1 => crate::branches::name_hint(&dialog.new_name).is_none() && !app.branches.entries.iter().any(|r| r.full_name == format!("refs/heads/{}", dialog.new_name)),
-                    _ => true,
-                };
-                if ui.add_enabled(valid && !busy, crate::ui::controls::dialog_style::primary("Checkout", palette)).dialog_accept() {
-                    let choice = match dialog.mode { 0 => crate::branches::RemoteChoice::Local(dialog.local.clone()), 1 => crate::branches::RemoteChoice::Create(dialog.new_name.clone()), _ => crate::branches::RemoteChoice::Detached };
-                    checkout = Some((dialog.remote.clone(), choice));
-                }
-                if ui.add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel")).dialog_cancel() { keep = false; }
-            });
+        crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+            let valid = match dialog.mode {
+                0 => app.branches.entries.iter().any(|r| r.kind == RefKind::Local && r.full_name == dialog.local),
+                1 => crate::branches::name_hint(&dialog.new_name).is_none() && !app.branches.entries.iter().any(|r| r.full_name == format!("refs/heads/{}", dialog.new_name)),
+                _ => true,
+            };
+            if ui.add_enabled(valid && !busy, crate::ui::controls::dialog_style::primary("Checkout", palette)).dialog_accept() {
+                let choice = match dialog.mode { 0 => crate::branches::RemoteChoice::Local(dialog.local.clone()), 1 => crate::branches::RemoteChoice::Create(dialog.new_name.clone()), _ => crate::branches::RemoteChoice::Detached };
+                checkout = Some((dialog.remote.clone(), choice));
+            }
+            if ui.add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel")).dialog_cancel() { keep = false; }
         });
     });
     if !keep {
@@ -193,42 +191,32 @@ pub(super) fn worktree_checkout_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     .help_text(&note);
                 },
             );
-            crate::ui::controls::dialog_style::section(
-                ui,
-                palette.header,
-                eframe::egui::Margin::symmetric(18, 12),
-                |ui| {
-                    crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                        if ui
-                            .add_enabled(
-                                !busy,
-                                crate::ui::controls::dialog_style::primary(
-                                    "Open Worktree",
-                                    palette,
-                                ),
-                            )
-                            .dialog_accept()
-                        {
-                            open = Some(false);
-                        }
-                        if ui
-                            .add_enabled(
-                                !busy,
-                                crate::ui::controls::dialog_style::button("Open in New Window"),
-                            )
-                            .clicked()
-                        {
-                            open = Some(true);
-                        }
-                        if ui
-                            .add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel"))
-                            .dialog_cancel()
-                        {
-                            cancel = true;
-                        }
-                    });
-                },
-            );
+            crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+                if ui
+                    .add_enabled(
+                        !busy,
+                        crate::ui::controls::dialog_style::primary("Open Worktree", palette),
+                    )
+                    .dialog_accept()
+                {
+                    open = Some(false);
+                }
+                if ui
+                    .add_enabled(
+                        !busy,
+                        crate::ui::controls::dialog_style::button("Open in New Window"),
+                    )
+                    .clicked()
+                {
+                    open = Some(true);
+                }
+                if ui
+                    .add_enabled(!busy, crate::ui::controls::dialog_style::button("Cancel"))
+                    .dialog_cancel()
+                {
+                    cancel = true;
+                }
+            });
         },
     );
     if let Some(new_window) = open {

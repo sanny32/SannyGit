@@ -76,17 +76,15 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         .header(title, description, icon)
         .show(ctx, palette, |ui| {
             if needs_remote {
-                dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                    dialog_style::button_row(ui, |ui| {
-                        add_remote = ui
-                            .add_enabled(
-                                !busy && current,
-                                dialog_style::primary("Add Remote", palette),
-                            )
-                            .dialog_accept();
-                        let cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                        close = add_remote || cancel;
-                    });
+                dialog_style::footer(ui, palette, |ui| {
+                    add_remote = ui
+                        .add_enabled(
+                            !busy && current,
+                            dialog_style::primary("Add Remote", palette),
+                        )
+                        .dialog_accept();
+                    let cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
+                    close = add_remote || cancel;
                 });
                 return;
             }
@@ -248,59 +246,57 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     line(ui, message.into(), palette.muted);
                 }
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    let ready = match &dialog.kind {
-                        Kind::Delete { prepared, .. } => prepared.is_some(),
-                        Kind::Tag { prepared, .. } => prepared.is_some(),
-                        Kind::AddTagRemote
-                        | Kind::Reset { .. }
-                        | Kind::UndoLastCommit { .. }
-                        | Kind::Remotes(_)
-                        | Kind::DeleteTag { .. }
-                        | Kind::Branch { .. } => false,
-                    };
-                    if !matches!(dialog.kind, Kind::Remotes(_))
-                        && ui
-                            .add_enabled(
-                                !busy && current && ready && dialog.confirmed,
-                                dialog_style::primary(
-                                    if matches!(dialog.kind, Kind::Delete { .. }) {
-                                        "Delete Branch"
-                                    } else {
-                                        "Push Tag"
-                                    },
-                                    palette,
-                                ),
-                            )
-                            .dialog_accept()
-                    {
-                        submit = true;
-                    }
-                    if ui
+            dialog_style::footer(ui, palette, |ui| {
+                let ready = match &dialog.kind {
+                    Kind::Delete { prepared, .. } => prepared.is_some(),
+                    Kind::Tag { prepared, .. } => prepared.is_some(),
+                    Kind::AddTagRemote
+                    | Kind::Reset { .. }
+                    | Kind::UndoLastCommit { .. }
+                    | Kind::Remotes(_)
+                    | Kind::DeleteTag { .. }
+                    | Kind::Branch { .. } => false,
+                };
+                if !matches!(dialog.kind, Kind::Remotes(_))
+                    && ui
                         .add_enabled(
-                            !dialog.running || matches!(dialog.kind, Kind::Tag { .. }),
-                            dialog_style::button(if matches!(dialog.kind, Kind::Remotes(_)) {
-                                "Close"
-                            } else {
-                                "Cancel"
-                            }),
+                            !busy && current && ready && dialog.confirmed,
+                            dialog_style::primary(
+                                if matches!(dialog.kind, Kind::Delete { .. }) {
+                                    "Delete Branch"
+                                } else {
+                                    "Push Tag"
+                                },
+                                palette,
+                            ),
                         )
-                        .dialog_cancel()
-                    {
-                        if dialog.running && matches!(dialog.kind, Kind::Tag { .. }) {
-                            cancel_job = true;
+                        .dialog_accept()
+                {
+                    submit = true;
+                }
+                if ui
+                    .add_enabled(
+                        !dialog.running || matches!(dialog.kind, Kind::Tag { .. }),
+                        dialog_style::button(if matches!(dialog.kind, Kind::Remotes(_)) {
+                            "Close"
                         } else {
-                            close = true;
-                        }
+                            "Cancel"
+                        }),
+                    )
+                    .dialog_cancel()
+                {
+                    if dialog.running && matches!(dialog.kind, Kind::Tag { .. }) {
+                        cancel_job = true;
+                    } else {
+                        close = true;
                     }
-                    if ui
-                        .add_enabled(!busy, dialog_style::button("Reload details"))
-                        .clicked()
-                    {
-                        reload = true;
-                    }
-                });
+                }
+                if ui
+                    .add_enabled(!busy, dialog_style::button("Reload details"))
+                    .clicked()
+                {
+                    reload = true;
+                }
             });
         });
     if close {

@@ -45,7 +45,7 @@ pub(super) fn branch_confirmation(
             left: 18,
             right: 18,
             top: 0,
-            bottom: 18,
+            bottom: 8,
         },
         |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -240,52 +240,53 @@ pub(super) fn branch_confirmation(
             if !can_skip {
                 dialog.dont_show_again = false;
             }
-            ui.horizontal(|ui| {
-                let skip_help = if force_lease.is_some() {
-                    crate::i18n::tr_msg("Non-fast-forward pushes always require review.")
-                } else {
-                    crate::i18n::tr_msg("Available when using the branch's configured upstream.")
-                };
-                ui.add_enabled(
-                    !busy && can_skip,
-                    egui::Checkbox::new(
-                        &mut dialog.dont_show_again,
-                        crate::i18n::tr_msg("Don't show again"),
-                    ),
-                )
-                .disabled_help_text(&skip_help);
-                controls::dialog_style::button_row(ui, |ui| {
-                    let valid = state.branch.is_some()
-                        && state.remotes.contains(&dialog.remote)
-                        && crate::branches::name_hint(&dialog.branch).is_none();
-                    let action_label = if sync {
-                        "Synchronize"
-                    } else if dialog.force_with_lease && force_lease.is_some() {
-                        "Force Push"
-                    } else {
-                        "Push"
-                    };
-                    if ui
-                        .add_enabled(
-                            !busy && valid && view.current,
-                            controls::dialog_style::primary(action_label, palette),
-                        )
-                        .dialog_accept()
-                    {
-                        *submit = true;
-                    }
-                    if ui
-                        .add(controls::dialog_style::button("Cancel"))
-                        .dialog_cancel()
-                    {
-                        if busy && view.cancellable {
-                            view.cancel.set(true);
-                        } else {
-                            *keep = false;
-                        }
-                    }
-                });
-            });
         },
     );
+    let can_skip = dialog.can_skip_confirmation();
+    let skip_help = if force_lease.is_some() {
+        crate::i18n::tr_msg("Non-fast-forward pushes always require review.")
+    } else {
+        crate::i18n::tr_msg("Available when using the branch's configured upstream.")
+    };
+    controls::dialog_style::footer(ui, palette, |ui| {
+        let valid = state.branch.is_some()
+            && state.remotes.contains(&dialog.remote)
+            && crate::branches::name_hint(&dialog.branch).is_none();
+        let action_label = if sync {
+            "Synchronize"
+        } else if dialog.force_with_lease && force_lease.is_some() {
+            "Force Push"
+        } else {
+            "Push"
+        };
+        if ui
+            .add_enabled(
+                !busy && valid && view.current,
+                controls::dialog_style::primary(action_label, palette),
+            )
+            .dialog_accept()
+        {
+            *submit = true;
+        }
+        if ui
+            .add(controls::dialog_style::button("Cancel"))
+            .dialog_cancel()
+        {
+            if busy && view.cancellable {
+                view.cancel.set(true);
+            } else {
+                *keep = false;
+            }
+        }
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.add_enabled(
+                !busy && can_skip,
+                egui::Checkbox::new(
+                    &mut dialog.dont_show_again,
+                    crate::i18n::tr_msg("Don't show again"),
+                ),
+            )
+            .disabled_help_text(&skip_help);
+        });
+    });
 }

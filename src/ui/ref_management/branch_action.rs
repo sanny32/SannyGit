@@ -78,12 +78,11 @@ pub(super) fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp) {
     let mut submit = false;
     let mut reload = false;
     dialog_style::DialogScaffold::new(dialog_id, 500.0).header(&title, description, icon).show(ctx, palette, |ui| {
+        let mut ready = prepared.is_some();
+        let mut force_status: Option<(crate::remotes::ForcePushLease, String, String, bool)> = None;
         dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 8), |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-            let mut ready = prepared.is_some();
-            let mut force_status: Option<(crate::remotes::ForcePushLease, String, String, bool)> =
-                None;
             match action {
                 BranchAction::Delete { also_remote } => {
                     let label = crate::i18n::tr_args(
@@ -255,21 +254,21 @@ pub(super) fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp) {
             };
             dialog_style::text_line(ui, RichText::new(status).color(status_color), 18.0)
                 .help_text(status_tip);
-            let primary_label = if force_status.as_ref().is_some_and(|(_, _, _, checked)| *checked) {
-                "Force Push"
-            } else {
-                button
-            };
-            dialog_style::button_row(ui, |ui| {
-                submit = ui.add_enabled(
-                    !busy && app.workspace.view_readiness.is_current() && ready,
-                    dialog_style::primary(primary_label, palette),
-                ).clicked();
-                close = ui.add_enabled(!busy, dialog_style::button("Cancel")).dialog_close();
-                if !busy && prepared.is_none() && dialog.error.is_some() {
-                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
-                }
-            });
+        });
+        let primary_label = if force_status.as_ref().is_some_and(|(_, _, _, checked)| *checked) {
+            "Force Push"
+        } else {
+            button
+        };
+        dialog_style::footer(ui, palette, |ui| {
+            submit = ui.add_enabled(
+                !busy && app.workspace.view_readiness.is_current() && ready,
+                dialog_style::primary(primary_label, palette),
+            ).clicked();
+            close = ui.add_enabled(!busy, dialog_style::button("Cancel")).dialog_close();
+            if !busy && prepared.is_none() && dialog.error.is_some() {
+                reload = ui.add(dialog_style::button("Reload Details")).clicked();
+            }
         });
     });
     dialog.confirmed = submit && !close;

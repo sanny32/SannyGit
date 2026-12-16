@@ -195,18 +195,20 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             });
             });
             });
-            super::controls::dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                super::controls::dialog_style::button_row(ui, |ui| {
-                    if matches!(dialog, Dialog::Group)
-                        && ui.add_enabled(
+            super::controls::dialog_style::footer(ui, palette, |ui| {
+                if matches!(dialog, Dialog::Group)
+                    && ui
+                        .add_enabled(
                             !app.busy() && !app.manager.group_name.trim().is_empty(),
                             super::controls::dialog_style::primary("Add Group", palette),
-                        ).dialog_accept()
-                    {
-                        app.add_group();
-                    }
-                    close = ui.add(super::controls::dialog_style::button("Close")).dialog_cancel();
-                });
+                        )
+                        .dialog_accept()
+                {
+                    app.add_group();
+                }
+                close = ui
+                    .add(super::controls::dialog_style::button("Close"))
+                    .dialog_cancel();
             });
         });
     if close {

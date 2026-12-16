@@ -23,7 +23,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             Icon::Branch,
         )
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+            dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 let bad_label = ui.label(i18n::tr_msg("Bad revision"));
                 let bad_input = ui
@@ -45,13 +45,13 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                         .hint_text(i18n::tr_msg("Commit hash, branch, or tag")),
                 )
                 .labelled_by(good_label.id);
-                dialog_style::button_row(ui, |ui| {
-                    start = ui
-                        .add_enabled(ready, dialog_style::primary("Start Bisect", palette))
-                        .help_text("Start a Git bisect session")
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            });
+            dialog_style::footer(ui, palette, |ui| {
+                start = ui
+                    .add_enabled(ready, dialog_style::primary("Start Bisect", palette))
+                    .help_text("Start a Git bisect session")
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel || prompt.should_close() {

@@ -214,17 +214,17 @@ pub(super) fn confirm_action(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ui.set_min_height(46.0);
                 ui.label(message);
             });
-            dialog_style::button_row(ui, |ui| {
-                submit = ui
-                    .add_enabled(
-                        !busy && dialog.ready(),
-                        dialog_style::primary(dialog.action.label(), palette),
-                    )
-                    .clicked();
-                close = ui
-                    .add_enabled(!busy, Button::new(crate::i18n::tr_msg("Cancel")))
-                    .dialog_cancel();
-            });
+        });
+        dialog_style::footer(ui, palette, |ui| {
+            submit = ui
+                .add_enabled(
+                    !busy && dialog.ready(),
+                    dialog_style::primary(dialog.action.label(), palette),
+                )
+                .clicked();
+            close = ui
+                .add_enabled(!busy, Button::new(crate::i18n::tr_msg("Cancel")))
+                .dialog_cancel();
         });
     });
     if submit {

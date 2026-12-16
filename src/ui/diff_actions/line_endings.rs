@@ -37,13 +37,11 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     ui.radio_value(&mut dialog.ending, LineEnding::CrLf, "CRLF");
                 });
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    convert = ui
-                        .add_enabled(enabled, dialog_style::primary("Convert", palette))
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                convert = ui
+                    .add_enabled(enabled, dialog_style::primary("Convert", palette))
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel {

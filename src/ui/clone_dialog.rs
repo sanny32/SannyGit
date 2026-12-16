@@ -121,45 +121,38 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                             });
                     },
                 );
-                super::controls::dialog_style::section(
-                    ui,
-                    palette.header,
-                    egui::Margin::symmetric(18, 12),
-                    |ui| {
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add(super::controls::dialog_style::button("Cancel"))
-                                .dialog_cancel()
-                            {
-                                action = Some(CloneWizardAction::Cancel);
-                            }
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let enabled = app.clone_wizard_can_continue();
-                                if ui
-                                    .add_enabled(
-                                        enabled,
-                                        super::controls::dialog_style::primary(
-                                            if step == 2 { "Finish" } else { "Continue" },
-                                            palette,
-                                        ),
-                                    )
-                                    .dialog_accept()
-                                {
-                                    action = Some(CloneWizardAction::Continue);
-                                }
-                                if ui
-                                    .add_enabled(
-                                        !busy && step > 0,
-                                        super::controls::dialog_style::button("Go Back"),
-                                    )
-                                    .clicked()
-                                {
-                                    action = Some(CloneWizardAction::Back);
-                                }
-                            });
-                        });
-                    },
-                );
+                super::controls::dialog_style::footer(ui, palette, |ui| {
+                    let enabled = app.clone_wizard_can_continue();
+                    if ui
+                        .add_enabled(
+                            enabled,
+                            super::controls::dialog_style::primary(
+                                if step == 2 { "Finish" } else { "Continue" },
+                                palette,
+                            ),
+                        )
+                        .dialog_accept()
+                    {
+                        action = Some(CloneWizardAction::Continue);
+                    }
+                    if ui
+                        .add_enabled(
+                            !busy && step > 0,
+                            super::controls::dialog_style::button("Go Back"),
+                        )
+                        .clicked()
+                    {
+                        action = Some(CloneWizardAction::Back);
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        if ui
+                            .add(super::controls::dialog_style::button("Cancel"))
+                            .dialog_cancel()
+                        {
+                            action = Some(CloneWizardAction::Cancel);
+                        }
+                    });
+                });
             });
             let height = steps
                 .response

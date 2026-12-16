@@ -20,10 +20,8 @@ pub(super) fn add_worktree_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 "You only can create worktrees for existing local branches that don't yet have an associated worktree.",
                 crate::ui::controls::icons::Icon::Warning,
             );
-            style::section(ui, palette.header, egui::Margin::symmetric(12, 10), |ui| {
-                style::button_row(ui, |ui| {
-                    close = ui.add(style::primary("OK", palette)).dialog_close();
-                });
+            style::footer(ui, palette, |ui| {
+                close = ui.add(style::primary("OK", palette)).dialog_close();
             });
         });
         if close {
@@ -85,26 +83,24 @@ pub(super) fn add_worktree_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                     });
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(12, 10), |ui| {
-            style::button_row(ui, |ui| {
-                cancel = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-                accept = ui
-                    .add_enabled(
-                        !busy
-                            && !app.manager.destination.trim().is_empty()
-                            && app
-                                .manager
-                                .worktree_branches
-                                .contains(&app.manager.worktree_branch),
-                        style::primary("OK", palette),
-                    )
-                    .dialog_accept();
-                if busy {
-                    ui.spinner();
-                }
-            });
+        style::footer(ui, palette, |ui| {
+            cancel = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            accept = ui
+                .add_enabled(
+                    !busy
+                        && !app.manager.destination.trim().is_empty()
+                        && app
+                            .manager
+                            .worktree_branches
+                            .contains(&app.manager.worktree_branch),
+                    style::primary("OK", palette),
+                )
+                .dialog_accept();
+            if busy {
+                ui.spinner();
+            }
         });
     });
     if cancel {
@@ -147,24 +143,17 @@ pub(super) fn remove_repository_dialog(ctx: &egui::Context, app: &mut SannyGitAp
                 ));
             },
         );
-        crate::ui::controls::dialog_style::section(
-            ui,
-            palette.header,
-            egui::Margin::symmetric(18, 12),
-            |ui| {
-                crate::ui::controls::dialog_style::button_row(ui, |ui| {
-                    remove = ui
-                        .add_enabled(
-                            !app.busy(),
-                            crate::ui::controls::dialog_style::button("Remove"),
-                        )
-                        .clicked();
-                    cancel = ui
-                        .add(crate::ui::controls::dialog_style::button("Cancel"))
-                        .dialog_cancel();
-                });
-            },
-        );
+        crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+            remove = ui
+                .add_enabled(
+                    !app.busy(),
+                    crate::ui::controls::dialog_style::button("Remove"),
+                )
+                .clicked();
+            cancel = ui
+                .add(crate::ui::controls::dialog_style::button("Cancel"))
+                .dialog_cancel();
+        });
     });
     if cancel {
         app.manager.dialog = None;
@@ -199,18 +188,16 @@ pub(super) fn rename_repository_dialog(ctx: &egui::Context, app: &mut SannyGitAp
                 );
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-            style::button_row(ui, |ui| {
-                rename = ui
-                    .add_enabled(
-                        !busy && !app.manager.bookmark_name.trim().is_empty(),
-                        style::primary("Rename", palette),
-                    )
-                    .dialog_accept();
-                cancel = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-            });
+        style::footer(ui, palette, |ui| {
+            rename = ui
+                .add_enabled(
+                    !busy && !app.manager.bookmark_name.trim().is_empty(),
+                    style::primary("Rename", palette),
+                )
+                .dialog_accept();
+            cancel = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
         });
     });
     if cancel {
@@ -246,18 +233,16 @@ pub(super) fn rename_group_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 );
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-            style::button_row(ui, |ui| {
-                rename = ui
-                    .add_enabled(
-                        !busy && !app.manager.group_name.trim().is_empty(),
-                        style::primary("Rename", palette),
-                    )
-                    .dialog_accept();
-                cancel = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-            });
+        style::footer(ui, palette, |ui| {
+            rename = ui
+                .add_enabled(
+                    !busy && !app.manager.group_name.trim().is_empty(),
+                    style::primary("Rename", palette),
+                )
+                .dialog_accept();
+            cancel = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
         });
     });
     if cancel {
@@ -291,15 +276,13 @@ pub(super) fn delete_group_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 &[("name", &name)],
             ));
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-            style::button_row(ui, |ui| {
-                delete = ui
-                    .add_enabled(!busy, style::primary("Delete", palette))
-                    .dialog_accept();
-                cancel = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-            });
+        style::footer(ui, palette, |ui| {
+            delete = ui
+                .add_enabled(!busy, style::primary("Delete", palette))
+                .dialog_accept();
+            cancel = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
         });
     });
     if cancel {

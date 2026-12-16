@@ -32,13 +32,11 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     file_table::MIN_VISIBLE_ROWS,
                 );
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    fix = ui
-                        .add_enabled(enabled, dialog_style::primary("Stage renames", palette))
-                        .dialog_accept();
-                    cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                });
+            dialog_style::footer(ui, palette, |ui| {
+                fix = ui
+                    .add_enabled(enabled, dialog_style::primary("Stage renames", palette))
+                    .dialog_accept();
+                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
             });
         });
     if cancel {

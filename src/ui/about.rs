@@ -124,21 +124,13 @@ fn contents(ui: &mut Ui, palette: Palette) -> bool {
         .fill(palette.editor)
         .inner_margin(Margin::symmetric(24, 16))
         .show(ui, |ui| body(ui, palette));
-    ui.add(egui::Separator::default().spacing(1.0));
-    Frame::new()
-        .fill(palette.header)
-        .inner_margin(Margin::symmetric(24, 10))
-        .show(ui, |ui| {
-            let mut dismiss = false;
-            dialog_style::button_row(ui, |ui| {
-                dismiss = ui.add(dialog_style::primary("OK", palette)).dialog_close();
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(RichText::new(COPYRIGHT).color(palette.muted));
-                });
-            });
-            dismiss
-        })
-        .inner
+    dialog_style::footer(ui, palette, |ui| {
+        let dismiss = ui.add(dialog_style::primary("OK", palette)).dialog_close();
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.label(RichText::new(COPYRIGHT).color(palette.muted));
+        });
+        dismiss
+    })
 }
 
 fn body(ui: &mut Ui, palette: Palette) {

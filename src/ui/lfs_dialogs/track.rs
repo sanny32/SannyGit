@@ -216,38 +216,36 @@ pub(super) fn track_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                     });
             });
         });
-        style::section(ui, palette.header, egui::Margin::symmetric(16, 10), |ui| {
-            style::button_row(ui, |ui| {
-                let patterns = resolved_track_patterns(app);
-                let can_track = !busy && loaded && installed && !patterns.is_empty();
-                if ui
-                    .add_enabled(can_track, style::primary("Track", palette))
-                    .help_text(crate::i18n::tr_msg(
-                        "Add the pattern to .gitattributes using git lfs track",
-                    ))
-                    .disabled_help_text(if !loaded {
-                        crate::i18n::tr_msg("Loading Git LFS status…")
-                    } else if !installed {
-                        crate::i18n::tr_msg("Install Git LFS on this system to track patterns")
-                    } else {
-                        crate::i18n::tr_msg("Enter a file path or pattern to track with Git LFS.")
-                    })
-                    .dialog_accept()
-                {
-                    job = Some(Job::TrackLfs {
-                        patterns,
-                        options: TrackOptions {
-                            lockable: app.manager.lfs_track_lockable,
-                        },
-                    });
-                }
-                close = ui
-                    .add_enabled(!busy, style::button("Cancel"))
-                    .dialog_cancel();
-                if busy {
-                    ui.spinner();
-                }
-            });
+        style::footer(ui, palette, |ui| {
+            let patterns = resolved_track_patterns(app);
+            let can_track = !busy && loaded && installed && !patterns.is_empty();
+            if ui
+                .add_enabled(can_track, style::primary("Track", palette))
+                .help_text(crate::i18n::tr_msg(
+                    "Add the pattern to .gitattributes using git lfs track",
+                ))
+                .disabled_help_text(if !loaded {
+                    crate::i18n::tr_msg("Loading Git LFS status…")
+                } else if !installed {
+                    crate::i18n::tr_msg("Install Git LFS on this system to track patterns")
+                } else {
+                    crate::i18n::tr_msg("Enter a file path or pattern to track with Git LFS.")
+                })
+                .dialog_accept()
+            {
+                job = Some(Job::TrackLfs {
+                    patterns,
+                    options: TrackOptions {
+                        lockable: app.manager.lfs_track_lockable,
+                    },
+                });
+            }
+            close = ui
+                .add_enabled(!busy, style::button("Cancel"))
+                .dialog_cancel();
+            if busy {
+                ui.spinner();
+            }
         });
     });
 

@@ -126,30 +126,46 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             let color = palette.muted;
             super::controls::dialog_style::text_line(ui, RichText::new(&message).color(color), 26.0).help_text(&message);
         });
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-            ui.horizontal(|ui| {
-                if ui.add_enabled(
+        dialog_style::footer(ui, palette, |ui| {
+            if ui
+                .add_enabled(
                     !busy,
-                    Button::new(crate::i18n::tr_msg(if managing {
-                        "Save new stash…"
-                    } else {
-                        "Saved stashes…"
-                    })),
+                    dialog_style::button(if managing { "Close" } else { "Cancel" }),
                 )
-                .clicked() {
+                .disabled_help_text(crate::i18n::tr_msg("Wait for the current operation to finish."))
+                .dialog_cancel()
+            {
+                close = true;
+            }
+            if !managing
+                && ui
+                    .add_enabled(allowed, dialog_style::primary("Save Stash", palette))
+                    .dialog_accept()
+            {
+                action = Some(Action::Save);
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                if ui
+                    .add_enabled(
+                        !busy,
+                        Button::new(crate::i18n::tr_msg(if managing {
+                            "Save new stash…"
+                        } else {
+                            "Saved stashes…"
+                        })),
+                    )
+                    .clicked()
+                {
                     dialog.managing = !managing;
                     dialog.invalidate_entry_files();
-                    dialog.status = if dialog.managing { "Select a saved stash." } else { "" }.into();
+                    dialog.status = if dialog.managing {
+                        "Select a saved stash."
+                    } else {
+                        ""
+                    }
+                    .into();
                     reload = dialog.managing;
                 }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add_enabled(!busy, dialog_style::button(if managing { "Close" } else { "Cancel" })).disabled_help_text(crate::i18n::tr_msg("Wait for the current operation to finish.")).dialog_cancel() { close = true; }
-                    if !managing
-                        && ui.add_enabled(allowed, dialog_style::primary("Save Stash", palette)).dialog_accept()
-                    {
-                        action = Some(Action::Save);
-                    }
-                });
             });
         });
     });

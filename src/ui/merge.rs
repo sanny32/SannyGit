@@ -14,7 +14,7 @@ use crate::{
     merge::Mode,
     theme::Palette,
 };
-use eframe::egui::{self, Align, Button, Layout, RichText};
+use eframe::egui::{self, Button, RichText};
 
 const COMMIT_ROW_HEIGHT: f32 = 22.0;
 const GRAPH_LANE_WIDTH: f32 = 14.0;
@@ -27,13 +27,11 @@ pub fn show_abort(ctx: &egui::Context, app: &mut SannyGitApp) {
     let mut cancel = false;
     let mut abort = false;
     dialog_style::DialogScaffold::new("merge.abort", 440.0).header("Abort merge?", "Git will attempt to restore the working tree and index to their state before the merge. Conflict resolutions and changes made during the merge may be lost.", Icon::Warning).show(ctx, palette, |ui| {
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
-            dialog_style::button_row(ui, |ui| {
-                cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                abort = ui
-                    .add_enabled(app.abort_merge_allowed(), dialog_style::button("Abort Merge"))
-                    .clicked();
-            });
+        dialog_style::footer(ui, palette, |ui| {
+            cancel = ui.add(dialog_style::button("Cancel")).dialog_cancel();
+            abort = ui
+                .add_enabled(app.abort_merge_allowed(), dialog_style::button("Abort Merge"))
+                .clicked();
         });
     });
     if cancel {
@@ -128,19 +126,17 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             };
             dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 20.0);
         });
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                close = ui.add_enabled(!busy && !dialog.branches_open, dialog_style::button("Cancel")).dialog_cancel();
-                let enabled = !busy && !dialog.branches_open && dialog.snapshot.as_ref().is_some_and(|snapshot| dialog.selected.as_ref().is_some_and(|hash| hash != &snapshot.head));
-                if operation == Operation::Rebase {
-                    rebase = ui.add_enabled(enabled, dialog_style::primary("Rebase HEAD to", palette)).help_text(crate::i18n::tr_msg("Replay HEAD commits onto the selected commit. Rewrites commit history; commit or stash local changes first.")).clicked();
-                } else {
-                    if ui.add_enabled(enabled, dialog_style::primary("Merge to Working Tree", palette)).help_text(crate::i18n::tr_msg("Start the merge and leave it open. Review changes and resolve conflicts before creating the merge commit.")).clicked() { submit = Some(Mode::WorkingTree); }
-                    if ui.add_enabled(enabled, dialog_style::button("Create Merge-Commit")).help_text(crate::i18n::tr_msg("Merge the selected commit and create a merge commit, even when a fast-forward is possible. Uses your Git identity, hooks and signing configuration.")).clicked() { submit = Some(Mode::Commit); }
-                    if ui.add_enabled(enabled, dialog_style::button("Fast-Forward")).help_text(crate::i18n::tr_msg("Move the current branch to the selected commit when it is a descendant of HEAD.")).clicked() { submit = Some(Mode::FastForward); }
-                    if ui.add_enabled(enabled, dialog_style::button("Squash Merge")).help_text(crate::i18n::tr_msg("Squash the selected commit into staged changes. Review and commit when ready.")).clicked() { submit = Some(Mode::Squash); }
-                }
-            });
+        dialog_style::footer(ui, palette, |ui| {
+            close = ui.add_enabled(!busy && !dialog.branches_open, dialog_style::button("Cancel")).dialog_cancel();
+            let enabled = !busy && !dialog.branches_open && dialog.snapshot.as_ref().is_some_and(|snapshot| dialog.selected.as_ref().is_some_and(|hash| hash != &snapshot.head));
+            if operation == Operation::Rebase {
+                rebase = ui.add_enabled(enabled, dialog_style::primary("Rebase HEAD to", palette)).help_text(crate::i18n::tr_msg("Replay HEAD commits onto the selected commit. Rewrites commit history; commit or stash local changes first.")).clicked();
+            } else {
+                if ui.add_enabled(enabled, dialog_style::primary("Merge to Working Tree", palette)).help_text(crate::i18n::tr_msg("Start the merge and leave it open. Review changes and resolve conflicts before creating the merge commit.")).clicked() { submit = Some(Mode::WorkingTree); }
+                if ui.add_enabled(enabled, dialog_style::button("Create Merge-Commit")).help_text(crate::i18n::tr_msg("Merge the selected commit and create a merge commit, even when a fast-forward is possible. Uses your Git identity, hooks and signing configuration.")).clicked() { submit = Some(Mode::Commit); }
+                if ui.add_enabled(enabled, dialog_style::button("Fast-Forward")).help_text(crate::i18n::tr_msg("Move the current branch to the selected commit when it is a descendant of HEAD.")).clicked() { submit = Some(Mode::FastForward); }
+                if ui.add_enabled(enabled, dialog_style::button("Squash Merge")).help_text(crate::i18n::tr_msg("Squash the selected commit into staged changes. Review and commit when ready.")).clicked() { submit = Some(Mode::Squash); }
+            }
         });
     });
     if dialog.branches_open {
@@ -197,7 +193,7 @@ fn tag_confirmation(
             } else {
                 "Choose how to merge the selected tag into the current branch."
             }, Icon::Merge).show(ctx, palette, |ui| {
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+        dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let tag_name = if commit {
                 crate::i18n::tr_args("Commit: %{name}", &[("name", name)])
@@ -216,29 +212,29 @@ fn tag_confirmation(
                 None => crate::i18n::tr_msg("Close and reopen Merge to retry."),
             };
             dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 20.0);
-            dialog_style::button_row(ui, |ui| {
-                close = ui.add_enabled(!busy, dialog_style::button("Cancel")).dialog_cancel();
-                if !fast_forward_only && ui.add_enabled(enabled, dialog_style::button("Merge to Working Tree"))
-                    .help_text(crate::i18n::tr_msg("Start the merge and leave it open for review and conflict resolution."))
-                    .clicked() {
-                    mode = Some(Mode::WorkingTree);
-                }
-                if !fast_forward_only && ui.add_enabled(enabled, dialog_style::button("Create Merge-Commit"))
-                    .help_text(crate::i18n::tr_msg("Create a merge commit even when fast-forward is possible."))
-                    .clicked() {
-                    mode = Some(Mode::Commit);
-                }
-                let forward = ui.add_enabled(fast_forward, dialog_style::primary("Fast-Forward", palette))
-                    .help_text(crate::i18n::tr_msg("Move the current branch to the selected commit without creating a merge commit."));
-                let confirmed = if fast_forward_only {
-                    forward.dialog_accept()
-                } else {
-                    forward.clicked()
-                };
-                if confirmed {
-                    mode = Some(Mode::FastForward);
-                }
-            });
+        });
+        dialog_style::footer(ui, palette, |ui| {
+            close = ui.add_enabled(!busy, dialog_style::button("Cancel")).dialog_cancel();
+            if !fast_forward_only && ui.add_enabled(enabled, dialog_style::button("Merge to Working Tree"))
+                .help_text(crate::i18n::tr_msg("Start the merge and leave it open for review and conflict resolution."))
+                .clicked() {
+                mode = Some(Mode::WorkingTree);
+            }
+            if !fast_forward_only && ui.add_enabled(enabled, dialog_style::button("Create Merge-Commit"))
+                .help_text(crate::i18n::tr_msg("Create a merge commit even when fast-forward is possible."))
+                .clicked() {
+                mode = Some(Mode::Commit);
+            }
+            let forward = ui.add_enabled(fast_forward, dialog_style::primary("Fast-Forward", palette))
+                .help_text(crate::i18n::tr_msg("Move the current branch to the selected commit without creating a merge commit."));
+            let confirmed = if fast_forward_only {
+                forward.dialog_accept()
+            } else {
+                forward.clicked()
+            };
+            if confirmed {
+                mode = Some(Mode::FastForward);
+            }
         });
     });
     (close, mode)
@@ -262,7 +258,7 @@ fn rebase_confirmation(
     let mut close = false;
     let mut rebase = false;
     dialog_style::DialogScaffold::new("rebase.commit", 575.0).header("Rebase HEAD to", "Replay commits that are on the current branch and not in the selected commit. This rewrites those commits.", Icon::Rebase).show(ctx, palette, |ui| {
-        dialog_style::section(ui, palette.panel, egui::Margin::symmetric(12, 10), |ui| {
+        dialog_style::section(ui, palette.header, egui::Margin::symmetric(14, 12), |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let commit_name = crate::i18n::tr_args("Commit: %{name}", &[("name", name)]);
             dialog_style::text_line(ui, &commit_name, 20.0).help_text(&commit_name);
@@ -277,18 +273,18 @@ fn rebase_confirmation(
                 None => crate::i18n::tr_msg("Close and reopen Rebase to retry."),
             };
             dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 20.0);
-            dialog_style::button_row(ui, |ui| {
-                close = ui
-                    .add_enabled(!busy, dialog_style::button("Cancel"))
-                    .dialog_cancel();
-                if ui
-                    .add_enabled(enabled, dialog_style::primary("Rebase HEAD to", palette))
-                    .help_text(crate::i18n::tr_msg("Commit or stash local changes first. The branch picker stays available from the toolbar."))
-                    .dialog_accept()
-                {
-                    rebase = true;
-                }
-            });
+        });
+        dialog_style::footer(ui, palette, |ui| {
+            close = ui
+                .add_enabled(!busy, dialog_style::button("Cancel"))
+                .dialog_cancel();
+            if ui
+                .add_enabled(enabled, dialog_style::primary("Rebase HEAD to", palette))
+                .help_text(crate::i18n::tr_msg("Commit or stash local changes first. The branch picker stays available from the toolbar."))
+                .dialog_accept()
+            {
+                rebase = true;
+            }
         });
     });
     (close, rebase)

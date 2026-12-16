@@ -73,44 +73,37 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     );
                 });
             });
-            dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 10), |ui| {
-                dialog_style::button_row(ui, |ui| {
-                    let hint = if dialog.error.is_some() {
-                        "Cancel and reopen Discard to retry."
-                    } else {
-                        "Review the files and confirm the action."
-                    };
-                    if ui
-                        .add_enabled(
-                            !busy
-                                && current
-                                && dialog.error.is_none()
-                                && dialog.prepared.is_some()
-                                && dialog.confirmed,
-                            dialog_style::primary(title, palette),
-                        )
-                        .disabled_help_text(crate::i18n::tr_msg(hint))
-                        .dialog_accept()
-                    {
-                        submit = true;
-                    }
-                    if ui
-                        .add_enabled(!dialog.running, dialog_style::button("Cancel"))
-                        .dialog_cancel()
-                    {
-                        cancel = true;
-                    }
-                    if dialog.prepared.is_none() && !dialog.running && dialog.error.is_none() {
-                        let message =
-                            crate::i18n::tr_msg("Checking file, index and repository state…");
-                        dialog_style::text_line(
-                            ui,
-                            RichText::new(&message).color(palette.muted),
-                            26.0,
-                        )
+            dialog_style::footer(ui, palette, |ui| {
+                let hint = if dialog.error.is_some() {
+                    "Cancel and reopen Discard to retry."
+                } else {
+                    "Review the files and confirm the action."
+                };
+                if ui
+                    .add_enabled(
+                        !busy
+                            && current
+                            && dialog.error.is_none()
+                            && dialog.prepared.is_some()
+                            && dialog.confirmed,
+                        dialog_style::primary(title, palette),
+                    )
+                    .disabled_help_text(crate::i18n::tr_msg(hint))
+                    .dialog_accept()
+                {
+                    submit = true;
+                }
+                if ui
+                    .add_enabled(!dialog.running, dialog_style::button("Cancel"))
+                    .dialog_cancel()
+                {
+                    cancel = true;
+                }
+                if dialog.prepared.is_none() && !dialog.running && dialog.error.is_none() {
+                    let message = crate::i18n::tr_msg("Checking file, index and repository state…");
+                    dialog_style::text_line(ui, RichText::new(&message).color(palette.muted), 26.0)
                         .help_text(message);
-                    }
-                });
+                }
             });
         });
     if cancel {
