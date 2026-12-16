@@ -100,3 +100,61 @@ fn configuration_fits_both_themes_and_masks_the_token() {
         }
     }
 }
+
+#[test]
+fn unsupported_state_aligns_message_with_manage_remotes_button() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.dialogs.review = Some(crate::app::review::Configuration {
+            target: None,
+            has_token: false,
+            token: String::new(),
+        });
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+        let mut output = egui::FullOutput::default();
+        for frame in 0..5 {
+            output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(f64::from(frame) * 0.1),
+                    ..Default::default()
+                },
+                |ui| show(ui.ctx(), &mut app),
+            );
+            output.textures_delta.clear();
+        }
+        let dialog = ctx
+            .memory(|memory| memory.area_rect(egui::Id::unique("review.configure")))
+            .unwrap();
+        assert!(screen.contains_rect(dialog), "{theme:?} {dialog:?}");
+        let texts: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect();
+        let text_rect = |label: &str| {
+            texts
+                .iter()
+                .find(|text| text.galley.job.text == label)
+                .unwrap_or_else(|| panic!("Missing label {label}"))
+                .visual_bounding_rect()
+        };
+        let message = text_rect(&tr_key("review.unsupported"));
+        let remotes = text_rect(&tr_key("review.manage_remotes"));
+        let close = text_rect(&tr_key("Close"));
+        assert!(message.right() < remotes.left(), "{message:?} {remotes:?}");
+        assert!(
+            (message.center().y - remotes.center().y).abs() <= 2.0,
+            "{message:?} {remotes:?}"
+        );
+        assert!(remotes.bottom() < close.top(), "{remotes:?} {close:?}");
+        assert!(message.bottom() < close.top(), "{message:?} {close:?}");
+    }
+}

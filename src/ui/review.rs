@@ -21,55 +21,45 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         dialog_style::DialogScaffold::new("review.configure", 490.0).show(ctx, palette, |ui| {
             dialog_style::header(ui, palette, "review.title", "review.description");
             let mut choice = None;
-            dialog_style::section(
-                ui,
-                palette.header,
-                Margin {
-                    left: 18,
-                    right: 18,
-                    top: 12,
-                    bottom: 8,
-                },
-                |ui| {
-                    egui::Sides::new().height(28.0).shrink_left().show(
-                        ui,
-                        |ui| {
-                            if let Some(target) = &form.target {
-                                let url = target.web_url();
-                                ui.add(Label::new(&url).truncate()).help_text(&url);
-                            }
-                        },
-                        |ui| {
-                            if ui
-                                .add_enabled(
-                                    can_edit_remotes,
-                                    dialog_style::button("review.manage_remotes"),
-                                )
-                                .clicked()
-                            {
-                                choice = Some(Choice::Remotes);
-                            }
-                        },
-                    );
-                    if form.target.is_some() {
-                        ui.label(tr_key(if form.has_token {
-                            "review.token_saved"
+            dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
+                egui::Sides::new().height(28.0).shrink_left().show(
+                    ui,
+                    |ui| {
+                        if let Some(target) = &form.target {
+                            let url = target.web_url();
+                            ui.add(Label::new(&url).truncate()).help_text(&url);
                         } else {
-                            "review.token_optional"
-                        }));
-                        ui.add(
-                            singleline(&mut form.token)
-                                .id(egui::Id::unique("review.token"))
-                                .password(true)
-                                .hint_text(tr_key("review.token"))
-                                .desired_width(f32::INFINITY),
-                        );
-                        ui.add(Label::new(tr_key("review.token_permissions")).wrap());
+                            ui.add(Label::new(tr_key("review.unsupported")).wrap());
+                        }
+                    },
+                    |ui| {
+                        if ui
+                            .add_enabled(
+                                can_edit_remotes,
+                                dialog_style::button("review.manage_remotes"),
+                            )
+                            .clicked()
+                        {
+                            choice = Some(Choice::Remotes);
+                        }
+                    },
+                );
+                if form.target.is_some() {
+                    ui.label(tr_key(if form.has_token {
+                        "review.token_saved"
                     } else {
-                        ui.label(tr_key("review.unsupported"));
-                    }
-                },
-            );
+                        "review.token_optional"
+                    }));
+                    ui.add(
+                        singleline(&mut form.token)
+                            .id(egui::Id::unique("review.token"))
+                            .password(true)
+                            .hint_text(tr_key("review.token"))
+                            .desired_width(f32::INFINITY),
+                    );
+                    ui.add(Label::new(tr_key("review.token_permissions")).wrap());
+                }
+            });
             dialog_style::footer(ui, palette, |ui| {
                 if form.target.is_some()
                     && ui
