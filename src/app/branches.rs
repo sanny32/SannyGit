@@ -229,6 +229,15 @@ impl SannyGitApp {
                 )
             })
             .or_else(|| {
+                (self.branches.new_tag_sign && self.branches.new_tag_message.trim().is_empty())
+                    .then_some("Signed tags require a tag message")
+            })
+            .or_else(|| {
+                let key = self.branches.new_tag_signing_key.trim();
+                (self.branches.new_tag_sign && (key.starts_with('-') || key.contains(['\n', '\r'])))
+                    .then_some("Invalid signing key identifier")
+            })
+            .or_else(|| {
                 self.branches
                     .entries
                     .iter()
@@ -243,6 +252,8 @@ impl SannyGitApp {
         }
         let name = self.branches.new_tag_name.clone();
         let message = self.branches.new_tag_message.clone();
+        let sign = self.branches.new_tag_sign;
+        let signing_key = self.branches.new_tag_signing_key.clone();
         let commit = self.branches.tag_from_commit.clone();
         let Some(launch) = self.begin_operation(
             if push {
@@ -276,7 +287,15 @@ impl SannyGitApp {
                     &cancel,
                 )
             } else {
-                crate::branches::create_tag(git, &root, &name, &message, commit.as_deref())
+                crate::branches::create_tag_with_signing(
+                    git,
+                    &root,
+                    &name,
+                    &message,
+                    commit.as_deref(),
+                    sign,
+                    &signing_key,
+                )
             },
             snapshot: git::load(git, &root),
         });

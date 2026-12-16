@@ -37,6 +37,7 @@ pub(crate) use journal::handle_native_journal_action;
 pub(crate) use journal::{focus_history, handle_journal_shortcut};
 mod lfs_dialogs;
 mod merge;
+mod notes;
 mod panel_header;
 mod push_up_to;
 mod ref_management;
@@ -179,6 +180,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         commit_revert::show(ui.ctx(), app);
         edit_message::show(ui.ctx(), app);
         edit_author::show(ui.ctx(), app);
+        notes::show(ui.ctx(), app);
         bisect::show(ui.ctx(), app);
         interactive_rebase::show(ui.ctx(), app);
         push_up_to::show(ui.ctx(), app);

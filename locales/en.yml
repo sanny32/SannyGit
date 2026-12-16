@@ -1897,3 +1897,23 @@ investigate:
   copy_id: Copy Commit ID
   select_commit_hint: Select a commit to inspect its patch.
   no_patch: No diff hunks for this commit.
+"Git Note": "Git Note"
+"Git Note…": "Git Note…"
+"Attach or edit a Git note for this commit without rewriting commit history.": "Attach or edit a Git note for this commit without rewriting commit history."
+"Attach, edit, or remove a Git note on this commit": "Attach, edit, or remove a Git note on this commit"
+"Save Note": "Save Note"
+"Remove Note": "Remove Note"
+"Loading Git note…": "Loading Git note…"
+"Saving Git note…": "Saving Git note…"
+"Removing Git note…": "Removing Git note…"
+"Git note saved": "Git note saved"
+"Git note removed": "Git note removed"
+"Sign tag (GPG / SSH)": "Sign tag (GPG / SSH)"
+"Create a signed annotated tag (-s, or -u when a signing key is specified).": "Create a signed annotated tag (-s, or -u when a signing key is specified)."
+"Signing key:": "Signing key:"
+"Default Git signing key (optional -u)": "Default Git signing key (optional -u)"
+"Signed tags require a tag message": "Signed tags require a tag message"
+"Invalid signing key identifier": "Invalid signing key identifier"
+"Recurse into submodules": "Recurse into submodules"
+"Fetch updated commits for initialized submodules on demand (--recurse-submodules=on-demand).": "Fetch updated commits for initialized submodules on demand (--recurse-submodules=on-demand)."
+"Fetch and update initialized submodules alongside the parent repository.": "Fetch and update initialized submodules alongside the parent repository."

@@ -31,12 +31,12 @@ parity). Phase 7 continues only as an explicit project decision.
 | 3 | Commit/journal operations, sequence UI | **Complete** for phase scope | 100% |
 | 4 | Pull, push safety, tracking, worktrees, remotes | **Complete** (including Fetch All, Push To, table-view Manage Remotes) | 100% |
 | 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** (all 164 menu entries wired) | 100% |
-| 6 | Submodule, subtree, LFS, notes, bisect, interactive rebase, clean | **In progress** (Submodule + submodule files, Subtree, LFS, Git-Flow, Bisect, Interactive Rebase, Clean Working Tree ship; Notes and explicit signed-tag UX remain) | ~85% |
+| 6 | Submodule, subtree, LFS, notes, bisect, interactive rebase, clean | **Complete** (Submodule + submodule files + recursive Fetch/Pull, Subtree, LFS, Git-Flow, Git Notes, signed tags `-s`/`-u`, Bisect, Interactive Rebase, Clean Working Tree) | 100% |
 | 7 | Hosting Review, Standard window | **Started** (GitHub.com Review menu: Create PR, Sync, Configure) | ~15% |
 | 8 | In-app application updates | **Not started** | 0% |
 
-**Phases 1–6 combined (~equal weight): ~98%.** Including phases 7–8 in the
-denominator: **~75%.**
+**Phases 1–6 combined (~equal weight): 100%.** Including phases 7–8 in the
+denominator: **~77%.**
 
 See [Gap by SmartGit menu](#gap-by-smartgit-menu) for the comparison with
 SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
@@ -85,7 +85,7 @@ inspection of the catalog, dispatch, and availability rules.
 | Stash | Save all or selection (including untracked files), apply, pop, drop, rename entry, with preview; collapsible **Stashes** section inside the Branches panel (with dates, double-click preview/manage, and context menu) plus dedicated `Local` menu actions |
 | History & Query | Journal graph, search over loaded commits, history window for a selected ref/commit/file, 500 commits per page, 10,000 loaded commits maximum; file log (`git rev-list --follow`); SmartGit-style **Query** menu (Open, Show Changes, Conflict Solver, context-aware Log, **Blame**, **Investigate**) |
 | Branches | Create (**Add Branch…**), switch (**Check Out…**), rename, delete local (merged or confirmed unmerged), remote, or tag; local branch menu and **Branch** menu: merge, cherry-pick, revert, rebase, fast-forward merge, continue/abort sequence, log, push, push to, reset, reset advanced, set/stop tracking, copy message and id |
-| Tags | Lightweight tag without message; annotated tag when a message is entered (`tag.gpgSign` from Git config is honored, never forced on); checkout as detached HEAD, push, push to, delete, format patch |
+| Tags | Lightweight tag without message; annotated tag when a message is entered; explicit **Sign tag (GPG / SSH)** (`-s`) and optional **Signing key** (`-u`) in Add Tag; checkout as detached HEAD, push, push to, delete, format patch |
 | Merge | Create merge-commit, merge into the working tree, fast-forward and squash from the main merge dialog, abort, text conflict solver |
 | Cherry-pick and revert | One commit from the journal, history window, or **Branch** menu; `preflight_apply_commit`; Continue, Skip, and Abort on the Changes banner (and Continue/Abort in **Branch** menu); revert of merge commits with parent choice |
 | Rebase | Replay the current clean branch onto one selected commit; Continue, Skip, Abort, and Step on the Changes banner (Step requires a merge-backend rebase with a queued commit); text conflict solver while `Sequencing::Rebase` is active (no interactive rebase UI) |
@@ -210,7 +210,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | LFS: install, track, lock, unlock, prune | Present. `Local → LFS` and the Changes **LFS** submenu: Install…, Track…, Lock, Unlock, Prune…, with availability-gated enablement |
 | Bisect: start, good, bad, reset | Present under `Branch → Bisect` and Changes banner (detects CLI-started bisect sessions as well) |
 | Review: pull requests, merge requests, comments, CI | Partial. GitHub.com `Review` menu: browser PR creation (`Create Pull Request…`), read-only `Sync` for open PR presence and latest Actions run, and `Configure…` for per-repo token storage |
-| Git Notes | Absent. History reads with `--no-notes`; no Notes UI |
+| Git Notes | Present (`Git Note…` on Journal and History commit context menus: read, add/edit, and remove notes via `git notes show/add -f/remove` without rewriting commit history) |
 | Standard window: My History, feature flow, integrate main, favorite branches | Absent |
 
 ## Parity audit: mismatch and required work
@@ -240,8 +240,8 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Force push | Explicit reviewed non-FF push | **Done:** `--no-force` by default; explicit reviewed `--force-with-lease` against the reviewed remote OID in Push, Branch Push / Push To, and Push Up To | — | Phase 4 |
 | Tools & Patches | Format/Apply Patch, shell/file manager, executable flags, diagnostics | **Done:** `Tools` menu commands, modal output dialog, and `Local → Run Garbage Collector…` | — | Phase 5 / 6 |
 | Conflict Solver | Layouts, base view, save, inner-line, whitespace, find | **Partial:** 4 layouts, Base Changes, Save & stage, direct editing, External Merge, AI Solver | Inner-line apply, whitespace modes, find | Phase 5 extension |
-| Annotated tags | Create annotated and signed tags | Annotated when message is set; signing follows `tag.gpgSign` only | Signed-tag UX if SmartGit parity requires explicit `-s`/`-u` | Phase 6 |
-| Submodule | Full submodule window | Commands, confirmation dialogs, and table-view **Submodules…** manager | Parent Fetch/Pull recursion | Phase 6 |
+| Annotated tags | Create annotated and signed tags | **Done:** lightweight/annotated plus explicit `Sign tag (GPG / SSH)` (`-s`) and optional `Signing key` (`-u`) in Add Tag | — | Phase 6 |
+| Submodule | Full submodule window | **Done:** commands, confirmation dialogs, table-view **Submodules…** manager, and optional `Recurse into submodules` on Fetch and Pull | — | Phase 6 |
 | LFS | Install, track, lock, prune | **Done:** menus and dialogs | Status surfacing in Changes if gaps remain | Phase 6 |
 | Git-Flow | Feature, release, hotfix, support | **Done:** `Branch → Git-Flow` | — | Shipped (listed in phase 6) |
 | Review | Multi-provider PRs, comments, CI, merge | **Partial:** GitHub.com browser PR creation, read-only open PR + Actions sync, token config | Other providers, integrated PR list/comments, merge actions | Phase 7 |
@@ -255,7 +255,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase Continue/Skip/Abort/Step + solver; optional cherry-pick/revert confirmation | Reveal commit |
 | 4 | Pull merge/rebase; Fetch All, Fetch More, Set Depth; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes (including Rename) | — |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Conflict Solver inner-line/whitespace/find |
-| 6 | LFS; Git-Flow; full Submodule commands + table manager; Subtree (Add, Merge, Push, Reset, Split); annotated tags (no forced signing); Clean Working Tree; manual garbage collection; Bisect (Start/Good/Bad/Reset); Rebase To HEAD; Interactive Rebase, Squash, Modify, Split, Edit Message, Edit Author | Notes; signed-tag workflow; recursive submodule fetch/pull |
+| 6 | LFS; Git-Flow; full Submodule commands + table manager + recursive Fetch/Pull; Subtree (Add, Merge, Push, Reset, Split); annotated & signed tags (`-s`/`-u`); Git Notes (`Git Note…`); Clean Working Tree; manual garbage collection; Bisect (Start/Good/Bad/Reset); Rebase To HEAD; Interactive Rebase, Squash, Modify, Split, Edit Message, Edit Author | — |
 | 7 | GitHub.com Review menu (`Create Pull Request…`, `Sync`, `Configure…`) | Other hosting providers, integrated PR lists/comments/merge, AI explain/reword, Standard window |
 | 8 | — | Check for updates, release download, per-platform install or hand-off, release notes |
 
@@ -342,16 +342,16 @@ Interactive rebase, reorder, modify, edit, and split stay in phase 6. Non-intera
 - Add and Clone can assign a repository to a group. Clone rejects non-empty destinations and preserves the wizard state when a clone error is dismissed. **Implemented.**
 - External Tools settings align the Command and Arguments fields for both diff and merge tools. **Implemented.**
 
-### 6. Repository types SmartGit treats as normal Git — **in progress**
+### 6. Repository types SmartGit treats as normal Git — **complete**
 
 These are separate backends, each with its own tests.
 
-- Submodule add, init, update, deinit, synchronize, deactivate, unregister, open, and reset of the gitlink, plus table-view **Submodules…** manager. **Implemented** (parent Fetch/Pull do not recurse; Discard refuses gitlinks, use Reset Submodule).
+- Submodule add, init, update, deinit, synchronize, deactivate, unregister, open, and reset of the gitlink, plus table-view **Submodules…** manager and optional recursive Fetch/Pull (`--recurse-submodules=on-demand` / `submodule.recurse=true`). **Implemented** (Discard refuses gitlinks, use Reset Submodule).
 - Show Files From Submodules. **Implemented**. The parent view lists changed files and shows diffs for initialized submodules. Index checkboxes stage and unstage in each owning submodule. Other repository commands in the file context menu use the owning submodule’s working tree, index, and history. The parent Changes list remains open while the standard command dialogs are shown.
 - Git LFS install, track, lock, unlock, prune. **Implemented.**
-- Git Notes on a commit. **Not started** (history uses `--no-notes`).
+- Git Notes on a commit. **Implemented** (`Git Note…` on Journal and History commit context menus: `git notes show`, `add -f`, `remove`).
 - Bisect start, good, bad, and reset. **Implemented** (`Branch → Bisect` and Changes banner).
-- Annotated tags without enabling `tag.gpgSign` by surprise. **Partial** (message → annotated; empty → lightweight).
+- Annotated and signed tags (`-s` / `-u`) without enabling `tag.gpgSign` by surprise. **Implemented** (Add Tag dialog supports lightweight, annotated, and explicit signed tags with optional signing key).
 - Interactive rebase, modify, split, squash, and edit author from a selected commit. **Implemented** (`Branch` and Journal commit menus).
 - Git-Flow feature, release, hotfix, and support sequence. **Implemented** (shipped ahead of strict phase ordering).
 - Clean Working Tree. **Implemented** with a read-only Git preview and explicit confirmation.

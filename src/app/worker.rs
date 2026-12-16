@@ -120,6 +120,7 @@ pub(super) enum WorkerResult {
         Box<super::edit_author::Dialog>,
         Result<(String, String), String>,
     ),
+    NotePrepared(Box<super::notes::Dialog>, Result<Option<String>, String>),
     InteractivePlanLoaded {
         root: String,
         branch: String,
@@ -308,6 +309,7 @@ impl SannyGitApp {
             WorkerResult::EditAuthorPrepared(dialog, result) => {
                 self.apply_edit_author_prepared(*dialog, result)
             }
+            WorkerResult::NotePrepared(dialog, result) => self.apply_note_prepared(*dialog, result),
             WorkerResult::InteractivePlanLoaded {
                 root,
                 branch,

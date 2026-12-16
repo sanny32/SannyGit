@@ -154,6 +154,7 @@ pub(crate) struct DialogsState {
     pub(crate) bisect_start: Option<super::bisect::StartDialog>,
     pub(crate) edit_message: Option<super::edit_message::Dialog>,
     pub(crate) edit_author: Option<super::edit_author::Dialog>,
+    pub(crate) git_note: Option<super::notes::Dialog>,
     pub(crate) interactive_rebase: Option<super::interactive_rebase::InteractiveRebaseDialog>,
     pub(crate) squash: Option<super::interactive_rebase::SquashDialog>,
     pub(crate) modify_split: Option<super::interactive_rebase::ModifySplitDialog>,
@@ -193,6 +194,7 @@ impl DialogsState {
             bisect_start: None,
             edit_message: None,
             edit_author: None,
+            git_note: None,
             interactive_rebase: None,
             squash: None,
             modify_split: None,
@@ -240,6 +242,7 @@ impl DialogsState {
             bisect_start,
             edit_message: _,
             edit_author: _,
+            git_note,
             interactive_rebase,
             squash,
             modify_split,
@@ -276,6 +279,7 @@ impl DialogsState {
             || rebase_to_head.is_some()
             || bisect_start.is_some()
             || edit_message_open
+            || git_note.is_some()
             || interactive_rebase.is_some()
             || squash.is_some()
             || modify_split.is_some()
@@ -306,6 +310,7 @@ impl DialogsState {
             bisect_start,
             edit_message,
             edit_author,
+            git_note,
             interactive_rebase,
             squash,
             modify_split,
@@ -343,6 +348,7 @@ impl DialogsState {
         *bisect_start = None;
         *edit_message = None;
         *edit_author = None;
+        *git_note = None;
         *interactive_rebase = None;
         *squash = None;
         *modify_split = None;

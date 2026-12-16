@@ -371,8 +371,30 @@ pub fn create_tag(
     message: &str,
     target: Option<&str>,
 ) -> Result<(), String> {
+    create_tag_with_signing(git, root, name, message, target, false, "")
+}
+
+/// Creates a lightweight, annotated, or explicitly signed (`-s` / `-u`) tag.
+pub fn create_tag_with_signing(
+    git: &GitContext,
+    root: &Path,
+    name: &str,
+    message: &str,
+    target: Option<&str>,
+    sign: bool,
+    signing_key: &str,
+) -> Result<(), String> {
     if let Some(reason) = tag_hint(name, message) {
         return Err(reason.into());
+    }
+    let key = signing_key.trim();
+    if sign {
+        if message.trim().is_empty() {
+            return Err("Signed tags require a tag message.".into());
+        }
+        if key.starts_with('-') || key.contains(['\n', '\r']) {
+            return Err("Invalid signing key identifier.".into());
+        }
     }
     git::run(
         git,
@@ -410,7 +432,31 @@ pub fn create_tag(
         Some(_) => return Err("Refresh history to load the full commit id".into()),
         None => git::head_oid(git, root)?,
     };
-    if message.trim().is_empty() {
+    if sign {
+        let args: Vec<&str> = if key.is_empty() {
+            vec![
+                "tag",
+                "--sign",
+                "--file=-",
+                "--cleanup=whitespace",
+                "--",
+                name,
+                commit.trim(),
+            ]
+        } else {
+            vec![
+                "tag",
+                "--local-user",
+                key,
+                "--file=-",
+                "--cleanup=whitespace",
+                "--",
+                name,
+                commit.trim(),
+            ]
+        };
+        git::run_with_input(git, root, &args, Some(message.as_bytes()))
+    } else if message.trim().is_empty() {
         // Override tag.gpgSign so an empty message always creates a lightweight tag.
         git::run(
             git,

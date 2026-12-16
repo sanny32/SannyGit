@@ -15,6 +15,7 @@ pub(crate) enum CommitAction {
     UseMessage(String),
     EditMessage(String),
     EditAuthor(String),
+    EditNote(String),
     Modify(String),
     Split(String),
     Squash(String),
@@ -45,6 +46,7 @@ impl CommitAction {
             Self::PushUpTo(_) => "remote.push_up_to",
             Self::EditMessage(_) => "branch.edit_commit_message",
             Self::EditAuthor(_) => "branch.edit_commit_author",
+            Self::EditNote(_) => "commit.git_note",
             Self::Modify(_) => "branch.modify_commit",
             Self::Split(_) => "branch.split_commit",
             Self::Squash(_) => "branch.squash_commits",
@@ -92,6 +94,7 @@ impl SannyGitApp {
             CommitAction::AddTag(hash) => self.open_tag_dialog(Some(hash)),
             CommitAction::EditMessage(hash) => self.open_edit_commit_message(ctx, &hash),
             CommitAction::EditAuthor(hash) => self.open_edit_commit_author(ctx, &hash),
+            CommitAction::EditNote(hash) => self.open_commit_note(ctx, &hash),
             CommitAction::Modify(hash) => {
                 self.open_modify_or_split(ctx, super::interactive_rebase::ModifyKind::Modify, &hash)
             }

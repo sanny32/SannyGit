@@ -31,6 +31,7 @@ mod llm_models;
 pub(crate) mod main_windows;
 mod menu_actions;
 pub mod merge;
+mod notes;
 mod operation;
 mod push_up_to;
 pub mod ref_management;

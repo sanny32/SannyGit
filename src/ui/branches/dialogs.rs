@@ -128,6 +128,30 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                         })
                         .inner;
                     let _ = editor;
+                    ui.add_enabled_ui(inputs_enabled, |ui| {
+                        ui.checkbox(
+                            &mut app.branches.new_tag_sign,
+                            crate::i18n::tr_msg("Sign tag (GPG / SSH)"),
+                        )
+                        .help_text(crate::i18n::tr_msg(
+                            "Create a signed annotated tag (-s, or -u when a signing key is specified).",
+                        ));
+                        ui.add_enabled_ui(app.branches.new_tag_sign, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(crate::i18n::tr_msg("Signing key:"));
+                                ui.add(
+                                    crate::ui::controls::singleline(
+                                        &mut app.branches.new_tag_signing_key,
+                                    )
+                                    .id_salt("tag.signing_key")
+                                    .desired_width(ui.available_width())
+                                    .hint_text(crate::i18n::tr_msg(
+                                        "Default Git signing key (optional -u)",
+                                    )),
+                                );
+                            });
+                        });
+                    });
                 },
             );
             crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
@@ -236,6 +260,8 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
         app.branches.tag_from_commit = None;
         app.branches.new_tag_name.clear();
         app.branches.new_tag_message.clear();
+        app.branches.new_tag_sign = false;
+        app.branches.new_tag_signing_key.clear();
     }
 }
 

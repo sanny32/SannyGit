@@ -54,37 +54,54 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             return;
         }
         let description = crate::i18n::tr_msg("Download remote branches and tags without changing your working tree.");
-        super::controls::dialog_style::header(ui, palette, dialog.operation.label(), &description);
-        super::controls::dialog_style::section(ui, palette.header, egui::Margin::same(18), |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            let loaded = dialog.state.is_some();
-            let state = dialog.state.clone().unwrap_or_default();
+        super::controls::dialog_style::header_with_icon(
+            ui,
+            palette,
+            dialog.operation.label(),
+            &description,
+            super::controls::icons::Icon::Fetch,
+        );
+        let loaded = dialog.state.is_some();
+        let state = dialog.state.clone().unwrap_or_default();
+        super::controls::dialog_style::section(ui, palette.header, egui::Margin::symmetric(18, 12), |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
             // Render the same fields while loading, running or reporting errors.
             ui.add_enabled_ui(!busy && loaded, |ui| {
-                egui::Grid::new("remote.fields").min_col_width(110.0).spacing([12.0,6.0]).show(ui, |ui| {
+                ui.horizontal(|ui| {
                     ui.label(crate::i18n::tr_msg("Remote:"));
-                    ComboBox::from_id_salt("remote.name").width(310.0).truncate().selected_text(&dialog.remote).show_ui(ui, |ui| {
-                        for remote in &state.remotes { ui.selectable_value(&mut dialog.remote, remote.clone(), remote); }
-                    }); ui.end_row();
-
+                    ComboBox::from_id_salt("remote.name")
+                        .width(ui.available_width())
+                        .truncate()
+                        .selected_text(&dialog.remote)
+                        .show_ui(ui, |ui| {
+                            for remote in &state.remotes {
+                                ui.selectable_value(&mut dialog.remote, remote.clone(), remote);
+                            }
+                        });
                 });
-            });
-            let (message, color) = if view.has_error {
-                (crate::i18n::tr_msg("Review the options and retry."), palette.muted)
-            } else if !loaded {
-                (crate::i18n::tr_msg("Loading remotes…"), palette.muted)
-            } else if busy {
-                (crate::i18n::tr_msg(view.status), palette.muted)
-            } else if state.remotes.is_empty() {
-                (
-                    crate::i18n::tr_msg("No configured remotes. Add one through Remote → Add…, then reopen this dialog."),
-                    palette.muted,
+                ui.checkbox(
+                    &mut dialog.pull.recurse_submodules,
+                    crate::i18n::tr_msg("Recurse into submodules"),
                 )
-            } else {
-                (String::new(), palette.muted)
-            };
-            super::controls::dialog_style::text_line(ui, RichText::new(&message).color(color), 26.0).help_text(&message);
+                .help_text(crate::i18n::tr_msg(
+                    "Fetch updated commits for initialized submodules on demand (--recurse-submodules=on-demand).",
+                ));
+            });
         });
+        let (message, color) = if view.has_error {
+            (crate::i18n::tr_msg("Review the options and retry."), palette.muted)
+        } else if !loaded {
+            (crate::i18n::tr_msg("Loading remotes…"), palette.muted)
+        } else if busy {
+            (crate::i18n::tr_msg(view.status), palette.muted)
+        } else if state.remotes.is_empty() {
+            (
+                crate::i18n::tr_msg("No configured remotes. Add one through Remote → Add…, then reopen this dialog."),
+                palette.muted,
+            )
+        } else {
+            (String::new(), palette.muted)
+        };
         super::controls::dialog_style::footer(ui, palette, |ui| {
             let valid = dialog.state.as_ref().is_some_and(|state| state.remotes.contains(&dialog.remote)
                 && (dialog.operation == Operation::Fetch || (state.branch.is_some() && crate::branches::name_hint(&dialog.branch).is_none())));
@@ -92,6 +109,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             if ui.add(super::controls::dialog_style::button("Cancel")).dialog_cancel() {
                 if busy && view.cancellable { view.cancel.set(true); } else { keep = false; }
             }
+            super::controls::dialog_style::text_line(ui, RichText::new(&message).color(color), 28.0).help_text(&message);
         });
     });
     if !keep {
@@ -176,6 +194,13 @@ fn pull_confirmation(
                         &mut dialog.pull.update_tags,
                         crate::i18n::tr_msg("Update existing and fetch new tags"),
                     );
+                    ui.checkbox(
+                        &mut dialog.pull.recurse_submodules,
+                        crate::i18n::tr_msg("Recurse into submodules"),
+                    )
+                    .help_text(crate::i18n::tr_msg(
+                        "Fetch and update initialized submodules alongside the parent repository.",
+                    ));
                     ui.checkbox(
                         &mut dialog.pull.remember,
                         crate::i18n::tr_msg("Remember as default for repository"),

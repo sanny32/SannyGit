@@ -203,6 +203,8 @@ pub struct BranchState {
     pub new_branch_name: String,
     pub new_tag_name: String,
     pub new_tag_message: String,
+    pub new_tag_sign: bool,
+    pub new_tag_signing_key: String,
     pub suggesting_tag: bool,
     /// Bumped when a suggestion is cancelled so a finished request cannot fill the dialog.
     pub(super) tag_suggestion_epoch: u64,
@@ -244,6 +246,8 @@ impl Default for BranchState {
             new_branch_name: String::new(),
             new_tag_name: String::new(),
             new_tag_message: String::new(),
+            new_tag_sign: false,
+            new_tag_signing_key: String::new(),
             suggesting_tag: false,
             tag_suggestion_epoch: 0,
             switch_to_new_branch: true,

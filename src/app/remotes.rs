@@ -26,6 +26,7 @@ pub struct RemoteDialog {
 pub struct PullDialog {
     pub more_options: bool,
     pub update_tags: bool,
+    pub recurse_submodules: bool,
     pub remember: bool,
     pub rebase: bool,
 }
@@ -115,6 +116,7 @@ impl SannyGitApp {
             pull: PullDialog {
                 update_tags: operation == Operation::Pull
                     && defaults.is_none_or(|defaults| defaults.update_tags),
+                recurse_submodules: false,
                 rebase: operation == Operation::Pull
                     && defaults.is_some_and(|defaults| defaults.rebase),
                 remember: defaults.is_some(),
@@ -214,6 +216,8 @@ impl SannyGitApp {
             dialog.operation
         };
         let update_tags = dialog.operation == Operation::Pull && dialog.pull.update_tags;
+        let recurse_submodules = matches!(dialog.operation, Operation::Fetch | Operation::Pull)
+            && dialog.pull.recurse_submodules;
         let tag_policy = (dialog.operation == Operation::Pull).then_some(dialog.pull.update_tags);
         let pull_strategy =
             (dialog.operation == Operation::Pull).then_some(if dialog.pull.rebase {
@@ -318,6 +322,7 @@ impl SannyGitApp {
                         update_tags: tag_policy,
                         pull_strategy,
                         force_push: force_push.as_ref(),
+                        recurse_submodules,
                     },
                 )
                 .and_then(|()| {

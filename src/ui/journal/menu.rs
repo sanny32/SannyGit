@@ -127,6 +127,12 @@ pub(super) fn commit_menu(
             rewrite_help,
         ),
         item(
+            "Git Note…",
+            app.can_edit_commit_note(hash),
+            CommitAction::EditNote(hash.clone()),
+            "Attach, edit, or remove a Git note on this commit",
+        ),
+        item(
             "Rebase Interactive From…",
             rebase_rewrite_ready,
             CommitAction::RebaseInteractiveFrom(hash.clone()),

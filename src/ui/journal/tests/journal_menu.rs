@@ -176,6 +176,7 @@ fn journal_menu_order_and_enablement_follow_commit_and_workspace_state() {
             "Squash…",
             "Edit Message…",
             "Edit Author…",
+            "Git Note…",
             "Rebase Interactive From…",
             "",
             "Add Branch…",

@@ -1897,3 +1897,23 @@ investigate:
   copy_id: Копировать ID коммита
   select_commit_hint: Выберите коммит для просмотра патча.
   no_patch: Нет изменений для этого коммита.
+"Git Note": "Заметка Git"
+"Git Note…": "Заметка Git…"
+"Attach or edit a Git note for this commit without rewriting commit history.": "Добавьте или измените заметку Git для этого коммита без перезаписи истории."
+"Attach, edit, or remove a Git note on this commit": "Добавить, изменить или удалить заметку Git для этого коммита"
+"Save Note": "Сохранить заметку"
+"Remove Note": "Удалить заметку"
+"Loading Git note…": "Загрузка заметки Git…"
+"Saving Git note…": "Сохранение заметки Git…"
+"Removing Git note…": "Удаление заметки Git…"
+"Git note saved": "Заметка Git сохранена"
+"Git note removed": "Заметка Git удалена"
+"Sign tag (GPG / SSH)": "Подписать тег (GPG / SSH)"
+"Create a signed annotated tag (-s, or -u when a signing key is specified).": "Создать подписанный аннотированный тег (-s, или -u при указании ключа подписи)."
+"Signing key:": "Ключ подписи:"
+"Default Git signing key (optional -u)": "Ключ подписи Git по умолчанию (опционально -u)"
+"Signed tags require a tag message": "Для подписанного тега требуется сообщение"
+"Invalid signing key identifier": "Некорректный идентификатор ключа подписи"
+"Recurse into submodules": "Рекурсивно для субмодулей"
+"Fetch updated commits for initialized submodules on demand (--recurse-submodules=on-demand).": "Получать новые коммиты для инициализированных субмодулей по требованию (--recurse-submodules=on-demand)."
+"Fetch and update initialized submodules alongside the parent repository.": "Получать и обновлять инициализированные субмодули вместе с родительским репозиторием."

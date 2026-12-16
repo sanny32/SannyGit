@@ -37,6 +37,7 @@ pub(crate) mod index_editor;
 pub(crate) mod index_files;
 pub(crate) mod investigate;
 pub(crate) mod line_endings;
+pub(crate) mod notes;
 mod process;
 mod staging;
 mod status;

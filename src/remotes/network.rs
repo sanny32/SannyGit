@@ -17,6 +17,8 @@ pub struct RunOptions<'a> {
     pub pull_strategy: Option<PullStrategy>,
     /// Enables `--force-with-lease` only for a reviewed non-fast-forward Push.
     pub force_push: Option<&'a ReviewedForcePush>,
+    /// Enables `--recurse-submodules=on-demand` (Fetch) and `submodule.recurse=true` (Pull).
+    pub recurse_submodules: bool,
 }
 
 fn require_pull_ready(
@@ -74,7 +76,18 @@ pub fn run_with_options(
         update_tags,
         pull_strategy,
         force_push,
+        recurse_submodules,
     } = options;
+    let fetch_recurse_arg = if recurse_submodules {
+        "--recurse-submodules=on-demand"
+    } else {
+        "--no-recurse-submodules"
+    };
+    let sub_recurse_cfg = if recurse_submodules {
+        "submodule.recurse=true"
+    } else {
+        "submodule.recurse=false"
+    };
     if force_push.is_some() && operation != Operation::Push {
         return Err("Force push is only supported for Push operations.".into());
     }
@@ -87,7 +100,7 @@ pub fn run_with_options(
         if update_tags == Some(true) {
             fetch_tags(git, root, remote, cancel)?;
         }
-        let mut args = vec!["fetch", "--no-recurse-submodules"];
+        let mut args = vec!["fetch", fetch_recurse_arg];
         if update_tags.is_some() {
             args.push("--no-tags");
         }
@@ -188,7 +201,7 @@ pub fn run_with_options(
                 root,
                 &[
                     "fetch",
-                    "--no-recurse-submodules",
+                    fetch_recurse_arg,
                     "--no-tags",
                     "--",
                     remote,
@@ -216,12 +229,28 @@ pub fn run_with_options(
             if operation == Operation::Pull && strategy == PullStrategy::FastForward {
                 // Fast-forward when the remote is ahead. Create a merge commit when
                 // the branches diverged, matching a normal `git pull` merge.
-                merge_fetched(git, root, remote, target, fetched.trim(), cancel)?;
+                merge_fetched(
+                    git,
+                    root,
+                    remote,
+                    target,
+                    fetched.trim(),
+                    sub_recurse_cfg,
+                    cancel,
+                )?;
             } else if diverged && strategy == PullStrategy::FastForward {
                 if !push_rejected {
                     return Err("The fetched branch diverged after the initial push. Refresh before retrying Sync.".into());
                 }
-                if !merge_fetched(git, root, remote, target, fetched.trim(), cancel)? {
+                if !merge_fetched(
+                    git,
+                    root,
+                    remote,
+                    target,
+                    fetched.trim(),
+                    sub_recurse_cfg,
+                    cancel,
+                )? {
                     return Ok(());
                 }
                 let merged = head(git, root)?;
@@ -235,7 +264,7 @@ pub fn run_with_options(
                             root,
                             &[
                                 "-c",
-                                "submodule.recurse=false",
+                                sub_recurse_cfg,
                                 "merge",
                                 "--ff-only",
                                 "--no-edit",
@@ -257,7 +286,7 @@ pub fn run_with_options(
                             root,
                             &[
                                 "-c",
-                                "submodule.recurse=false",
+                                sub_recurse_cfg,
                                 "rebase",
                                 "--merge",
                                 "--no-autostash",
@@ -288,6 +317,7 @@ fn merge_fetched(
     remote: &str,
     target: &str,
     fetched: &str,
+    sub_recurse_cfg: &str,
     cancel: &AtomicBool,
 ) -> Result<bool, String> {
     let message = format!("Merge remote-tracking branch '{remote}/{target}'");
@@ -299,7 +329,7 @@ fn merge_fetched(
         root,
         &[
             "-c",
-            "submodule.recurse=false",
+            sub_recurse_cfg,
             "merge",
             "--ff",
             "--no-edit",
