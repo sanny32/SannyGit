@@ -6,17 +6,34 @@ use crate::git;
 impl SannyGitApp {
     pub fn refresh(&mut self) {
         self.refresh_working_tree();
-        self.refresh_submodule_files();
+        self.request_submodule_refresh();
     }
 
     pub(super) fn apply_snapshot(&mut self, snapshot: git::Snapshot) {
-        self.apply_snapshot_in_group(snapshot, self.manager.preferences.selected_group.clone());
+        self.apply_snapshot_with_origin(snapshot, false);
+    }
+
+    pub(super) fn apply_snapshot_with_origin(&mut self, snapshot: git::Snapshot, automatic: bool) {
+        self.apply_snapshot_for_group(
+            snapshot,
+            self.manager.preferences.selected_group.clone(),
+            automatic,
+        );
     }
 
     pub(super) fn apply_snapshot_in_group(
         &mut self,
         snapshot: git::Snapshot,
         group: Option<String>,
+    ) {
+        self.apply_snapshot_for_group(snapshot, group, false);
+    }
+
+    fn apply_snapshot_for_group(
+        &mut self,
+        snapshot: git::Snapshot,
+        group: Option<String>,
+        automatic: bool,
     ) {
         self.invalidate_worktree_availability();
         self.invalidate_gitflow_availability();
@@ -73,7 +90,7 @@ impl SannyGitApp {
         self.remember_repository_branch(&branch_path, &snapshot.branch);
         self.branches.current_branch = snapshot.branch;
         self.branches.head_commit = snapshot.head;
-        self.refresh_index_editor();
+        self.queue_index_editor_read(true);
         let retained_diff = if same_repository && same_branch && self.selected_diff().is_some() {
             self.workspace
                 .changes
@@ -109,16 +126,19 @@ impl SannyGitApp {
         }
         self.retain_change_selection();
         self.branches.current = false;
-        self.branches.pending = true;
-        self.branches.loading = true;
-        self.branches.error = None;
-        self.queue_history_reload();
+        if !same_repository {
+            self.branches.loading = false;
+            self.workspace.history.history_loading = false;
+            self.tasks.explicit_diff_pending = false;
+        }
+        self.queue_refs_reload(automatic);
+        self.queue_history_read(automatic);
         if !same_repository {
             self.reset_for_repository_change();
             self.load_commit_draft();
             self.workspace.history.reveal_head_on_reload();
         } else if self.workspace.tag_log.is_some() {
-            self.with_history_window(|app| app.queue_history_reload());
+            self.with_history_window(|app| app.queue_history_read(automatic));
         }
         self.workspace.sequencing = snapshot.sequencing;
         self.update_merge_message(snapshot.merging, snapshot.merge_message, same_repository);
@@ -229,6 +249,7 @@ impl SannyGitApp {
         let index = self.workspace.selection.active;
         let retain_preview = self.selected_diff().is_some();
         self.tasks.diff_refresh_pending = false;
+        self.tasks.explicit_diff_read = std::mem::take(&mut self.tasks.explicit_diff_pending);
         if !retain_preview {
             self.workspace.diff_preview = None;
             if let Some(previous) = self
@@ -302,7 +323,9 @@ impl SannyGitApp {
             }),
         }) {
             Ok(receiver) => self.tasks.diff_worker = Some(receiver),
-            Err(error) => self.workspace.error = Some(error),
+            Err(error) => {
+                self.report_git_read_error(!self.tasks.explicit_diff_read, "working diff", error)
+            }
         }
     }
 
@@ -311,6 +334,7 @@ impl SannyGitApp {
         result: Result<git::Snapshot, String>,
         duration_ms: Option<u128>,
     ) {
+        let automatic = std::mem::take(&mut self.tasks.restoring_repository);
         match result {
             Ok(snapshot) => {
                 let mut event = crate::logging::Event::new(
@@ -325,7 +349,7 @@ impl SannyGitApp {
                     event = event.duration_ms(ms);
                 }
                 crate::logging::emit(event);
-                self.apply_snapshot(snapshot);
+                self.apply_snapshot_with_origin(snapshot, automatic);
                 self.workspace.history.reveal_head_on_reload();
             }
             Err(error) => {
@@ -339,7 +363,9 @@ impl SannyGitApp {
                     )
                     .detail(error.lines().next().unwrap_or(&error)),
                 );
-                self.workspace.error = Some(error);
+                if !automatic {
+                    self.workspace.error = Some(error);
+                }
                 self.workspace.status = "Could not load repository; previous view retained".into();
             }
         }

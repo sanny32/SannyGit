@@ -33,6 +33,8 @@ pub struct View {
     pub reveal_commit: Option<String>,
     pub(super) history_worker: Option<TaskHandle<WorkerResult>>,
     pub(super) history_pending: bool,
+    pub(super) automatic_read: bool,
+    pub(super) automatic_preview: bool,
     pub(super) history_session: Session,
     pub(super) commit_preview_worker: Option<TaskHandle<WorkerResult>>,
     pub(super) loaded_commit: Option<String>,

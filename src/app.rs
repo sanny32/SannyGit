@@ -268,7 +268,7 @@ impl SannyGitApp {
             .iter()
             .any(|repository| crate::repository::same_path(&repository.path, &path))
         {
-            self.open_repository(path);
+            self.open_repository_with_origin(path, true);
         }
     }
 
@@ -414,6 +414,10 @@ impl SannyGitApp {
     }
 
     pub fn open_repository(&mut self, path: String) {
+        self.open_repository_with_origin(path, false);
+    }
+
+    fn open_repository_with_origin(&mut self, path: String, automatic: bool) {
         if self.busy() {
             if !self
                 .current_repo_path()
@@ -427,6 +431,14 @@ impl SannyGitApp {
         let started = self.start_worker(move |git| {
             WorkerResult::Repository(git::load(git, &PathBuf::from(path)))
         });
+        if automatic {
+            self.tasks.restoring_repository = started;
+            if !started {
+                // The worker launcher already logged the spawn failure.
+                self.workspace.error = None;
+                self.workspace.status = "Could not load repository; previous view retained".into();
+            }
+        }
         self.finish_operation_launch(launch, started);
     }
 

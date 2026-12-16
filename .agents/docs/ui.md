@@ -33,10 +33,16 @@
   confirmation immediately after the final action starts and run the operation
   in the background. Show progress and success in the status bar. Do not open a
   progress window, a second confirmation, or a success dialog.
-- Display all user-facing error messages in modal dialogs, including errors from
-  background tasks, settings, previews, and repository operations. Do not show
-  error details inline in panels, status bars, tooltips, or operation dialogs.
-  Keep the underlying layout stable and preserve drafts and retry controls.
+- Log failures from automatic background Git tasks without opening an
+  **Attention required** dialog. Treat refreshes and previews started
+  automatically as background tasks.
+- Show errors from actions explicitly initiated by the user in an
+  **Attention required** dialog, even when those actions run on a background
+  worker. This includes manual refreshes, preview requests, and repository
+  operations. Present user-facing settings errors in modal dialogs as well.
+  Do not show error details inline in panels, status bars, tooltips, or
+  operation dialogs. Keep the underlying layout stable and preserve drafts
+  and retry controls.
 - Support both themes. Define colors through the palette in `src/theme.rs`
   rather than arbitrary constants inside components.
 - Use the existing SVG icons and `src/ui/controls/icons.rs`.

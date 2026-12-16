@@ -43,6 +43,7 @@ pub(crate) struct Editor {
     pub revealed: bool,
     pub pending: bool,
     root: String,
+    automatic_read: bool,
     reader: Option<TaskHandle<Result<Versions, String>>>,
 }
 
@@ -99,6 +100,7 @@ impl SannyGitApp {
             focused: false,
             revealed: false,
             pending: true,
+            automatic_read: false,
             reader: None,
         });
         ctx.request_repaint();
@@ -116,7 +118,12 @@ impl SannyGitApp {
     }
 
     pub(crate) fn refresh_index_editor(&mut self) {
+        self.queue_index_editor_read(false);
+    }
+
+    pub(super) fn queue_index_editor_read(&mut self, automatic: bool) {
         if let Some(editor) = &mut self.dialogs.index_editor {
+            editor.automatic_read = automatic && (!editor.loading() || editor.automatic_read);
             editor.reader = None;
             editor.pending = true;
         }
@@ -139,14 +146,16 @@ impl SannyGitApp {
         if !can_read {
             return;
         }
+        let automatic = editor.automatic_read;
         if let Some(result) = TaskHandle::poll(&mut editor.reader) {
             match result.and_then(|result| result) {
                 Ok(versions) => {
                     editor.versions = Some(versions);
                     editor.selected_block = None;
                 }
-                Err(error) => self.workspace.error = Some(error),
+                Err(error) => self.report_git_read_error(automatic, "index editor", error),
             }
+            return;
         }
         if !editor.pending {
             return;
@@ -178,7 +187,7 @@ impl SannyGitApp {
             },
         ) {
             Ok(reader) => editor.reader = Some(reader),
-            Err(error) => self.workspace.error = Some(error.to_string()),
+            Err(error) => self.report_git_read_error(automatic, "index editor", error.to_string()),
         }
     }
 }

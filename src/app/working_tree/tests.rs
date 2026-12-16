@@ -607,7 +607,7 @@ fn automatic_failure_stays_off_the_dialog_until_an_explicit_refresh_fails() {
         .status_degraded_summary(&path)
         .unwrap()
         .contains("permission denied"));
-    app.workspace.working_tree.refresh_requested = true;
+    app.workspace.working_tree.refresh_requested = Some(true);
     deliver(
         &mut app,
         Update {
@@ -627,7 +627,7 @@ fn automatic_failure_stays_off_the_dialog_until_an_explicit_refresh_fails() {
         .as_deref()
         .unwrap()
         .starts_with("Refresh failed"));
-    assert!(app.automatic_status_paused());
+    assert!(app.status_degraded_summary(&path).is_some());
     app.dismiss_error();
     app.collect_errors();
     assert!(app.workspace.error_dialogs.pending.is_empty());
@@ -682,7 +682,6 @@ fn git_executable_change_clears_degraded_status() {
     assert!(app.workspace.working_tree.error.is_none());
     assert!(app.workspace.error.is_none());
     assert!(app.tracking.error.is_none());
-    assert!(!app.automatic_status_paused());
 }
 
 #[test]

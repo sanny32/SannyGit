@@ -7,6 +7,7 @@ pub struct ErrorDialogs {
     pub pending: VecDeque<String>,
     pub(crate) switch_details_open: bool,
     observed: BTreeMap<String, String>,
+    quiet: BTreeMap<String, String>,
 }
 
 impl ErrorDialogs {
@@ -52,7 +53,6 @@ impl SannyGitApp {
                 self.workspace.error_dialogs.pending.push_back(error);
             }
         }
-        let quiet_background = self.automatic_status_paused();
         let mut current = BTreeMap::new();
         let mut quiet = BTreeMap::new();
         for (source, error) in [
@@ -115,10 +115,24 @@ impl SannyGitApp {
             ),
         ] {
             if let Some(error) = error {
-                let background = matches!(source, "branches" | "history" | "working tree");
-                let automatic_refresh = source == "working tree"
-                    && super::working_tree::is_automatic_refresh_failure(error);
-                if automatic_refresh || (quiet_background && background) {
+                let automatic = match source {
+                    "branches" => self.branches.automatic_read,
+                    "history" => self.workspace.history.automatic_read,
+                    "tag history" => self
+                        .workspace
+                        .tag_log
+                        .as_ref()
+                        .is_some_and(|view| view.automatic_read),
+                    "commit diff" => self.workspace.history.automatic_preview,
+                    "tag commit diff" => self
+                        .workspace
+                        .tag_log
+                        .as_ref()
+                        .is_some_and(|view| view.automatic_preview),
+                    "working tree" => super::working_tree::is_automatic_refresh_failure(error),
+                    _ => false,
+                };
+                if automatic {
                     quiet.insert(source.to_owned(), error.to_owned());
                 } else {
                     current.insert(source.to_owned(), error.to_owned());
@@ -132,12 +146,41 @@ impl SannyGitApp {
         }
         let repo = self.current_repo_path().map(str::to_owned);
         let branch = self.current_branch_name().map(str::to_owned);
-        self.workspace
-            .error_dialogs
-            .observe(current, repo.as_deref(), branch.as_deref());
-        // Remember the suppressed text so recovery does not open a stale dialog.
-        for (source, error) in quiet {
-            self.workspace.error_dialogs.observed.insert(source, error);
+        let dialogs = &mut self.workspace.error_dialogs;
+        for (source, error) in &quiet {
+            if source != "working tree" && dialogs.quiet.get(source) != Some(error) {
+                logging::emit(
+                    Event::new(Level::Warn, Category::Git, "git.background_read_failed")
+                        .repo_opt(repo.as_deref())
+                        .branch_opt(branch.as_deref())
+                        .outcome(Outcome::Err)
+                        .field("source", source),
+                );
+            }
+        }
+        dialogs.quiet = quiet;
+        dialogs.observe(current, repo.as_deref(), branch.as_deref());
+    }
+
+    pub(super) fn report_git_read_error(
+        &mut self,
+        automatic: bool,
+        source: &'static str,
+        error: String,
+    ) {
+        if automatic {
+            logging::emit(
+                self.timed_event(
+                    Level::Warn,
+                    Category::Git,
+                    "git.background_read_failed",
+                    Outcome::Err,
+                    None,
+                )
+                .field("source", source),
+            );
+        } else {
+            self.workspace.error = Some(error);
         }
     }
 
@@ -253,6 +296,8 @@ mod tests {
         }];
         app.repository_list.selected_repository = 0;
         app.mark_status_degraded("/repo", "Automatic refresh failed");
+        app.branches.automatic_read = true;
+        app.workspace.history.automatic_read = true;
         app.branches.error = Some("Cannot load branches".into());
         app.workspace.history.history_error = Some("Cannot load history".into());
         app.workspace.working_tree.error = Some("Automatic refresh failed".into());
@@ -264,7 +309,7 @@ mod tests {
             app.workspace.error_dialogs.pending.is_empty(),
             "recovery must not open the errors that were kept quiet"
         );
-        app.branches.error = Some("Cannot load branches again".into());
+        app.branches.automatic_read = false;
         app.collect_errors();
         assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
     }

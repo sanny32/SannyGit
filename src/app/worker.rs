@@ -201,7 +201,10 @@ impl SannyGitApp {
         self.workspace.commit.generation_cancel = None;
         self.manager.cancel = None;
         self.manager.clone_progress = None;
-        self.workspace.error = Some("Background worker stopped unexpectedly".into());
+        let automatic = std::mem::take(&mut self.tasks.restoring_repository);
+        if !automatic {
+            self.workspace.error = Some("Background worker stopped unexpectedly".into());
+        }
         if self.branches.loading && !self.branches.pending {
             self.branches.loading = false;
             self.branches.current = false;

@@ -41,7 +41,7 @@ impl SannyGitApp {
         }
         let refresh_error = match snapshot {
             Ok(snapshot) => {
-                let head_moved = self.apply_working_tree_snapshot(snapshot);
+                let head_moved = self.apply_working_tree_snapshot(snapshot, false);
                 self.clear_status_failure(&path);
                 self.tasks.diff_refresh_pending |= head_moved && diff.is_none();
                 self.sync_external_history(head_moved, false, refs);
@@ -87,7 +87,11 @@ impl SannyGitApp {
 
     /// Returns whether HEAD moved while the branch name stayed the same.
     /// A branch or repository change already reloads history.
-    pub(super) fn apply_working_tree_snapshot(&mut self, snapshot: git::Snapshot) -> bool {
+    pub(super) fn apply_working_tree_snapshot(
+        &mut self,
+        snapshot: git::Snapshot,
+        automatic: bool,
+    ) -> bool {
         if snapshot.branch != self.branches.current_branch
             || !self
                 .repository_list
@@ -95,13 +99,13 @@ impl SannyGitApp {
                 .get(self.repository_list.selected_repository)
                 .is_some_and(|r| crate::repository::same_path(&r.path, &snapshot.repository.path))
         {
-            self.apply_snapshot(snapshot);
+            self.apply_snapshot_with_origin(snapshot, automatic);
             return false;
         }
         let head_moved = snapshot.head != self.branches.head_commit;
         self.branches.head_commit.clone_from(&snapshot.head);
         if head_moved {
-            self.refresh_index_editor();
+            self.queue_index_editor_read(true);
         }
         self.set_view_current(true);
         let had_staged = self.workspace.changes.iter().any(|change| change.staged);
@@ -139,7 +143,13 @@ impl SannyGitApp {
         self.adopt_external_staging(had_staged);
         self.update_commit_contents_after_refresh(false);
         // Row indices and file contents may have changed during the read.
-        self.tasks.diff_refresh_pending |= self.tasks.diff_worker.take().is_some() && previous_diff;
+        if self.tasks.diff_worker.take().is_some() {
+            self.tasks.diff_refresh_pending |= previous_diff;
+            self.tasks.explicit_diff_pending |= self.tasks.explicit_diff_read;
+        }
+        if index.is_none() {
+            self.tasks.explicit_diff_pending = false;
+        }
         self.workspace.selection.active = index
             .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
             .unwrap_or(usize::MAX);
@@ -212,12 +222,10 @@ impl SannyGitApp {
             }
         }
         if reload_branches {
-            self.branches.pending = true;
-            self.branches.loading = true;
-            self.branches.error = None;
+            self.queue_refs_reload(!explicit);
         }
         if reload_history {
-            self.queue_history_reload();
+            self.queue_history_read(!explicit);
         }
     }
 
@@ -261,7 +269,7 @@ impl SannyGitApp {
                         .as_ref()
                         .is_some_and(|editor| editor.path == diff.path)
                     {
-                        self.refresh_index_editor();
+                        self.queue_index_editor_read(true);
                     }
                 }
                 if self.workspace.changes[active].diff != patch
@@ -272,6 +280,7 @@ impl SannyGitApp {
                 self.workspace.changes[active].diff = patch;
                 self.workspace.loaded_diff = Some(active);
                 self.tasks.diff_refresh_pending = false;
+                self.tasks.explicit_diff_pending = false;
             }
             Err(error) => return Err(error),
         }

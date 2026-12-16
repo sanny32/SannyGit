@@ -36,7 +36,13 @@ impl SannyGitApp {
         {
             return;
         }
-        // Keep the last successful snapshot usable during this read-only refresh.
+        self.queue_refs_reload(false);
+    }
+
+    pub(super) fn queue_refs_reload(&mut self, automatic: bool) {
+        self.branches.automatic_read =
+            automatic && (!self.branches.loading || self.branches.automatic_read);
+        self.branches.worker = None;
         self.branches.pending = true;
         self.branches.loading = true;
         self.branches.error = None;

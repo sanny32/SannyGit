@@ -10,6 +10,7 @@ use eframe::egui::Context;
 use super::{tasks::TaskHandle, Action, SannyGitApp, WorkerResult};
 use crate::{
     git::GitContext,
+    logging::{self, Category, Event, Level, Outcome},
     models::DiffPreview,
     preferences::ChangesScope,
     submodules::changes::{self, Entry, Key},
@@ -33,6 +34,7 @@ pub(crate) struct View {
     next: Option<Instant>,
     options: (bool, bool),
     error: Option<String>,
+    explicit_read: bool,
     index_refresh_pending: bool,
     pub(crate) entries: Vec<Entry>,
     pub(crate) selected: Option<(Key, ChangesScope)>,
@@ -44,6 +46,28 @@ impl View {
     fn read_soon(&mut self) {
         self.task = None;
         self.next = None;
+    }
+
+    fn finish_read(&mut self, error: Option<String>) -> Option<String> {
+        let explicit = std::mem::take(&mut self.explicit_read);
+        if error.is_some() && self.error != error {
+            logging::emit(
+                Event::new(
+                    Level::Warn,
+                    Category::Git,
+                    "git.submodule_files_read_failed",
+                )
+                .repo_opt(self.root.as_deref())
+                .outcome(Outcome::Err),
+            );
+        }
+        self.error = error;
+        self.error.as_ref().filter(|_| explicit).map(|error| {
+            format!(
+                "{}\n{error}",
+                crate::i18n::tr_msg("Could not read submodule files")
+            )
+        })
     }
 }
 
@@ -209,6 +233,7 @@ impl SannyGitApp {
             view.selected = Some(selection);
             if !same_file {
                 view.preview = None;
+                view.explicit_read = true;
                 view.read_soon();
             }
         }
@@ -222,8 +247,14 @@ impl SannyGitApp {
         view.selection_group = None;
         if view.selected.take().is_some() {
             view.preview = None;
+            view.explicit_read = false;
             view.read_soon();
         }
+    }
+
+    pub(super) fn request_submodule_refresh(&mut self) {
+        self.workspace.submodule_changes.explicit_read = true;
+        self.refresh_submodule_files();
     }
 
     pub(super) fn refresh_submodule_files(&mut self) {
@@ -245,6 +276,7 @@ impl SannyGitApp {
         let view = &mut self.workspace.submodule_changes;
         if view.root != root {
             *view = View {
+                explicit_read: view.root.is_none() && view.explicit_read,
                 root,
                 ..View::default()
             };
@@ -288,15 +320,9 @@ impl SannyGitApp {
                 }
                 Err(error) => Some(error),
             };
-            if let Some(error) = &error {
-                if view.error.as_ref() != Some(error) && self.workspace.error.is_none() {
-                    self.workspace.error = Some(format!(
-                        "{}\n{error}",
-                        crate::i18n::tr_msg("Could not read submodule files")
-                    ));
-                }
+            if let Some(error) = view.finish_read(error) {
+                self.workspace.error = Some(error);
             }
-            view.error = error;
             ctx.request_repaint();
         }
         if view.task.is_some() || view.next.is_some_and(|next| Instant::now() < next) {
@@ -326,14 +352,12 @@ impl SannyGitApp {
             },
         ) {
             Ok(task) => view.task = Some(task),
-            Err(error) if self.workspace.error.is_none() => {
+            Err(error) => {
                 view.index_refresh_pending = false;
-                self.workspace.error = Some(format!(
-                    "{}\n{error}",
-                    crate::i18n::tr_msg("Could not read submodule files")
-                ));
+                if let Some(error) = view.finish_read(Some(error.to_string())) {
+                    self.workspace.error = Some(error);
+                }
             }
-            Err(_) => view.index_refresh_pending = false,
         }
     }
 }

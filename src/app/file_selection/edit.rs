@@ -175,6 +175,7 @@ impl SannyGitApp {
             .map(|&index| self.workspace.changes[index].path.clone())
             .collect();
         if self.workspace.selection.active != previous {
+            self.tasks.explicit_diff_pending = true;
             self.workspace.clear_diff_selection();
         }
     }
@@ -202,6 +203,7 @@ impl SannyGitApp {
             .cloned()
             .collect();
         if self.workspace.selection.active != previous {
+            self.tasks.explicit_diff_pending = true;
             self.workspace.clear_diff_selection();
         }
     }
@@ -226,6 +228,7 @@ impl SannyGitApp {
             .map(|&index| self.workspace.changes[index].path.clone())
             .collect();
         if self.workspace.selection.active != previous {
+            self.tasks.explicit_diff_pending = true;
             self.workspace.clear_diff_selection();
         }
     }

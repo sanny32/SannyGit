@@ -55,6 +55,7 @@ impl SannyGitApp {
     pub fn clear_commit_comparison(&mut self) {
         self.workspace.history.comparison_commit = None;
         if self.workspace.history.comparing_with.take().is_some() {
+            self.workspace.history.automatic_preview = false;
             self.workspace.history.commit_preview = None;
             self.workspace.history.commit_preview_error = None;
             self.workspace.history.commit_preview_generation = self
@@ -93,6 +94,7 @@ impl SannyGitApp {
     }
 
     pub(super) fn start_commit_compare(&mut self, from: String, to: String) {
+        self.workspace.history.automatic_preview = false;
         self.workspace.history.commit_preview_worker = None;
         self.workspace.history.commit_preview = None;
         self.workspace.history.commit_preview_error = None;

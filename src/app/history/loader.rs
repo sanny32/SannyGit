@@ -6,6 +6,12 @@ use std::sync::{atomic::AtomicBool, Arc};
 
 impl SannyGitApp {
     pub(in crate::app) fn queue_history_reload(&mut self) {
+        self.queue_history_read(false);
+    }
+
+    pub(in crate::app) fn queue_history_read(&mut self, automatic: bool) {
+        self.workspace.history.automatic_read = automatic
+            && (!self.workspace.history.history_loading || self.workspace.history.automatic_read);
         if let Some(cancel) = self.workspace.history.history_session.cancel.take() {
             crate::git::signal_cancel(&cancel);
             self.workspace.history.history_worker = None;
@@ -98,6 +104,7 @@ impl SannyGitApp {
             .generation
             .wrapping_add(1);
         self.workspace.history.history_session.append = true;
+        self.workspace.history.automatic_read = false;
         self.workspace.history.history_session.notice = None;
         self.workspace.history.history_pending = true;
         self.workspace.history.history_loading = true;
@@ -262,6 +269,8 @@ impl SannyGitApp {
                     Some(&commit.hash) == self.workspace.history.selected_commit.as_ref()
                 }) {
                     self.clear_commit_preview();
+                    self.workspace.history.automatic_preview =
+                        self.workspace.history.automatic_read;
                     self.workspace.history.selected_commit = tag_commit.clone();
                     self.workspace.history.reveal_commit = tag_commit;
                     self.workspace.history.commit_details_open =

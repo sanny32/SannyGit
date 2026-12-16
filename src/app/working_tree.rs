@@ -160,7 +160,7 @@ impl Update {
 pub(super) struct Monitor {
     receiver: Option<TaskHandle<Update>>,
     next_read: Instant,
-    refresh_requested: bool,
+    refresh_requested: Option<bool>,
     /// Last full ref identity. Not cleared when a read is cancelled.
     pub(super) refs_token: Option<Vec<u8>>,
     pub(super) error: Option<String>,
@@ -172,7 +172,7 @@ impl Default for Monitor {
         Self {
             receiver: None,
             next_read: Instant::now() + CHECK_INTERVAL,
-            refresh_requested: false,
+            refresh_requested: None,
             refs_token: None,
             error: None,
             index_watch: external::IndexWatch::default(),
@@ -184,7 +184,7 @@ impl Monitor {
     pub(super) fn invalidate(&mut self) {
         self.receiver = None;
         self.next_read = Instant::now() + CHECK_INTERVAL;
-        self.refresh_requested = false;
+        self.refresh_requested = None;
     }
 
     pub(super) fn read_soon(&mut self) {
@@ -219,7 +219,11 @@ impl SannyGitApp {
                     }
                 }
                 Err(error) => {
-                    self.workspace.error = Some(error);
+                    self.report_git_read_error(
+                        !self.tasks.explicit_diff_read,
+                        "working diff",
+                        error,
+                    );
                     if !self.workspace.commit.generating_message {
                         self.workspace.status = "Could not load diff".into();
                     }
@@ -229,6 +233,16 @@ impl SannyGitApp {
     }
 
     pub(super) fn refresh_working_tree(&mut self) {
+        self.request_working_tree_refresh(true);
+    }
+
+    pub(super) fn reconcile_working_tree(&mut self) {
+        if self.workspace.working_tree.refresh_requested != Some(true) {
+            self.request_working_tree_refresh(false);
+        }
+    }
+
+    fn request_working_tree_refresh(&mut self, explicit: bool) {
         if self.blocks_reads()
             || self
                 .repository_list
@@ -239,14 +253,16 @@ impl SannyGitApp {
             return;
         }
         self.workspace.working_tree.invalidate();
-        self.workspace.working_tree.refresh_requested = true;
+        self.workspace.working_tree.refresh_requested = Some(explicit);
         self.workspace.working_tree.next_read = Instant::now();
-        self.workspace.error = None;
+        if explicit {
+            self.workspace.error = None;
+        }
     }
 
     pub(super) fn check_working_tree(&mut self, context: &eframe::egui::Context) {
         if self.blocks_reads()
-            || (!self.view_is_current() && !self.workspace.working_tree.refresh_requested)
+            || (!self.view_is_current() && self.workspace.working_tree.refresh_requested.is_none())
             || self.workspace.working_tree.receiver.is_some()
         {
             return;
@@ -296,14 +312,9 @@ impl SannyGitApp {
             Ok(receiver) => self.workspace.working_tree.receiver = Some(receiver),
             Err(error) => self.working_tree_error(
                 format!("Cannot check working tree: {error}"),
-                self.workspace.working_tree.refresh_requested,
+                self.workspace.working_tree.refresh_requested == Some(true),
             ),
         }
-    }
-
-    pub(crate) fn automatic_status_paused(&self) -> bool {
-        self.current_repo_path()
-            .is_some_and(|path| self.status_degraded_summary(path).is_some())
     }
 
     pub(crate) fn status_degraded_summary(&self, path: &str) -> Option<&str> {
@@ -385,14 +396,14 @@ impl SannyGitApp {
             Some(Ok(update)) => update,
             None => return,
             Some(Err(())) => {
-                let explicit = self.workspace.working_tree.refresh_requested;
+                let explicit = self.workspace.working_tree.refresh_requested == Some(true);
                 self.workspace.working_tree.invalidate();
                 self.remember_index_stamp();
                 self.working_tree_error("Background worker stopped unexpectedly".into(), explicit);
                 return;
             }
         };
-        let refresh_requested = self.workspace.working_tree.refresh_requested;
+        let refresh_requested = self.workspace.working_tree.refresh_requested == Some(true);
         self.workspace.working_tree.invalidate();
         self.remember_index_stamp();
         if !self
@@ -427,7 +438,7 @@ impl SannyGitApp {
             let path = update_path.clone();
             self.clear_status_failure(&path);
         }
-        let head_moved = self.apply_working_tree_snapshot(snapshot);
+        let head_moved = self.apply_working_tree_snapshot(snapshot, !refresh_requested);
         match index_files {
             Some(Ok(files)) => self.workspace.index_files = files,
             Some(Err(error)) => self.working_tree_error(error, refresh_requested),

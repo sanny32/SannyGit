@@ -2,6 +2,50 @@ use super::*;
 use crate::{app::operation::OperationKind, git, models::Repository, test_support::TempRepo};
 
 #[test]
+fn background_submodule_read_timeout_does_not_open_an_error_dialog() {
+    let repo = TempRepo::new();
+    let root = repo.0.to_string_lossy().into_owned();
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.repository_list.repositories.push(Repository {
+        name: "parent".into(),
+        path: root.clone(),
+    });
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    app.settings.preferences.show_submodule_files = true;
+
+    let error = "Git operation timed out after 15 seconds";
+    let (sender, receiver) = std::sync::mpsc::channel();
+    sender.send(Err(error.into())).unwrap();
+    let view = &mut app.workspace.submodule_changes;
+    view.root = Some(root);
+    view.options = (
+        app.settings.preferences.show_ignored_files,
+        app.settings.preferences.diff_ignore_whitespace,
+    );
+    view.task = Some(receiver.into());
+    view.next = Some(Instant::now() + Duration::from_secs(30));
+
+    app.update_submodule_files(&Context::default());
+
+    assert!(app.workspace.error.is_none());
+    assert_eq!(
+        app.workspace.submodule_changes.error.as_deref(),
+        Some(error)
+    );
+
+    app.request_submodule_refresh();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    sender.send(Err(error.into())).unwrap();
+    let view = &mut app.workspace.submodule_changes;
+    view.task = Some(receiver.into());
+    view.next = Some(Instant::now() + Duration::from_secs(30));
+    app.update_submodule_files(&Context::default());
+    app.collect_errors();
+    assert!(app.workspace.error_dialogs.pending[0].contains(error));
+}
+
+#[test]
 fn submodule_stage_worker_updates_the_child_row_without_switching_parent_commit_contents() {
     let source = TempRepo::new();
     source.write("file.txt", "original\n");

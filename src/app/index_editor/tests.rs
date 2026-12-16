@@ -24,6 +24,39 @@ fn settle(app: &mut SannyGitApp, ctx: &Context) {
 }
 
 #[test]
+fn editor_reports_explicit_reload_failure_and_keeps_background_failure_quiet() {
+    let repo = TempRepo::new();
+    repo.write("file", "contents");
+    let ctx = Context::default();
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.open_index_editor(&ctx);
+    settle(&mut app, &ctx);
+
+    for automatic in [true, false] {
+        app.queue_index_editor_read(automatic);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        sender.send(Err("Cannot load index editor".into())).unwrap();
+        let editor = app.dialogs.index_editor.as_mut().unwrap();
+        editor.pending = false;
+        editor.reader = Some(receiver.into());
+        app.poll_index_editor(&ctx);
+        app.collect_errors();
+        assert!(app
+            .dialogs
+            .index_editor
+            .as_ref()
+            .unwrap()
+            .versions
+            .is_some());
+        assert_eq!(
+            app.workspace.error_dialogs.pending.len(),
+            usize::from(!automatic)
+        );
+    }
+}
+
+#[test]
 fn editor_reloads_its_pinned_file_after_staging() {
     let repo = TempRepo::new();
     repo.write("file", "before\n");

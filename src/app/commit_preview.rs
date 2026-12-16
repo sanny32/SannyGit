@@ -4,6 +4,7 @@ use super::{SannyGitApp, WorkerResult};
 
 impl SannyGitApp {
     pub(super) fn clear_commit_preview(&mut self) {
+        self.workspace.history.automatic_preview = false;
         self.workspace.history.commit_preview_worker = None;
         self.workspace.history.commit_preview = None;
         self.workspace.history.commit_preview_error = None;
@@ -40,7 +41,9 @@ impl SannyGitApp {
         {
             return;
         }
-        if self.workspace.history.selected_commit.as_ref() != Some(&hash) {
+        if self.workspace.history.selected_commit.as_ref() != Some(&hash)
+            || self.workspace.history.automatic_preview
+        {
             self.clear_commit_preview();
         }
         self.workspace.history.selected_commit = Some(hash);
@@ -59,6 +62,7 @@ impl SannyGitApp {
             return;
         }
         self.workspace.history.selected_commit_file = Some(path);
+        self.workspace.history.automatic_preview = false;
         self.workspace.history.commit_preview_worker = None;
         self.workspace.history.commit_preview = None;
         self.workspace.history.commit_preview_error = None;
@@ -75,6 +79,7 @@ impl SannyGitApp {
             return;
         }
         self.workspace.history.commit_preview_worker = None;
+        self.workspace.history.automatic_preview = false;
         if self.workspace.history.commit_files.is_none() {
             self.workspace.history.loaded_commit = None;
         }

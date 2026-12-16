@@ -1,11 +1,77 @@
 use super::*;
 
 #[test]
+fn automatic_ref_and_history_failures_stay_quiet_until_an_explicit_retry() {
+    let repo = crate::test_support::TempRepo::new();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.apply_snapshot_with_origin(git::load(&SYSTEM_GIT, &repo.0).unwrap(), true);
+    let path = app.current_repo_path().unwrap().to_owned();
+
+    for explicit in [false, true] {
+        if explicit {
+            app.mark_status_degraded(&path, "Automatic refresh failed");
+            app.reload_refs();
+            app.reload_history();
+        }
+        app.apply_worker_result(WorkerResult::Refs {
+            path: path.clone(),
+            result: Err("Cannot load refs".into()),
+        });
+        app.apply_worker_result(WorkerResult::History {
+            path: path.clone(),
+            all: app.workspace.history.history_all_branches,
+            generation: app.workspace.history.history_session.generation,
+            append: false,
+            result: Err("Cannot load history".into()),
+        });
+        app.collect_errors();
+        assert_eq!(
+            app.workspace.error_dialogs.pending.len(),
+            if explicit { 2 } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn automatic_diff_failure_keeps_the_preview_and_explicit_reload_reports_the_error() {
+    let repo = crate::test_support::TempRepo::new();
+    repo.write("file", "contents");
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    let index = app.workspace.selection.active;
+    app.apply_selected_diff(
+        index,
+        Ok((
+            "+previous".into(),
+            crate::models::DiffPreview::new("+previous"),
+        )),
+    );
+
+    for explicit in [false, true] {
+        if explicit {
+            app.reload_selected_diff();
+        } else {
+            app.tasks.diff_refresh_pending = true;
+        }
+        app.load_selected_diff(&egui::Context::default());
+        app.tasks.diff_worker = None;
+        app.apply_selected_diff(index, Err("Cannot load diff".into()));
+        app.collect_errors();
+        assert!(app.selected_diff().is_some());
+        assert_eq!(
+            app.workspace.error_dialogs.pending.len(),
+            usize::from(explicit)
+        );
+    }
+}
+
+#[test]
 fn disconnected_view_readers_keep_drafts_and_report_modal_errors() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.workspace.commit.message = "Keep draft".into();
     app.workspace.changes = crate::mock_data::changes();
     app.workspace.history.history_loading = true;
+    app.tasks.explicit_diff_read = true;
     for slot in [
         &mut app.workspace.history.history_worker,
         &mut app.tasks.diff_worker,

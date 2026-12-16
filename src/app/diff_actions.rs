@@ -118,6 +118,7 @@ impl SannyGitApp {
     pub fn reload_selected_diff(&mut self) {
         self.workspace.clear_diff_selection();
         self.tasks.diff_refresh_pending = true;
+        self.tasks.explicit_diff_pending = true;
     }
 
     pub fn confirm_diff_discard(&mut self) {

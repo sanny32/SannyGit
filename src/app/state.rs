@@ -404,4 +404,7 @@ pub(super) struct TasksState {
     pub(super) index_repaint: Option<eframe::egui::Context>,
     pub(super) diff_worker: Option<TaskHandle<WorkerResult>>,
     pub(super) diff_refresh_pending: bool,
+    pub(super) explicit_diff_pending: bool,
+    pub(super) explicit_diff_read: bool,
+    pub(super) restoring_repository: bool,
 }

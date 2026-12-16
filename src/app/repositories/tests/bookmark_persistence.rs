@@ -154,7 +154,7 @@ fn opening_an_equivalent_path_reuses_the_bookmark_and_its_settings() {
     assert_eq!(app.manager.preferences.groups[0].paths, [stored_path]);
 }
 #[test]
-fn restore_missing_repository_reports_error_without_removing_bookmark() {
+fn restore_missing_repository_is_quiet_but_explicit_open_reports_error() {
     let repo = crate::test_support::TempRepo::new();
     let path = repo.0.join("missing").to_str().unwrap().to_owned();
     let mut storage = Storage::default();
@@ -168,9 +168,19 @@ fn restore_missing_repository_reports_error_without_removing_bookmark() {
         });
     app.restore_active_repository(path.clone());
     finish_restore(&mut app);
-    assert!(app.workspace.error.is_some());
+    app.collect_errors();
+    assert!(app.workspace.error_dialogs.pending.is_empty());
+    assert!(app
+        .workspace
+        .status
+        .starts_with("Could not load repository"));
     assert_eq!(app.repository_list.selected_repository, usize::MAX);
     assert_eq!(app.repository_list.repositories[0].path, path);
+
+    app.open_repository(path);
+    finish_restore(&mut app);
+    app.collect_errors();
+    assert_eq!(app.workspace.error_dialogs.pending.len(), 1);
     crate::persistence::set_value(
         &mut storage,
         "sannygit.active_repository",

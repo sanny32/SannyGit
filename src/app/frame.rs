@@ -87,11 +87,10 @@ impl SannyGitApp {
         }
         if self.tracking.refs_changed {
             self.tracking.refs_changed = false;
-            self.branches.pending = true;
-            self.branches.loading = true;
+            self.queue_refs_reload(true);
             self.branches.current = false;
             if self.workspace.history.history_all_branches {
-                self.queue_history_reload();
+                self.queue_history_read(true);
             }
         }
         ui.ctx()

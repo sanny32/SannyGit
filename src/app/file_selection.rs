@@ -154,6 +154,7 @@ impl SannyGitApp {
         if self.workspace.selection.active != previous {
             self.workspace.selection.scope = Default::default();
             self.workspace.clear_diff_selection();
+            self.tasks.explicit_diff_pending = true;
         }
     }
 

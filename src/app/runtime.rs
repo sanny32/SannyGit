@@ -125,6 +125,7 @@ impl SannyGitApp {
         &mut self,
         job: impl FnOnce(&GitContext) -> WorkerResult + Send + 'static,
     ) -> bool {
+        self.tasks.restoring_repository = false;
         self.invalidate_view_reads();
         // An operation supersedes a ref read; reload after the operation completes.
         if self.branches.worker.take().is_some() {
@@ -233,6 +234,7 @@ impl SannyGitApp {
             view.invalidate_reads();
         }
         if self.tasks.diff_worker.take().is_some() {
+            self.tasks.explicit_diff_pending |= self.tasks.explicit_diff_read;
             if self.selected_diff().is_some() {
                 self.tasks.diff_refresh_pending = true;
             } else {
@@ -255,7 +257,11 @@ impl SannyGitApp {
         if let Some(result) = Self::poll_reader(&mut self.tasks.diff_worker) {
             match result {
                 Ok(result) => self.apply_worker_result(result),
-                Err(error) => self.workspace.error = Some(error),
+                Err(error) => self.report_git_read_error(
+                    !self.tasks.explicit_diff_read,
+                    "working diff",
+                    error,
+                ),
             }
         }
         if let Some(result) = Self::poll_reader(&mut self.tasks.external_reader) {
@@ -289,7 +295,8 @@ impl SannyGitApp {
                 None => true,
             });
         if refresh_after_merge && !self.busy() {
-            self.refresh();
+            self.reconcile_working_tree();
+            self.refresh_submodule_files();
         }
     }
 
