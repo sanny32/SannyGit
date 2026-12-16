@@ -14,11 +14,14 @@ use crate::{
     theme::{semibold_family, Palette},
     updates::{self, format_size},
 };
-use eframe::egui::{self, Align, Frame, Layout, Margin, ProgressBar, RichText, ScrollArea, Ui};
+use eframe::egui::{
+    self, Align, CursorIcon, Frame, Label, Layout, Margin, ProgressBar, RichText, ScrollArea,
+    Sense, Ui,
+};
 
 const COMPACT_WIDTH: f32 = 420.0;
 const COMPACT_BODY_HEIGHT: f32 = 84.0;
-const RELEASE_WIDTH: f32 = 520.0;
+const RELEASE_WIDTH: f32 = 540.0;
 
 enum DialogAction {
     Close,
@@ -165,13 +168,14 @@ fn render_release_details(
     date_format: crate::preferences::DateFormat,
 ) {
     let version = release.version.to_string();
+    ui.spacing_mut().item_spacing.y = 8.0;
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(i18n::tr_args(
                 "updates.available_title",
                 &[("version", &version)],
             ))
-            .size(14.0)
+            .size(18.0)
             .family(semibold_family()),
         );
         if release.prerelease {
@@ -190,41 +194,32 @@ fn render_release_details(
         }
     });
 
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(i18n::tr_args(
-                "updates.current_version",
-                &[("version", crate::branding::APP_VERSION)],
-            ))
-            .small()
-            .color(palette.muted),
-        );
-        if let Some(published) = release.published_at.as_deref() {
-            let date_str = format_published_date(published, date_format);
-            ui.label(RichText::new("•").small().color(palette.muted));
-            ui.label(
-                RichText::new(i18n::tr_args(
-                    "updates.published_on",
-                    &[("date", &date_str)],
-                ))
-                .small()
-                .color(palette.muted),
-            );
-        }
-    });
+    let current_text = i18n::tr_args(
+        "updates.current_version",
+        &[("version", env!("CARGO_PKG_VERSION"))],
+    );
+    let version_response = ui.label(RichText::new(current_text).color(palette.muted));
+    if let Some(published) = release.published_at.as_deref() {
+        let date_str = format_published_date(published, date_format);
+        version_response.help_text(i18n::tr_args(
+            "updates.published_on",
+            &[("date", &date_str)],
+        ));
+    }
 
+    ui.add_space(4.0);
     ui.label(RichText::new(i18n::tr_key("updates.release_notes")).family(semibold_family()));
     Frame::new()
         .fill(palette.editor)
         .stroke((1.0, palette.border))
         .corner_radius(6)
-        .inner_margin(Margin::same(8))
+        .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ScrollArea::vertical()
                 .id_salt("sannygit.updates.release_notes")
-                .min_scrolled_height(112.0)
-                .max_height(112.0)
+                .min_scrolled_height(150.0)
+                .max_height(150.0)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let body = release.body.trim();
@@ -239,9 +234,9 @@ fn render_release_details(
                 });
         });
 
-    // Reserved compact status/package area so state transitions never resize the dialog.
+    // Reserved compact status/download area so state transitions never resize the dialog.
     ui.allocate_ui_with_layout(
-        egui::vec2(ui.available_width(), 44.0),
+        egui::vec2(ui.available_width(), 30.0),
         Layout::top_down(Align::Min),
         |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -276,7 +271,7 @@ fn render_release_details(
                             0.0,
                         ),
                     };
-                    dialog_style::text_line(ui, RichText::new(label).small(), 18.0);
+                    dialog_style::text_line(ui, RichText::new(label).small(), 16.0);
                     ui.add(ProgressBar::new(fraction).desired_height(8.0));
                 }
                 UpdateDialogState::ReadyToInstall => {
@@ -291,31 +286,34 @@ fn render_release_details(
                     };
                     dialog_style::text_line(
                         ui,
-                        RichText::new(i18n::tr_key(key))
-                            .small()
-                            .color(palette.status_added),
-                        18.0,
+                        RichText::new(i18n::tr_key(key)).color(palette.status_added),
+                        24.0,
                     );
                 }
                 _ => {
                     if let Some(asset) = release.platform_asset() {
-                        let pkg = i18n::tr_args(
-                            "updates.package_label",
-                            &[("name", &asset.name), ("size", &format_size(asset.size))],
+                        let size_text = i18n::tr_args(
+                            "updates.download_size",
+                            &[("size", &format_size(asset.size))],
                         );
-                        dialog_style::text_line(ui, RichText::new(pkg).small(), 18.0);
-                        let checksum_key = if release.checksum_asset().is_some() {
-                            "updates.checksum_available"
+                        let checksum_note = if release.checksum_asset().is_some() {
+                            i18n::tr_key("updates.checksum_available")
                         } else {
-                            "updates.checksum_unavailable"
+                            i18n::tr_key("updates.checksum_unavailable")
                         };
+                        let tooltip = format!(
+                            "{}\n{checksum_note}",
+                            i18n::tr_args(
+                                "updates.package_label",
+                                &[("name", &asset.name), ("size", &format_size(asset.size))],
+                            )
+                        );
                         dialog_style::text_line(
                             ui,
-                            RichText::new(i18n::tr_key(checksum_key))
-                                .small()
-                                .color(palette.muted),
-                            18.0,
-                        );
+                            RichText::new(size_text).color(palette.muted),
+                            24.0,
+                        )
+                        .help_text(tooltip);
                     } else {
                         ui.label(
                             RichText::new(i18n::tr_key("updates.no_platform_asset"))
@@ -387,24 +385,20 @@ fn render_footer(
                     action = Some(DialogAction::OpenReleasePage(release.html_url.clone()));
                 }
             }
-            if ui.add(dialog_style::button("Close")).dialog_cancel() {
+            if ui
+                .add(dialog_style::button(&i18n::tr_key("updates.later")))
+                .dialog_cancel()
+            {
                 action = Some(DialogAction::Close);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                if ui
-                    .add(dialog_style::button(&i18n::tr_key("updates.skip_version")))
-                    .clicked()
-                {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                if footer_link(ui, &i18n::tr_key("updates.skip_version"), palette) {
                     action = Some(DialogAction::SkipVersion);
                 }
                 if has_asset {
                     if let Some(release) = release {
-                        if ui
-                            .add(dialog_style::button(&i18n::tr_key(
-                                "updates.open_release_page",
-                            )))
-                            .clicked()
-                        {
+                        if footer_link(ui, &i18n::tr_key("updates.release_page_link"), palette) {
                             action = Some(DialogAction::OpenReleasePage(release.html_url.clone()));
                         }
                     }
@@ -427,6 +421,27 @@ fn render_footer(
         }
     }
     action
+}
+
+fn footer_link(ui: &mut Ui, label: &str, palette: Palette) -> bool {
+    let response = ui
+        .add(
+            Label::new(RichText::new(label).color(palette.accent))
+                .selectable(false)
+                .sense(Sense::CLICK),
+        )
+        .on_hover_cursor(CursorIcon::PointingHand);
+    if response.hovered() {
+        let rect = response.rect;
+        ui.painter().line_segment(
+            [
+                egui::pos2(rect.left(), rect.bottom()),
+                egui::pos2(rect.right(), rect.bottom()),
+            ],
+            (1.0, palette.accent),
+        );
+    }
+    response.clicked()
 }
 
 fn format_published_date(raw: &str, format: crate::preferences::DateFormat) -> String {
