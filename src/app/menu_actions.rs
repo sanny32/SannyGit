@@ -114,6 +114,7 @@ impl SannyGitApp {
             | MenuAction::FullScreen
             | MenuAction::Close
             | MenuAction::Exit
+            | MenuAction::CheckForUpdates
             | MenuAction::About => true,
             MenuAction::FilterFiles => {
                 self.repository_list

@@ -2,7 +2,9 @@ use super::{
     ai::ai_page,
     ai_forms::{commit_context_page, instructions_form},
     ai_usage::ai_usage_page,
-    form_label, group, heading,
+    form_label,
+    general::general_page,
+    group, heading,
     shortcuts::keyboard_shortcuts_page,
 };
 use crate::{
@@ -19,92 +21,7 @@ use eframe::egui::{self, RichText, TextWrapMode, Ui};
 pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     ui.style_mut().wrap_mode = Some(TextWrapMode::Wrap);
     match app.settings.settings_window.page {
-        SettingsPage::General => {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            heading(ui, &crate::i18n::tr_msg("User Interface"));
-            ui.horizontal(|ui| {
-                form_label(ui, "Language:");
-                egui::ComboBox::from_id_salt("preferences.language")
-                    .selected_text(app.settings.settings_window.preferences.language.label())
-                    .width(150.0)
-                    .show_ui(ui, |ui| {
-                        for language in crate::preferences::Language::ALL {
-                            ui.selectable_value(
-                                &mut app.settings.settings_window.preferences.language,
-                                language,
-                                language.label(),
-                            );
-                        }
-                    })
-                    .response
-                    .help_text(crate::i18n::tr_msg(
-                        "Choose the language used throughout the application",
-                    ));
-            });
-            // Keep the remaining checkbox and radio sections compact; the language
-            // field above uses the application's shared input height.
-            ui.spacing_mut().interact_size.y = 20.0;
-            ui.add_space(4.0);
-            group(ui, palette, &crate::i18n::tr_msg("Behavior"), |ui| {
-                ui.checkbox(
-                    &mut app.settings.settings_window.preferences.show_welcome,
-                    crate::i18n::tr_msg("Show welcome dialog if no repository is reopened"),
-                );
-                ui.checkbox(
-                    &mut app.settings.settings_window.preferences.staged_only_after_staging,
-                    crate::i18n::tr_msg("Use Staged only when opening or staging files"),
-                )
-                .help_text(crate::i18n::tr_msg("Use only staged changes for commits and message generation when opening a repository with staged files or after staging a file. Switch back to All changes when the index is empty."));
-            });
-            ui.add_space(4.0);
-            group(
-                ui,
-                palette,
-                &crate::i18n::tr_msg("Double-clicking a local file"),
-                |ui| {
-                    ui.radio_value(
-                        &mut app.settings.settings_window.preferences.file_double_click,
-                        crate::preferences::FileDoubleClick::ShowDiff,
-                        crate::i18n::tr_msg("Show changes in the diff panel"),
-                    );
-                    ui.radio_value(
-                        &mut app.settings.settings_window.preferences.file_double_click,
-                        crate::preferences::FileDoubleClick::ToggleStage,
-                        crate::i18n::tr_msg("Stage or unstage changes"),
-                    );
-                },
-            );
-            ui.add_space(4.0);
-            group(ui, palette, &crate::i18n::tr_msg("Confirmations"), |ui| {
-                ui.checkbox(
-                    &mut app
-                        .settings
-                        .settings_window
-                        .preferences
-                        .confirm_pick_or_revert,
-                    crate::i18n::tr_msg("Confirm Cherry-Pick and Revert"),
-                );
-                let restore_enabled = app.settings.settings_window.skip_push_confirmation
-                    || app
-                        .settings
-                        .settings_window
-                        .preferences
-                        .skip_sync_confirmation;
-                ui.add_enabled(
-                    restore_enabled,
-                    egui::Checkbox::new(
-                        &mut app.settings.settings_window.restore_all_confirmations,
-                        crate::i18n::tr_msg("Restore all confirmation dialogs"),
-                    ),
-                )
-                .help_text(crate::i18n::tr_msg(
-                    "Re-enable upstream push and sync confirmations",
-                ))
-                .disabled_help_text(crate::i18n::tr_msg(
-                    "All confirmation dialogs are already enabled",
-                ));
-            });
-        }
+        SettingsPage::General => general_page(ui, app, palette),
         SettingsPage::Appearance => {
             const COMBO_WIDTH: f32 = 300.0;
             heading(ui, &crate::i18n::tr_msg("Appearance"));

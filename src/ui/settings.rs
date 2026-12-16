@@ -2,6 +2,7 @@ mod ai;
 mod ai_forms;
 mod ai_generation;
 mod ai_usage;
+mod general;
 mod navigation;
 mod pages;
 mod shortcuts;

@@ -409,6 +409,7 @@ impl SannyGitApp {
             MenuAction::Close | MenuAction::Exit => {
                 context.send_viewport_cmd(eframe::egui::ViewportCommand::Close)
             }
+            MenuAction::CheckForUpdates => self.open_check_for_updates(context),
             MenuAction::About => self.dialogs.about_dialog = true,
         }
         context.request_repaint();

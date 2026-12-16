@@ -52,6 +52,7 @@ mod test_support;
 mod theme;
 mod tracking;
 mod ui;
+mod updates;
 
 use app::SannyGitApp;
 use eframe::egui;

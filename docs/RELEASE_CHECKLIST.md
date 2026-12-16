@@ -109,7 +109,9 @@ these gates.
   run URLs and per-platform results. Do not substitute an earlier successful run.
   A release tag must match the Cargo version (`v1.0.0`); the shared
   `project-version` action fails the package job on a mismatch.
-- [ ] Download each artifact and verify its published SHA-256 checksum.
+- [ ] Download each artifact and verify its published SHA-256 checksum. Publish
+  the combined `SHA256SUMS` file alongside the GitHub Release assets so in-app
+  update checks can verify downloaded packages automatically.
 - [ ] On clean systems, verify install/launch, application identity, icons, licenses,
   Git availability and runtime dependencies. Check Windows uninstall preserves
   unrelated user files and preferences.

@@ -53,6 +53,7 @@ mod tag_suggestion;
 mod tasks;
 pub(crate) mod tools;
 mod tracking;
+pub(crate) mod updates;
 mod worker;
 mod working_tree;
 
@@ -384,6 +385,7 @@ impl SannyGitApp {
             || self.dialogs.welcome_open
             || self.review_dialog_blocks_main()
             || self.dialogs.about_dialog
+            || self.dialogs.update_dialog.is_some()
             || self.dialogs.tool_output.is_some()
             || (!self.workspace.background_progress_only && self.operation_dialog_open())
             || self.workspace.error.is_some()

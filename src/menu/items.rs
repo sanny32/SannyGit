@@ -23,15 +23,6 @@ const fn action(label_key: &'static str, action: MenuAction) -> MenuItem {
     }
 }
 
-const fn pending(label_key: &'static str) -> MenuItem {
-    MenuItem {
-        label_key,
-        action: None,
-        children: &[],
-        separator: false,
-    }
-}
-
 const fn separator() -> MenuItem {
     MenuItem {
         label_key: "",
@@ -419,7 +410,7 @@ pub const MENUS: &[Menu] = &[
     Menu {
         title_key: "menu_title.help",
         items: &[
-            pending("help.check_for_updates"),
+            action("help.check_for_updates", MenuAction::CheckForUpdates),
             separator(),
             action("help.about", MenuAction::About),
         ],

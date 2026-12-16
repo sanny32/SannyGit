@@ -33,10 +33,9 @@ parity). Phase 7 continues only as an explicit project decision.
 | 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** (all 164 menu entries wired) | 100% |
 | 6 | Submodule, subtree, LFS, notes, bisect, interactive rebase, clean | **Complete** (Submodule + submodule files + recursive Fetch/Pull, Subtree, LFS, Git-Flow, Git Notes, signed tags `-s`/`-u`, Bisect, Interactive Rebase, Clean Working Tree) | 100% |
 | 7 | Hosting Review, Standard window | **Complete** (Multi-provider Hosting Review for GitHub/GitLab/Bitbucket/Azure DevOps with integrated Pull Requests/Comments/Merge board + Standard Window with Favorite Branches, My History, and feature workflow) | 100% |
-| 8 | In-app application updates | **Not started** | 0% |
+| 8 | In-app application updates | **Complete** (Check for Updates via GitHub Releases, release notes, SHA-256 verification, per-platform installer hand-off, opt-in daily background check, Skip This Version) | 100% |
 
-**Phases 1–7 combined (~equal weight): 100%.** Including phase 8 in the
-denominator: **~88%.**
+**Phases 1–8 combined: 100%.**
 
 See [Gap by SmartGit menu](#gap-by-smartgit-menu) for the comparison with
 SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
@@ -44,7 +43,7 @@ SmartGit and [Not a SannyGit goal](#not-a-sannygit-goal) for exclusions.
 
 ## Working Tree menu implementation
 
-The shared menu catalog has **166 entries with handlers out of 166 (100%)**.
+The shared menu catalog has **167 entries with handlers out of 167 (100%)**.
 The count covers command rows at every submenu depth and excludes separators
 and submenu headings. All menu entries across all 11 menus now have handlers;
 no disabled placeholders remain.
@@ -61,8 +60,8 @@ no disabled placeholders remain.
 | Tools | 15 | 0 | — |
 | Review | 4 | 0 | — |
 | Window | 5 | 0 | — |
-| Help | 1 | 0 | — |
-| **Total** | **166** | **0** | |
+| Help | 2 | 0 | — |
+| **Total** | **167** | **0** | |
 
 The native macOS menu and the in-window menu on Windows and Linux share the
 catalog and dispatch rules. Commands with handlers can be disabled according
@@ -99,7 +98,7 @@ inspection of the catalog, dispatch, and availability rules.
 | Review | Multi-provider **Review** menu (GitHub, GitLab, Bitbucket, Azure DevOps): **Pull Requests…** integrated board (PR/MR list, Open/Closed/All filter, descriptions, review comments, comment composer, Merge/Squash/Rebase for GitHub & GitLab), **Create Pull Request…** (browser compare view), **Sync** (open PR/MR + CI status), and **Configure…** (per-provider token in system credential store) |
 | Standard Window | **Window → Standard Window**: Favorite Branches (pin/unpin & one-click checkout), **My History** (author-filtered commit log with search), feature workflow bar (**Start Feature…**, **Integrate Main**, Pull, Push, Pull Requests), and compact Local Changes with quick Commit |
 | Settings & AI | Light/dark themes, Classic/Modern style, **English and Russian** UI languages, customizable **Keyboard Shortcuts**, Git executable, date format, confirmation skips, structured application logging, repository and user Git config, external diff/merge tools; AI providers (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, local server) with per-model and per-repository **Token usage** statistics |
-| Application updates | **Not yet.** Version comes from `CARGO_PKG_VERSION`, with `+<commit>` when HEAD is not a Git tag (About, window title, log). No check-for-updates, download, or install flow |
+| Application updates | **Help → Check for Updates…**, **About** button, and opt-in daily background check (Preferences → General → Updates) against GitHub Releases over HTTPS; SemVer comparison, pre-release opt-in, Skip This Version, release notes viewer, SHA-256 verification against `SHA256SUMS`, and per-platform installer/package hand-off (Windows NSIS `.exe`, macOS `.dmg`, Linux `.AppImage`/`.deb`/`.rpm`, or browser fallback); blocked while Git operations are running and auto-check skipped in debug builds |
 | Tools & Conflict Solver | **Conflict Solver** for text conflicts during merge, cherry-pick, revert, and rebase: ours/theirs/recreate, 4 pane layouts (`Left + Merge`, `All` 3-way, `Merge + Right`, `Merge Below`), `Base Changes` view, direct Working Tree editing, Save & stage, External Merge launch, and **AI Solver** (LLM-powered resolution draft); SmartGit-style **Tools** menu (`Open File`, `Open in Explorer/Finder/File Manager`, `Open in Terminal`, `Reveal`, `Edit`, `Open in Git-Shell`, `Set/Unset Executable Flag`, `Format Patch`, `Apply Patch`, `Verify Database`, `Fast-Forward Merge`, `Git Version`, `Git-LFS Version`, `Git Config`) with reusable output dialog |
 
 ## Gap by SmartGit menu
@@ -197,7 +196,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Conflict Solver (merge, rebase, cherry-pick, revert) | Partial. Ours, theirs, recreate, 4 pane layouts (`Left + Merge`, `All`, `Merge + Right`, `Merge Below`), `Base Changes` view, direct Working Tree editing, Save & stage, External Merge launch, and **AI Solver**. Inner-line apply, whitespace modes, and find are absent |
 | External compare and merge tools | Present. Configured in Preferences → External Tools (command + placeholder arguments) and launched from Changes context menu, diff header, and Conflict Solver |
 | Configurable keyboard shortcuts | Present in Preferences → Keyboard Shortcuts, with per-platform defaults and user overrides |
-| Check for updates / in-app upgrade | Absent. Users rely on OS packages, GitHub Releases, or manual `build.sh --install` |
+| Check for updates / in-app upgrade | Present (`Help → Check for Updates…`, About button, opt-in daily background check, release notes, SHA-256 verification, per-platform installer hand-off) |
 | AI commit message and AI conflict resolution | Present for ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server, with per-model and per-repository token usage statistics |
 | AI reword, explain commit, explain diff, stash description, Git Notes | Absent |
 | Garbage collection, live output log panel, proxy, spellcheck | Partial. Manual garbage collection, a diagnostic output dialog, and a structured application log are available. The live output panel (`Clear Output`), proxy, and spellcheck are pending. |
@@ -258,7 +257,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts & AI Solver; AI token usage stats | Conflict Solver inner-line/whitespace/find |
 | 6 | LFS; Git-Flow; full Submodule commands + table manager + recursive Fetch/Pull; Subtree (Add, Merge, Push, Reset, Split); annotated & signed tags (`-s`/`-u`); Git Notes (`Git Note…`); Clean Working Tree; manual garbage collection; Bisect (Start/Good/Bad/Reset); Rebase To HEAD; Interactive Rebase, Squash, Modify, Split, Edit Message, Edit Author | — |
 | 7 | Multi-provider Review (GitHub, GitLab, Bitbucket, Azure DevOps), integrated Pull Requests/Comments/Merge board (`Review → Pull Requests…`), `Create Pull Request…`, `Sync`, `Configure…`, and `Window → Standard Window` (Favorite Branches, My History, feature workflow) | AI explain/reword (optional future enhancement) |
-| 8 | — | Check for updates, release download, per-platform install or hand-off, release notes |
+| 8 | `Help → Check for Updates…`, About button, opt-in daily background check, SemVer & pre-release support, release notes, HTTPS-only download with `SHA256SUMS` verification, per-platform installer/package hand-off, Skip This Version, busy-state guard | — |
 
 ## Proposed order
 
@@ -366,34 +365,17 @@ Review supports GitHub, GitLab, Bitbucket, and Azure DevOps remotes. `Review →
 
 AI commit-message generation and AI Conflict Solver already ship and use the configured AI provider (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server); AI explain/reword remains optional future work.
 
-### 8. Application updates — **not started**
+### 8. Application updates — **complete**
 
-Ship a supported way to move from an installed build to a newer **release**
-without relying on Git or manual file copy. This is **SannyGit release
-management**, not SmartGit license or enterprise update servers (see [Not a
-SannyGit goal](#not-a-sannygit-goal)).
-
-**Scope (first release):**
-
-- **Check for updates:** compare running `CARGO_PKG_VERSION` to a published
-  manifest (GitHub Releases API or a small version JSON URL tied to CI tags).
-  Entry points: **Help → Check for Updates**, optional control in **About**, and
-  an opt-in background check (interval + “skip this version”).
-- **Presentation:** show newer version, release date, and release notes (Markdown
-  or plain text); distinguish stable vs pre-release if the feed exposes it.
-- **Install per platform:**
-  - **Windows:** download the signed installer or portable archive; run or hand
-    off with UAC; relaunch after success.
-  - **macOS:** open the signed `.dmg` / notarized package or deep-link to Releases
-    when in-place replace is unsafe.
-  - **Linux:** prefer distro packages when the feed lists `.deb` / `.rpm` /
-    AppImage; otherwise open the release page or run a documented upgrade command.
-- **Safety:** HTTPS only; verify checksum or signature where packaging already
-  provides it; no update while a Git operation is in progress (`busy()`); respect
-  “disable update check” in Preferences; no auto-update without explicit user
-  consent.
-- **Dev and CI:** skip or stub in debug/`cargo run` builds; wire release tags to
-  the manifest (`docs/RELEASE_CHECKLIST.md`, shared `project-version` action).
+`Help → Check for Updates…`, the **Check for Updates…** button in **About**, and
+an opt-in daily background check (**Preferences → General → Updates**) compare
+the running `CARGO_PKG_VERSION` against GitHub Releases over HTTPS. The Software
+Update dialog shows release notes, release date, pre-release badge, and detected
+platform package (`.exe` installer on Windows, `.dmg` on macOS, `.AppImage` /
+`.deb` / `.rpm` on Linux, or browser hand-off). Downloads enforce HTTPS even
+across redirects, verify `SHA256SUMS` when published alongside the release,
+refuse to install while a Git operation is running (`busy()`), support **Skip
+This Version**, and skip automatic startup checks in debug builds.
 
 **Out of scope for phase 8:** delta patches, multiple channels (beta/stable)
 beyond a single optional pre-release flag, and unattended enterprise rollout.

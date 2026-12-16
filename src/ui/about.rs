@@ -77,16 +77,22 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 app.workspace.error = Some(error.to_string());
             }
             let mut dismiss = false;
+            let mut check_updates = false;
             if class == egui::ViewportClass::EmbeddedWindow {
                 ui.set_width(SIZE.x);
-                dismiss = contents(ui, app.palette());
+                (dismiss, check_updates) = contents(ui, app.palette());
             } else {
                 egui::CentralPanel::default()
                     .frame(Frame::new().fill(app.palette().panel))
-                    .show(ui, |ui| dismiss = contents(ui, app.palette()));
+                    .show(ui, |ui| {
+                        (dismiss, check_updates) = contents(ui, app.palette())
+                    });
                 super::show_errors(ui, app);
             }
-            if dismiss {
+            if check_updates {
+                close(ui.ctx(), app);
+                app.open_check_for_updates(ctx);
+            } else if dismiss {
                 close(ui.ctx(), app);
             } else if first_frame && class == egui::ViewportClass::Immediate {
                 if lock_size_after_configure {
@@ -117,7 +123,7 @@ fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 }
 
-fn contents(ui: &mut Ui, palette: Palette) -> bool {
+fn contents(ui: &mut Ui, palette: Palette) -> (bool, bool) {
     dialog_style::setup(ui);
     ui.spacing_mut().item_spacing.y = 0.0;
     Frame::new()
@@ -126,10 +132,15 @@ fn contents(ui: &mut Ui, palette: Palette) -> bool {
         .show(ui, |ui| body(ui, palette));
     dialog_style::footer(ui, palette, |ui| {
         let dismiss = ui.add(dialog_style::primary("OK", palette)).dialog_close();
+        let check_updates = ui
+            .add(dialog_style::button(&crate::i18n::tr_key(
+                "help.check_for_updates",
+            )))
+            .clicked();
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.label(RichText::new(COPYRIGHT).color(palette.muted));
         });
-        dismiss
+        (dismiss, check_updates)
     })
 }
 
@@ -268,7 +279,7 @@ mod tests {
                                 .frame(Frame::new())
                                 .show(ui, |ui| {
                                     let available = ui.max_rect();
-                                    assert!(!contents(ui, style.palette(theme)));
+                                    assert_eq!(contents(ui, style.palette(theme)), (false, false));
                                     assert!(
                                         available.expand(0.1).contains_rect(ui.min_rect()),
                                         "About content overflows: {:?} outside {available:?}",

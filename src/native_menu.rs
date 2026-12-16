@@ -325,6 +325,7 @@ fn append_items(
                     | MenuAction::Preferences
                     | MenuAction::Close
                     | MenuAction::Exit
+                    | MenuAction::CheckForUpdates
                     | MenuAction::About
             ));
             items.push((action, item.clone()));

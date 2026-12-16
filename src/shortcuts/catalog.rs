@@ -235,6 +235,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu("tools.git_version", TOOLS, GitVersion),
         menu("tools.git_lfs_version", TOOLS, GitLfsVersion),
         menu("tools.git_config", TOOLS, GitConfig),
+        menu("help.check_for_updates", HELP, CheckForUpdates),
         menu("help.about", HELP, About),
         menu_key(
             "view.previous_change",

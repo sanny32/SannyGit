@@ -54,6 +54,7 @@ mod submodule_action;
 mod subtree_dialog;
 mod tool_output;
 mod toolbar;
+mod updates;
 mod workspace;
 
 use controls::dialog_style;
@@ -193,6 +194,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     welcome(ui, app);
     about::show(ui.ctx(), app);
+    updates::show(ui.ctx(), app);
     tool_output::show(ui.ctx(), app);
     status_bar::show(ui, app);
 

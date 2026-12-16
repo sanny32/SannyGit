@@ -56,6 +56,28 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 ));
                 ui.separator();
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if let Some(release) = app.available_update() {
+                        let version = release.version.to_string();
+                        let label = crate::i18n::tr_args(
+                            "updates.status_available",
+                            &[("version", &version)],
+                        );
+                        let tooltip = crate::i18n::tr_args(
+                            "updates.status_available_tooltip",
+                            &[("version", &version)],
+                        );
+                        let response = ui
+                            .add(
+                                Label::new(RichText::new(label).color(palette.accent))
+                                    .sense(Sense::CLICK),
+                            )
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .help_text(tooltip);
+                        if response.clicked() {
+                            app.open_available_update_dialog();
+                        }
+                        ui.separator();
+                    }
                     if let Some((icon, tooltip)) = connection_indicator(app) {
                         let (_, rect) = ui.allocate_space(Vec2::splat(14.0));
                         icons::image(icon, palette.text, 14.0).paint_at(ui, rect);

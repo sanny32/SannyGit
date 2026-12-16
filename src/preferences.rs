@@ -174,6 +174,10 @@ pub struct Preferences {
     pub journal_column_date: bool,
     pub journal_column_hash: bool,
     pub show_commit_token_usage: bool,
+    pub check_for_updates_automatically: bool,
+    pub include_prerelease_updates: bool,
+    pub skipped_update_version: String,
+    pub last_update_check_unix: i64,
     pub clone_parent_directory: String,
     pub shortcuts: crate::shortcuts::ShortcutBindings,
 }
@@ -233,6 +237,10 @@ impl Default for Preferences {
             journal_column_date: true,
             journal_column_hash: true,
             show_commit_token_usage: true,
+            check_for_updates_automatically: false,
+            include_prerelease_updates: false,
+            skipped_update_version: String::new(),
+            last_update_check_unix: 0,
             clone_parent_directory: String::new(),
             shortcuts: ShortcutBindings::default(),
         }

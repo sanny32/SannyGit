@@ -167,6 +167,7 @@ pub enum MenuAction {
     Preferences,
     Close,
     Exit,
+    CheckForUpdates,
     About,
 }
 

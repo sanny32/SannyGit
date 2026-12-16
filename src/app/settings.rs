@@ -98,6 +98,7 @@ impl SannyGitApp {
                     .skip_sync_confirmation = false;
             }
             let clone_parent_directory = self.settings.preferences.clone_parent_directory.clone();
+            let last_update_check_unix = self.settings.preferences.last_update_check_unix;
             let current_font_family = self.settings.preferences.ui_font_family;
             let previous_git = self.settings.preferences.git_executable.clone();
             self.settings.preferences = self.settings.settings_window.preferences.clone();
@@ -105,6 +106,7 @@ impl SannyGitApp {
                 self.recover_automatic_status();
             }
             self.settings.preferences.clone_parent_directory = clone_parent_directory;
+            self.settings.preferences.last_update_check_unix = last_update_check_unix;
             let font_family = self.settings.preferences.ui_font_family;
             if let Some(context) = self
                 .tasks
