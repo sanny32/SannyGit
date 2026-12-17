@@ -12,6 +12,29 @@ fn key_event(key: egui::Key, repeat: bool, modifiers: egui::Modifiers) -> egui::
 }
 
 #[test]
+fn dialog_keyboard_navigation_and_modal_focus() {
+    shared_dialog_tabs_in_both_directions_without_focusing_disabled_or_background_buttons();
+    dialog_keys_respect_availability_text_editors_and_popups();
+    only_top_modal_handles_keyboard_actions();
+    click_outside_a_dialog_does_not_dismiss_it();
+}
+
+#[test]
+fn dialog_layout_headers_footers_and_buttons() {
+    sections_restore_control_gaps_and_shrink_with_their_content();
+    text_lines_keep_short_and_long_messages_left_aligned_in_a_fixed_row();
+    header_height_depends_on_content_not_available_space();
+    primary_button_highlights_on_hover_and_press_without_affecting_disabled_or_neighbor_buttons();
+    dialog_footer_uses_white_in_light_theme_and_supports_custom_fill();
+    dialog_header_uses_white_in_light_theme_and_supports_custom_fill();
+}
+
+#[test]
+fn dialog_dragging_and_top_modal_cursor() {
+    dragging_header_text_moves_the_modal();
+    only_top_modal_header_shows_move_cursor_when_dragged();
+}
+
 fn shared_dialog_tabs_in_both_directions_without_focusing_disabled_or_background_buttons() {
     let ctx = egui::Context::default();
     let mut ids = [Id::NULL; 4];
@@ -65,7 +88,6 @@ fn shared_dialog_tabs_in_both_directions_without_focusing_disabled_or_background
     }
 }
 
-#[test]
 fn sections_restore_control_gaps_and_shrink_with_their_content() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
@@ -140,7 +162,6 @@ fn sections_restore_control_gaps_and_shrink_with_their_content() {
     }
 }
 
-#[test]
 fn text_lines_keep_short_and_long_messages_left_aligned_in_a_fixed_row() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = egui::Context::default();
@@ -163,7 +184,6 @@ fn text_lines_keep_short_and_long_messages_left_aligned_in_a_fixed_row() {
     }
 }
 
-#[test]
 fn dialog_keys_respect_availability_text_editors_and_popups() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
@@ -271,7 +291,6 @@ fn dialog_keys_respect_availability_text_editors_and_popups() {
     }
 }
 
-#[test]
 fn only_top_modal_handles_keyboard_actions() {
     let ctx = egui::Context::default();
     let mut actions = [false; 2];
@@ -299,7 +318,6 @@ fn only_top_modal_handles_keyboard_actions() {
     assert_eq!(actions, [false, true]);
 }
 
-#[test]
 fn dragging_header_text_moves_the_modal() {
     let ctx = egui::Context::default();
     install_fonts(&ctx);
@@ -403,7 +421,6 @@ fn dragging_header_text_moves_the_modal() {
     assert_eq!(cursor, egui::CursorIcon::Default);
 }
 
-#[test]
 fn only_top_modal_header_shows_move_cursor_when_dragged() {
     let ctx = egui::Context::default();
     install_fonts(&ctx);
@@ -481,7 +498,6 @@ fn only_top_modal_header_shows_move_cursor_when_dragged() {
     assert_eq!(cursor, egui::CursorIcon::Default);
 }
 
-#[test]
 fn header_height_depends_on_content_not_available_space() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = egui::Context::default();
@@ -515,7 +531,6 @@ fn header_height_depends_on_content_not_available_space() {
     }
 }
 
-#[test]
 fn primary_button_highlights_on_hover_and_press_without_affecting_disabled_or_neighbor_buttons() {
     use crate::theme::InterfaceStyle;
 
@@ -634,7 +649,6 @@ fn primary_button_highlights_on_hover_and_press_without_affecting_disabled_or_ne
     }
 }
 
-#[test]
 fn dialog_footer_uses_white_in_light_theme_and_supports_custom_fill() {
     let light = crate::theme::InterfaceStyle::Modern.palette(ThemeChoice::Light);
     assert_eq!(light.dialog_footer, egui::Color32::WHITE);
@@ -674,7 +688,6 @@ fn dialog_footer_uses_white_in_light_theme_and_supports_custom_fill() {
     );
 }
 
-#[test]
 fn dialog_header_uses_white_in_light_theme_and_supports_custom_fill() {
     let light = crate::theme::InterfaceStyle::Modern.palette(ThemeChoice::Light);
     assert_eq!(light.dialog_header, egui::Color32::WHITE);
@@ -713,7 +726,6 @@ fn dialog_header_uses_white_in_light_theme_and_supports_custom_fill() {
     );
 }
 
-#[test]
 fn click_outside_a_dialog_does_not_dismiss_it() {
     let ctx = egui::Context::default();
     install_fonts(&ctx);

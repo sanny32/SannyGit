@@ -2,6 +2,33 @@ use super::recovery::dubious_ownership_directory;
 use super::*;
 
 #[test]
+fn git_add_and_trust_recovery_diagnostics() {
+    git_add_recovery_matches_the_index_lock_failure();
+    git_add_filter_output_cannot_offer_a_trust_repair();
+    git_add_shows_the_index_lock_error_in_the_dialog();
+    git_add_shows_the_unreadable_file_before_line_ending_warnings();
+    dubious_ownership_directory_extracts_paths_and_rejects_wildcards();
+    stdout_cannot_offer_trust_recovery();
+}
+
+#[test]
+fn diagnostic_redaction_encoding_and_log_sanitization() {
+    url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded();
+    credential_markers_hide_the_entire_diagnostic_before_truncation();
+    hook_network_and_unknown_operations_show_output_only_in_display();
+    localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden();
+    #[cfg(windows)]
+    windows_ansi_diagnostics_decode_mixed_utf8_and_still_redact_or_reject_invalid();
+    argv_summary_and_log_diagnostic_stay_single_line_and_secret_free();
+}
+
+#[test]
+fn switch_and_worktree_diagnostics() {
+    switch_recognizes_common_failures_and_keeps_stderr_in_details();
+    switch_fallback_is_sanitized_and_excluded_from_logs();
+    worktree_details_identify_subcommand_and_show_output();
+}
+
 fn git_add_recovery_matches_the_index_lock_failure() {
     use recovery::Recovery;
 
@@ -17,7 +44,6 @@ fn git_add_recovery_matches_the_index_lock_failure() {
     }
 }
 
-#[test]
 fn git_add_filter_output_cannot_offer_a_trust_repair() {
     let path = if cfg!(windows) {
         "D:/Work/Example"
@@ -35,7 +61,6 @@ fn git_add_filter_output_cannot_offer_a_trust_repair() {
     ));
 }
 
-#[test]
 fn url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded() {
     for url in [
         "https://alice:hunter2@example.invalid/repo?auth=abc123#fragment",
@@ -67,7 +92,6 @@ fn url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded() {
     }
 }
 
-#[test]
 fn credential_markers_hide_the_entire_diagnostic_before_truncation() {
     for text in [
         "Authorization: Basic YWxhZGRpbjpvcGVuIHNlc2FtZQ==",
@@ -92,14 +116,12 @@ fn credential_markers_hide_the_entire_diagnostic_before_truncation() {
     }
 }
 
-#[test]
 fn git_add_shows_the_index_lock_error_in_the_dialog() {
     let diagnostic = "fatal: Unable to create 'D:/Work/Repo/.git/index.lock': Permission denied";
     let error = CommandError::exited("add", Some(128), diagnostic.as_bytes());
     assert!(error.to_string().contains(diagnostic));
 }
 
-#[test]
 fn git_add_shows_the_unreadable_file_before_line_ending_warnings() {
     let lf_warning = "warning: in the working copy of 'app.rs', LF will be replaced by CRLF the next time Git touches it";
     let crlf_warning = "warning: in the working copy of 'view.rs', CRLF will be replaced by LF the next time Git touches it";
@@ -113,7 +135,6 @@ fn git_add_shows_the_unreadable_file_before_line_ending_warnings() {
     assert!(details.ends_with("[Diagnostic truncated]"));
 }
 
-#[test]
 fn hook_network_and_unknown_operations_show_output_only_in_display() {
     for operation in [
         "commit",
@@ -150,7 +171,6 @@ fn hook_network_and_unknown_operations_show_output_only_in_display() {
     assert_eq!(operation(&["-c", "status"]), "command");
 }
 
-#[test]
 fn localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden() {
     let message = "fatal: dépôt introuvable\r\n";
     let error = CommandError::exited("status", Some(128), message.as_bytes());
@@ -183,7 +203,6 @@ fn localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden() {
 }
 
 #[cfg(windows)]
-#[test]
 fn windows_ansi_diagnostics_decode_mixed_utf8_and_still_redact_or_reject_invalid() {
     let mut mixed = Vec::new();
     mixed.extend_from_slice(
@@ -239,7 +258,6 @@ fn windows_ansi_diagnostics_decode_mixed_utf8_and_still_redact_or_reject_invalid
     }
 }
 
-#[test]
 fn argv_summary_and_log_diagnostic_stay_single_line_and_secret_free() {
     assert_eq!(
         argv_summary(&["status", "--porcelain=v1", "-z", "--untracked-files=all"]),
@@ -264,7 +282,6 @@ fn argv_summary_and_log_diagnostic_stay_single_line_and_secret_free() {
     assert!(!redact_for_log(&err.to_string()).contains("line1"));
 }
 
-#[test]
 fn dubious_ownership_directory_extracts_paths_and_rejects_wildcards() {
     let error = CommandError::exited(
         "rev-parse",
@@ -304,7 +321,6 @@ fn dubious_ownership_directory_extracts_paths_and_rejects_wildcards() {
     );
 }
 
-#[test]
 fn switch_recognizes_common_failures_and_keeps_stderr_in_details() {
     for (stderr, expected) in [
         (
@@ -332,7 +348,6 @@ fn switch_recognizes_common_failures_and_keeps_stderr_in_details() {
     }
 }
 
-#[test]
 fn switch_fallback_is_sanitized_and_excluded_from_logs() {
     let stderr = b"fatal: external helper failed at https://alice:hunter2@example.invalid";
     let error = CommandError::exited("switch", Some(1), stderr);
@@ -344,7 +359,6 @@ fn switch_fallback_is_sanitized_and_excluded_from_logs() {
     let error = CommandError::exited("switch", Some(1), b"Authorization: Bearer private-value");
     assert!(!error.to_string().contains("private-value"));
 }
-#[test]
 fn worktree_details_identify_subcommand_and_show_output() {
     let op = operation(&["worktree", "add", "--", "private-path", "main"]);
     let error = CommandError::exited(op, Some(129), b"private hook output").to_string();
@@ -352,7 +366,6 @@ fn worktree_details_identify_subcommand_and_show_output() {
     assert!(error.contains("Git diagnostic:\nprivate hook output"));
 }
 
-#[test]
 fn stdout_cannot_offer_trust_recovery() {
     let error = CommandError::exited("rev-parse", Some(128), b"fatal: bad revision")
         .with_stdout(b"git config --global --add safe.directory /tmp/untrusted");

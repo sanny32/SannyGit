@@ -60,14 +60,11 @@ fn reasoning_labels_and_effort_sync_cover_all_variants() {
 
     sync_effort_with_model(&mut settings, &models[1]);
     assert_eq!(settings.reasoning_effort, "");
-}
 
-#[test]
-fn generation_settings_field_and_menu_render_all_states() {
-    let models = sample_models();
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        let ctx = Context::default();
-        crate::theme::install_fonts(&ctx);
         theme.apply_style(&ctx, InterfaceStyle::Modern);
         let palette = theme.palette();
 

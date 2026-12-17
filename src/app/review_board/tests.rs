@@ -118,20 +118,8 @@ fn open_select_reload_and_close_review_board_state_transitions() {
 
     app.close_review_board();
     assert!(app.dialogs.review_board.is_none());
-}
 
-#[test]
-fn poll_review_board_handles_unsupported_remote_and_browser_only_provider() {
-    let ctx = Context::default();
-    let repo = TempRepo::new();
-    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
-    app.repository_list.repositories = vec![crate::models::Repository {
-        name: "test".into(),
-        path: repo.0.to_string_lossy().into_owned(),
-    }];
-    app.repository_list.selected_repository = 0;
-
-    // No remote -> unsupported error reported cleanly.
+    // Poll unsupported remote, then browser-only Bitbucket remote on the same repo.
     app.open_review_board(&ctx);
     wait_until(&mut app, &ctx, |app| {
         app.dialogs
@@ -141,7 +129,6 @@ fn poll_review_board_handles_unsupported_remote_and_browser_only_provider() {
     });
     assert!(app.workspace.error.is_some());
 
-    // Add a Bitbucket remote (browser-only, no network call).
     repo.git(&[
         "remote",
         "add",

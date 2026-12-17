@@ -68,6 +68,18 @@ winresource = "0.1"
 [profile.dev]
 debug = "line-tables-only"
 
+# Optimize pure-CPU font shaping and SVG rasterization so headless UI tests run fast.
+[profile.dev.package.epaint]
+opt-level = 2
+[profile.dev.package.harfrust]
+opt-level = 2
+[profile.dev.package.skrifa]
+opt-level = 2
+[profile.dev.package.resvg]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2
+
 [patch.crates-io]
 # egui PR #8890 exposes the native winit window of child viewports.
 eframe = { git = "https://github.com/quazardous/egui.git", rev = "5a5cc7f6a70adfb7eb4f6ab9d887ae51c29d0681" }

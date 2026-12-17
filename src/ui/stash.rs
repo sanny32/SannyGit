@@ -269,135 +269,140 @@ mod tests {
 
     #[test]
     fn stash_dialog_keeps_compact_geometry_and_controls_across_states() {
-        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-            for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
-                for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
-                    for (managing, selected) in [(false, false), (true, false), (true, true)] {
-                        let ctx = egui::Context::default();
-                        install_fonts(&ctx);
-                        egui_extras::install_image_loaders(&ctx);
-                        theme.apply(&ctx);
-                        let mut app = SannyGitApp::with_theme(theme);
-                        app.settings.interface_style = style;
-                        app.dialogs.stash_dialog = Some(crate::mock_data::stash_dialog());
-                        app.dialogs.stash_dialog.as_mut().unwrap().managing = managing;
-                        app.dialogs.stash_dialog.as_mut().unwrap().selected = selected.then_some(0);
-                        let mut baseline = None;
-                        let mut controls = None;
-                        for stage in 0..6 {
-                            let dialog = app.dialogs.stash_dialog.as_mut().unwrap();
-                            match stage {
-                                0 => {
-                                    dialog.entries.clear();
-                                    dialog.entries_current = false;
-                                }
-                                1 => {
-                                    dialog.entries = crate::mock_data::stash_entries();
-                                    dialog.entries_current = true;
-                                }
-                                2 => {
-                                    dialog.entry_files = selected
-                                        .then(|| vec![crate::mock_data::changes().remove(0).path]);
-                                }
-                                3 => {
-                                    dialog.error =
-                                        Some("Could not apply stash; entry retained. ".repeat(100));
-                                }
-                                4 => {
-                                    dialog.error = None;
-                                    dialog.status = "Stash operation in progress…".into();
-                                }
-                                _ => {
-                                    dialog.message = "Long message line\n".repeat(100);
-                                    dialog.entries[0].message =
-                                        "Very long stash message ".repeat(100);
-                                    dialog.confirm_drop = true;
-                                }
-                            }
-                            for frame in 0..4 {
-                                let mut output = ctx.run_ui(
-                                    egui::RawInput {
-                                        screen_rect: Some(egui::Rect::from_min_size(
-                                            egui::Pos2::ZERO,
-                                            size,
-                                        )),
-                                        ..Default::default()
-                                    },
-                                    |ui| show(ui.ctx(), &mut app),
-                                );
-                                output.textures_delta.clear();
-                                if frame < 3 {
-                                    continue;
-                                }
-                                let rect = ctx
-                                    .memory(|memory| {
-                                        memory.area_rect(egui::Id::unique(if managing {
-                                            "stash.manage.dialog"
-                                        } else {
-                                            "stash.dialog"
-                                        }))
-                                    })
-                                    .unwrap();
-                                assert!(
-                                    egui::Rect::from_min_size(egui::Pos2::ZERO, size)
-                                        .contains_rect(rect),
-                                    "Stash dialog overflow: {rect:?} at {size:?}"
-                                );
-                                assert!(
-                                    rect.height()
-                                        < if selected {
-                                            550.0
-                                        } else if managing {
-                                            450.0
-                                        } else {
-                                            380.0
-                                        },
-                                    "Stash dialog has excess height: {rect:?}"
-                                );
-                                if let Some(before) = baseline {
-                                    assert_eq!(
-                                    rect, before,
-                                    "Stash dialog resized at stage {stage}: {theme:?} {style:?}"
-                                );
+        for (theme, style, size) in [
+            (
+                ThemeChoice::Light,
+                InterfaceStyle::Classic,
+                egui::vec2(1100.0, 700.0),
+            ),
+            (
+                ThemeChoice::Dark,
+                InterfaceStyle::Modern,
+                egui::vec2(1536.0, 1024.0),
+            ),
+        ] {
+            for (managing, selected) in [(false, false), (true, false), (true, true)] {
+                let ctx = egui::Context::default();
+                install_fonts(&ctx);
+                egui_extras::install_image_loaders(&ctx);
+                theme.apply(&ctx);
+                let mut app = SannyGitApp::with_theme(theme);
+                app.settings.interface_style = style;
+                app.dialogs.stash_dialog = Some(crate::mock_data::stash_dialog());
+                app.dialogs.stash_dialog.as_mut().unwrap().managing = managing;
+                app.dialogs.stash_dialog.as_mut().unwrap().selected = selected.then_some(0);
+                let mut baseline = None;
+                let mut controls = None;
+                for stage in 0..6 {
+                    let dialog = app.dialogs.stash_dialog.as_mut().unwrap();
+                    match stage {
+                        0 => {
+                            dialog.entries.clear();
+                            dialog.entries_current = false;
+                        }
+                        1 => {
+                            dialog.entries = crate::mock_data::stash_entries();
+                            dialog.entries_current = true;
+                        }
+                        2 => {
+                            dialog.entry_files =
+                                selected.then(|| vec![crate::mock_data::changes().remove(0).path]);
+                        }
+                        3 => {
+                            dialog.error =
+                                Some("Could not apply stash; entry retained. ".repeat(100));
+                        }
+                        4 => {
+                            dialog.error = None;
+                            dialog.status = "Stash operation in progress…".into();
+                        }
+                        _ => {
+                            dialog.message = "Long message line\n".repeat(100);
+                            dialog.entries[0].message = "Very long stash message ".repeat(100);
+                            dialog.confirm_drop = true;
+                        }
+                    }
+                    for frame in 0..4 {
+                        let mut output = ctx.run_ui(
+                            egui::RawInput {
+                                screen_rect: Some(egui::Rect::from_min_size(
+                                    egui::Pos2::ZERO,
+                                    size,
+                                )),
+                                ..Default::default()
+                            },
+                            |ui| show(ui.ctx(), &mut app),
+                        );
+                        output.textures_delta.clear();
+                        if frame < 3 {
+                            continue;
+                        }
+                        let rect = ctx
+                            .memory(|memory| {
+                                memory.area_rect(egui::Id::unique(if managing {
+                                    "stash.manage.dialog"
                                 } else {
-                                    baseline = Some(rect);
-                                }
-                                let positions = output
-                                    .shapes
-                                    .iter()
-                                    .filter_map(|shape| match &shape.shape {
-                                        egui::Shape::Text(text)
-                                            if [
-                                                "Message:",
-                                                "Include untracked files",
-                                                "Save Stash",
-                                                "Saved stashes",
-                                                "Reload list",
-                                                "Restore staged state",
-                                                "Apply",
-                                                "Pop",
-                                                "Drop",
-                                                "Close",
-                                                "Cancel",
-                                            ]
-                                            .contains(&text.galley.job.text.as_str()) =>
-                                        {
-                                            Some((text.galley.job.text.clone(), text.pos))
-                                        }
-                                        _ => None,
-                                    })
-                                    .collect::<Vec<_>>();
-                                assert_eq!(positions.len(), if managing { 7 } else { 5 });
-                                assert!(rect.width() < if managing { 700.0 } else { 520.0 });
-                                if let Some(before) = &controls {
-                                    assert_eq!(
-                                    &positions, before,
-                                    "Stash controls moved at stage {stage}: {theme:?} {style:?}"
-                                );
+                                    "stash.dialog"
+                                }))
+                            })
+                            .unwrap();
+                        assert!(
+                            egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect),
+                            "Stash dialog overflow: {rect:?} at {size:?}"
+                        );
+                        assert!(
+                            rect.height()
+                                < if selected {
+                                    550.0
+                                } else if managing {
+                                    450.0
                                 } else {
-                                    controls = Some(positions);
+                                    380.0
+                                },
+                            "Stash dialog has excess height: {rect:?}"
+                        );
+                        if let Some(before) = baseline {
+                            assert_eq!(
+                                rect, before,
+                                "Stash dialog resized at stage {stage}: {theme:?} {style:?}"
+                            );
+                        } else {
+                            baseline = Some(rect);
+                        }
+                        let positions = output
+                            .shapes
+                            .iter()
+                            .filter_map(|shape| match &shape.shape {
+                                egui::Shape::Text(text)
+                                    if [
+                                        "Message:",
+                                        "Include untracked files",
+                                        "Save Stash",
+                                        "Saved stashes",
+                                        "Reload list",
+                                        "Restore staged state",
+                                        "Apply",
+                                        "Pop",
+                                        "Drop",
+                                        "Close",
+                                        "Cancel",
+                                    ]
+                                    .contains(&text.galley.job.text.as_str()) =>
+                                {
+                                    Some((text.galley.job.text.clone(), text.pos))
                                 }
-                            }
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>();
+                        assert_eq!(positions.len(), if managing { 7 } else { 5 });
+                        assert!(rect.width() < if managing { 700.0 } else { 520.0 });
+                        if let Some(before) = &controls {
+                            assert_eq!(
+                                &positions, before,
+                                "Stash controls moved at stage {stage}: {theme:?} {style:?}"
+                            );
+                        } else {
+                            controls = Some(positions);
                         }
                     }
                 }

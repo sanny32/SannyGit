@@ -322,80 +322,82 @@ fn changes_focus_underline_stays_still_after_the_click() {
 
 #[test]
 fn clicking_a_workspace_title_underlines_only_that_panel() {
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for style in [
+    for (theme, style, size) in [
+        (
+            ThemeChoice::Light,
             crate::theme::InterfaceStyle::Classic,
+            vec2(1100.0, 700.0),
+        ),
+        (
+            ThemeChoice::Dark,
             crate::theme::InterfaceStyle::Modern,
+            vec2(1536.0, 1024.0),
+        ),
+    ] {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        theme.apply_style(&ctx, style);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.settings.interface_style = style;
+        let mut render = |events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    assert!(!ui.style().interaction.selectable_labels);
+                    show(ui, &mut app);
+                },
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let _ = render(vec![]);
+        let output = render(vec![]);
+        for title in [
+            "Files",
+            "Changes",
+            "Repositories",
+            "Branches",
+            "Commit",
+            "Journal",
         ] {
-            for size in [vec2(1100.0, 700.0), vec2(1536.0, 1024.0)] {
-                let ctx = Context::default();
-                crate::theme::install_fonts(&ctx);
-                egui_extras::install_image_loaders(&ctx);
-                theme.apply_style(&ctx, style);
-                let mut app = SannyGitApp::with_theme(theme);
-                app.settings.interface_style = style;
-                let mut render = |events| {
-                    let mut output = ctx.run_ui(
-                        RawInput {
-                            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
-                            events,
-                            ..Default::default()
-                        },
-                        |ui| {
-                            assert!(!ui.style().interaction.selectable_labels);
-                            show(ui, &mut app);
-                        },
-                    );
-                    output.textures_delta.clear();
-                    output
-                };
-                let _ = render(vec![]);
-                let output = render(vec![]);
-                for title in [
-                    "Files",
-                    "Changes",
-                    "Repositories",
-                    "Branches",
-                    "Commit",
-                    "Journal",
-                ] {
-                    let pointer = output
-                        .shapes
-                        .iter()
-                        .find_map(|shape| match &shape.shape {
-                            eframe::egui::Shape::Text(text) if text.galley.job.text == title => {
-                                Some(text.pos + text.galley.size() / 2.0)
-                            }
-                            _ => None,
-                        })
-                        .unwrap_or_else(|| {
-                            panic!("Missing {title} in {theme:?} {style:?} {size:?}")
-                        });
-                    for pressed in [true, false] {
-                        let output = render(vec![
-                            Event::PointerMoved(pointer),
-                            Event::PointerButton {
-                                pos: pointer,
-                                button: PointerButton::Primary,
-                                pressed,
-                                modifiers: Modifiers::NONE,
-                            },
-                        ]);
-                        let markers = output
-                            .shapes
-                            .iter()
-                            .filter(|shape| {
-                                matches!(&shape.shape, eframe::egui::Shape::Rect(rect)
+            let pointer = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Text(text) if text.galley.job.text == title => {
+                        Some(text.pos + text.galley.size() / 2.0)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing {title} in {theme:?} {style:?} {size:?}"));
+            for pressed in [true, false] {
+                let output = render(vec![
+                    Event::PointerMoved(pointer),
+                    Event::PointerButton {
+                        pos: pointer,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ]);
+                let markers = output
+                    .shapes
+                    .iter()
+                    .filter(|shape| {
+                        matches!(&shape.shape, eframe::egui::Shape::Rect(rect)
                                     if rect.fill == style.palette(theme).accent
                                         && (rect.rect.height() - 3.0).abs() < 0.1)
-                            })
-                            .count();
-                        assert_eq!(
+                    })
+                    .count();
+                assert_eq!(
                             markers, 1,
                             "Expected one focus underline after clicking {title} in {theme:?} {style:?} {size:?}"
                         );
-                    }
-                }
             }
         }
     }

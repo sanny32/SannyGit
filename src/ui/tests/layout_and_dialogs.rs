@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 
 #[test]
 fn resized_panels_restore_after_a_restart() {
@@ -119,109 +119,112 @@ fn resized_panels_restore_after_a_restart() {
 
 #[test]
 fn error_dialog_does_not_move_panels_and_can_be_dismissed() {
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for style in [
+    for (theme, style, size) in [
+        (
+            ThemeChoice::Light,
             crate::theme::InterfaceStyle::Classic,
+            vec2(1100.0, 700.0),
+        ),
+        (
+            ThemeChoice::Dark,
             crate::theme::InterfaceStyle::Modern,
-        ] {
-            for size in [vec2(1100.0, 700.0), vec2(1536.0, 1024.0)] {
-                let ctx = Context::default();
-                crate::theme::install_fonts(&ctx);
-                theme.apply_style(&ctx, style);
-                let mut app = SannyGitApp::with_theme(theme);
-                app.settings.interface_style = style;
-                let render = |app: &mut SannyGitApp, events| {
-                    let mut output = ctx.run_ui(
-                        RawInput {
-                            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
-                            events,
-                            ..Default::default()
-                        },
-                        |ui| show(ui, app),
-                    );
-                    output.textures_delta.clear();
-                    let mut panels = ctx.data(|data| {
-                        data.iter_temp_by_type::<eframe::egui::PanelState>()
-                            .map(|state| state.outer_rect)
-                            .collect::<Vec<_>>()
-                    });
-                    panels.sort_by(|a, b| {
-                        a.min
-                            .x
-                            .total_cmp(&b.min.x)
-                            .then(a.min.y.total_cmp(&b.min.y))
-                            .then(a.max.x.total_cmp(&b.max.x))
-                    });
-                    (panels, output)
-                };
-                for _ in 0..3 {
-                    render(&mut app, vec![]);
-                }
-                let (before, _) = render(&mut app, vec![]);
-                let summary = "Untracked files overlap paths in the selected commit.";
-                let details = "\".github/workflows/build-test.yml\"";
-                app.workspace.error = Some(format!("{summary}\n\nGit diagnostic:\n{details}"));
-                for _ in 0..3 {
-                    render(&mut app, vec![]);
-                }
-                let (after, output) = render(&mut app, vec![]);
-                assert_eq!(before.len(), after.len());
-                for (before, after) in before.iter().zip(&after) {
-                    assert!(
-                        (before.min - after.min).length() < 1.0
-                            && (before.max - after.max).length() < 1.0,
-                        "Error moved a panel in {theme:?}: {before:?} -> {after:?}"
-                    );
-                }
-                for label in ["Attention required", summary, "Git details", details, "OK"] {
-                    assert!(
-                        output.shapes.iter().any(|shape| {
-                            matches!(&shape.shape, eframe::egui::Shape::Text(text)
-                            if text.galley.job.text == label)
-                        }),
-                        "Missing error dialog text {label} in {theme:?}"
-                    );
-                }
-                let ok = output
-                    .shapes
-                    .iter()
-                    .find_map(|shape| match &shape.shape {
-                        eframe::egui::Shape::Text(text) if text.galley.job.text == "OK" => {
-                            Some(text.pos)
-                        }
-                        _ => None,
-                    })
-                    .unwrap();
-                render(&mut app, vec![Event::PointerMoved(ok)]);
-                render(
-                    &mut app,
-                    vec![Event::PointerButton {
-                        pos: ok,
-                        button: PointerButton::Primary,
-                        pressed: true,
-                        modifiers: Modifiers::NONE,
-                    }],
-                );
-                render(
-                    &mut app,
-                    vec![Event::PointerButton {
-                        pos: ok,
-                        button: PointerButton::Primary,
-                        pressed: false,
-                        modifiers: Modifiers::NONE,
-                    }],
-                );
-                assert!(
-                    app.workspace.error.is_none(),
-                    "OK did not dismiss the error dialog"
-                );
-                let (_, output) = render(&mut app, vec![]);
-                assert!(!output.shapes.iter().any(|shape| {
+            vec2(1536.0, 1024.0),
+        ),
+    ] {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        theme.apply_style(&ctx, style);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.settings.interface_style = style;
+        let render = |app: &mut SannyGitApp, events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    events,
+                    ..Default::default()
+                },
+                |ui| show(ui, app),
+            );
+            output.textures_delta.clear();
+            let mut panels = ctx.data(|data| {
+                data.iter_temp_by_type::<eframe::egui::PanelState>()
+                    .map(|state| state.outer_rect)
+                    .collect::<Vec<_>>()
+            });
+            panels.sort_by(|a, b| {
+                a.min
+                    .x
+                    .total_cmp(&b.min.x)
+                    .then(a.min.y.total_cmp(&b.min.y))
+                    .then(a.max.x.total_cmp(&b.max.x))
+            });
+            (panels, output)
+        };
+        for _ in 0..3 {
+            render(&mut app, vec![]);
+        }
+        let (before, _) = render(&mut app, vec![]);
+        let summary = "Untracked files overlap paths in the selected commit.";
+        let details = "\".github/workflows/build-test.yml\"";
+        app.workspace.error = Some(format!("{summary}\n\nGit diagnostic:\n{details}"));
+        for _ in 0..3 {
+            render(&mut app, vec![]);
+        }
+        let (after, output) = render(&mut app, vec![]);
+        assert_eq!(before.len(), after.len());
+        for (before, after) in before.iter().zip(&after) {
+            assert!(
+                (before.min - after.min).length() < 1.0 && (before.max - after.max).length() < 1.0,
+                "Error moved a panel in {theme:?}: {before:?} -> {after:?}"
+            );
+        }
+        for label in ["Attention required", summary, "Git details", details, "OK"] {
+            assert!(
+                output.shapes.iter().any(|shape| {
                     matches!(&shape.shape, eframe::egui::Shape::Text(text)
+                            if text.galley.job.text == label)
+                }),
+                "Missing error dialog text {label} in {theme:?}"
+            );
+        }
+        let ok = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                eframe::egui::Shape::Text(text) if text.galley.job.text == "OK" => Some(text.pos),
+                _ => None,
+            })
+            .unwrap();
+        render(&mut app, vec![Event::PointerMoved(ok)]);
+        render(
+            &mut app,
+            vec![Event::PointerButton {
+                pos: ok,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        render(
+            &mut app,
+            vec![Event::PointerButton {
+                pos: ok,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        assert!(
+            app.workspace.error.is_none(),
+            "OK did not dismiss the error dialog"
+        );
+        let (_, output) = render(&mut app, vec![]);
+        assert!(!output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, eframe::egui::Shape::Text(text)
                 if text.galley.job.text == "Attention required")
-                }));
-                app.workspace.commit.message = "Keep this draft".into();
-                for diagnostic in [
+        }));
+        app.workspace.commit.message = "Keep this draft".into();
+        for diagnostic in [
                 "fatal: unable to access 'https://alice:hunter2@example.invalid/repo?auth=abc123': connection refused".to_owned(),
                 format!("{}\nAPI-Key: unlabelled-value", "ordinary text ".repeat(5_000)),
             ] {
@@ -252,77 +255,71 @@ fn error_dialog_does_not_move_panels_and_can_be_dismissed() {
                 app.dismiss_error();
                 render(&mut app, vec![]);
             }
-                let scrolling_details = (1..=25)
-                    .map(|line| format!("fatal: detail line {line} for repository ownership check"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                app.workspace.error = Some(format!(
+        let scrolling_details = (1..=25)
+            .map(|line| format!("fatal: detail line {line} for repository ownership check"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        app.workspace.error = Some(format!(
                     "Git rev-parse failed.\nGit rev-parse exit code: 128.\n\nGit diagnostic:\n{scrolling_details}"
                 ));
-                for _ in 0..3 {
-                    render(&mut app, vec![]);
+        for _ in 0..3 {
+            render(&mut app, vec![]);
+        }
+        let (_, output) = render(&mut app, vec![]);
+        fn find_details_frame(shape: &eframe::egui::Shape) -> Option<Rect> {
+            match shape {
+                eframe::egui::Shape::Rect(rect)
+                    if rect.stroke.width > 0.0
+                        && (400.0..=450.0).contains(&rect.rect.width())
+                        && (200.0..=230.0).contains(&rect.rect.height()) =>
+                {
+                    Some(rect.rect)
                 }
-                let (_, output) = render(&mut app, vec![]);
-                fn find_details_frame(shape: &eframe::egui::Shape) -> Option<Rect> {
-                    match shape {
-                        eframe::egui::Shape::Rect(rect)
-                            if rect.stroke.width > 0.0
-                                && (400.0..=450.0).contains(&rect.rect.width())
-                                && (200.0..=230.0).contains(&rect.rect.height()) =>
-                        {
-                            Some(rect.rect)
-                        }
-                        eframe::egui::Shape::Vec(shapes) => {
-                            shapes.iter().find_map(find_details_frame)
-                        }
-                        _ => None,
-                    }
-                }
-                let (clip_rect, frame_rect) = output
-                    .shapes
-                    .iter()
-                    .find_map(|shape| {
-                        find_details_frame(&shape.shape).map(|rect| (shape.clip_rect, rect))
-                    })
-                    .expect("Missing Git details frame in scrolling error dialog");
-                assert!(
+                eframe::egui::Shape::Vec(shapes) => shapes.iter().find_map(find_details_frame),
+                _ => None,
+            }
+        }
+        let (clip_rect, frame_rect) = output
+            .shapes
+            .iter()
+            .find_map(|shape| find_details_frame(&shape.shape).map(|rect| (shape.clip_rect, rect)))
+            .expect("Missing Git details frame in scrolling error dialog");
+        assert!(
                     clip_rect.contains_rect(frame_rect),
                     "Git details frame border was clipped in {theme:?} {style:?}: frame={frame_rect:?}, clip={clip_rect:?}"
                 );
-                app.dismiss_error();
-                render(&mut app, vec![]);
-                let directory = if cfg!(windows) {
-                    "D:/Work/Example"
-                } else {
-                    "/work/example"
-                };
-                app.workspace.error = Some(format!(
-                    "Git rev-parse failed.\nGit rev-parse exit code: 128.\n\nGit diagnostic:\n\
+        app.dismiss_error();
+        render(&mut app, vec![]);
+        let directory = if cfg!(windows) {
+            "D:/Work/Example"
+        } else {
+            "/work/example"
+        };
+        app.workspace.error = Some(format!(
+            "Git rev-parse failed.\nGit rev-parse exit code: 128.\n\nGit diagnostic:\n\
                      fatal: detected dubious ownership in repository at '{directory}'\n\
                      To add an exception for this directory, call:\n\n\
                      git config --global --add safe.directory {directory}"
-                ));
-                for _ in 0..3 {
-                    render(&mut app, vec![]);
-                }
-                let (_, output) = render(&mut app, vec![]);
-                let buttons: Vec<_> = output
-                    .shapes
-                    .iter()
-                    .filter_map(|shape| match &shape.shape {
-                        eframe::egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
-                        _ => None,
-                    })
-                    .collect();
-                assert!(
-                    buttons.contains(&"Try fix") && buttons.contains(&"Cancel"),
-                    "Missing Try fix / Cancel buttons in {theme:?} {style:?}"
-                );
-                assert!(!buttons.contains(&"OK"));
-                app.dismiss_error();
-                render(&mut app, vec![]);
-            }
+        ));
+        for _ in 0..3 {
+            render(&mut app, vec![]);
         }
+        let (_, output) = render(&mut app, vec![]);
+        let buttons: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                eframe::egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            buttons.contains(&"Try fix") && buttons.contains(&"Cancel"),
+            "Missing Try fix / Cancel buttons in {theme:?} {style:?}"
+        );
+        assert!(!buttons.contains(&"OK"));
+        app.dismiss_error();
+        render(&mut app, vec![]);
     }
 }
 

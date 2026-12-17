@@ -58,7 +58,7 @@ fn run_frame(ctx: &Context, app: &mut SannyGitApp) {
 }
 
 #[test]
-fn review_board_labels_cover_all_filters_and_merge_methods() {
+fn review_board_renders_all_states_and_styles() {
     for filter in [
         PrStateFilter::Open,
         PrStateFilter::Closed,
@@ -69,17 +69,15 @@ fn review_board_labels_cover_all_filters_and_merge_methods() {
     for method in [MergeMethod::Merge, MergeMethod::Squash, MergeMethod::Rebase] {
         assert!(!merge_method_label(method).is_empty());
     }
-}
 
-#[test]
-fn review_board_renders_all_states_and_styles() {
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+
     for (theme, style) in [
         (ThemeChoice::Light, InterfaceStyle::Modern),
         (ThemeChoice::Dark, InterfaceStyle::Classic),
     ] {
-        let ctx = Context::default();
-        crate::theme::install_fonts(&ctx);
-        egui_extras::install_image_loaders(&ctx);
         theme.apply_style(&ctx, style);
 
         let mut app = SannyGitApp::with_theme(theme);

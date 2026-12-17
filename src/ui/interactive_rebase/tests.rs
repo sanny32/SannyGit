@@ -55,10 +55,11 @@ fn sample_plan() -> InteractivePlan {
 
 #[test]
 fn interactive_rebase_dialogs_render_all_variants_in_both_themes() {
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        let ctx = Context::default();
-        crate::theme::install_fonts(&ctx);
-        egui_extras::install_image_loaders(&ctx);
         theme.apply_style(&ctx, InterfaceStyle::Modern);
 
         let mut app = SannyGitApp::with_theme(theme);

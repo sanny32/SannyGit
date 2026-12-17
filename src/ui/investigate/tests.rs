@@ -75,14 +75,12 @@ fn investigate_helpers_cover_modes_dates_and_patch_colors() {
         patch_line_colors(" context line", palette),
         (palette.panel, palette.text)
     );
-}
 
-#[test]
-fn investigate_window_renders_all_states_and_modes_in_both_themes() {
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        let ctx = Context::default();
-        crate::theme::install_fonts(&ctx);
-        egui_extras::install_image_loaders(&ctx);
         theme.apply_style(&ctx, InterfaceStyle::Modern);
 
         let mut app = SannyGitApp::with_theme(theme);

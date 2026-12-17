@@ -1,6 +1,37 @@
 use super::*;
 
 #[test]
+fn credentials_scoping_and_fallback_lookup() {
+    api_key_credentials_are_scoped_to_normalized_endpoints();
+    repository_credentials_are_isolated_from_global_and_other_repositories();
+    protected_key_does_not_read_the_login_keychain();
+    protected_read_failures_never_fall_back_to_password_authentication();
+    storage_lookup_stops_at_the_first_existing_key();
+    scoped_read_success_or_failure_does_not_read_an_unrelated_key();
+    scoped_key_is_read_once_without_accessing_legacy_storage();
+    missing_or_cancelled_scoped_read_only_falls_back_when_absent();
+    legacy_lookup_reads_once_and_returns_authentication_errors_without_retrying();
+}
+
+#[test]
+fn credentials_model_restoration_and_validation() {
+    saved_credentials_restore_the_model_when_no_model_is_configured();
+    legacy_keys_keep_the_configured_model();
+    invalid_saved_credentials_do_not_change_the_configuration_or_expose_secrets();
+    explicitly_provided_api_key_is_not_replaced();
+    omits_temperature_from_generation_requests();
+    provider_errors_show_only_status_and_static_guidance();
+    endpoints_require_secure_transport_and_separate_authentication();
+    validates_configuration_without_exposing_key();
+}
+
+#[test]
+fn credentials_keychain_fallback_and_saved_key_loading() {
+    keychain_fallback_is_only_used_when_protected_storage_is_unavailable();
+    keychain_fallback_reports_login_storage_failures();
+    loading_saved_key_preserves_the_configured_model();
+}
+
 fn api_key_credentials_are_scoped_to_normalized_endpoints() {
     assert_eq!(
         credential_user(" https://api.kimi.ai/coding/v1/ ", None),
@@ -12,7 +43,6 @@ fn api_key_credentials_are_scoped_to_normalized_endpoints() {
     );
 }
 
-#[test]
 fn repository_credentials_are_isolated_from_global_and_other_repositories() {
     let global = credential_user(DEFAULT_ENDPOINT, None);
     let first = credential_user(DEFAULT_ENDPOINT, Some("/work/first"));
@@ -33,7 +63,6 @@ fn repository_credentials_are_isolated_from_global_and_other_repositories() {
     );
 }
 
-#[test]
 fn protected_key_does_not_read_the_login_keychain() {
     let result = load_api_key_from_stores(
         || Ok(Some("protected-key".into())),
@@ -43,7 +72,6 @@ fn protected_key_does_not_read_the_login_keychain() {
     assert_eq!(result, Ok(Some("protected-key".into())));
 }
 
-#[test]
 fn protected_read_failures_never_fall_back_to_password_authentication() {
     for error in [
         "Touch ID cancelled",
@@ -59,7 +87,6 @@ fn protected_read_failures_never_fall_back_to_password_authentication() {
     }
 }
 
-#[test]
 fn storage_lookup_stops_at_the_first_existing_key() {
     let calls = std::cell::RefCell::new(Vec::new());
     let result = load_api_key_from_stores(
@@ -80,7 +107,6 @@ fn storage_lookup_stops_at_the_first_existing_key() {
     assert_eq!(*calls.borrow(), ["protected", "scoped", "legacy"]);
 }
 
-#[test]
 fn scoped_read_success_or_failure_does_not_read_an_unrelated_key() {
     for result in [
         Ok(Some("scoped-key".into())),
@@ -98,7 +124,6 @@ fn scoped_read_success_or_failure_does_not_read_an_unrelated_key() {
     }
 }
 
-#[test]
 fn scoped_key_is_read_once_without_accessing_legacy_storage() {
     let reads = std::cell::Cell::new(0);
     let result = load_api_key_from_stores(
@@ -113,7 +138,6 @@ fn scoped_key_is_read_once_without_accessing_legacy_storage() {
     assert_eq!(reads.get(), 1);
 }
 
-#[test]
 fn missing_or_cancelled_scoped_read_only_falls_back_when_absent() {
     for result in [Ok(None), Err("authentication cancelled".into())] {
         let legacy_reads = std::cell::Cell::new(0);
@@ -133,7 +157,6 @@ fn missing_or_cancelled_scoped_read_only_falls_back_when_absent() {
     }
 }
 
-#[test]
 fn legacy_lookup_reads_once_and_returns_authentication_errors_without_retrying() {
     for result in [
         Ok(Some("legacy-key".into())),
@@ -155,7 +178,6 @@ fn legacy_lookup_reads_once_and_returns_authentication_errors_without_retrying()
     }
 }
 
-#[test]
 fn saved_credentials_restore_the_model_when_no_model_is_configured() {
     let secret = serde_json::to_string(&SavedCredential {
         model: "custom-model".into(),
@@ -171,7 +193,6 @@ fn saved_credentials_restore_the_model_when_no_model_is_configured() {
     assert_eq!(config.api_key, "test-key");
 }
 
-#[test]
 fn legacy_keys_keep_the_configured_model() {
     let mut config = Config {
         model: "existing-model".into(),
@@ -182,7 +203,6 @@ fn legacy_keys_keep_the_configured_model() {
     assert_eq!(config.api_key, "legacy-key");
 }
 
-#[test]
 fn invalid_saved_credentials_do_not_change_the_configuration_or_expose_secrets() {
     let mut config = Config::default();
     let original = config.clone();
@@ -191,7 +211,6 @@ fn invalid_saved_credentials_do_not_change_the_configuration_or_expose_secrets()
     assert!(!error.contains("secret"));
 }
 
-#[test]
 fn explicitly_provided_api_key_is_not_replaced() {
     let mut config = Config {
         api_key: "from-environment".into(),
@@ -206,14 +225,12 @@ fn explicitly_provided_api_key_is_not_replaced() {
     assert!(config.api_key.is_empty());
 }
 
-#[test]
 fn omits_temperature_from_generation_requests() {
     let body = request_body(&Config::default(), "diff --git a/file b/file", None);
     assert!(body.get("temperature").is_none());
     assert_eq!(body.get("model"), Some(&json!(DEFAULT_MODEL)));
 }
 
-#[test]
 fn provider_errors_show_only_status_and_static_guidance() {
     for status in [302, 400, 401, 429, 500] {
         let error = api_error(status);
@@ -222,7 +239,6 @@ fn provider_errors_show_only_status_and_static_guidance() {
     }
 }
 
-#[test]
 fn endpoints_require_secure_transport_and_separate_authentication() {
     for endpoint in [
         "http://example.test/v1",
@@ -258,7 +274,6 @@ fn endpoints_require_secure_transport_and_separate_authentication() {
     }
 }
 
-#[test]
 fn validates_configuration_without_exposing_key() {
     let mut config = Config::default();
     assert!(config.validate().is_ok());
@@ -271,7 +286,6 @@ fn validates_configuration_without_exposing_key() {
     assert_eq!(saved.get("store_api_key"), Some(&Value::Bool(true)));
 }
 
-#[test]
 fn keychain_fallback_is_only_used_when_protected_storage_is_unavailable() {
     assert_eq!(
         with_keychain_fallback(
@@ -302,7 +316,6 @@ fn keychain_fallback_is_only_used_when_protected_storage_is_unavailable() {
     }
 }
 
-#[test]
 fn keychain_fallback_reports_login_storage_failures() {
     let result = with_keychain_fallback(
         || Err::<(), _>(ProtectedKeychainError::Unavailable),
@@ -311,7 +324,6 @@ fn keychain_fallback_reports_login_storage_failures() {
     assert_eq!(result, Err("login keychain locked".into()));
 }
 
-#[test]
 fn loading_saved_key_preserves_the_configured_model() {
     let mut config = Config {
         model: "new-selection".into(),

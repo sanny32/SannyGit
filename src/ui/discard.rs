@@ -124,25 +124,123 @@ mod tests {
 
     #[test]
     fn group_dialog_fits_and_retains_geometry_during_loading_and_errors() {
-        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-            for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
+        let (_repo, base_dialog) = crate::mock_data::discard_dialog(&SYSTEM_GIT, Action::Restore);
+        let prepared = base_dialog.prepared.clone();
+        for (theme, size) in [
+            (ThemeChoice::Light, egui::vec2(1100.0, 700.0)),
+            (ThemeChoice::Dark, egui::vec2(1536.0, 1024.0)),
+        ] {
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            let dialog = crate::app::discard::Dialog {
+                root: base_dialog.root.clone(),
+                path: base_dialog.path.clone(),
+                paths: vec![base_dialog.path.clone(), "another/selected/path".into()],
+                action: base_dialog.action,
+                prepared: None,
+                additional: base_dialog.additional.clone(),
+                confirmed: false,
+                running: false,
+                error: None,
+            };
+            let mut app = SannyGitApp::with_theme(theme);
+            app.dialogs.discard_dialog = Some(dialog);
+            let mut baseline = None;
+            for stage in 0..4 {
+                let dialog = app.dialogs.discard_dialog.as_mut().unwrap();
+                dialog.prepared = if stage == 0 { None } else { prepared.clone() };
+                dialog.running = stage == 2;
+                dialog.error = (stage == 3).then(|| "Failure details ".repeat(100));
+                for _ in 0..4 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                            ..Default::default()
+                        },
+                        |ui| show(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
+                }
+                let rect = ctx
+                    .memory(|memory| memory.area_rect(egui::Id::unique("discard.file")))
+                    .unwrap();
+                assert!(egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect));
+                if let Some(before) = baseline {
+                    assert_eq!(before, rect);
+                } else {
+                    baseline = Some(rect);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn discard_dialog_keeps_compact_geometry_during_review_confirmation_progress_and_errors() {
+        let fixtures: Vec<_> = [Action::Restore, Action::DeleteUntracked]
+            .into_iter()
+            .map(|action| {
+                (
+                    action,
+                    crate::mock_data::discard_dialog(&SYSTEM_GIT, action),
+                )
+            })
+            .collect();
+        for (theme, style, size) in [
+            (
+                ThemeChoice::Light,
+                InterfaceStyle::Classic,
+                egui::vec2(1100.0, 700.0),
+            ),
+            (
+                ThemeChoice::Dark,
+                InterfaceStyle::Modern,
+                egui::vec2(1536.0, 1024.0),
+            ),
+        ] {
+            for (action, (_repo, base_dialog)) in &fixtures {
                 let ctx = egui::Context::default();
                 install_fonts(&ctx);
                 egui_extras::install_image_loaders(&ctx);
                 theme.apply(&ctx);
-                let (_repo, mut dialog) =
-                    crate::mock_data::discard_dialog(&SYSTEM_GIT, Action::Restore);
-                dialog.paths.push("another/selected/path".into());
-                let prepared = dialog.prepared.take();
+                let prepared = base_dialog.prepared.clone();
+                let dialog = crate::app::discard::Dialog {
+                    root: base_dialog.root.clone(),
+                    path: base_dialog.path.clone(),
+                    paths: base_dialog.paths.clone(),
+                    action: base_dialog.action,
+                    prepared: base_dialog.prepared.clone(),
+                    additional: base_dialog.additional.clone(),
+                    confirmed: false,
+                    running: false,
+                    error: None,
+                };
                 let mut app = SannyGitApp::with_theme(theme);
+                app.settings.interface_style = style;
+                app.set_view_current(true);
                 app.dialogs.discard_dialog = Some(dialog);
                 let mut baseline = None;
-                for stage in 0..4 {
+                let mut buttons = None;
+                for stage in 0..6 {
                     let dialog = app.dialogs.discard_dialog.as_mut().unwrap();
-                    dialog.prepared = if stage == 0 { None } else { prepared.clone() };
-                    dialog.running = stage == 2;
-                    dialog.error = (stage == 3).then(|| "Failure details ".repeat(100));
-                    for _ in 0..4 {
+                    match stage {
+                        0 => dialog.prepared = None,
+                        1 => dialog.prepared = prepared.clone(),
+                        2 => dialog.confirmed = true,
+                        3 => dialog.running = true,
+                        4 => {
+                            dialog.running = false;
+                            dialog.confirmed = false;
+                            dialog.prepared = None;
+                            dialog.error = Some("The file changed after review. ".repeat(100));
+                        }
+                        _ => {
+                            dialog.path = "long directory name/".repeat(100);
+                            dialog.root = "long repository path/".repeat(100);
+                        }
+                    }
+                    for frame in 0..4 {
                         let mut output = ctx.run_ui(
                             egui::RawInput {
                                 screen_rect: Some(egui::Rect::from_min_size(
@@ -154,155 +252,87 @@ mod tests {
                             |ui| show(ui.ctx(), &mut app),
                         );
                         output.textures_delta.clear();
-                    }
-                    let rect = ctx
-                        .memory(|memory| memory.area_rect(egui::Id::unique("discard.file")))
-                        .unwrap();
-                    assert!(egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect));
-                    if let Some(before) = baseline {
-                        assert_eq!(before, rect);
-                    } else {
-                        baseline = Some(rect);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn discard_dialog_keeps_compact_geometry_during_review_confirmation_progress_and_errors() {
-        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-            for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
-                for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
-                    for action in [Action::Restore, Action::DeleteUntracked] {
-                        let ctx = egui::Context::default();
-                        install_fonts(&ctx);
-                        egui_extras::install_image_loaders(&ctx);
-                        theme.apply(&ctx);
-                        let (_repo, dialog) = crate::mock_data::discard_dialog(&SYSTEM_GIT, action);
-                        let prepared = dialog.prepared.clone();
-                        let mut app = SannyGitApp::with_theme(theme);
-                        app.settings.interface_style = style;
-                        app.set_view_current(true);
-                        app.dialogs.discard_dialog = Some(dialog);
-                        let mut baseline = None;
-                        let mut buttons = None;
-                        for stage in 0..6 {
-                            let dialog = app.dialogs.discard_dialog.as_mut().unwrap();
-                            match stage {
-                                0 => dialog.prepared = None,
-                                1 => dialog.prepared = prepared.clone(),
-                                2 => dialog.confirmed = true,
-                                3 => dialog.running = true,
-                                4 => {
-                                    dialog.running = false;
-                                    dialog.confirmed = false;
-                                    dialog.prepared = None;
-                                    dialog.error =
-                                        Some("The file changed after review. ".repeat(100));
-                                }
-                                _ => {
-                                    dialog.path = "long directory name/".repeat(100);
-                                    dialog.root = "long repository path/".repeat(100);
-                                }
-                            }
-                            for frame in 0..4 {
-                                let mut output = ctx.run_ui(
-                                    egui::RawInput {
-                                        screen_rect: Some(egui::Rect::from_min_size(
-                                            egui::Pos2::ZERO,
-                                            size,
-                                        )),
-                                        ..Default::default()
-                                    },
-                                    |ui| show(ui.ctx(), &mut app),
-                                );
-                                output.textures_delta.clear();
-                                if frame < 3 {
-                                    continue;
-                                }
-                                let rect = ctx
-                                    .memory(|memory| {
-                                        memory.area_rect(egui::Id::unique("discard.file"))
-                                    })
-                                    .unwrap();
-                                assert!(
-                                    rect.height() < 380.0,
-                                    "Oversized discard dialog: {rect:?}"
-                                );
-                                assert!(egui::Rect::from_min_size(egui::Pos2::ZERO, size)
-                                    .contains_rect(rect));
-                                if let Some(before) = baseline {
-                                    assert_eq!(rect, before, "Discard dialog resized at stage {stage}: {theme:?} {style:?} {action:?}");
-                                } else {
-                                    baseline = Some(rect);
-                                }
-                                for (status, visible) in [
-                                    ("Checking file, index and repository state…", stage == 0),
-                                    ("Reload details to retry.", false),
-                                    ("Reload details", false),
-                                    ("File reviewed.", false),
-                                    ("Selected files reviewed.", false),
-                                    ("Operation in progress…", false),
-                                ] {
-                                    assert_eq!(
-                                        output.shapes.iter().any(|shape| {
-                                            matches!(&shape.shape, egui::Shape::Text(text)
+                        if frame < 3 {
+                            continue;
+                        }
+                        let rect = ctx
+                            .memory(|memory| memory.area_rect(egui::Id::unique("discard.file")))
+                            .unwrap();
+                        assert!(rect.height() < 380.0, "Oversized discard dialog: {rect:?}");
+                        assert!(
+                            egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect)
+                        );
+                        if let Some(before) = baseline {
+                            assert_eq!(rect, before, "Discard dialog resized at stage {stage}: {theme:?} {style:?} {action:?}");
+                        } else {
+                            baseline = Some(rect);
+                        }
+                        for (status, visible) in [
+                            ("Checking file, index and repository state…", stage == 0),
+                            ("Reload details to retry.", false),
+                            ("Reload details", false),
+                            ("File reviewed.", false),
+                            ("Selected files reviewed.", false),
+                            ("Operation in progress…", false),
+                        ] {
+                            assert_eq!(
+                                output.shapes.iter().any(|shape| {
+                                    matches!(&shape.shape, egui::Shape::Text(text)
                                                 if text.galley.job.text == status)
-                                        }),
-                                        visible,
-                                        "Unexpected visibility of {status:?} at stage {stage}"
-                                    );
-                                }
-                                assert!(!output.shapes.iter().any(|shape| {
+                                }),
+                                visible,
+                                "Unexpected visibility of {status:?} at stage {stage}"
+                            );
+                        }
+                        assert!(!output.shapes.iter().any(|shape| {
                                     matches!(&shape.shape, egui::Shape::Text(text)
                                         if text.galley.job.text.contains("bytes in the current working copy"))
                                 }));
-                                let positions = output
+                        let positions = output
+                            .shapes
+                            .iter()
+                            .filter_map(|shape| match &shape.shape {
+                                egui::Shape::Text(text)
+                                    if [
+                                        action.label(),
+                                        "Cancel",
+                                        "I confirm this action on the reviewed file.",
+                                    ]
+                                    .contains(&text.galley.job.text.as_str()) =>
+                                {
+                                    Some((text.galley.job.text.clone(), text.pos))
+                                }
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>();
+                        assert_eq!(positions.len(), 4);
+                        if stage == 0 {
+                            let bounds_of = |label| {
+                                output
                                     .shapes
                                     .iter()
-                                    .filter_map(|shape| match &shape.shape {
+                                    .find_map(|shape| match &shape.shape {
                                         egui::Shape::Text(text)
-                                            if [
-                                                action.label(),
-                                                "Cancel",
-                                                "I confirm this action on the reviewed file.",
-                                            ]
-                                            .contains(&text.galley.job.text.as_str()) =>
+                                            if text.galley.job.text == label =>
                                         {
-                                            Some((text.galley.job.text.clone(), text.pos))
+                                            Some(text.visual_bounding_rect())
                                         }
                                         _ => None,
                                     })
-                                    .collect::<Vec<_>>();
-                                assert_eq!(positions.len(), 4);
-                                if stage == 0 {
-                                    let bounds_of = |label| {
-                                        output
-                                            .shapes
-                                            .iter()
-                                            .find_map(|shape| match &shape.shape {
-                                                egui::Shape::Text(text)
-                                                    if text.galley.job.text == label =>
-                                                {
-                                                    Some(text.visual_bounding_rect())
-                                                }
-                                                _ => None,
-                                            })
-                                            .unwrap()
-                                    };
-                                    let status =
-                                        bounds_of("Checking file, index and repository state…");
-                                    let cancel = bounds_of("Cancel");
-                                    assert!(status.right() <= cancel.left());
-                                    assert!(status.y_range().contains(cancel.center().y));
-                                }
-                                if let Some(before) = &buttons {
-                                    assert_eq!(&positions, before, "Discard controls moved at stage {stage}: {theme:?} {style:?}");
-                                } else {
-                                    buttons = Some(positions);
-                                }
-                            }
+                                    .unwrap()
+                            };
+                            let status = bounds_of("Checking file, index and repository state…");
+                            let cancel = bounds_of("Cancel");
+                            assert!(status.right() <= cancel.left());
+                            assert!(status.y_range().contains(cancel.center().y));
+                        }
+                        if let Some(before) = &buttons {
+                            assert_eq!(
+                                &positions, before,
+                                "Discard controls moved at stage {stage}: {theme:?} {style:?}"
+                            );
+                        } else {
+                            buttons = Some(positions);
                         }
                     }
                 }

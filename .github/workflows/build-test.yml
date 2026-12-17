@@ -87,13 +87,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           cargo llvm-cov --locked --ignore-filename-regex '(tests\.rs|tests/|test_support\.rs|mock_data\.rs)' --lcov --output-path lcov.info
-          cargo llvm-cov report --summary-only --ignore-filename-regex '(tests\.rs|tests/|test_support\.rs|mock_data\.rs)' | tee coverage-summary.txt
-          {
-            echo "## Test Coverage (Linux)"
-            echo '```'
-            tail -n 3 coverage-summary.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          cargo llvm-cov report --summary-only --ignore-filename-regex '(tests\.rs|tests/|test_support\.rs|mock_data\.rs)' > coverage-summary.txt
+          cargo llvm-cov report --html --output-dir coverage-html --ignore-filename-regex '(tests\.rs|tests/|test_support\.rs|mock_data\.rs)'
       - name: Upload coverage report
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v6
@@ -102,6 +97,7 @@ jobs:
           path: |
             lcov.info
             coverage-summary.txt
+            coverage-html
       - name: Test
         if: runner.os != 'Linux'
         run: cargo test --locked

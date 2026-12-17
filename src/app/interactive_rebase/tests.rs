@@ -147,10 +147,7 @@ fn apply_interactive_plan_and_modify_split_cover_stale_error_and_valid_paths() {
 
     app.apply_modify_split_checked(make_ms("/repo"), Ok(()));
     assert!(app.dialogs.modify_split.is_some());
-}
 
-#[test]
-fn interactive_rebase_squash_and_modify_workflows_execute_on_temp_repo() {
     let ctx = egui::Context::default();
     let repo = TempRepo::new();
     for i in 1..=3 {

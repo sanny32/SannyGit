@@ -1,6 +1,31 @@
 use super::*;
 
 #[test]
+fn session_dialogs_tracking_startup_and_model_cache() {
+    revert_preparation_failure_preserves_view_and_reports_the_revert_operation();
+    tracking_badge_survives_same_branch_refresh_but_not_repository_switch();
+    modal_dialog_open_tracks_dialog_states_but_not_the_history_window();
+    startup_keeps_remote_model_cache_without_requesting_models_when_keys_are_missing();
+    startup_refreshes_cached_models_and_keeps_failures_out_of_error_dialogs();
+    repository_error_retains_view_and_refresh_preserves_selection();
+    welcome_waits_for_restore_and_only_opens_without_an_active_repository();
+    readers_capture_the_git_executable_at_launch();
+}
+
+#[test]
+fn session_ai_connections_and_subscription_state() {
+    subscription_sign_in_and_sign_out_record_the_session_state();
+    ai_connection_jobs_keep_preferences_and_drafts_open();
+    finishing_ai_connection_does_not_reapply_a_cancelled_settings_draft();
+}
+
+#[test]
+fn session_worktree_switch_commit_confirmation_and_tracking_sync() {
+    switching_to_branch_checked_out_in_another_worktree_offers_to_open_it();
+    commit_confirmation_defers_cherry_pick_and_revert_until_accepted();
+    tracking_blocked_and_reset_stay_in_sync_for_operation_and_branch_dialogs();
+}
+
 fn revert_preparation_failure_preserves_view_and_reports_the_revert_operation() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.workspace.status = "Checking revert".into();
@@ -14,7 +39,6 @@ fn revert_preparation_failure_preserves_view_and_reports_the_revert_operation() 
     assert_eq!(app.workspace.error.as_deref(), Some(error));
     assert_eq!(app.workspace.commit.message, "Retain draft");
 }
-#[test]
 fn tracking_badge_survives_same_branch_refresh_but_not_repository_switch() {
     let first = crate::test_support::TempRepo::new();
     let second = crate::test_support::TempRepo::new();
@@ -36,7 +60,6 @@ fn tracking_badge_survives_same_branch_refresh_but_not_repository_switch() {
     assert!(app.tracking.status.is_none());
     assert!(!app.tracking.checked);
 }
-#[test]
 fn modal_dialog_open_tracks_dialog_states_but_not_the_history_window() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert!(!app.modal_dialog_open());
@@ -68,7 +91,6 @@ fn modal_dialog_open_tracks_dialog_states_but_not_the_history_window() {
     app.workspace.history.commit_details_open = true;
     assert!(!app.modal_dialog_open());
 }
-#[test]
 fn startup_keeps_remote_model_cache_without_requesting_models_when_keys_are_missing() {
     let context = egui::Context::default();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
@@ -94,7 +116,6 @@ fn startup_keeps_remote_model_cache_without_requesting_models_when_keys_are_miss
         assert!(models.error.is_none());
     }
 }
-#[test]
 fn startup_refreshes_cached_models_and_keeps_failures_out_of_error_dialogs() {
     use std::{
         io::{BufRead, BufReader, Write},
@@ -201,7 +222,6 @@ fn startup_refreshes_cached_models_and_keeps_failures_out_of_error_dialogs() {
     }
     server.join().unwrap();
 }
-#[test]
 fn repository_error_retains_view_and_refresh_preserves_selection() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.repository_list.repositories = crate::mock_data::repositories();
@@ -241,7 +261,6 @@ fn repository_error_retains_view_and_refresh_preserves_selection() {
     assert_eq!(app.branches.current_branch, "real-branch");
     assert!(app.workspace.history.commits.is_empty());
 }
-#[test]
 fn welcome_waits_for_restore_and_only_opens_without_an_active_repository() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.dialogs.welcome_pending = true;
@@ -270,7 +289,6 @@ fn welcome_waits_for_restore_and_only_opens_without_an_active_repository() {
     app.finish_startup();
     assert!(!app.dialogs.welcome_open);
 }
-#[test]
 fn readers_capture_the_git_executable_at_launch() {
     let repo = crate::test_support::TempRepo::new();
     let missing = repo.0.join("missing git").to_string_lossy().into_owned();
@@ -294,7 +312,6 @@ fn readers_capture_the_git_executable_at_launch() {
         matches!(configured.recv().unwrap(), WorkerResult::Repository(Err(error)) if error.contains(&missing))
     );
 }
-#[test]
 fn subscription_sign_in_and_sign_out_record_the_session_state() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.settings.settings_window.copilot_status =
@@ -335,7 +352,6 @@ fn subscription_sign_in_and_sign_out_record_the_session_state() {
         AiConnectionStatus::Connected
     ));
 }
-#[test]
 fn ai_connection_jobs_keep_preferences_and_drafts_open() {
     use crate::llm::SubscriptionProvider::{ChatGpt, Copilot};
 
@@ -388,7 +404,6 @@ fn ai_connection_jobs_keep_preferences_and_drafts_open() {
     }
 }
 
-#[test]
 fn finishing_ai_connection_does_not_reapply_a_cancelled_settings_draft() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.open_settings();
@@ -410,7 +425,6 @@ fn finishing_ai_connection_does_not_reapply_a_cancelled_settings_draft() {
     assert!(app.settings.settings_window.chatgpt_status == AiConnectionStatus::Connected);
 }
 
-#[test]
 fn switching_to_branch_checked_out_in_another_worktree_offers_to_open_it() {
     let repo = crate::test_support::TempRepo::new();
     repo.write("file", "fixture\n");
@@ -519,7 +533,6 @@ fn switching_to_branch_checked_out_in_another_worktree_offers_to_open_it() {
     assert_eq!(app.branches.current_branch, "topic");
 }
 
-#[test]
 fn commit_confirmation_defers_cherry_pick_and_revert_until_accepted() {
     use crate::app::commit_ops::PickOrRevert;
     use crate::test_support::TempRepo;
@@ -613,7 +626,6 @@ fn commit_confirmation_defers_cherry_pick_and_revert_until_accepted() {
     assert!(app.dialogs.commit_confirmation.is_none());
 }
 
-#[test]
 fn tracking_blocked_and_reset_stay_in_sync_for_operation_and_branch_dialogs() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert!(!app.tracking_blocked_by_dialog());

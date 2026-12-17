@@ -299,12 +299,8 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
         saved: true,
     });
     assert_eq!(app.workspace.status, "Generating commit message…");
-}
 
-#[test]
-fn lfs_and_gitflow_dialog_openers_configure_state_and_respect_blockers() {
-    let repo = TempRepo::new();
-    let path = repo.0.to_string_lossy().into_owned();
+    // LFS & GitFlow dialog openers on the same repo (avoids second TempRepo).
     let mut app = app_with_repo(&path);
 
     // Populate LFS availability so blockers pass.

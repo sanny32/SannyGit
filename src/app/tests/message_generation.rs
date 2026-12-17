@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn message_generation_drafts_cancellation_and_modes() {
+    changing_selection_hides_previous_diff_and_discards_late_result();
+    cancelling_generation_preserves_draft_and_discards_late_results();
+    cancelling_generation_does_not_cancel_other_workers();
+    generated_commit_message_updates_draft_and_errors_preserve_it();
+    staged_mode_gates_commit_preview_and_generation_but_allows_message_only_amend();
+    generation_requires_files_in_the_selected_mode_even_when_amending();
+    commit_and_generation_accept_unstaged_and_untracked_files();
+    amend_loads_head_message_restores_draft_and_allows_rewording();
+}
+
+#[test]
+fn message_generation_requests_concurrency_and_usage() {
+    check_generation_request(false);
+    check_generation_request(true);
+    generation_keeps_reads_available_and_blocks_file_changes();
+    generation_preparation_failure_preserves_draft_and_reports_a_modal_error();
+    generation_records_session_and_persisted_token_usage_by_provider_and_repository();
+}
+
+#[test]
+fn message_generation_automatic_staged_mode_and_amend_protection() {
+    automatic_staged_mode_requires_successful_staging_and_enabled_preference();
+    opening_repository_uses_staged_mode_only_when_enabled_and_index_has_changes();
+    empty_index_restores_all_changes_after_unstaging_last_file_when_enabled();
+    amend_protects_published_head_and_preserves_draft_and_index();
+}
+
 fn changing_selection_hides_previous_diff_and_discards_late_result() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
     app.workspace.changes = crate::mock_data::changes();
@@ -20,7 +48,6 @@ fn changing_selection_hides_previous_diff_and_discards_late_result() {
     assert!(app.workspace.error.is_none());
     assert!(app.selected_diff().is_none());
 }
-#[test]
 fn cancelling_generation_preserves_draft_and_discards_late_results() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.workspace.commit.message = "Existing draft".into();
@@ -49,7 +76,6 @@ fn cancelling_generation_preserves_draft_and_discards_late_results() {
     deliver(&mut app, commit_message_result(Ok("New response".into())));
     assert_eq!(app.workspace.commit.message, "New response");
 }
-#[test]
 fn cancelling_generation_does_not_cancel_other_workers() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let (_sender, receiver) = mpsc::channel();
@@ -59,7 +85,6 @@ fn cancelling_generation_does_not_cancel_other_workers() {
     assert!(app.busy());
     assert_eq!(app.workspace.status, "Loading repository");
 }
-#[test]
 fn generated_commit_message_updates_draft_and_errors_preserve_it() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.workspace.commit.message = "Existing draft".into();
@@ -81,7 +106,6 @@ fn generated_commit_message_updates_draft_and_errors_preserve_it() {
     assert_eq!(app.workspace.error.as_deref(), Some("Provider unavailable"));
     assert!(!app.workspace.commit.generating_message);
 }
-#[test]
 fn staged_mode_gates_commit_preview_and_generation_but_allows_message_only_amend() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert_eq!(app.workspace.commit.contents, git::CommitContents::All);
@@ -110,7 +134,6 @@ fn staged_mode_gates_commit_preview_and_generation_but_allows_message_only_amend
     assert!(app.generate_commit_message_blocker().is_some());
     assert_eq!(app.workspace.commit.message, "Draft");
 }
-#[test]
 fn generation_requires_files_in_the_selected_mode_even_when_amending() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.repository_list.repositories = crate::mock_data::repositories();
@@ -142,7 +165,6 @@ fn generation_requires_files_in_the_selected_mode_even_when_amending() {
         }
     }
 }
-#[test]
 fn commit_and_generation_accept_unstaged_and_untracked_files() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert!(app.commit_blocker().is_some());
@@ -180,7 +202,6 @@ fn commit_and_generation_accept_unstaged_and_untracked_files() {
     assert!(!app.staging_allowed(0, true));
     assert!(!app.staging_allowed(0, false));
 }
-#[test]
 fn amend_loads_head_message_restores_draft_and_allows_rewording() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     assert!(app.amend_blocker().is_some());
@@ -224,14 +245,6 @@ fn commit_message_result(result: Result<String, String>) -> WorkerResult {
         repository: None,
         repository_path: None,
     }
-}
-#[test]
-fn generation_sends_current_changes_after_one_click() {
-    check_generation_request(false);
-}
-#[test]
-fn generation_sends_only_index_changes_after_automatic_staged_switch() {
-    check_generation_request(true);
 }
 fn check_generation_request(stage_first: bool) {
     use std::{
@@ -356,7 +369,6 @@ fn check_generation_request(stage_first: bool) {
         }
     );
 }
-#[test]
 fn generation_keeps_reads_available_and_blocks_file_changes() {
     use crate::menu::MenuAction;
 
@@ -416,7 +428,6 @@ fn generation_keeps_reads_available_and_blocks_file_changes() {
     assert!(app.tasks.diff_worker.is_some());
     assert!(app.workspace.history.history_worker.is_some());
 }
-#[test]
 fn generation_preparation_failure_preserves_draft_and_reports_a_modal_error() {
     use std::time::{Duration, Instant};
 
@@ -452,7 +463,6 @@ fn generation_preparation_failure_preserves_draft_and_reports_a_modal_error() {
         .iter()
         .any(|error| error == "The commit diff is empty"));
 }
-#[test]
 fn automatic_staged_mode_requires_successful_staging_and_enabled_preference() {
     let repo = crate::test_support::TempRepo::new();
     repo.write("file.txt", "staged contents\n");
@@ -488,7 +498,6 @@ fn automatic_staged_mode_requires_successful_staging_and_enabled_preference() {
         }
     }
 }
-#[test]
 fn opening_repository_uses_staged_mode_only_when_enabled_and_index_has_changes() {
     let repo = crate::test_support::TempRepo::new();
     repo.write("staged.txt", "index contents\n");
@@ -520,7 +529,6 @@ fn opening_repository_uses_staged_mode_only_when_enabled_and_index_has_changes()
         }
     }
 }
-#[test]
 fn empty_index_restores_all_changes_after_unstaging_last_file_when_enabled() {
     for enabled in [false, true] {
         let repo = crate::test_support::TempRepo::new();
@@ -560,7 +568,6 @@ fn empty_index_restores_all_changes_after_unstaging_last_file_when_enabled() {
     }
 }
 
-#[test]
 fn generation_records_session_and_persisted_token_usage_by_provider_and_repository() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let usage = crate::llm::TokenUsage {
@@ -610,7 +617,6 @@ fn generation_records_session_and_persisted_token_usage_by_provider_and_reposito
     assert_eq!(app.settings.llm_usage.total.total, 1_540);
 }
 
-#[test]
 fn amend_protects_published_head_and_preserves_draft_and_index() {
     use crate::test_support::TempRepo;
     use std::time::{Duration, Instant};

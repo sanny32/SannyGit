@@ -76,11 +76,7 @@ fn build_query_validates_all_modes_and_error_cases() {
             name: "my_func".into()
         }
     );
-}
 
-#[test]
-fn open_investigate_for_sets_all_modes_and_polls_real_repo() {
-    let ctx = Context::default();
     let repo = TempRepo::new();
     repo.write("hello.txt", "line1\nline2\nline3\n");
     repo.git(&["add", "hello.txt"]);

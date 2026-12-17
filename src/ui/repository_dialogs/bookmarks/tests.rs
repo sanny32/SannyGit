@@ -18,10 +18,11 @@ fn run_frame(ctx: &Context, draw: impl FnMut(&mut egui::Ui)) {
 
 #[test]
 fn repository_bookmark_and_worktree_dialogs_render_all_states() {
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        let ctx = Context::default();
-        crate::theme::install_fonts(&ctx);
-        egui_extras::install_image_loaders(&ctx);
         theme.apply_style(&ctx, InterfaceStyle::Modern);
 
         let mut app = SannyGitApp::with_theme(theme);

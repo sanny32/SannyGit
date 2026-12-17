@@ -25,14 +25,11 @@ fn sample_release(version: &str) -> ReleaseInfo {
 }
 
 #[test]
-fn translate_update_error_handles_i18n_keys_and_plain_messages() {
+fn updates_check_download_and_lifecycle_flow() {
     let translated = translate_update_error("updates.error.network");
     assert!(!translated.is_empty());
     assert_eq!(translate_update_error("plain failure"), "plain failure");
-}
 
-#[test]
-fn handle_check_result_updates_dialog_state_skipped_version_and_errors() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let release = sample_release("2.0.0");
 
@@ -103,10 +100,7 @@ fn handle_check_result_updates_dialog_state_skipped_version_and_errors() {
     app.workspace.error = None;
     app.handle_check_result(false, Err("background timeout".into()));
     assert!(app.workspace.error.is_none());
-}
 
-#[test]
-fn handle_download_result_and_lifecycle_guards() {
     let ctx = egui::Context::default();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let release = sample_release("2.1.0");

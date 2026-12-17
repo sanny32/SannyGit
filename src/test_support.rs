@@ -70,6 +70,9 @@ fn configured_template() -> &'static Path {
         ] {
             run_git(&path, &["config", "--local", key, value]);
         }
+        // Strip unused sample hooks and description so every TempRepo copy skips ~15 files.
+        let _ = std::fs::remove_dir_all(path.join(".git").join("hooks"));
+        let _ = std::fs::remove_file(path.join(".git").join("description"));
         path
     })
 }

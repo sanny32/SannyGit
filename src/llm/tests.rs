@@ -3,6 +3,34 @@
 use super::*;
 
 #[test]
+fn llm_config_urls_presets_timeouts_and_parsing() {
+    prepare_patch_for_llm_rejects_an_oversized_diff();
+    commit_message_language_defaults_and_updates_instructions();
+    subscription_provider_defaults_to_chatgpt_and_persists_copilot();
+    model_urls_accept_base_and_chat_endpoints();
+    model_list_is_sorted_unique_and_validated();
+    recognizes_only_loopback_servers_as_local();
+    parses_openai_compatible_response();
+    formats_token_counts_compactly();
+    token_usage_stats_accumulate_and_clear_by_provider_and_repository();
+    accepts_base_urls_and_full_chat_completions_endpoints();
+    provider_presets_have_unique_endpoints_and_models();
+    server_timeouts_default_clamp_and_round_trip();
+}
+
+#[test]
+fn llm_http_models_local_generation_and_redirect_safety() {
+    models_are_loaded_with_optional_auth_and_bounded_responses();
+    local_generation_sends_patch_without_auth_and_handles_server_failures();
+    redirects_and_provider_bodies_are_never_disclosed_or_followed();
+}
+
+#[test]
+fn llm_cancellation_and_timeout_close_stalled_requests() {
+    stalled_request_is_closed(true);
+    stalled_request_is_closed(false);
+}
+
 fn prepare_patch_for_llm_rejects_an_oversized_diff() {
     let config = Config {
         max_patch_bytes: 32,
@@ -12,7 +40,6 @@ fn prepare_patch_for_llm_rejects_an_oversized_diff() {
     assert!(prepare_patch_for_llm(&config, "x".repeat(64)).is_err());
 }
 
-#[test]
 fn commit_message_language_defaults_and_updates_instructions() {
     let mut config = Config::default();
     assert_eq!(
@@ -42,7 +69,6 @@ fn commit_message_language_defaults_and_updates_instructions() {
     );
 }
 
-#[test]
 fn subscription_provider_defaults_to_chatgpt_and_persists_copilot() {
     let config: Config = serde_json::from_value(json!({"chatgpt_subscription": true})).unwrap();
     assert_eq!(config.subscription_provider, SubscriptionProvider::ChatGpt);
@@ -59,7 +85,6 @@ fn subscription_provider_defaults_to_chatgpt_and_persists_copilot() {
     assert!(restored.validate().is_ok());
 }
 
-#[test]
 fn model_urls_accept_base_and_chat_endpoints() {
     for endpoint in [
         " https://example.test/coding/v1/ ",
@@ -81,7 +106,6 @@ fn model_urls_accept_base_and_chat_endpoints() {
     }
 }
 
-#[test]
 fn model_list_is_sorted_unique_and_validated() {
     assert_eq!(
         parse_models(&json!({"data": [{"id": "z-model"}, {"id": "a-model"}, {"id": " a-model "}]}))
@@ -100,7 +124,6 @@ fn model_list_is_sorted_unique_and_validated() {
     }
 }
 
-#[test]
 fn models_are_loaded_with_optional_auth_and_bounded_responses() {
     use std::{
         io::{BufRead, BufReader, Write},
@@ -191,16 +214,6 @@ fn models_are_loaded_with_optional_auth_and_bounded_responses() {
     }
 }
 
-#[test]
-fn cancellation_closes_requests_waiting_for_headers_or_body() {
-    stalled_request_is_closed(true);
-}
-
-#[test]
-fn response_timeout_closes_requests_waiting_for_headers_or_body() {
-    stalled_request_is_closed(false);
-}
-
 fn stalled_request_is_closed(cancel_request: bool) {
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -289,7 +302,6 @@ fn stalled_request_is_closed(cancel_request: bool) {
     }
 }
 
-#[test]
 fn recognizes_only_loopback_servers_as_local() {
     for endpoint in [
         "http://localhost:11434/v1",
@@ -317,7 +329,6 @@ fn recognizes_only_loopback_servers_as_local() {
     }
 }
 
-#[test]
 fn local_generation_sends_patch_without_auth_and_handles_server_failures() {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
@@ -410,7 +421,6 @@ fn local_generation_sends_patch_without_auth_and_handles_server_failures() {
     }
 }
 
-#[test]
 fn parses_openai_compatible_response() {
     let value = json!({"choices": [{"message": {"content": "  Add LLM commit messages\n"}}]});
     let parsed = parse_chat_completion(&value).unwrap();
@@ -431,7 +441,6 @@ fn parses_openai_compatible_response() {
     assert!(parse_chat_completion(&json!({"choices": []})).is_err());
 }
 
-#[test]
 fn formats_token_counts_compactly() {
     assert_eq!(super::format_token_count(42), "42");
     assert_eq!(super::format_token_count(1_500), "1.5k");
@@ -444,7 +453,6 @@ fn formats_token_counts_compactly() {
     );
 }
 
-#[test]
 fn token_usage_stats_accumulate_and_clear_by_provider_and_repository() {
     let mut stats = super::TokenUsageStats::default();
     let mut session = super::SessionTokenUsage::default();
@@ -563,7 +571,6 @@ fn token_usage_stats_accumulate_and_clear_by_provider_and_repository() {
     assert!(session.is_empty());
 }
 
-#[test]
 fn accepts_base_urls_and_full_chat_completions_endpoints() {
     for (input, expected) in [
         (
@@ -587,7 +594,6 @@ fn accepts_base_urls_and_full_chat_completions_endpoints() {
     }
 }
 
-#[test]
 fn provider_presets_have_unique_endpoints_and_models() {
     let mut endpoints = std::collections::HashSet::new();
     for provider in PROVIDER_PRESETS.iter() {
@@ -608,7 +614,6 @@ fn provider_presets_have_unique_endpoints_and_models() {
     assert_eq!(PROVIDER_PRESETS[0].model, DEFAULT_MODEL);
 }
 
-#[test]
 fn redirects_and_provider_bodies_are_never_disclosed_or_followed() {
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -661,7 +666,6 @@ fn redirects_and_provider_bodies_are_never_disclosed_or_followed() {
     }
 }
 
-#[test]
 fn server_timeouts_default_clamp_and_round_trip() {
     for (json, connect, response) in [
         (json!({}), 10, 60),

@@ -113,14 +113,12 @@ fn blame_helpers_cover_dates_and_age_colors() {
     assert_eq!(age_color(100, 100, 200, palette), palette.muted);
     assert_eq!(age_color(200, 100, 200, palette), palette.accent);
     let _mid = age_color(150, 100, 200, palette);
-}
 
-#[test]
-fn blame_window_and_table_render_all_states_in_both_themes() {
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        let ctx = Context::default();
-        crate::theme::install_fonts(&ctx);
-        egui_extras::install_image_loaders(&ctx);
         theme.apply_style(&ctx, InterfaceStyle::Modern);
 
         let mut app = SannyGitApp::with_theme(theme);

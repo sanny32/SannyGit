@@ -109,6 +109,15 @@ pub(crate) fn install_fonts_for(context: &Context, family: typography::UiFontFam
 }
 
 fn font_definitions(prefer_inter: bool) -> egui::FontDefinitions {
+    static INTER: std::sync::OnceLock<egui::FontDefinitions> = std::sync::OnceLock::new();
+    static SOURCE: std::sync::OnceLock<egui::FontDefinitions> = std::sync::OnceLock::new();
+    let cache = if prefer_inter { &INTER } else { &SOURCE };
+    cache
+        .get_or_init(|| build_font_definitions(prefer_inter))
+        .clone()
+}
+
+fn build_font_definitions(prefer_inter: bool) -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
         "Source Sans 3".into(),

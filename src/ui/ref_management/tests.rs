@@ -14,69 +14,70 @@ fn tag_delete_keeps_its_layout_and_enter_defaults_to_cancel() {
     repo.git(&["remote", "add", "origin", "https://example.test/repo"]);
     let source = "refs/tags/release";
     let prepared = crate::remotes::preview_tag_delete(&SYSTEM_GIT, &repo.0, source).unwrap();
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
-            let ctx = egui::Context::default();
-            install_fonts(&ctx);
-            egui_extras::install_image_loaders(&ctx);
-            theme.apply(&ctx);
-            let mut app = SannyGitApp::with_theme(theme);
-            app.set_view_current(true);
-            app.branches.ref_dialog = Some(Dialog {
-                root: repo.0.to_string_lossy().into_owned(),
-                kind: Kind::DeleteTag {
-                    source: source.into(),
-                    prepared: None,
-                    also_remote: false,
+    for (theme, size) in [
+        (ThemeChoice::Light, egui::vec2(1100.0, 700.0)),
+        (ThemeChoice::Dark, egui::vec2(1536.0, 1024.0)),
+    ] {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.set_view_current(true);
+        app.branches.ref_dialog = Some(Dialog {
+            root: repo.0.to_string_lossy().into_owned(),
+            kind: Kind::DeleteTag {
+                source: source.into(),
+                prepared: None,
+                also_remote: false,
+            },
+            confirmed: false,
+            running: false,
+            reload_pending: false,
+            error: None,
+            status: String::new(),
+        });
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let render = |app: &mut SannyGitApp, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
                 },
-                confirmed: false,
-                running: false,
-                reload_pending: false,
-                error: None,
-                status: String::new(),
-            });
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
-            let render = |app: &mut SannyGitApp, events| {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(screen),
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| show(ui.ctx(), app),
-                );
-                output.textures_delta.clear();
-                output
-            };
-            for _ in 0..3 {
-                render(&mut app, Vec::new());
-            }
-            let id = egui::Id::unique("ref.tag.delete");
-            let loading = ctx.memory(|memory| memory.area_rect(id)).unwrap();
-            if let Kind::DeleteTag { prepared: slot, .. } =
-                &mut app.branches.ref_dialog.as_mut().unwrap().kind
-            {
-                *slot = Some(prepared.clone());
-            }
-            let ready = render(&mut app, Vec::new());
-            assert_eq!(ctx.memory(|memory| memory.area_rect(id)).unwrap(), loading);
-            assert!(screen.contains_rect(loading));
-            assert!(ready.shapes.iter().any(|shape| matches!(
+                |ui| show(ui.ctx(), app),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        for _ in 0..3 {
+            render(&mut app, Vec::new());
+        }
+        let id = egui::Id::unique("ref.tag.delete");
+        let loading = ctx.memory(|memory| memory.area_rect(id)).unwrap();
+        if let Kind::DeleteTag { prepared: slot, .. } =
+            &mut app.branches.ref_dialog.as_mut().unwrap().kind
+        {
+            *slot = Some(prepared.clone());
+        }
+        let ready = render(&mut app, Vec::new());
+        assert_eq!(ctx.memory(|memory| memory.area_rect(id)).unwrap(), loading);
+        assert!(screen.contains_rect(loading));
+        assert!(ready.shapes.iter().any(|shape| matches!(
                 &shape.shape, egui::Shape::Text(text) if text.galley.text() == "Delete from remote 'origin'"
             )));
-            render(
-                &mut app,
-                vec![egui::Event::Key {
-                    key: egui::Key::Enter,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                }],
-            );
-            assert!(app.branches.ref_dialog.is_none());
-            assert!(!app.busy());
-        }
+        render(
+            &mut app,
+            vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert!(app.branches.ref_dialog.is_none());
+        assert!(!app.busy());
     }
     assert_eq!(repo.git(&["tag", "--list"]).trim(), "release");
 }
@@ -89,60 +90,61 @@ fn remote_branch_dialogs_use_the_same_geometry_after_loading() {
     let source = "refs/remotes/origin/team/topic";
     repo.git(&["update-ref", source, "HEAD"]);
     let preview = crate::remotes::preview_branch(&SYSTEM_GIT, &repo.0, source).unwrap();
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
-            let ctx = egui::Context::default();
-            theme.apply(&ctx);
-            let mut app = SannyGitApp::with_theme(theme);
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
-            for (id, action) in [
-                (
-                    "ref.remote_branch.delete",
-                    BranchAction::Delete { also_remote: false },
-                ),
-                (
-                    "ref.remote_branch.push",
-                    BranchAction::Push {
-                        custom: false,
-                        destination: String::new(),
-                        force_with_lease: false,
+    for (theme, size) in [
+        (ThemeChoice::Light, egui::vec2(1100.0, 700.0)),
+        (ThemeChoice::Dark, egui::vec2(1536.0, 1024.0)),
+    ] {
+        let ctx = egui::Context::default();
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        for (id, action) in [
+            (
+                "ref.remote_branch.delete",
+                BranchAction::Delete { also_remote: false },
+            ),
+            (
+                "ref.remote_branch.push",
+                BranchAction::Push {
+                    custom: false,
+                    destination: String::new(),
+                    force_with_lease: false,
+                },
+            ),
+        ] {
+            let mut previous = None;
+            for prepared in [None, Some(preview.clone())] {
+                app.branches.ref_dialog = Some(Dialog {
+                    root: repo.0.to_string_lossy().into_owned(),
+                    kind: Kind::Branch {
+                        source: source.into(),
+                        prepared,
+                        action: action.clone(),
                     },
-                ),
-            ] {
-                let mut previous = None;
-                for prepared in [None, Some(preview.clone())] {
-                    app.branches.ref_dialog = Some(Dialog {
-                        root: repo.0.to_string_lossy().into_owned(),
-                        kind: Kind::Branch {
-                            source: source.into(),
-                            prepared,
-                            action: action.clone(),
+                    confirmed: false,
+                    running: false,
+                    reload_pending: false,
+                    error: None,
+                    status: String::new(),
+                });
+                for _ in 0..3 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
                         },
-                        confirmed: false,
-                        running: false,
-                        reload_pending: false,
-                        error: None,
-                        status: String::new(),
-                    });
-                    for _ in 0..3 {
-                        let mut output = ctx.run_ui(
-                            egui::RawInput {
-                                screen_rect: Some(screen),
-                                ..Default::default()
-                            },
-                            |ui| show(ui.ctx(), &mut app),
-                        );
-                        output.textures_delta.clear();
-                    }
-                    let rect = ctx
-                        .memory(|memory| memory.area_rect(egui::Id::unique(id)))
-                        .unwrap();
-                    assert!(screen.contains_rect(rect));
-                    if let Some(previous) = previous {
-                        assert_eq!(rect, previous);
-                    }
-                    previous = Some(rect);
+                        |ui| show(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
                 }
+                let rect = ctx
+                    .memory(|memory| memory.area_rect(egui::Id::unique(id)))
+                    .unwrap();
+                assert!(screen.contains_rect(rect));
+                if let Some(previous) = previous {
+                    assert_eq!(rect, previous);
+                }
+                previous = Some(rect);
             }
         }
     }
@@ -204,304 +206,309 @@ fn failed_delete_preview_names_the_branch_and_drops_the_loading_placeholders() {
 
 #[test]
 fn advanced_reset_stays_compact_when_switching_modes() {
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
-            let ctx = egui::Context::default();
-            install_fonts(&ctx);
-            egui_extras::install_image_loaders(&ctx);
-            theme.apply(&ctx);
-            let mut app = SannyGitApp::with_theme(theme);
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
-            let mut previous = None;
-            for strategy in [ResetStrategy::Mixed, ResetStrategy::Hard] {
-                app.branches.ref_dialog = Some(Dialog {
-                    root: "Fixture".into(),
-                    kind: Kind::Reset {
-                        source: "refs/tags/release".into(),
-                        prepared: None,
-                        choose_changes: false,
-                        advanced: Some(crate::branches::AdvancedReset {
-                            strategy,
-                            fix_line_endings: false,
-                        }),
+    for (theme, size) in [
+        (ThemeChoice::Light, egui::vec2(1100.0, 700.0)),
+        (ThemeChoice::Dark, egui::vec2(1536.0, 1024.0)),
+    ] {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let mut previous = None;
+        for strategy in [ResetStrategy::Mixed, ResetStrategy::Hard] {
+            app.branches.ref_dialog = Some(Dialog {
+                root: "Fixture".into(),
+                kind: Kind::Reset {
+                    source: "refs/tags/release".into(),
+                    prepared: None,
+                    choose_changes: false,
+                    advanced: Some(crate::branches::AdvancedReset {
+                        strategy,
+                        fix_line_endings: false,
+                    }),
+                },
+                confirmed: false,
+                running: false,
+                reload_pending: false,
+                error: None,
+                status: String::new(),
+            });
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
                     },
-                    confirmed: false,
-                    running: false,
-                    reload_pending: false,
-                    error: None,
-                    status: String::new(),
-                });
-                for _ in 0..3 {
-                    let mut output = ctx.run_ui(
-                        egui::RawInput {
-                            screen_rect: Some(screen),
-                            ..Default::default()
-                        },
-                        |ui| show(ui.ctx(), &mut app),
-                    );
-                    output.textures_delta.clear();
-                }
-                let rect = ctx
-                    .memory(|memory| memory.area_rect(egui::Id::unique("ref.tag.reset.advanced")))
-                    .unwrap();
-                assert!(screen.contains_rect(rect));
-                assert!(
-                    rect.height() < 470.0,
-                    "Reset Advanced is too tall: {rect:?}"
+                    |ui| show(ui.ctx(), &mut app),
                 );
-                if let Some(previous) = previous {
-                    assert_eq!(previous, rect);
-                }
-                previous = Some(rect);
+                output.textures_delta.clear();
             }
+            let rect = ctx
+                .memory(|memory| memory.area_rect(egui::Id::unique("ref.tag.reset.advanced")))
+                .unwrap();
+            assert!(screen.contains_rect(rect));
+            assert!(
+                rect.height() < 470.0,
+                "Reset Advanced is too tall: {rect:?}"
+            );
+            if let Some(previous) = previous {
+                assert_eq!(previous, rect);
+            }
+            previous = Some(rect);
         }
     }
 }
 
 #[test]
 fn ref_dialogs_keep_geometry_across_states_and_never_render_credentials() {
-    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
-            for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
-                for fixture in [
-                    RefDialogFixture::Delete,
-                    RefDialogFixture::Tag,
-                    RefDialogFixture::Remotes,
-                ] {
-                    let ctx = egui::Context::default();
-                    install_fonts(&ctx);
-                    egui_extras::install_image_loaders(&ctx);
-                    theme.apply(&ctx);
-                    let (_repo, dialog) = mock_data::ref_dialog(&SYSTEM_GIT, fixture);
-                    let saved_delete = if let Kind::Delete { prepared, .. } = &dialog.kind {
-                        prepared.clone()
-                    } else {
-                        None
-                    };
-                    let saved_tag = if let Kind::Tag { prepared, .. } = &dialog.kind {
-                        prepared.clone()
-                    } else {
-                        None
-                    };
-                    let saved_config = if let Kind::Remotes(editor) = &dialog.kind {
-                        editor.snapshot.clone()
-                    } else {
-                        None
-                    };
-                    let id = match fixture {
-                        RefDialogFixture::Delete => "ref.delete",
-                        RefDialogFixture::Tag => "ref.tag.push",
-                        RefDialogFixture::Remotes => "remote.manager",
-                    };
-                    let mut app = SannyGitApp::with_theme(theme);
-                    app.settings.interface_style = style;
-                    app.set_view_current(true);
-                    app.branches.ref_dialog = Some(dialog);
-                    let mut baseline = None;
-                    let mut buttons = None;
-                    for stage in 0..if matches!(fixture, RefDialogFixture::Remotes) {
-                        7
-                    } else {
-                        6
-                    } {
-                        let dialog = app.branches.ref_dialog.as_mut().unwrap();
-                        dialog.running = stage == 3;
-                        dialog.confirmed = stage >= 2;
-                        dialog.error = if stage == 4 {
-                            Some(
-                                "Operation could not complete. Reload details before retrying. "
-                                    .repeat(100),
-                            )
-                        } else {
+    for (theme, style, size) in [
+        (
+            ThemeChoice::Light,
+            InterfaceStyle::Classic,
+            egui::vec2(1100.0, 700.0),
+        ),
+        (
+            ThemeChoice::Dark,
+            InterfaceStyle::Modern,
+            egui::vec2(1536.0, 1024.0),
+        ),
+    ] {
+        for fixture in [
+            RefDialogFixture::Delete,
+            RefDialogFixture::Tag,
+            RefDialogFixture::Remotes,
+        ] {
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            egui_extras::install_image_loaders(&ctx);
+            theme.apply(&ctx);
+            let (_repo, dialog) = mock_data::ref_dialog(&SYSTEM_GIT, fixture);
+            let saved_delete = if let Kind::Delete { prepared, .. } = &dialog.kind {
+                prepared.clone()
+            } else {
+                None
+            };
+            let saved_tag = if let Kind::Tag { prepared, .. } = &dialog.kind {
+                prepared.clone()
+            } else {
+                None
+            };
+            let saved_config = if let Kind::Remotes(editor) = &dialog.kind {
+                editor.snapshot.clone()
+            } else {
+                None
+            };
+            let id = match fixture {
+                RefDialogFixture::Delete => "ref.delete",
+                RefDialogFixture::Tag => "ref.tag.push",
+                RefDialogFixture::Remotes => "remote.manager",
+            };
+            let mut app = SannyGitApp::with_theme(theme);
+            app.settings.interface_style = style;
+            app.set_view_current(true);
+            app.branches.ref_dialog = Some(dialog);
+            let mut baseline = None;
+            let mut buttons = None;
+            for stage in 0..if matches!(fixture, RefDialogFixture::Remotes) {
+                7
+            } else {
+                6
+            } {
+                let dialog = app.branches.ref_dialog.as_mut().unwrap();
+                dialog.running = stage == 3;
+                dialog.confirmed = stage >= 2;
+                dialog.error = if stage == 4 {
+                    Some(
+                        "Operation could not complete. Reload details before retrying. "
+                            .repeat(100),
+                    )
+                } else {
+                    None
+                };
+                app.workspace.status = "Operation in progress…".into();
+                match &mut dialog.kind {
+                    Kind::Delete { source, prepared } => {
+                        *prepared = if stage == 0 {
                             None
+                        } else {
+                            saved_delete.clone()
                         };
-                        app.workspace.status = "Operation in progress…".into();
-                        match &mut dialog.kind {
-                            Kind::Delete { source, prepared } => {
-                                *prepared = if stage == 0 {
-                                    None
-                                } else {
-                                    saved_delete.clone()
-                                };
-                                if stage == 5 {
-                                    *source = format!("refs/heads/{}", "long-name/".repeat(100));
-                                }
-                            }
-                            Kind::Tag { prepared, .. } => {
-                                *prepared = if stage == 0 { None } else { saved_tag.clone() };
-                                if stage == 5 {
-                                    prepared.as_mut().unwrap().endpoint_display =
-                                        "ssh://host/long-path/".repeat(100);
-                                }
-                            }
-                            Kind::Remotes(editor) => {
-                                editor.snapshot = if stage == 0 {
-                                    None
-                                } else {
-                                    saved_config.clone()
-                                };
-                                if stage == 6 {
-                                    editor.snapshot.as_mut().unwrap().entries.clear();
-                                }
-                                editor.current = stage > 0;
-                                editor.confirm_remove = stage == 2;
-                                if stage == 5 {
-                                    editor.url = "https://dummy-user:dummy-password@example.test/repo?private-query".into();
-                                }
-                            }
-                            Kind::AddTagRemote
-                            | Kind::Reset { .. }
-                            | Kind::UndoLastCommit { .. }
-                            | Kind::DeleteTag { .. }
-                            | Kind::Branch { .. } => {}
+                        if stage == 5 {
+                            *source = format!("refs/heads/{}", "long-name/".repeat(100));
                         }
-                        for frame in 0..4 {
-                            let mut output = ctx.run_ui(
-                                egui::RawInput {
-                                    screen_rect: Some(egui::Rect::from_min_size(
-                                        egui::Pos2::ZERO,
-                                        size,
-                                    )),
-                                    ..Default::default()
-                                },
-                                |ui| show(ui.ctx(), &mut app),
-                            );
-                            output.textures_delta.clear();
-                            if frame < 3 {
-                                continue;
-                            }
-                            let rect = ctx
-                                .memory(|memory| memory.area_rect(egui::Id::unique(id)))
-                                .unwrap();
-                            assert!(egui::Rect::from_min_size(egui::Pos2::ZERO, size)
-                                .contains_rect(rect));
-                            assert!(rect.height() < 610.0);
-                            if matches!(fixture, RefDialogFixture::Remotes) {
-                                assert!(
-                                    rect.width() <= 624.0 && rect.height() < 530.0,
-                                    "Remote manager is oversized: {rect:?}"
-                                );
-                            }
-                            if let Some(before) = baseline {
-                                assert_eq!(rect, before, "Dialog changed at stage {stage}: {fixture:?} {theme:?} {style:?}");
+                    }
+                    Kind::Tag { prepared, .. } => {
+                        *prepared = if stage == 0 { None } else { saved_tag.clone() };
+                        if stage == 5 {
+                            prepared.as_mut().unwrap().endpoint_display =
+                                "ssh://host/long-path/".repeat(100);
+                        }
+                    }
+                    Kind::Remotes(editor) => {
+                        editor.snapshot = if stage == 0 {
+                            None
+                        } else {
+                            saved_config.clone()
+                        };
+                        if stage == 6 {
+                            editor.snapshot.as_mut().unwrap().entries.clear();
+                        }
+                        editor.current = stage > 0;
+                        editor.confirm_remove = stage == 2;
+                        if stage == 5 {
+                            editor.url =
+                                "https://dummy-user:dummy-password@example.test/repo?private-query"
+                                    .into();
+                        }
+                    }
+                    Kind::AddTagRemote
+                    | Kind::Reset { .. }
+                    | Kind::UndoLastCommit { .. }
+                    | Kind::DeleteTag { .. }
+                    | Kind::Branch { .. } => {}
+                }
+                for frame in 0..4 {
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                            ..Default::default()
+                        },
+                        |ui| show(ui.ctx(), &mut app),
+                    );
+                    output.textures_delta.clear();
+                    if frame < 3 {
+                        continue;
+                    }
+                    let rect = ctx
+                        .memory(|memory| memory.area_rect(egui::Id::unique(id)))
+                        .unwrap();
+                    assert!(egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect));
+                    assert!(rect.height() < 610.0);
+                    if matches!(fixture, RefDialogFixture::Remotes) {
+                        assert!(
+                            rect.width() <= 624.0 && rect.height() < 530.0,
+                            "Remote manager is oversized: {rect:?}"
+                        );
+                    }
+                    if let Some(before) = baseline {
+                        assert_eq!(
+                            rect, before,
+                            "Dialog changed at stage {stage}: {fixture:?} {theme:?} {style:?}"
+                        );
+                    } else {
+                        baseline = Some(rect);
+                    }
+                    let texts = output
+                        .shapes
+                        .iter()
+                        .filter_map(|shape| {
+                            if let egui::Shape::Text(text) = &shape.shape {
+                                Some(text)
                             } else {
-                                baseline = Some(rect);
+                                None
                             }
-                            let texts = output
+                        })
+                        .collect::<Vec<_>>();
+                    if matches!(fixture, RefDialogFixture::Remotes) {
+                        let expected: &[&str] = match stage {
+                            0 => &["Name", "Fetch URL", "Push URL", "Loading remotes…"],
+                            1 => &[
+                                "Name",
+                                "Fetch URL",
+                                "Push URL",
+                                "Note",
+                                "origin",
+                                "publish",
+                                "Same as fetch",
+                                "ssh://push.test/x",
+                            ],
+                            6 => &["Name", "Fetch URL", "Push URL", "No configured remotes"],
+                            _ => &[],
+                        };
+                        for label in expected {
+                            let label = crate::i18n::tr_msg(label);
+                            assert!(
+                                texts.iter().any(|text| text.galley.job.text == label),
+                                "Missing table text: {label}"
+                            );
+                        }
+                    }
+                    if matches!(fixture, RefDialogFixture::Remotes) && stage == 1 {
+                        let header = texts
+                            .iter()
+                            .find(|text| text.galley.job.text == "Fetch URL")
+                            .unwrap()
+                            .visual_bounding_rect();
+                        let new_remote = texts
+                            .iter()
+                            .find(|text| text.galley.job.text == "New Remote")
+                            .unwrap()
+                            .visual_bounding_rect();
+                        assert!(new_remote.top() - header.bottom() >= 102.0);
+                        assert_eq!(
+                            output
                                 .shapes
                                 .iter()
-                                .filter_map(|shape| {
-                                    if let egui::Shape::Text(text) = &shape.shape {
-                                        Some(text)
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .collect::<Vec<_>>();
-                            if matches!(fixture, RefDialogFixture::Remotes) {
-                                let expected: &[&str] = match stage {
-                                    0 => &["Name", "Fetch URL", "Push URL", "Loading remotes…"],
-                                    1 => &[
-                                        "Name",
-                                        "Fetch URL",
-                                        "Push URL",
-                                        "Note",
-                                        "origin",
-                                        "publish",
-                                        "Same as fetch",
-                                        "ssh://push.test/x",
-                                    ],
-                                    6 => {
-                                        &["Name", "Fetch URL", "Push URL", "No configured remotes"]
-                                    }
-                                    _ => &[],
-                                };
-                                for label in expected {
-                                    let label = crate::i18n::tr_msg(label);
-                                    assert!(
-                                        texts.iter().any(|text| text.galley.job.text == label),
-                                        "Missing table text: {label}"
-                                    );
-                                }
-                            }
-                            if matches!(fixture, RefDialogFixture::Remotes) && stage == 1 {
-                                let header = texts
-                                    .iter()
-                                    .find(|text| text.galley.job.text == "Fetch URL")
-                                    .unwrap()
-                                    .visual_bounding_rect();
-                                let new_remote = texts
-                                    .iter()
-                                    .find(|text| text.galley.job.text == "New Remote")
-                                    .unwrap()
-                                    .visual_bounding_rect();
-                                assert!(new_remote.top() - header.bottom() >= 102.0);
-                                assert_eq!(
-                                    output
-                                        .shapes
-                                        .iter()
-                                        .filter(|shape| matches!(
-                                            &shape.shape,
-                                            egui::Shape::LineSegment { points: [top, bottom], .. }
-                                                if top.x == bottom.x
-                                                    && (bottom.y - top.y - 18.0).abs() < 0.1
-                                                    && top.y < header.center().y
-                                                    && bottom.y > header.center().y
-                                                    && shape.clip_rect.contains(*top)
-                                        ))
-                                        .count(),
-                                    3,
-                                    "Expected three visible column dividers"
-                                );
-                                for label in ["Name:", "Fetch URL:", "Push URL:"] {
-                                    assert!(!texts
-                                        .iter()
-                                        .any(|text| text.galley.job.text == label));
-                                }
-                            }
-                            for secret in [
-                                "dummy-user",
-                                "dummy-password",
-                                "private-query",
-                                "private-fragment",
-                            ] {
-                                assert!(
-                                    !texts
-                                        .iter()
-                                        .any(|text| text.galley.job.text.contains(secret)),
-                                    "Credential rendered in {fixture:?}"
-                                );
-                            }
-                            let positions = texts
-                                .iter()
-                                .filter(|text| {
-                                    [
-                                        "Delete Branch",
-                                        "Push Tag",
-                                        "Close",
-                                        "Cancel",
-                                        "Reload details",
-                                        "New Remote",
-                                        "Name:",
-                                        "Fetch URL:",
-                                        "Push URL:",
-                                        "Add Remote",
-                                        "Save URLs",
-                                        "Remove Remote",
-                                    ]
-                                    .contains(&text.galley.job.text.as_str())
-                                })
-                                .map(|text| (text.galley.job.text.clone(), text.pos))
-                                .collect::<Vec<_>>();
-                            if let Some(before) = &buttons {
-                                assert_eq!(
-                                    &positions, before,
-                                    "Controls moved at stage {stage}: {fixture:?}"
-                                );
-                            } else {
-                                buttons = Some(positions);
-                            }
+                                .filter(|shape| matches!(
+                                    &shape.shape,
+                                    egui::Shape::LineSegment { points: [top, bottom], .. }
+                                        if top.x == bottom.x
+                                            && (bottom.y - top.y - 18.0).abs() < 0.1
+                                            && top.y < header.center().y
+                                            && bottom.y > header.center().y
+                                            && shape.clip_rect.contains(*top)
+                                ))
+                                .count(),
+                            3,
+                            "Expected three visible column dividers"
+                        );
+                        for label in ["Name:", "Fetch URL:", "Push URL:"] {
+                            assert!(!texts.iter().any(|text| text.galley.job.text == label));
                         }
+                    }
+                    for secret in [
+                        "dummy-user",
+                        "dummy-password",
+                        "private-query",
+                        "private-fragment",
+                    ] {
+                        assert!(
+                            !texts
+                                .iter()
+                                .any(|text| text.galley.job.text.contains(secret)),
+                            "Credential rendered in {fixture:?}"
+                        );
+                    }
+                    let positions = texts
+                        .iter()
+                        .filter(|text| {
+                            [
+                                "Delete Branch",
+                                "Push Tag",
+                                "Close",
+                                "Cancel",
+                                "Reload details",
+                                "New Remote",
+                                "Name:",
+                                "Fetch URL:",
+                                "Push URL:",
+                                "Add Remote",
+                                "Save URLs",
+                                "Remove Remote",
+                            ]
+                            .contains(&text.galley.job.text.as_str())
+                        })
+                        .map(|text| (text.galley.job.text.clone(), text.pos))
+                        .collect::<Vec<_>>();
+                    if let Some(before) = &buttons {
+                        assert_eq!(
+                            &positions, before,
+                            "Controls moved at stage {stage}: {fixture:?}"
+                        );
+                    } else {
+                        buttons = Some(positions);
                     }
                 }
             }

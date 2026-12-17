@@ -2,9 +2,17 @@ use super::*;
 use crate::test_support::SYSTEM_GIT;
 use crate::{git::CommitContents, test_support::TempRepo};
 
+fn reset_base(repo: &TempRepo, head: &str) {
+    repo.git(&["reset", "--hard", head]);
+    repo.git(&["clean", "-fdx"]);
+}
+
 #[test]
-fn batch_preflights_every_path_and_preserves_index_and_unselected_files() {
+fn batch_and_single_restore_and_delete_preserve_staged_and_unrelated_state() {
     let repo = base();
+    let base_head = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
+    // 1. Batch preflight and execution preserve index and unselected files.
     repo.write("file", "staged\n");
     repo.git(&["add", "file"]);
     repo.write("file", "unstaged\n");
@@ -31,33 +39,20 @@ fn batch_preflights_every_path_and_preserves_index_and_unselected_files() {
         "keep\n"
     );
     assert_eq!(repo.git(&["ls-files", "--stage"]), index);
-}
 
-#[test]
-fn batch_restore_rechecks_contents_immediately_before_writing() {
-    let repo = base();
+    // 2. Batch restore rechecks contents immediately before writing.
+    reset_base(&repo, &base_head);
     repo.write("file", "reviewed\n");
     let entry = prepare(&SYSTEM_GIT, &repo.0, "file").unwrap();
     repo.write("file", "changed after preflight\n");
-
     assert!(execute_reviewed(&SYSTEM_GIT, &repo.0, &entry, true).is_err());
     assert_eq!(
         std::fs::read_to_string(repo.0.join("file")).unwrap(),
         "changed after preflight\n"
     );
-}
 
-fn base() -> TempRepo {
-    let repo = TempRepo::new();
-    repo.write("file", "base\n");
-    repo.write("other", "other base\n");
-    git::commit(&SYSTEM_GIT, &repo.0, "Base", CommitContents::All).unwrap();
-    repo
-}
-
-#[test]
-fn review_is_read_only_and_restore_preserves_all_staged_and_unrelated_contents() {
-    let repo = base();
+    // 3. Review is read-only and restore preserves staged and unrelated contents.
+    reset_base(&repo, &base_head);
     repo.write("file", "staged\n");
     repo.git(&["add", "file"]);
     repo.write("file", "unstaged\n");
@@ -86,11 +81,9 @@ fn review_is_read_only_and_restore_preserves_all_staged_and_unrelated_contents()
     assert!(prepare(&SYSTEM_GIT, &repo.0, "file")
         .unwrap_err()
         .contains("Unstage"));
-}
 
-#[test]
-fn deleting_one_untracked_file_preserves_staged_deletion_and_other_files() {
-    let repo = base();
+    // 4. Deleting one untracked file preserves staged deletion and other files.
+    reset_base(&repo, &base_head);
     repo.git(&["rm", "file"]);
     repo.write("file", "recreated untracked\n");
     repo.write("new", "keep new\n");
@@ -106,9 +99,20 @@ fn deleting_one_untracked_file_preserves_staged_deletion_and_other_files() {
     assert_eq!(std::fs::read(repo.0.join("new")).unwrap(), b"keep new\n");
 }
 
+fn base() -> TempRepo {
+    let repo = TempRepo::new();
+    repo.write("file", "base\n");
+    repo.write("other", "other base\n");
+    git::commit(&SYSTEM_GIT, &repo.0, "Base", CommitContents::All).unwrap();
+    repo
+}
+
 #[test]
-fn restore_handles_missing_files_staged_renames_and_unborn_index_versions() {
+fn restore_handles_renames_moves_missing_binary_and_unborn_index() {
     let repo = base();
+    let base_head = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
+    // Staged rename + missing file.
     repo.git(&["mv", "file", "renamed"]);
     repo.write("renamed", "unstaged rename edit\n");
     let index = repo.git(&["ls-files", "--stage"]);
@@ -132,22 +136,9 @@ fn restore_handles_missing_files_staged_renames_and_unborn_index_versions() {
         std::fs::read(repo.0.join("other")).unwrap(),
         b"other base\n"
     );
-    let unborn = TempRepo::new();
-    unborn.write("new", "staged\n");
-    unborn.git(&["add", "new"]);
-    unborn.write("new", "unstaged\n");
-    execute(
-        &SYSTEM_GIT,
-        &unborn.0,
-        &prepare(&SYSTEM_GIT, &unborn.0, "new").unwrap(),
-    )
-    .unwrap();
-    assert_eq!(std::fs::read(unborn.0.join("new")).unwrap(), b"staged\n");
-}
 
-#[test]
-fn unstaged_moves_are_handled_as_two_independent_paths() {
-    let repo = base();
+    // Unstaged move handled as two independent paths.
+    reset_base(&repo, &base_head);
     std::fs::rename(repo.0.join("file"), repo.0.join("moved")).unwrap();
     execute(
         &SYSTEM_GIT,
@@ -165,12 +156,49 @@ fn unstaged_moves_are_handled_as_two_independent_paths() {
     .unwrap();
     assert!(!repo.0.join("moved").exists());
     assert_eq!(std::fs::read(repo.0.join("file")).unwrap(), b"base\n");
+
+    // Binary contents and literal pathspecs.
+    std::fs::write(repo.0.join("file[ab].bin"), [0, 255, 1]).unwrap();
+    repo.write("filea.bin", "base\n");
+    git::commit(&SYSTEM_GIT, &repo.0, "Binary", CommitContents::All).unwrap();
+    std::fs::write(repo.0.join("file[ab].bin"), [0, 255, 2]).unwrap();
+    repo.write("filea.bin", "keep changed\n");
+    execute(
+        &SYSTEM_GIT,
+        &repo.0,
+        &prepare(&SYSTEM_GIT, &repo.0, "file[ab].bin").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read(repo.0.join("file[ab].bin")).unwrap(),
+        [0, 255, 1]
+    );
+    assert_eq!(
+        std::fs::read(repo.0.join("filea.bin")).unwrap(),
+        b"keep changed\n"
+    );
+
+    // Unborn index version.
+    let unborn = TempRepo::new();
+    unborn.write("new", "staged\n");
+    unborn.git(&["add", "new"]);
+    unborn.write("new", "unstaged\n");
+    execute(
+        &SYSTEM_GIT,
+        &unborn.0,
+        &prepare(&SYSTEM_GIT, &unborn.0, "new").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(unborn.0.join("new")).unwrap(), b"staged\n");
 }
 
 #[test]
-fn changes_after_review_are_rejected_without_overwriting_new_work() {
+fn review_rejects_post_review_changes_markers_unsafe_paths_and_large_files() {
+    let repo = base();
+    let base_head = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
     for change in ["contents", "index", "head", "directory", "tracking"] {
-        let repo = base();
+        reset_base(&repo, &base_head);
         repo.write("file", "reviewed\n");
         if change == "tracking" {
             repo.write("untracked", "reviewed\n");
@@ -216,35 +244,9 @@ fn changes_after_review_are_rejected_without_overwriting_new_work() {
             );
         }
     }
-}
 
-#[test]
-fn binary_contents_and_literal_pathspecs_restore_only_the_selected_file() {
-    let repo = base();
-    std::fs::write(repo.0.join("file[ab].bin"), [0, 255, 1]).unwrap();
-    repo.write("filea.bin", "base\n");
-    git::commit(&SYSTEM_GIT, &repo.0, "Binary", CommitContents::All).unwrap();
-    std::fs::write(repo.0.join("file[ab].bin"), [0, 255, 2]).unwrap();
-    repo.write("filea.bin", "keep changed\n");
-    execute(
-        &SYSTEM_GIT,
-        &repo.0,
-        &prepare(&SYSTEM_GIT, &repo.0, "file[ab].bin").unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        std::fs::read(repo.0.join("file[ab].bin")).unwrap(),
-        [0, 255, 1]
-    );
-    assert_eq!(
-        std::fs::read(repo.0.join("filea.bin")).unwrap(),
-        b"keep changed\n"
-    );
-}
-
-#[test]
-fn operation_markers_unsafe_paths_and_large_files_block_destructive_actions() {
-    let repo = base();
+    // Operation markers, unsafe paths, and oversized files.
+    reset_base(&repo, &base_head);
     repo.write("file", "keep modified\n");
     for path in ["", "../file", ".git/../file", "/file", "file/child"] {
         assert!(prepare(&SYSTEM_GIT, &repo.0, path).is_err());

@@ -7,6 +7,33 @@ const LOCAL_PRIMARY: Modifiers = Modifiers::COMMAND;
 const LOCAL_PRIMARY: Modifiers = Modifiers::CTRL;
 
 #[test]
+fn smartgit_defaults_cover_all_menus() {
+    smartgit_defaults_match_key_repository_and_local_actions();
+    smartgit_defaults_match_edit_menu_actions_and_round_trip_insert();
+    smartgit_defaults_match_view_menu_actions_and_round_trip_digits();
+    smartgit_defaults_match_review_menu_actions();
+    smartgit_defaults_match_remote_menu_actions();
+    smartgit_defaults_match_local_menu_actions();
+    smartgit_defaults_match_branch_menu_actions();
+    smartgit_defaults_match_query_menu_actions();
+}
+
+#[test]
+fn shortcut_overrides_conflicts_chords_and_dispatch() {
+    overrides_round_trip_through_preferences();
+    ctrl_and_command_name_the_same_chord_off_macos();
+    branch_push_conflicts_with_the_remote_push_command();
+    menu_dispatch_uses_every_catalog_menu_action();
+}
+
+#[test]
+fn shortcut_formatting_fonts_and_parsing() {
+    installed_fonts_cover_every_formatted_shortcut_label();
+    missing_shortcut_glyphs_fall_back_to_platform_names();
+    shortcut_labels_space_modifier_glyphs_without_changing_named_shortcuts();
+    parse_shortcut_text_accepts_common_labels();
+}
+
 fn smartgit_defaults_match_key_repository_and_local_actions() {
     let bindings = ShortcutBindings::default();
     assert_eq!(
@@ -49,7 +76,6 @@ fn smartgit_defaults_match_key_repository_and_local_actions() {
     }
 }
 
-#[test]
 fn overrides_round_trip_through_preferences() {
     let mut bindings = ShortcutBindings::default();
     let custom = KeyboardShortcut::new(Modifiers::CTRL, Key::J);
@@ -64,7 +90,6 @@ fn overrides_round_trip_through_preferences() {
     assert_eq!(bindings.effective("local.commit"), None);
 }
 
-#[test]
 fn ctrl_and_command_name_the_same_chord_off_macos() {
     let ctrl = KeyboardShortcut::new(Modifiers::CTRL, Key::K);
     let command = KeyboardShortcut::new(Modifiers::COMMAND, Key::K);
@@ -78,7 +103,6 @@ fn ctrl_and_command_name_the_same_chord_off_macos() {
     ));
 }
 
-#[test]
 fn branch_push_conflicts_with_the_remote_push_command() {
     let bindings = ShortcutBindings::default();
     let push = bindings.menu_action(Push).unwrap();
@@ -238,7 +262,6 @@ fn catalog_lists_every_menu_action_even_without_a_shortcut() {
     assert_eq!(bindings.menu_action(Discard), Some(shortcut));
 }
 
-#[test]
 fn smartgit_defaults_match_edit_menu_actions_and_round_trip_insert() {
     let bindings = ShortcutBindings::default();
     #[cfg(not(target_os = "macos"))]
@@ -303,7 +326,6 @@ fn smartgit_defaults_match_edit_menu_actions_and_round_trip_insert() {
     }
 }
 
-#[test]
 fn menu_dispatch_uses_every_catalog_menu_action() {
     let dispatched: Vec<_> = ShortcutBindings::menu_actions_with_shortcuts().collect();
     for command in catalog() {
@@ -313,19 +335,18 @@ fn menu_dispatch_uses_every_catalog_menu_action() {
     }
 }
 
-#[test]
 fn installed_fonts_cover_every_formatted_shortcut_label() {
     use eframe::egui::{self, os::OperatingSystem};
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
     for os in [
         OperatingSystem::Windows,
         OperatingSystem::Nix,
         OperatingSystem::Mac,
     ] {
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
-            let ctx = egui::Context::default();
             ctx.set_os(os);
             ctx.set_theme(theme);
-            crate::theme::install_fonts(&ctx);
             let mut output = ctx.run_ui(Default::default(), |ui| {
                 for key in Key::ALL {
                     let shortcut = KeyboardShortcut::new(
@@ -347,7 +368,6 @@ fn installed_fonts_cover_every_formatted_shortcut_label() {
     }
 }
 
-#[test]
 fn missing_shortcut_glyphs_fall_back_to_platform_names() {
     let shortcut = KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Backspace);
     assert_eq!(
@@ -367,7 +387,6 @@ fn missing_shortcut_glyphs_fall_back_to_platform_names() {
     }
 }
 
-#[test]
 fn shortcut_labels_space_modifier_glyphs_without_changing_named_shortcuts() {
     for (input, expected) in [
         ("⇧⌘PageDown", "⇧ ⌘ PageDown"),
@@ -382,7 +401,6 @@ fn shortcut_labels_space_modifier_glyphs_without_changing_named_shortcuts() {
     }
 }
 
-#[test]
 fn parse_shortcut_text_accepts_common_labels() {
     assert_eq!(
         parse_shortcut_text("Ctrl+Shift+O"),
@@ -397,7 +415,6 @@ fn parse_shortcut_text_accepts_common_labels() {
     );
 }
 
-#[test]
 fn smartgit_defaults_match_view_menu_actions_and_round_trip_digits() {
     let bindings = ShortcutBindings::default();
     assert_eq!(
@@ -470,7 +487,6 @@ fn smartgit_defaults_match_view_menu_actions_and_round_trip_digits() {
     }
 }
 
-#[test]
 fn smartgit_defaults_match_review_menu_actions() {
     let bindings = ShortcutBindings::default();
     assert_eq!(
@@ -490,7 +506,6 @@ fn smartgit_defaults_match_review_menu_actions() {
     assert!(bindings.menu_action(ReviewCreatePullRequest).is_none());
 }
 
-#[test]
 fn smartgit_defaults_match_remote_menu_actions() {
     let bindings = ShortcutBindings::default();
     assert!(bindings.menu_action(FetchAll).is_none());
@@ -562,7 +577,6 @@ fn smartgit_defaults_match_remote_menu_actions() {
         .contains(&"branch.push_to"));
 }
 
-#[test]
 fn smartgit_defaults_match_local_menu_actions() {
     let bindings = ShortcutBindings::default();
     assert_eq!(
@@ -619,7 +633,6 @@ fn smartgit_defaults_match_local_menu_actions() {
     }
 }
 
-#[test]
 fn smartgit_defaults_match_branch_menu_actions() {
     let bindings = ShortcutBindings::default();
     assert_eq!(
@@ -676,7 +689,6 @@ fn smartgit_defaults_match_branch_menu_actions() {
         .is_empty());
 }
 
-#[test]
 fn smartgit_defaults_match_query_menu_actions() {
     let bindings = ShortcutBindings::default();
     assert!(bindings.menu_action(QueryOpen).is_none());

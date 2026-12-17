@@ -1,5 +1,46 @@
 use crate::test_support::SYSTEM_GIT;
 #[test]
+fn repository_hosting_paths_launchers_and_terminal_helpers() {
+    hosting_uses_origin_resolves_aliases_and_handles_removed_remotes();
+    #[cfg(target_os = "windows")]
+    stored_windows_paths_match_git_paths_without_merging_distinct_repositories();
+    local_clone_source_is_an_encoded_file_url();
+    folder_launchers_report_missing_paths_without_launching();
+    open_in_terminal_rejects_missing_paths_and_files();
+    terminal_command_builders_pass_paths_without_shell_interpolation();
+    terminal_candidate_launcher_falls_back_on_not_found_and_stops_on_other_errors();
+    windows_git_shell_commands_finds_git_bash_next_to_git_executable();
+}
+
+#[test]
+fn repository_init_clone_and_search_flows() {
+    init_creates_new_or_existing_directory_without_reinitializing_repositories();
+    clone_uses_local_source_preserves_existing_destinations_and_supports_cancel();
+    add_or_create_preserves_nonempty_directories();
+    clone_selects_branch_and_limits_fetch();
+    clone_with_options_and_progress_streams_git_progress_and_respects_cancel();
+    search_discovers_worktrees_respects_depth_and_skips_symlinks();
+}
+
+#[test]
+fn repository_worktrees_prune_and_parsing() {
+    worktree_lifecycle_preserves_ignored_dirty_active_and_locked_directories();
+    prune_previews_metadata_and_preserves_locked_records();
+    parses_worktree_paths_with_newlines_and_rejects_truncation();
+    parses_legacy_worktree_porcelain();
+}
+
+#[test]
+fn repository_settings_safe_directory_and_tools() {
+    settings_are_local_and_config_path_resolves_common_git_directory();
+    add_safe_directory_writes_once_and_rejects_invalid_values();
+    tools_set_executable_flag_updates_git_index_mode();
+    tools_apply_patch_and_verify_database_work_in_temp_repo();
+    tools_git_version_config_and_redaction_behave_safely();
+    #[cfg(unix)]
+    timeout_kills_descendants_so_pipe_readers_cannot_hang();
+}
+
 fn hosting_uses_origin_resolves_aliases_and_handles_removed_remotes() {
     use crate::{clone_source::Provider, test_support::TempRepo};
     let repo = TempRepo::new();
@@ -39,7 +80,6 @@ use crate::test_support::TempRepo;
 mod local_settings;
 
 #[cfg(target_os = "windows")]
-#[test]
 fn stored_windows_paths_match_git_paths_without_merging_distinct_repositories() {
     assert!(same_path(r"\\?\C:\Work\repo", "C:/Work/repo"));
     assert!(same_path(
@@ -52,7 +92,6 @@ fn stored_windows_paths_match_git_paths_without_merging_distinct_repositories() 
     assert!(!same_path(r"C:\Work\repo", "C:/Work/report"));
 }
 
-#[test]
 fn local_clone_source_is_an_encoded_file_url() {
     let repo = TempRepo::new();
     let path = repo.0.join("source é with spaces");
@@ -71,7 +110,6 @@ fn local_clone_source_is_an_encoded_file_url() {
     );
 }
 
-#[test]
 fn folder_launchers_report_missing_paths_without_launching() {
     let repo = TempRepo::new();
     let missing = repo.0.join("missing folder");
@@ -87,7 +125,6 @@ fn folder_launchers_report_missing_paths_without_launching() {
     assert!(new_repository_window(&file).is_err());
 }
 
-#[test]
 fn init_creates_new_or_existing_directory_without_reinitializing_repositories() {
     let container = TempRepo::new();
     let base = container.0.join("outside");
@@ -114,7 +151,6 @@ fn init_creates_new_or_existing_directory_without_reinitializing_repositories() 
     fs::remove_dir_all(outside).unwrap();
 }
 
-#[test]
 fn clone_uses_local_source_preserves_existing_destinations_and_supports_cancel() {
     let repo = TempRepo::new();
     repo.write("file", "fixture\n");
@@ -183,7 +219,6 @@ fn clone_uses_local_source_preserves_existing_destinations_and_supports_cancel()
     }
 }
 
-#[test]
 fn add_or_create_preserves_nonempty_directories() {
     let repo = TempRepo::new();
     let empty = repo.0.join("empty");
@@ -204,7 +239,6 @@ fn add_or_create_preserves_nonempty_directories() {
     fs::remove_dir_all(outside).unwrap();
 }
 
-#[test]
 fn clone_selects_branch_and_limits_fetch() {
     let repo = TempRepo::new();
     repo.write("file", "main");
@@ -248,7 +282,6 @@ fn clone_selects_branch_and_limits_fetch() {
     assert!(parse_clone_branches("bad\trefs/heads/main").is_err());
 }
 
-#[test]
 fn clone_with_options_and_progress_streams_git_progress_and_respects_cancel() {
     let repo = TempRepo::new();
     repo.write("file.txt", "progress fixture\n");
@@ -310,7 +343,6 @@ fn clone_with_options_and_progress_streams_git_progress_and_respects_cancel() {
     assert!(cancelled_updates.lock().unwrap().is_empty());
 }
 
-#[test]
 fn search_discovers_worktrees_respects_depth_and_skips_symlinks() {
     let repo = TempRepo::new();
     repo.write("file", "fixture");
@@ -345,7 +377,6 @@ fn search_discovers_worktrees_respects_depth_and_skips_symlinks() {
     assert!(search(&SYSTEM_GIT, &repo.0, 4, &AtomicBool::new(true)).is_err());
 }
 
-#[test]
 fn worktree_lifecycle_preserves_ignored_dirty_active_and_locked_directories() {
     let repo = TempRepo::new();
     assert_eq!(
@@ -440,7 +471,6 @@ fn worktree_lifecycle_preserves_ignored_dirty_active_and_locked_directories() {
         .any(|r| r.name == "feature"));
 }
 
-#[test]
 fn prune_previews_metadata_and_preserves_locked_records() {
     let repo = TempRepo::new();
     repo.write("file", "fixture");
@@ -485,7 +515,6 @@ fn prune_previews_metadata_and_preserves_locked_records() {
     assert!(repo.0.join("file").exists());
 }
 
-#[test]
 fn settings_are_local_and_config_path_resolves_common_git_directory() {
     let repo = TempRepo::new();
     let values = Settings {
@@ -546,7 +575,6 @@ fn settings_are_local_and_config_path_resolves_common_git_directory() {
     );
 }
 
-#[test]
 fn parses_worktree_paths_with_newlines_and_rejects_truncation() {
     let trees = parse_worktrees(b"worktree /root\0HEAD abc\0branch refs/heads/main\0\0worktree /with\nnewline\0HEAD def\0detached\0locked reason\0prunable missing\0\0").unwrap();
     assert_eq!(trees[1].path, "/with\nnewline");
@@ -556,7 +584,6 @@ fn parses_worktree_paths_with_newlines_and_rejects_truncation() {
     assert!(parse_worktrees(b"worktree /bad\xff\0\0").is_err());
 }
 
-#[test]
 fn parses_legacy_worktree_porcelain() {
     let git_230 = b"worktree /root\nHEAD 0123456789012345678901234567890123456789\nbranch refs/heads/main\n\n\
                     worktree /linked\nHEAD 0123456789012345678901234567890123456789\ndetached\n\n";
@@ -585,7 +612,6 @@ fn parses_legacy_worktree_porcelain() {
 }
 
 #[cfg(unix)]
-#[test]
 fn timeout_kills_descendants_so_pipe_readers_cannot_hang() {
     let repo = TempRepo::new();
     let start = Instant::now();
@@ -600,7 +626,6 @@ fn timeout_kills_descendants_so_pipe_readers_cannot_hang() {
     assert!(start.elapsed() < Duration::from_secs(3));
 }
 
-#[test]
 fn open_in_terminal_rejects_missing_paths_and_files() {
     let repo = TempRepo::new();
     let missing = repo.0.join("does-not-exist");
@@ -618,7 +643,6 @@ fn open_in_terminal_rejects_missing_paths_and_files() {
     );
 }
 
-#[test]
 fn terminal_command_builders_pass_paths_without_shell_interpolation() {
     let tricky = Path::new("/work/my repo's \"$dir\"; echo hi");
 
@@ -696,7 +720,6 @@ fn terminal_command_builders_pass_paths_without_shell_interpolation() {
     );
 }
 
-#[test]
 fn terminal_candidate_launcher_falls_back_on_not_found_and_stops_on_other_errors() {
     let candidates = vec![
         TerminalCommand::new("first"),
@@ -743,7 +766,6 @@ fn terminal_candidate_launcher_falls_back_on_not_found_and_stops_on_other_errors
     );
 }
 
-#[test]
 fn add_safe_directory_writes_once_and_rejects_invalid_values() {
     use crate::test_support::TempRepo;
     let dir = TempRepo::new();
@@ -779,7 +801,6 @@ fn add_safe_directory_writes_once_and_rejects_invalid_values() {
     assert_eq!(list, vec!["D:/Work/Example Repo", "D:/Work/Other"]);
 }
 
-#[test]
 fn tools_set_executable_flag_updates_git_index_mode() {
     let repo = TempRepo::new();
     let script = repo.0.join("run.sh");
@@ -804,7 +825,6 @@ fn tools_set_executable_flag_updates_git_index_mode() {
     assert!(super::set_executable_flag(&SYSTEM_GIT, &repo.0, &[], true).is_err());
 }
 
-#[test]
 fn tools_apply_patch_and_verify_database_work_in_temp_repo() {
     let repo = TempRepo::new();
     fs::write(repo.0.join("note.txt"), "hello\n").unwrap();
@@ -840,7 +860,6 @@ fn tools_apply_patch_and_verify_database_work_in_temp_repo() {
     assert!(fsck.is_empty() || fsck.contains("dangling"));
 }
 
-#[test]
 fn tools_git_version_config_and_redaction_behave_safely() {
     let version = super::git_version(&SYSTEM_GIT).unwrap();
     assert!(version.to_ascii_lowercase().contains("git version"));
@@ -867,7 +886,6 @@ fn tools_git_version_config_and_redaction_behave_safely() {
     assert!(redacted.contains("user.name=Alice"));
 }
 
-#[test]
 fn windows_git_shell_commands_finds_git_bash_next_to_git_executable() {
     let temp = TempRepo::new();
     let git_root = temp.0.join("Git");

@@ -44,13 +44,14 @@ fn sample_branch(name: &str, current: bool) -> BranchRef {
 fn standard_window_renders_empty_and_populated_states_in_both_themes() {
     let repo = TempRepo::new();
 
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+
     for (theme, style) in [
         (ThemeChoice::Light, InterfaceStyle::Modern),
         (ThemeChoice::Dark, InterfaceStyle::Classic),
     ] {
-        let ctx = Context::default();
-        crate::theme::install_fonts(&ctx);
-        egui_extras::install_image_loaders(&ctx);
         theme.apply_style(&ctx, style);
 
         let mut app = SannyGitApp::with_theme(theme);

@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn staging_committing_and_amending_preserve_index_and_parents() {
+    stage_and_unstage_preserve_worktree_before_and_after_first_commit();
+    commit_includes_tracked_unstaged_changes_and_new_files();
+    amend_replaces_root_and_allows_message_only_changes();
+    amend_includes_all_changes_and_preserves_parents();
+    amend_rejects_stale_head_invalid_message_and_in_progress_operations_before_staging();
+}
+
+#[test]
+fn staging_renames_deletions_ignored_and_worktree_operations() {
+    unfinished_operations_preserve_index_worktree_and_head_in_linked_worktrees();
+    stages_deletion_and_unstages_both_sides_of_rename();
+    ignored_directories_are_one_row_and_can_be_staged();
+    scoped_staging_rejects_a_rename_source_and_checks_literal_ignored_paths();
+}
+
+#[test]
+fn commit_rejects_empty_locks_hooks_and_invalid_repos() {
+    refuses_empty_commit_and_reports_index_lock_without_touching_worktree();
+    #[cfg(unix)]
+    commit_respects_rejecting_hook_and_keeps_index();
+    rejects_non_repository_and_bare_repository();
+}
+
 fn stage_and_unstage_preserve_worktree_before_and_after_first_commit() {
     let repo = TempRepo::new();
     let path = "[x] é.txt";
@@ -58,7 +82,6 @@ fn stage_and_unstage_preserve_worktree_before_and_after_first_commit() {
             .staged
     );
 }
-#[test]
 fn commit_includes_tracked_unstaged_changes_and_new_files() {
     let repo = TempRepo::new();
     repo.write("file", "base\n");
@@ -83,7 +106,6 @@ fn commit_includes_tracked_unstaged_changes_and_new_files() {
     let changes = load(&SYSTEM_GIT, &repo.0).unwrap().changes;
     assert!(changes.is_empty());
 }
-#[test]
 fn amend_replaces_root_and_allows_message_only_changes() {
     let repo = TempRepo::new();
     assert!(amend_message(&SYSTEM_GIT, &repo.0)
@@ -122,7 +144,6 @@ fn amend_replaces_root_and_allows_message_only_changes() {
     );
     assert_eq!(repo.git(&["show", "HEAD:file"]), "original\n");
 }
-#[test]
 fn amend_includes_all_changes_and_preserves_parents() {
     let repo = TempRepo::new();
     repo.write("file", "base\n");
@@ -148,7 +169,6 @@ fn amend_includes_all_changes_and_preserves_parents() {
     assert_eq!(repo.git(&["show", "HEAD:new"]), "new file\n");
     assert!(load(&SYSTEM_GIT, &repo.0).unwrap().changes.is_empty());
 }
-#[test]
 fn amend_rejects_stale_head_invalid_message_and_in_progress_operations_before_staging() {
     let repo = TempRepo::new();
     repo.write("file", "base\n");
@@ -195,7 +215,6 @@ fn amend_rejects_stale_head_invalid_message_and_in_progress_operations_before_st
     assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
     assert_eq!(repo.git(&["status", "--porcelain"]).trim(), "?? new");
 }
-#[test]
 fn unfinished_operations_preserve_index_worktree_and_head_in_linked_worktrees() {
     let repo = TempRepo::new();
     repo.write("file", "base\n");
@@ -275,7 +294,6 @@ fn unfinished_operations_preserve_index_worktree_and_head_in_linked_worktrees() 
         require_no_operation(&SYSTEM_GIT, root).unwrap();
     }
 }
-#[test]
 fn stages_deletion_and_unstages_both_sides_of_rename() {
     let repo = TempRepo::new();
     repo.write(
@@ -310,7 +328,6 @@ fn stages_deletion_and_unstages_both_sides_of_rename() {
     set_staged(&SYSTEM_GIT, &repo.0, "old", false).unwrap();
     assert!(!repo.0.join("old").exists());
 }
-#[test]
 fn ignored_directories_are_one_row_and_can_be_staged() {
     let repo = TempRepo::new();
     repo.write(".gitignore", "build/\n*.log\n");
@@ -336,7 +353,6 @@ fn ignored_directories_are_one_row_and_can_be_staged() {
     assert!(!staged.lines().any(|path| path == "notes.log"));
     assert!(!staged.lines().any(|path| path == "kept.txt"));
 }
-#[test]
 fn scoped_staging_rejects_a_rename_source_and_checks_literal_ignored_paths() {
     let repo = TempRepo::new();
     repo.write("old", "rename contents\n");
@@ -366,7 +382,6 @@ fn scoped_staging_rejects_a_rename_source_and_checks_literal_ignored_paths() {
     assert!(staged.lines().any(|path| path == "[x].ignored"));
     assert!(!staged.lines().any(|path| path == "x.ignored"));
 }
-#[test]
 fn refuses_empty_commit_and_reports_index_lock_without_touching_worktree() {
     let repo = TempRepo::new();
     for message in ["", " \n\t", "bad\0message"] {
@@ -394,7 +409,6 @@ fn refuses_empty_commit_and_reports_index_lock_without_touching_worktree() {
     );
 }
 #[cfg(unix)]
-#[test]
 fn commit_respects_rejecting_hook_and_keeps_index() {
     use std::os::unix::fs::PermissionsExt;
     let repo = TempRepo::new();
@@ -465,7 +479,6 @@ fn commit_respects_rejecting_hook_and_keeps_index() {
     assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), head);
     assert!(load(&SYSTEM_GIT, &repo.0).unwrap().changes[0].staged);
 }
-#[test]
 fn rejects_non_repository_and_bare_repository() {
     let repo = TempRepo::new();
     let missing = repo.0.join("missing");
