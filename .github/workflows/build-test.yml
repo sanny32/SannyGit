@@ -98,6 +98,9 @@ jobs:
             lcov.info
             coverage-summary.txt
             coverage-html
+      - name: Check coverage threshold
+        if: runner.os == 'Linux'
+        run: cargo llvm-cov report --summary-only --ignore-filename-regex '(tests\.rs|tests/|test_support\.rs|mock_data\.rs)' --fail-under-lines 80
       - name: Test
         if: runner.os != 'Linux'
         run: cargo test --locked
