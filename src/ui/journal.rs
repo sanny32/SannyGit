@@ -53,11 +53,12 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     let header = super::header(ui, 28.0, palette, |ui| {
         ui.spacing_mut().interact_size.y = 20.0;
         let title = if history_window {
-            ui.label(crate::i18n::tr_msg("Graph")).rect
+            None
         } else {
-            ui.heading(crate::i18n::tr_msg("Journal")).rect
+            let rect = ui.heading(crate::i18n::tr_msg("Journal")).rect;
+            ui.add_space(8.0);
+            Some(rect)
         };
-        ui.add_space(8.0);
         let search_width = (ui.available_width() - 360.0).clamp(60.0, 240.0);
         let search = ui.add_enabled(
             !app.workspace.history.commits.is_empty(),
@@ -180,8 +181,8 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         });
         title
     });
-    if !history_window {
-        super::panel_focus_underline(ui, header.response.rect, header.inner, palette);
+    if let Some(title) = header.inner {
+        super::panel_focus_underline(ui, header.response.rect, title, palette);
     }
     let restore = if history_window {
         None
@@ -239,13 +240,26 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         None
     };
     let widths_id = egui::Id::unique(("journal.commits.column_widths", history_window));
+    let graph_label_min = (ui.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(
+                crate::i18n::tr_msg(columns::Kind::Graph.title()),
+                egui::TextStyle::Body.resolve(ui.style()),
+                palette.text,
+            )
+            .size()
+            .x
+    }) + super::controls::TABLE_CELL_PADDING * 2.0
+        + 4.0)
+        .ceil()
+        .max(46.0);
     let defaults = [
         if history_window {
-            42.0
+            56.0_f32.max(graph_label_min)
         } else if wide {
-            70.0
+            70.0_f32.max(graph_label_min)
         } else {
-            46.0
+            56.0_f32.max(graph_label_min)
         },
         if wide { 100.0 } else { 70.0 },
         date_width.clamp(116.0, 170.0),
@@ -254,11 +268,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     let [mut graph_width, mut author_width, mut date_column_width, mut hash_width] = ui
         .data_mut(|data| data.get_persisted::<[f32; 4]>(widths_id))
         .unwrap_or(defaults);
-    let graph_range = if history_window {
-        28.0..=240.0
-    } else {
-        46.0..=240.0
-    };
+    let graph_range = graph_label_min..=240.0;
     graph_width = graph_width.clamp(*graph_range.start(), *graph_range.end());
     author_width = author_width.clamp(50.0, 260.0);
     date_column_width = date_column_width.clamp(96.0, 240.0);
@@ -291,9 +301,19 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     let table = table.header(24.0, |mut header| {
         for (index, kind) in columns.iter().enumerate() {
             header.col(|ui| {
-                ui.add_space(super::controls::TABLE_CELL_PADDING);
-                ui.label(crate::i18n::tr_msg(kind.title()));
-                if index + 1 < columns.len() {
+                let has_splitter = index + 1 < columns.len();
+                let pad = super::controls::TABLE_CELL_PADDING;
+                let right_pad = if has_splitter { pad + 1.0 } else { pad };
+                let text_width = (ui.available_width() - pad - right_pad).max(0.0);
+                ui.add_space(pad);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(text_width, ui.available_height()),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.add(Label::new(crate::i18n::tr_msg(kind.title())).truncate());
+                    },
+                );
+                if has_splitter {
                     if let Some(delta) = super::controls::table_header_cell_splitter(
                         ui,
                         ("journal.commits.resize", index),
