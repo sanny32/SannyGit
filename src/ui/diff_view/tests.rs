@@ -937,3 +937,54 @@ fn external_tool_buttons_render_in_file_header_in_both_themes() {
         }
     }
 }
+
+#[test]
+fn side_by_side_rows_reach_the_bottom_of_the_viewport() {
+    use super::*;
+    use crate::{
+        models::DiffPreview,
+        theme::{install_fonts, ThemeChoice},
+    };
+    use eframe::egui::{Context, Pos2, RawInput, Rect, Shape};
+
+    let ctx = Context::default();
+    install_fonts(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let palette = ThemeChoice::Light.palette();
+    let patch = format!(
+        "@@ -0,0 +1,40 @@\n{}",
+        format!("+{}\n", "long_added_line_".repeat(12)).repeat(40)
+    );
+    let preview = DiffPreview::new(&patch);
+    let viewport_height = 200.0;
+    let mut output = None;
+    for _ in 0..3 {
+        let mut frame = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(600.0, viewport_height),
+                )),
+                ..Default::default()
+            },
+            |ui| render_side_by_side(ui, &preview, palette, "bottom_reach"),
+        );
+        frame.textures_delta.clear();
+        output = Some(frame);
+    }
+    let output = output.unwrap();
+    let max_bottom = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            Shape::Rect(rect) if rect.fill == palette.added_background => {
+                Some(rect.rect.bottom().min(shape.clip_rect.bottom()))
+            }
+            _ => None,
+        })
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_bottom >= viewport_height - 2.0,
+        "Expected side-by-side rows to reach viewport bottom ({viewport_height}), got {max_bottom}"
+    );
+}

@@ -133,7 +133,8 @@ pub(super) fn render_side_by_side_with(
     let mut ratio = ui
         .data_mut(|data| data.get_persisted::<f32>(split_id))
         .unwrap_or(0.5);
-    let origin = ui.available_rect_before_wrap().min;
+    let viewport = ui.available_rect_before_wrap();
+    let origin = viewport.min;
     let minimum = 120.0_f32.min(available / 2.0);
     let mut left_width = (available * ratio).clamp(minimum, (available - minimum).max(minimum));
     let mut divider = eframe::egui::Rect::from_min_size(
@@ -169,41 +170,16 @@ pub(super) fn render_side_by_side_with(
         [divider.center_top(), divider.center_bottom()],
         (1.0, palette.muted),
     );
-    let mut horizontal = [0.0; 2];
-    // Keep both horizontal bars at the bottom, independent of the visible rows.
-    eframe::egui::Panel::bottom(ui.scope_id().with(("diff.side.bars", id)))
-        .exact_size(18.0)
-        .show_separator_line(false)
-        .frame(Frame::NONE)
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (side, offset) in horizontal.iter_mut().enumerate() {
-                    if side == 1 {
-                        ui.add_space(4.0);
-                    }
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(side_widths[side], 18.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            let output = ScrollArea::horizontal()
-                                .id_salt(("diff_side_horizontal", id, display.section, side))
-                                .scroll_bar_visibility(
-                                    eframe::egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
-                                )
-                                .auto_shrink([false, false])
-                                .max_height(18.0)
-                                .show(ui, |ui| {
-                                    ui.allocate_exact_size(
-                                        Vec2::new(code_widths[side], 1.0),
-                                        eframe::egui::Sense::hover(),
-                                    );
-                                });
-                            *offset = output.state.clamped_offset().x;
-                        },
-                    );
-                }
-            });
-        });
+    let horizontal_id = ui
+        .scope_id()
+        .with(("diff.side.horizontal", id, display.section));
+    let mut horizontal = ui
+        .data_mut(|data| data.get_temp::<[f32; 2]>(horizontal_id))
+        .unwrap_or([0.0; 2]);
+    for side in 0..2 {
+        let max_offset = (code_widths[side] - side_widths[side]).max(0.0);
+        horizontal[side] = horizontal[side].clamp(0.0, max_offset);
+    }
     // One vertical viewport keeps old and new lines aligned within each section.
     let visible = display.rows(
         preview.side_by_side.len(),
@@ -273,6 +249,47 @@ pub(super) fn render_side_by_side_with(
         });
     if let Some(selection) = text_selection {
         selection.finish(ui, palette);
+    }
+    // Overlay horizontal scrollbars at the bottom only when a side overflows,
+    // so diff rows extend to the bottom edge without reserving an empty strip.
+    let bar_height = 14.0_f32.min(viewport.height());
+    if bar_height > 0.0 {
+        let mut updated = horizontal;
+        for side in 0..2 {
+            if code_widths[side] <= side_widths[side] {
+                updated[side] = 0.0;
+                continue;
+            }
+            let left = viewport.left() + if side == 0 { 0.0 } else { left_width + 4.0 };
+            let bar_rect = eframe::egui::Rect::from_min_size(
+                eframe::egui::pos2(left, viewport.bottom() - bar_height),
+                Vec2::new(side_widths[side], bar_height),
+            );
+            let mut overlay = ui.new_child(
+                eframe::egui::UiBuilder::new()
+                    .max_rect(bar_rect)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            overlay.set_clip_rect(bar_rect.intersect(ui.clip_rect()));
+            let output = ScrollArea::horizontal()
+                .id_salt(("diff_side_horizontal", id, display.section, side))
+                .scroll_bar_visibility(
+                    eframe::egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
+                )
+                .auto_shrink([false, false])
+                .max_height(bar_height)
+                .show(&mut overlay, |ui| {
+                    ui.allocate_exact_size(
+                        Vec2::new(code_widths[side], 1.0),
+                        eframe::egui::Sense::hover(),
+                    );
+                });
+            updated[side] = output.state.clamped_offset().x;
+        }
+        if updated != horizontal {
+            ui.data_mut(|data| data.insert_temp(horizontal_id, updated));
+            ui.ctx().request_repaint();
+        }
     }
     clicks
 }
