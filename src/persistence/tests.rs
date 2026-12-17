@@ -117,6 +117,38 @@ fn json_round_trip_preferences() {
 }
 
 #[test]
+fn window_sizes_round_trip_through_disk_documents() {
+    use crate::window_size::{SavedWindowSize, WindowKind};
+
+    let config = temporary_dir("window-sizes-config");
+    let data = temporary_dir("window-sizes-data");
+    let mut sizes = WindowSizes::new();
+    sizes.insert(
+        WindowKind::History.key().to_owned(),
+        SavedWindowSize {
+            width: 1420.0,
+            height: 880.0,
+            maximized: false,
+        },
+    );
+    sizes.insert(
+        WindowKind::Blame.key().to_owned(),
+        SavedWindowSize {
+            width: 1180.0,
+            height: 740.0,
+            maximized: true,
+        },
+    );
+    write_json(data.join(WINDOW_SIZES_FILE), &sizes).unwrap();
+
+    let loaded = load_from_dirs(&config, &data).unwrap();
+    assert_eq!(loaded.window_sizes, sizes);
+
+    fs::remove_dir_all(config).unwrap();
+    fs::remove_dir_all(data).unwrap();
+}
+
+#[test]
 fn test_storage_uses_json_encoding() {
     #[derive(Default)]
     struct MemoryStorage(std::collections::BTreeMap<String, String>);

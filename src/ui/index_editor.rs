@@ -1,10 +1,13 @@
 use self::toolbar::ToolbarAction;
 use crate::{
-    app::{conflict::WindowGeometry, SannyGitApp},
+    app::SannyGitApp,
     i18n,
     theme::Palette,
+    window_size::{self, WindowKind},
 };
 use eframe::egui::{self, CentralPanel, Frame, Id, Margin, Panel, RichText, Ui, ViewportCommand};
+
+const MIN_SIZE: egui::Vec2 = egui::Vec2::new(850.0, 500.0);
 
 mod toolbar;
 mod versions;
@@ -39,23 +42,18 @@ pub(super) fn show_with_id(ctx: &egui::Context, app: &mut SannyGitApp, name: &'s
     }
 
     let geometry = editor.initial_window_geometry.get_or_insert_with(|| {
-        let fallback_size = ctx.viewport_rect().size();
-        ctx.input(|input| {
-            let viewport = input.viewport();
-            WindowGeometry {
-                inner_size: viewport
-                    .inner_rect
-                    .map_or(fallback_size, |rect| rect.size()),
-                outer_position: viewport.outer_rect.map(|rect| rect.min),
-                maximized: viewport.maximized.unwrap_or(false),
-            }
-        })
+        window_size::initial_geometry_from_parent(
+            ctx,
+            &app.settings.window_sizes,
+            WindowKind::IndexEditor,
+            MIN_SIZE,
+        )
     });
     let mut builder = crate::theme::native_viewport()
         .with_title(&title)
         .with_inner_size(geometry.inner_size)
         .with_maximized(geometry.maximized)
-        .with_min_inner_size([850.0, 500.0])
+        .with_min_inner_size([MIN_SIZE.x, MIN_SIZE.y])
         .with_clamp_size_to_monitor_size(true)
         .with_decorations(true);
     if let Some(position) = geometry.outer_position {
@@ -78,7 +76,14 @@ pub(super) fn show_with_id(ctx: &egui::Context, app: &mut SannyGitApp, name: &'s
         }
         contents(ui, app);
         if let Some(editor) = &mut app.dialogs.index_editor {
-            if !editor.revealed {
+            if editor.revealed {
+                window_size::record(
+                    ui.ctx(),
+                    &mut app.settings.window_sizes,
+                    WindowKind::IndexEditor,
+                    MIN_SIZE,
+                );
+            } else {
                 editor.revealed = true;
                 #[cfg(target_os = "windows")]
                 if let Err(error) =
@@ -96,6 +101,20 @@ pub(super) fn show_with_id(ctx: &egui::Context, app: &mut SannyGitApp, name: &'s
 }
 
 fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
+    if !ctx.embed_viewports()
+        && app
+            .dialogs
+            .index_editor
+            .as_ref()
+            .is_some_and(|editor| editor.revealed)
+    {
+        window_size::record(
+            ctx,
+            &mut app.settings.window_sizes,
+            WindowKind::IndexEditor,
+            MIN_SIZE,
+        );
+    }
     app.close_index_editor();
     if !ctx.embed_viewports() {
         #[cfg(target_os = "windows")]

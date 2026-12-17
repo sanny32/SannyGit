@@ -88,6 +88,7 @@ pub struct SettingsWindow {
     pub(super) global_ai_connection_snapshot: Option<GlobalAiConnectionSnapshot>,
     pub initial_position_set: bool,
     pub initial_position: Option<eframe::egui::Pos2>,
+    pub initial_size: Option<eframe::egui::Vec2>,
     pub needs_reveal: bool,
     pub page: SettingsPage,
     pub theme: ThemeChoice,
@@ -130,6 +131,7 @@ impl SettingsWindow {
             global_ai_connection_snapshot: None,
             initial_position_set: false,
             initial_position: None,
+            initial_size: None,
             needs_reveal: false,
             page: SettingsPage::Appearance,
             theme,
@@ -176,6 +178,7 @@ impl SannyGitApp {
         self.settings.settings_window.llm_repository = None;
         self.settings.settings_window.initial_position_set = false;
         self.settings.settings_window.initial_position = None;
+        self.settings.settings_window.initial_size = None;
         self.settings.settings_window.needs_reveal = true;
         self.settings.settings_window.open = true;
     }

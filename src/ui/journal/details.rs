@@ -3,12 +3,19 @@ use super::{
     history_viewport, rows,
 };
 use crate::{
-    app::SannyGitApp, models::HistoryEdge, theme::Palette, ui::controls::tooltips::TooltipResponse,
+    app::SannyGitApp,
+    models::HistoryEdge,
+    theme::Palette,
+    ui::controls::tooltips::TooltipResponse,
+    window_size::{self, WindowKind},
 };
 use eframe::egui::{
     self, CentralPanel, Frame, Label, Margin, Panel, RichText, Sense, Ui, Vec2, ViewportCommand,
     Window,
 };
+
+const HISTORY_DEFAULT_SIZE: Vec2 = Vec2::new(1200.0, 800.0);
+const HISTORY_MIN_SIZE: Vec2 = Vec2::new(1100.0, 700.0);
 pub(super) fn graph(
     ui: &mut Ui,
     app: &SannyGitApp,
@@ -75,7 +82,6 @@ pub(super) fn graph(
 
 pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
     let shown_id = egui::Id::unique("history.viewport_shown");
-    let geometry_id = egui::Id::unique("history.viewport_geometry");
     let view = app.history_window();
     if !view.commit_details_open || (view.selected_commit.is_none() && view.tag.is_none()) {
         ui.data_mut(|data| data.remove::<bool>(shown_id));
@@ -119,21 +125,28 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     let mut builder = crate::theme::native_viewport()
         .with_title(&title)
-        .with_min_inner_size([1100.0, 700.0])
+        .with_min_inner_size([HISTORY_MIN_SIZE.x, HISTORY_MIN_SIZE.y])
+        .with_clamp_size_to_monitor_size(true)
         .with_decorations(true);
     // Changes to the builder's geometry become native move and resize commands.
-    if !ui.data(|data| data.get_temp::<bool>(shown_id).unwrap_or(false)) {
-        let saved_geometry =
-            ctx.data_mut(|data| data.get_persisted::<HistoryViewportGeometry>(geometry_id));
-        let size = saved_geometry.map_or(Vec2::new(1200.0, 800.0), |geometry| {
-            geometry.inner_size.max(Vec2::new(1100.0, 700.0))
-        });
-        builder = builder.with_inner_size(size);
+    let shown = ui.data(|data| data.get_temp::<bool>(shown_id).unwrap_or(false));
+    if !shown {
+        let (size, maximized) = window_size::restored_size(
+            &app.settings.window_sizes,
+            WindowKind::History,
+            HISTORY_DEFAULT_SIZE,
+            HISTORY_MIN_SIZE,
+        );
+        builder = builder.with_inner_size(size).with_maximized(maximized);
         let position = ctx.input(|input| {
             let viewport = input.viewport();
-            viewport
-                .outer_rect
-                .map(|outer| history_position(outer, viewport.inner_rect, size))
+            viewport.outer_rect.map(|outer| {
+                if maximized {
+                    outer.min
+                } else {
+                    history_position(outer, viewport.inner_rect, size)
+                }
+            })
         });
         if let Some(position) = position {
             builder = builder.with_position(position);
@@ -141,6 +154,14 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     ctx.show_viewport_immediate(history_viewport(&ctx), builder, |ui, _class| {
         if ui.input(|input| input.viewport().close_requested()) {
+            if shown {
+                window_size::record(
+                    ui.ctx(),
+                    &mut app.settings.window_sizes,
+                    WindowKind::History,
+                    HISTORY_MIN_SIZE,
+                );
+            }
             // The backend clears this viewport after the callback. Paint the
             // theme color, but leave the window up so the owner is not uncovered
             // before its own frame is presented.
@@ -159,7 +180,14 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
             return;
         }
-        remember_viewport_geometry(ui, geometry_id);
+        if shown {
+            window_size::record(
+                ui.ctx(),
+                &mut app.settings.window_sizes,
+                WindowKind::History,
+                HISTORY_MIN_SIZE,
+            );
+        }
         crate::theme::paint_native_background(ui, app.palette());
         #[cfg(target_os = "windows")]
         if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
@@ -172,39 +200,13 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
         crate::ui::interactive_rebase::show(ui.ctx(), app);
         crate::ui::show_errors(ui, app);
         // Immediate viewport commands run after painting and swapping.
-        if !ui.data(|data| data.get_temp::<bool>(shown_id).unwrap_or(false)) {
+        if !shown {
             ui.data_mut(|data| data.insert_temp(shown_id, true));
             #[cfg(target_os = "windows")]
             if let Err(error) = crate::native_window::prepare_child_presentation(ui.ctx(), &title) {
                 app.workspace.error = Some(error.to_string());
             }
             ui.ctx().send_viewport_cmd(ViewportCommand::Visible(true));
-        }
-    });
-}
-
-/// Size of the native history window, restored from egui's persisted memory.
-#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
-struct HistoryViewportGeometry {
-    inner_size: Vec2,
-}
-
-fn remember_viewport_geometry(ui: &mut Ui, geometry_id: egui::Id) {
-    let geometry = ui.input(|input| {
-        let viewport = input.viewport();
-        if viewport.maximized.unwrap_or(false) {
-            return None;
-        }
-        Some(HistoryViewportGeometry {
-            inner_size: viewport.inner_rect?.size(),
-        })
-    });
-    let Some(geometry) = geometry else {
-        return;
-    };
-    ui.data_mut(|data| {
-        if data.get_persisted::<HistoryViewportGeometry>(geometry_id) != Some(geometry) {
-            data.insert_persisted(geometry_id, geometry);
         }
     });
 }

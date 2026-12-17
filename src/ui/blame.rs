@@ -1,10 +1,11 @@
 mod table;
 
 use crate::{
-    app::{conflict::WindowGeometry, SannyGitApp},
+    app::SannyGitApp,
     git::investigate::InvestigateMode,
     i18n,
     theme::Palette,
+    window_size::{self, WindowKind},
 };
 use chrono::{DateTime, Local};
 use eframe::egui::{
@@ -12,6 +13,7 @@ use eframe::egui::{
 };
 
 const ROW_HEIGHT: f32 = 20.0;
+const MIN_SIZE: egui::Vec2 = egui::Vec2::new(800.0, 480.0);
 
 #[derive(Default)]
 enum BlameAction {
@@ -61,23 +63,18 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 
     let geometry = window.initial_window_geometry.get_or_insert_with(|| {
-        let fallback_size = ctx.viewport_rect().size();
-        ctx.input(|input| {
-            let viewport = input.viewport();
-            WindowGeometry {
-                inner_size: viewport
-                    .inner_rect
-                    .map_or(fallback_size, |rect| rect.size()),
-                outer_position: viewport.outer_rect.map(|rect| rect.min),
-                maximized: viewport.maximized.unwrap_or(false),
-            }
-        })
+        window_size::initial_geometry_from_parent(
+            ctx,
+            &app.settings.window_sizes,
+            WindowKind::Blame,
+            MIN_SIZE,
+        )
     });
     let mut builder = crate::theme::native_viewport()
         .with_title(&title)
         .with_inner_size(geometry.inner_size)
         .with_maximized(geometry.maximized)
-        .with_min_inner_size([800.0, 480.0])
+        .with_min_inner_size([MIN_SIZE.x, MIN_SIZE.y])
         .with_clamp_size_to_monitor_size(true)
         .with_decorations(true);
     if let Some(position) = geometry.outer_position {
@@ -100,7 +97,14 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         }
         contents(ui, app);
         if let Some(window) = &mut app.dialogs.blame {
-            if !window.revealed {
+            if window.revealed {
+                window_size::record(
+                    ui.ctx(),
+                    &mut app.settings.window_sizes,
+                    WindowKind::Blame,
+                    MIN_SIZE,
+                );
+            } else {
                 window.revealed = true;
                 #[cfg(target_os = "windows")]
                 if let Err(error) =
@@ -118,6 +122,20 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
+    if !ctx.embed_viewports()
+        && app
+            .dialogs
+            .blame
+            .as_ref()
+            .is_some_and(|window| window.revealed)
+    {
+        window_size::record(
+            ctx,
+            &mut app.settings.window_sizes,
+            WindowKind::Blame,
+            MIN_SIZE,
+        );
+    }
     app.close_blame();
     if !ctx.embed_viewports() {
         #[cfg(target_os = "windows")]

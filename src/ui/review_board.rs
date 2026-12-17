@@ -1,9 +1,10 @@
 use crate::{
-    app::{conflict::WindowGeometry, SannyGitApp},
+    app::SannyGitApp,
     i18n,
     menu::MenuAction,
     review::{MergeMethod, PrStateFilter, Target},
     ui::controls::icons::Icon,
+    window_size::{self, WindowKind},
 };
 use eframe::egui::{
     self, CentralPanel, ComboBox, Frame, Id, Margin, Panel, RichText, ScrollArea, Sense, TextStyle,
@@ -12,7 +13,7 @@ use eframe::egui::{
 
 const ROW_HEIGHT: f32 = 24.0;
 const DEFAULT_SIZE: egui::Vec2 = egui::Vec2::new(1200.0, 800.0);
-const MIN_SIZE: [f32; 2] = [1100.0, 700.0];
+const MIN_SIZE: egui::Vec2 = egui::Vec2::new(1100.0, 700.0);
 
 #[derive(Default)]
 enum BoardAction {
@@ -54,24 +55,19 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 
     let geometry = board.initial_window_geometry.get_or_insert_with(|| {
-        let outer_position = ctx.input(|input| {
-            input.viewport().outer_rect.map(|outer| {
-                egui::pos2(
-                    (outer.center().x - DEFAULT_SIZE.x * 0.5).max(outer.min.x + 24.0),
-                    (outer.center().y - DEFAULT_SIZE.y * 0.5).max(outer.min.y + 24.0),
-                )
-            })
-        });
-        WindowGeometry {
-            inner_size: DEFAULT_SIZE,
-            outer_position,
-            maximized: false,
-        }
+        window_size::initial_centered_geometry(
+            ctx,
+            &app.settings.window_sizes,
+            WindowKind::ReviewBoard,
+            DEFAULT_SIZE,
+            MIN_SIZE,
+        )
     });
     let mut builder = crate::theme::native_viewport()
         .with_title(&title)
         .with_inner_size(geometry.inner_size)
-        .with_min_inner_size(MIN_SIZE)
+        .with_maximized(geometry.maximized)
+        .with_min_inner_size([MIN_SIZE.x, MIN_SIZE.y])
         .with_clamp_size_to_monitor_size(true)
         .with_decorations(true);
     if let Some(position) = geometry.outer_position {
@@ -94,7 +90,14 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         }
         super::review::show_over_board(ui, app, contents);
         if let Some(board) = &mut app.dialogs.review_board {
-            if !board.revealed {
+            if board.revealed {
+                window_size::record(
+                    ui.ctx(),
+                    &mut app.settings.window_sizes,
+                    WindowKind::ReviewBoard,
+                    MIN_SIZE,
+                );
+            } else {
                 board.revealed = true;
                 #[cfg(target_os = "windows")]
                 if let Err(error) =
@@ -112,6 +115,20 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
+    if !ctx.embed_viewports()
+        && app
+            .dialogs
+            .review_board
+            .as_ref()
+            .is_some_and(|board| board.revealed)
+    {
+        window_size::record(
+            ctx,
+            &mut app.settings.window_sizes,
+            WindowKind::ReviewBoard,
+            MIN_SIZE,
+        );
+    }
     app.close_review_board();
     if !ctx.embed_viewports() {
         #[cfg(target_os = "windows")]

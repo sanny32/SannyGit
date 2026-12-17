@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use eframe::egui::{self, ViewportCommand, ViewportId};
 
 use super::SannyGitApp;
+use crate::window_size::{self, WindowKind};
 
 pub(crate) struct MainWindows {
     root: SannyGitApp,
@@ -15,6 +16,9 @@ struct MainWindow {
     id: ViewportId,
     number: u64,
     startup_title: String,
+    initial_size: egui::Vec2,
+    initial_maximized: bool,
+    revealed: bool,
     app: SannyGitApp,
 }
 
@@ -40,10 +44,19 @@ impl MainWindows {
             if let Some(path) = path {
                 app.open_repository(path);
             }
+            let (initial_size, initial_maximized) = window_size::restored_size(
+                &self.root.settings.window_sizes,
+                WindowKind::MainWindow,
+                crate::DEFAULT_WINDOW_SIZE,
+                crate::MIN_WINDOW_SIZE,
+            );
             self.windows.push(MainWindow {
                 id,
                 number,
                 startup_title,
+                initial_size,
+                initial_maximized,
+                revealed: false,
                 app,
             });
         }
@@ -71,14 +84,25 @@ impl eframe::App for MainWindows {
 
         let mut requests = Vec::new();
         let drafts = &mut self.root.workspace.commit.commit_drafts;
+        let root_window_sizes = &mut self.root.settings.window_sizes;
         self.windows.retain_mut(|window| {
             let builder = egui::ViewportBuilder::default()
                 .with_title(&window.startup_title)
-                .with_inner_size(crate::DEFAULT_WINDOW_SIZE)
+                .with_inner_size(window.initial_size)
+                .with_maximized(window.initial_maximized)
                 .with_min_inner_size(crate::MIN_WINDOW_SIZE)
+                .with_clamp_size_to_monitor_size(true)
                 .with_taskbar(true);
             ctx.show_viewport_immediate(window.id, builder, |ui, _| {
                 if ui.input(|input| input.viewport().close_requested()) {
+                    if window.revealed {
+                        window_size::record(
+                            ui.ctx(),
+                            root_window_sizes,
+                            WindowKind::MainWindow,
+                            crate::MIN_WINDOW_SIZE,
+                        );
+                    }
                     window.app.copy_current_draft_to(drafts);
                     window.app.stop_window();
                     return false;
@@ -91,6 +115,16 @@ impl eframe::App for MainWindows {
                     }
                 });
                 window.app.window_ui(ui);
+                if window.revealed {
+                    window_size::record(
+                        ui.ctx(),
+                        root_window_sizes,
+                        WindowKind::MainWindow,
+                        crate::MIN_WINDOW_SIZE,
+                    );
+                } else {
+                    window.revealed = true;
+                }
                 requests.extend(window.app.take_window_requests());
                 true
             })
@@ -152,6 +186,7 @@ impl SannyGitApp {
                 app.settings.llm_config = self.settings.llm_config.clone();
                 app.settings.llm_models = self.settings.llm_models.clone();
                 app.settings.skip_push_confirmation = self.settings.skip_push_confirmation;
+                app.settings.window_sizes = self.settings.window_sizes.clone();
                 app.settings.repository_llm_configs = self.settings.repository_llm_configs.clone();
                 app.settings.repository_llm_instructions =
                     self.settings.repository_llm_instructions.clone();

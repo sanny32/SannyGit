@@ -10,6 +10,7 @@ use crate::{
     preferences::Preferences as AppPreferences,
     repository::BookmarkPreferences as RepositoryPreferences,
     theme::{InterfaceStyle, ThemeChoice, INTERFACE_STYLE_STORAGE_KEY, THEME_STORAGE_KEY},
+    window_size::WindowSizes,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
@@ -26,6 +27,7 @@ pub const REPOSITORIES_FILE: &str = "repositories.json";
 pub const LLM_FILE: &str = "llm.json";
 pub const WORKSPACE_FILE: &str = "workspace.json";
 pub const COMMIT_DRAFTS_FILE: &str = "commit_drafts.json";
+pub const WINDOW_SIZES_FILE: &str = "window_sizes.json";
 pub const FRAME_FILE: &str = "frame.ron";
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -153,6 +155,7 @@ pub struct Loaded {
     pub repository_preferences: RepositoryPreferences,
     pub active_repository: Option<String>,
     pub commit_drafts: BTreeMap<String, PersistedCommitDraft>,
+    pub window_sizes: WindowSizes,
 }
 
 impl Default for Loaded {
@@ -173,6 +176,7 @@ impl Default for Loaded {
             repository_preferences: RepositoryPreferences::default(),
             active_repository: None,
             commit_drafts: BTreeMap::new(),
+            window_sizes: WindowSizes::new(),
         }
     }
 }
@@ -215,6 +219,7 @@ fn strip_app_keys_from_frame_storage(storage: &mut dyn eframe::Storage) {
         "sannygit.repositories",
         "sannygit.active_repository",
         "sannygit.repository_preferences",
+        "sannygit.window_sizes",
     ];
     for key in APP_KEYS {
         storage.remove_string(key);
@@ -240,6 +245,7 @@ fn load_from_dirs(config: &Path, data: &Path) -> Result<Loaded, String> {
     let workspace: WorkspaceDocument = read_json(config.join(WORKSPACE_FILE))?.unwrap_or_default();
     let commit_drafts: BTreeMap<String, PersistedCommitDraft> =
         read_json(data.join(COMMIT_DRAFTS_FILE))?.unwrap_or_default();
+    let window_sizes: WindowSizes = read_json(data.join(WINDOW_SIZES_FILE))?.unwrap_or_default();
 
     Ok(Loaded {
         preferences,
@@ -257,6 +263,7 @@ fn load_from_dirs(config: &Path, data: &Path) -> Result<Loaded, String> {
         repository_preferences: repositories.bookmarks,
         active_repository: repositories.active,
         commit_drafts,
+        window_sizes,
     })
 }
 
@@ -305,6 +312,7 @@ fn save_loaded(loaded: &Loaded) -> Result<(), String> {
         },
     )?;
     write_json(data.join(COMMIT_DRAFTS_FILE), &loaded.commit_drafts)?;
+    write_json(data.join(WINDOW_SIZES_FILE), &loaded.window_sizes)?;
     Ok(())
 }
 
@@ -336,6 +344,7 @@ fn load_from_storage(storage: Option<&dyn eframe::Storage>) -> Loaded {
     loaded.repository_preferences =
         get_value(storage, "sannygit.repository_preferences").unwrap_or_default();
     loaded.commit_drafts = get_value(storage, "sannygit.commit_drafts").unwrap_or_default();
+    loaded.window_sizes = get_value(storage, "sannygit.window_sizes").unwrap_or_default();
     loaded
 }
 
@@ -388,6 +397,7 @@ fn save_to_storage(app: &crate::app::SannyGitApp, storage: &mut dyn eframe::Stor
         &loaded.repository_preferences,
     );
     set_value(storage, "sannygit.commit_drafts", &loaded.commit_drafts);
+    set_value(storage, "sannygit.window_sizes", &loaded.window_sizes);
 }
 
 pub fn get_value<T: DeserializeOwned>(storage: &dyn eframe::Storage, key: &str) -> Option<T> {

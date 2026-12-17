@@ -28,12 +28,14 @@ use crate::{
     app::{SannyGitApp, SettingsPage},
     branding,
     theme::{semibold_family, Palette},
+    window_size::{self, WindowKind},
 };
 use eframe::egui::{
     self, Align, CentralPanel, Frame, Key, Label, Layout, Margin, Popup, Pos2, Rect, RichText,
     ScrollArea, Sense, TextWrapMode, Ui, Vec2, ViewportCommand, ViewportId,
 };
 const PREFERENCES_SIZE: Vec2 = egui::vec2(790.0, 520.0);
+const PREFERENCES_MIN_SIZE: Vec2 = egui::vec2(680.0, 380.0);
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if !app.settings.settings_window.open {
@@ -79,20 +81,38 @@ fn settings_viewport(
     title: &str,
     repository: bool,
 ) {
-    let min_size = [680.0, 380.0];
+    let kind = if repository {
+        WindowKind::RepositoryLlmSettings
+    } else {
+        WindowKind::Preferences
+    };
+    let size = *app
+        .settings
+        .settings_window
+        .initial_size
+        .get_or_insert_with(|| {
+            window_size::restored_size(
+                &app.settings.window_sizes,
+                kind,
+                PREFERENCES_SIZE,
+                PREFERENCES_MIN_SIZE,
+            )
+            .0
+        });
     if !app.settings.settings_window.initial_position_set {
         app.settings.settings_window.initial_position = ctx.input(|input| {
             let viewport = input.viewport();
             viewport
                 .outer_rect
-                .map(|outer| centered_position(outer, viewport.inner_rect, PREFERENCES_SIZE))
+                .map(|outer| centered_position(outer, viewport.inner_rect, size))
         });
         app.settings.settings_window.initial_position_set = true;
     }
     let builder = crate::theme::native_viewport()
         .with_title(title)
-        .with_inner_size(PREFERENCES_SIZE)
-        .with_min_inner_size(min_size)
+        .with_inner_size(size)
+        .with_min_inner_size([PREFERENCES_MIN_SIZE.x, PREFERENCES_MIN_SIZE.y])
+        .with_clamp_size_to_monitor_size(true)
         .with_decorations(true)
         .with_taskbar(false)
         .with_minimize_button(false)
@@ -135,18 +155,24 @@ fn settings_viewport(
         } else {
             window_contents(ui, app);
         }
-        if app.settings.settings_window.open
-            && app.settings.settings_window.needs_reveal
-            && class == egui::ViewportClass::Immediate
-        {
-            // Immediate viewports process this command after painting and swapping the frame.
-            #[cfg(target_os = "windows")]
-            store_presentation_error(
-                app,
-                crate::native_window::prepare_child_presentation(ui.ctx(), title),
-            );
-            ui.ctx().send_viewport_cmd(ViewportCommand::Visible(true));
-            app.settings.settings_window.needs_reveal = false;
+        if app.settings.settings_window.open && class == egui::ViewportClass::Immediate {
+            if app.settings.settings_window.needs_reveal {
+                // Immediate viewports process this command after painting and swapping the frame.
+                #[cfg(target_os = "windows")]
+                store_presentation_error(
+                    app,
+                    crate::native_window::prepare_child_presentation(ui.ctx(), title),
+                );
+                ui.ctx().send_viewport_cmd(ViewportCommand::Visible(true));
+                app.settings.settings_window.needs_reveal = false;
+            } else {
+                window_size::record(
+                    ui.ctx(),
+                    &mut app.settings.window_sizes,
+                    kind,
+                    PREFERENCES_MIN_SIZE,
+                );
+            }
         }
     });
 }
@@ -168,6 +194,19 @@ fn close_without_saving(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 fn finish_close(ctx: &egui::Context, app: &mut SannyGitApp) {
+    if !app.settings.settings_window.needs_reveal && ctx.viewport_id() != ViewportId::ROOT {
+        let kind = if app.settings.settings_window.llm_repository.is_some() {
+            WindowKind::RepositoryLlmSettings
+        } else {
+            WindowKind::Preferences
+        };
+        window_size::record(
+            ctx,
+            &mut app.settings.window_sizes,
+            kind,
+            PREFERENCES_MIN_SIZE,
+        );
+    }
     #[cfg(target_os = "windows")]
     crate::native_window::cancel_first_presentation(ctx);
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]

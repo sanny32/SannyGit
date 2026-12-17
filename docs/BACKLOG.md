@@ -62,17 +62,6 @@ frame, or wait for upstream support in a version compatible with eframe.
 
 **Status:** Not started
 
-### Remember native window sizes after closing
-
-**Problem:** Reopened native windows, such as the History window, do not
-remember the size they had when closed.
-
-**Goal:** Remember and restore the size of every similar app window across
-Windows, Linux, and macOS, rather than implementing this only for the History
-window.
-
-**Status:** Not started
-
 ### Add SmartGit-style context menus to the Branches panel
 
 **Problem:** The Branches panel is missing the context menus shown in SmartGit,

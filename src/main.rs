@@ -53,6 +53,7 @@ mod theme;
 mod tracking;
 mod ui;
 mod updates;
+mod window_size;
 
 use app::SannyGitApp;
 use eframe::egui;

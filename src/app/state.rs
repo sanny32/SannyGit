@@ -404,6 +404,7 @@ pub(crate) struct SettingsState {
     pub(crate) llm_usage: crate::llm::TokenUsageStats,
     pub(crate) llm_session_usage: crate::llm::SessionTokenUsage,
     pub(crate) skip_push_confirmation: bool,
+    pub(crate) window_sizes: crate::window_size::WindowSizes,
     pub(super) persistence_load_failed: bool,
 }
 
@@ -425,6 +426,7 @@ impl SettingsState {
             llm_usage: crate::llm::TokenUsageStats::default(),
             llm_session_usage: crate::llm::SessionTokenUsage::default(),
             skip_push_confirmation: false,
+            window_sizes: crate::window_size::WindowSizes::new(),
             persistence_load_failed: false,
         }
     }

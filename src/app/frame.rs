@@ -256,6 +256,7 @@ impl SannyGitApp {
             repository_preferences: self.manager.preferences.clone(),
             active_repository: active,
             commit_drafts: self.workspace.commit.commit_drafts.clone(),
+            window_sizes: self.settings.window_sizes.clone(),
         }
     }
 }

@@ -17,15 +17,18 @@ use self::{
 use super::controls::dialog_style::{self, DialogResponse};
 use crate::{
     app::{
-        conflict::{Dialog, Layout, WindowGeometry},
+        conflict::{Dialog, Layout},
         SannyGitApp,
     },
     conflict::{Action, Comparison},
     theme::Palette,
+    window_size::{self, WindowKind},
 };
 use eframe::egui::{
     self, CentralPanel, Frame, Id, Key, Margin, Modifiers, Panel, Ui, ViewportCommand,
 };
+
+const MIN_SIZE: egui::Vec2 = egui::Vec2::new(850.0, 500.0);
 
 pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let Some(dialog) = &mut app.dialogs.conflict_dialog else {
@@ -57,23 +60,18 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 
     let geometry = dialog.initial_window_geometry.get_or_insert_with(|| {
-        let fallback_size = ctx.viewport_rect().size();
-        ctx.input(|input| {
-            let viewport = input.viewport();
-            WindowGeometry {
-                inner_size: viewport
-                    .inner_rect
-                    .map_or(fallback_size, |rect| rect.size()),
-                outer_position: viewport.outer_rect.map(|rect| rect.min),
-                maximized: viewport.maximized.unwrap_or(false),
-            }
-        })
+        window_size::initial_geometry_from_parent(
+            ctx,
+            &app.settings.window_sizes,
+            WindowKind::ConflictSolver,
+            MIN_SIZE,
+        )
     });
     let mut builder = crate::theme::native_viewport()
         .with_title(&title)
         .with_inner_size(geometry.inner_size)
         .with_maximized(geometry.maximized)
-        .with_min_inner_size([850.0, 500.0])
+        .with_min_inner_size([MIN_SIZE.x, MIN_SIZE.y])
         .with_clamp_size_to_monitor_size(true)
         .with_decorations(true);
     if let Some(position) = geometry.outer_position {
@@ -97,7 +95,14 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             }
             workspace(ui, app);
             if let Some(dialog) = &mut app.dialogs.conflict_dialog {
-                if !dialog.revealed {
+                if dialog.revealed {
+                    window_size::record(
+                        ui.ctx(),
+                        &mut app.settings.window_sizes,
+                        WindowKind::ConflictSolver,
+                        MIN_SIZE,
+                    );
+                } else {
                     dialog.revealed = true;
                     #[cfg(target_os = "windows")]
                     if let Err(error) =
@@ -130,6 +135,20 @@ fn request_close(ctx: &egui::Context, app: &mut SannyGitApp) {
 }
 
 fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
+    if !ctx.embed_viewports()
+        && app
+            .dialogs
+            .conflict_dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.revealed)
+    {
+        window_size::record(
+            ctx,
+            &mut app.settings.window_sizes,
+            WindowKind::ConflictSolver,
+            MIN_SIZE,
+        );
+    }
     app.dialogs.conflict_dialog = None;
     if !ctx.embed_viewports() {
         #[cfg(target_os = "windows")]

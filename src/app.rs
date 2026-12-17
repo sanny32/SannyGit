@@ -216,6 +216,7 @@ impl SannyGitApp {
         app.settings.llm_models = saved.llm_models;
         app.settings.llm_usage = saved.llm_usage;
         app.workspace.commit.commit_drafts = saved.commit_drafts;
+        app.settings.window_sizes = saved.window_sizes;
         app.refresh_llm_models(&creation_context.egui_ctx);
         #[cfg(target_os = "macos")]
         {
