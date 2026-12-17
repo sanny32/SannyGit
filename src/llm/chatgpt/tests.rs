@@ -133,4 +133,71 @@ fn chatgpt_http_error_and_access_token_validity_helpers() {
     assert!(runtime().is_ok());
     assert!(client().is_ok());
     assert!(random::<16>().is_ok());
+
+    // Exercise wait_for_callback over a local TCP listener (bad request followed by valid callback).
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let client_thread = std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        if let Ok(mut s1) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+            let _ = s1.write_all(b"GET /wrong HTTP/1.1\r\nHost: localhost\r\n\r\n");
+            let mut buf = [0u8; 256];
+            let _ = s1.read(&mut buf);
+        }
+        if let Ok(mut s2) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+            let _ = s2.write_all(
+                b"GET /auth/callback?state=st1&code=cd1&client_id=oaiapp_123 HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            );
+            let mut buf = [0u8; 512];
+            let _ = s2.read(&mut buf);
+        }
+    });
+    let (code, cid) = wait_for_callback(&listener, "st1", None).unwrap();
+    let _ = client_thread.join();
+    assert_eq!(code, "cd1");
+    assert_eq!(cid, "oaiapp_123");
+
+    // Exercise validate_id_token rejection paths.
+    let jwks = json!({"keys": []});
+    assert!(validate_id_token("not-a-jwt", &jwks, "cid", "nonce").is_none());
+    let bad_alg = format!(
+        "{}.{}.sig",
+        URL_SAFE_NO_PAD.encode(r#"{"alg":"HS256","kid":"k1"}"#),
+        URL_SAFE_NO_PAD.encode(r#"{"sub":"u1"}"#),
+    );
+    assert!(validate_id_token(&bad_alg, &jwks, "cid", "nonce").is_none());
+    let missing_key = format!(
+        "{}.{}.sig",
+        URL_SAFE_NO_PAD.encode(r#"{"alg":"RS256","kid":"k1"}"#),
+        URL_SAFE_NO_PAD.encode(r#"{"sub":"u1","iss":"https://auth.openai.com","aud":"cid","nonce":"nonce","exp":9999999999}"#),
+    );
+    assert!(validate_id_token(&missing_key, &jwks, "cid", "nonce").is_none());
+
+    // Exercise send + read_json against a local HTTP server (200 and 401).
+    let rt = runtime().unwrap();
+    let http = client().unwrap();
+    for (status_line, body, expect_ok) in [
+        ("200 OK", r#"{"ok":true}"#, true),
+        ("401 Unauthorized", "{}", false),
+    ] {
+        let srv_listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = srv_listener.local_addr().unwrap();
+        let resp = format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let t = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            if let Ok((mut s, _)) = srv_listener.accept() {
+                let mut b = [0u8; 256];
+                let _ = s.read(&mut b);
+                let _ = s.write_all(resp.as_bytes());
+            }
+        });
+        let res: Result<Value, String> =
+            rt.block_on(read_json(http.get(format!("http://{addr}/"))));
+        let _ = t.join();
+        assert_eq!(res.is_ok(), expect_ok);
+    }
 }

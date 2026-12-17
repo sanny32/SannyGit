@@ -415,3 +415,6 @@ impl SannyGitApp {
         context.request_repaint();
     }
 }
+
+#[cfg(test)]
+mod tests;

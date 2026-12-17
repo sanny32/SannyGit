@@ -370,7 +370,7 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
 
     // GitFlow dialog with cached initialized state selects active branch.
     app.manager.gitflow_availability = Some((
-        path,
+        path.clone(),
         GitFlowState {
             initialized: true,
             config: GitFlowConfig::default(),
@@ -388,4 +388,94 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
         app.manager.gitflow_selected_branch.as_deref(),
         Some("feature/x")
     );
+
+    // Exercise execute_job directly across read-only and validation jobs on the same TempRepo.
+    let make_ctx = || super::job_runner::JobContext {
+        root: Some(repo.0.clone()),
+        repository_path: path.clone(),
+        diff_tool: crate::preferences::ExternalTool::default_diff(),
+        merge_tool: crate::preferences::ExternalTool::default_merge(),
+        repaint: None,
+        cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        clone_progress: None,
+    };
+    let jobs = vec![
+        Job::GitVersion,
+        Job::GitLfsVersion,
+        Job::GitConfig,
+        Job::VerifyDatabase,
+        Job::ListWorktrees,
+        Job::PrepareAddWorktree,
+        Job::PreviewPrune,
+        Job::ListSubmodules,
+        Job::InspectSubtrees,
+        Job::InspectLfs,
+        Job::InspectGitFlow,
+        Job::LoadSettings,
+        Job::Search {
+            root: path.clone(),
+            depth: 1,
+        },
+        Job::ExternalDiff(crate::external_tools::DiffTarget {
+            path: "a.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Modified,
+        }),
+        Job::ExternalMerge("a.txt".into()),
+        Job::SetExecutableFlag {
+            paths: vec!["a.txt".into()],
+            executable: true,
+        },
+        Job::ApplyPatch(repo.0.join("missing.patch")),
+        Job::PreviewLfsPrune { recent: false },
+        Job::Reveal(repo.0.join("missing-dir").to_string_lossy().into_owned()),
+        Job::OpenInTerminal(repo.0.join("missing-dir").to_string_lossy().into_owned()),
+        Job::OpenInGitShell(repo.0.join("missing-dir").to_string_lossy().into_owned()),
+        Job::OpenFile(repo.0.join("missing-file")),
+        Job::EditFile(repo.0.join("missing-file")),
+        Job::RevealFile(repo.0.join("missing-dir").join("missing-file")),
+        Job::AddOrCreate {
+            path: repo.0.to_string_lossy().into_owned(),
+            group: None,
+        },
+        Job::InspectClone(repo.0.to_string_lossy().into_owned()),
+        Job::AddWorktree {
+            destination: repo.0.join("wt-bad").to_string_lossy().into_owned(),
+            branch: "nonexistent-branch".into(),
+            new_branch: false,
+        },
+        Job::RemoveWorktree(repo.0.join("wt-missing").to_string_lossy().into_owned()),
+        Job::Prune,
+        Job::SubtreeWorkflow(super::SubtreeForm::default()),
+        Job::TrackLfs {
+            patterns: vec![],
+            options: crate::lfs::TrackOptions::default(),
+        },
+        Job::UntrackLfsPattern(String::new()),
+        Job::LockLfs(vec![]),
+        Job::UnlockLfs {
+            paths: vec![],
+            force: false,
+        },
+        Job::ConfigureGitFlow(GitFlowConfig::default()),
+        Job::StartGitFlow {
+            kind: FlowKind::Feature,
+            name: String::new(),
+        },
+        Job::StartGitFlowSupport {
+            name: String::new(),
+            base_ref: String::new(),
+        },
+        Job::IntegrateGitFlowDevelop,
+        Job::FinishGitFlow {
+            kind: FlowKind::Feature,
+            branch: "feature/none".into(),
+            options: crate::gitflow::FinishOptions::default(),
+        },
+        Job::SaveSettings(Settings::default()),
+    ];
+    for job in jobs {
+        let msg = super::job_runner::execute_job(&SYSTEM_GIT, job, make_ctx());
+        let _ = msg;
+    }
 }

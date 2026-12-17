@@ -486,3 +486,6 @@ pub(super) fn status_badge(ui: &mut Ui, kind: ChangeKind, palette: Palette) {
     );
     response.help_text(kind.label());
 }
+
+#[cfg(test)]
+mod tests;

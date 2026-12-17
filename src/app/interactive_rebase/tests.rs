@@ -17,8 +17,11 @@ fn wait_for_idle(app: &mut SannyGitApp) {
 
 fn load_repo_sync(app: &mut SannyGitApp, repo: &TempRepo) {
     app.apply_snapshot(git::load(&SYSTEM_GIT, &repo.0).unwrap());
-    app.branches.entries = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap().refs;
+    let loaded = crate::branches::load(&SYSTEM_GIT, &repo.0).unwrap();
+    app.branches.entries = loaded.refs;
+    app.branches.branch_head_exists = loaded.has_head;
     app.branches.current = true;
+    app.set_view_current(true);
     app.workspace.history.commits = crate::history::load(&SYSTEM_GIT, &repo.0, false)
         .unwrap()
         .commits;
@@ -204,6 +207,22 @@ fn apply_interactive_plan_and_modify_split_cover_stale_error_and_valid_paths() {
     wait_for_idle(&mut app);
     assert!(app.dialogs.modify_split.is_some());
     app.submit_modify_or_split();
+    wait_for_idle(&mut app);
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+
+    // 4. Abort paused rebase, create a side branch, and run open_rebase_to_head + submit_rebase_to_head.
+    repo.git(&["rebase", "--abort"]);
+    repo.git(&["branch", "side", "HEAD~1"]);
+    load_repo_sync(&mut app, &repo);
+    assert!(app.can_rebase_to_head());
+    app.open_rebase_to_head(Some("refs/heads/side"));
+    let dialog = app
+        .dialogs
+        .rebase_to_head
+        .as_ref()
+        .expect("rebase_to_head dialog");
+    assert_eq!(dialog.selected, "side");
+    app.submit_rebase_to_head();
     wait_for_idle(&mut app);
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
 }

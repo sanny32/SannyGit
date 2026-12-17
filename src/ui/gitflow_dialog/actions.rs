@@ -388,3 +388,6 @@ pub(super) fn finish_dialog(ctx: &egui::Context, app: &mut SannyGitApp, kind: Fl
         app.run_repository_job(job);
     }
 }
+
+#[cfg(test)]
+mod tests;

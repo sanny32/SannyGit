@@ -62,6 +62,19 @@ frame, or wait for upstream support in a version compatible with eframe.
 
 **Status:** Not started
 
+### Add SmartGit-style context menus to the Branches panel
+
+**Problem:** The Branches panel is missing the context menus shown in SmartGit,
+so branch actions are not directly available from the relevant branch or group.
+
+**Goal:** Add context menus to the Branches panel, including **Add Branch...**
+for local branches and applicable branch actions such as **Push To...**,
+**Pull...**, **Fetch More...**, **Rename...**, **Delete...**, **Copy URL**,
+**Set Depth...**, and **Properties...**. Enable or disable actions according to
+the selected branch and repository state.
+
+**Status:** Not started
+
 ### Directory group headers: checkbox to stage all files in folder
 
 **Problem:** With **Group by Directory** (`changes_group_directories`), folder rows

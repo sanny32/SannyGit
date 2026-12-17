@@ -88,3 +88,33 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
         }
     }
 }
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod tests {
+    use super::*;
+    use crate::theme::ThemeChoice;
+    use eframe::egui::{self, Context, Pos2, RawInput, Rect};
+
+    #[test]
+    fn menu_bar_and_all_menu_items_render_cleanly() {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        ThemeChoice::Light.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        let mut out = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1024.0, 640.0))),
+                ..Default::default()
+            },
+            |ui| {
+                menu_bar(ui, &mut app);
+                egui::CentralPanel::default().show(ui, |ui| {
+                    for menu in crate::menu::MENUS {
+                        menu_items(ui, &mut app, menu.items);
+                    }
+                });
+            },
+        );
+        out.textures_delta.clear();
+    }
+}

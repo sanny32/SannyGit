@@ -254,4 +254,91 @@ mod tests {
             Some(ReviewDialogHost::Main)
         );
     }
+
+    #[test]
+    fn review_blocker_outcomes_and_token_guards_cover_all_paths() {
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        // Non-review action has no review blocker.
+        assert_eq!(app.review_blocker(MenuAction::About), None);
+        // No repository open.
+        assert_eq!(
+            app.review_blocker(MenuAction::ReviewConfigure),
+            Some("review.select_repository")
+        );
+
+        let repo = crate::test_support::TempRepo::new();
+        let root = repo.0.to_string_lossy().into_owned();
+        app.repository_list.repositories = vec![crate::models::Repository {
+            name: "demo".into(),
+            path: root.clone(),
+        }];
+        app.repository_list.selected_repository = 0;
+        assert_eq!(app.review_blocker(MenuAction::ReviewConfigure), None);
+        assert_eq!(
+            app.review_blocker(MenuAction::ReviewPullRequests),
+            Some(review::UNSUPPORTED)
+        );
+
+        app.manager
+            .hosting
+            .insert(root.clone(), Provider::Bitbucket);
+        assert_eq!(app.review_blocker(MenuAction::ReviewPullRequests), None);
+        assert_eq!(
+            app.review_blocker(MenuAction::ReviewSync),
+            Some("review.api_browser_only")
+        );
+        assert_eq!(
+            app.review_blocker(MenuAction::ReviewCreatePullRequest),
+            Some("review.select_branch")
+        );
+
+        app.manager.hosting.insert(root, Provider::GitHub);
+        app.set_view_current(true);
+        app.branches.current = true;
+        app.branches.branch_head_exists = true;
+        app.branches.current_branch = "main".into();
+        assert_eq!(app.review_blocker(MenuAction::ReviewSync), None);
+
+        // finish_review covers every Outcome variant.
+        app.finish_review(Ok(Outcome::TokenUpdated));
+        assert_eq!(app.workspace.status, "review.saved");
+        app.finish_review(Ok(Outcome::BrowserOpened));
+        assert_eq!(app.workspace.status, "review.opened");
+        for has_pull in [true, false] {
+            app.finish_review(Ok(Outcome::Synced(review::Summary {
+                has_pull,
+                workflow: "review.ci_success",
+            })));
+            assert!(!app.workspace.status.is_empty());
+        }
+        app.finish_review(Ok(Outcome::TokenError(
+            form(ReviewDialogHost::Main),
+            "save failed".into(),
+        )));
+        assert_eq!(app.workspace.error.as_deref(), Some("save failed"));
+        assert!(app.dialogs.review.is_some());
+        app.finish_review(Err("network failed".into()));
+        assert_eq!(app.workspace.error.as_deref(), Some("network failed"));
+
+        // save_review_token guards when target is None or token is blank.
+        app.save_review_token(false);
+        assert!(!app.busy());
+        app.dialogs.review.as_mut().unwrap().target = Some(Target {
+            provider: Provider::GitHub,
+            owner: "org".into(),
+            repo: "repo".into(),
+        });
+        app.save_review_token(false);
+        assert!(!app.busy());
+
+        // run_review(ReviewConfigure) on repo with no remote resolves to Configure(target: None).
+        app.dialogs.review = None;
+        app.run_review(MenuAction::ReviewConfigure, ReviewDialogHost::Main);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while app.busy() && std::time::Instant::now() < deadline {
+            app.poll_worker();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(app.dialogs.review.is_some());
+    }
 }

@@ -294,3 +294,51 @@ async fn code_exchange_posts_the_verifier_and_optional_secret() {
     assert_eq!(credential.refresh_token.as_deref(), Some("ghr_new"));
     assert!(credential.expires_at.is_some());
 }
+
+#[test]
+fn copilot_headers_direct_session_api_errors_and_reply_parsing() {
+    let h_no_chat = identity_headers(false);
+    assert!(h_no_chat.contains_key("user-agent"));
+    assert!(!h_no_chat.contains_key("openai-intent"));
+    let h_chat = identity_headers(true);
+    assert!(h_chat.contains_key("openai-intent"));
+    assert!(h_chat.contains_key("x-github-api-version"));
+
+    let session = direct_session("gho_test");
+    assert_eq!(session.token, "gho_test");
+    assert_eq!(session.chat_url, DEFAULT_CHAT_URL);
+
+    assert_eq!(
+        copilot_api_error("LLM API returned HTTP 401: bad".into()),
+        SIGN_IN_AGAIN
+    );
+    assert_eq!(
+        copilot_api_error("LLM API returned HTTP 403: forbidden".into()),
+        SIGN_IN_AGAIN
+    );
+    assert!(copilot_api_error("LLM API returned HTTP 500".into()).contains("could not generate"));
+
+    assert!(api_client(Duration::from_secs(5)).is_ok());
+
+    let parsed = parse_raw_reply(
+        &json!({
+            "model": "gpt-4.1-mini",
+            "choices": [{"message": {"content": "  Fix bug  "}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}
+        }),
+        "empty",
+    )
+    .unwrap();
+    assert_eq!(parsed.message, "Fix bug");
+    assert_eq!(parsed.model.as_deref(), Some("gpt-4.1-mini"));
+    assert_eq!(parsed.usage.unwrap().total, 14);
+    assert_eq!(
+        parse_raw_reply(
+            &json!({"choices": [{"message": {"content": "  "}}]}),
+            "empty"
+        )
+        .err()
+        .as_deref(),
+        Some("empty")
+    );
+}

@@ -164,4 +164,14 @@ fn blame_helpers_cover_dates_and_age_colors() {
         close(&ctx, &mut app);
         assert!(app.dialogs.blame.is_none());
     }
+
+    // Exercise native viewport path (non-embedded).
+    let native_ctx = Context::default();
+    crate::theme::install_fonts(&native_ctx);
+    egui_extras::install_image_loaders(&native_ctx);
+    native_ctx.set_embed_viewports(false);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.open_blame_for(&native_ctx, ".".into(), "src/lib.rs".into(), None);
+    run_frame(&native_ctx, &mut app);
+    close(&native_ctx, &mut app);
 }

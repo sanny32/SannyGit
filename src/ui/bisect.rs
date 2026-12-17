@@ -112,3 +112,6 @@ pub(super) fn banner(
         });
     });
 }
+
+#[cfg(test)]
+mod tests;

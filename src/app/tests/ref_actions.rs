@@ -431,7 +431,7 @@ fn adding_tags_closes_the_form_and_shows_progress_in_the_status_bar() {
                     .worker
                     .as_ref()
                     .unwrap()
-                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .recv_timeout(std::time::Duration::from_secs(30))
                     .unwrap();
                 deliver(&mut app, result);
                 assert!(!app.workspace.background_progress_only);

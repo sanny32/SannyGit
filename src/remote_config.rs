@@ -19,7 +19,7 @@ pub struct Remote {
     pub note: String,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Snapshot {
     pub entries: Vec<Remote>,
     local: Vec<(String, String)>,

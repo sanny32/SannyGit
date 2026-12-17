@@ -40,4 +40,55 @@ fn opening_a_new_main_window_queues_its_repository_without_switching_the_source(
     assert_eq!(source.current_repo_path(), Some("D:/first"));
     assert_eq!(target.current_repo_path(), None);
     assert!(source.take_window_requests().is_empty());
+
+    // Exercise MainWindows lifecycle: new, add, clear_color, save, on_exit, copy_current_draft_to.
+    use eframe::App as _;
+    #[derive(Default)]
+    struct MemStorage(std::collections::HashMap<String, String>);
+    impl eframe::Storage for MemStorage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.into(), value);
+        }
+        fn remove_string(&mut self, key: &str) {
+            self.0.remove(key);
+        }
+        fn flush(&mut self) {}
+    }
+
+    let mut windows = MainWindows::new(source);
+    let _color = windows.clear_color(&egui::Visuals::light());
+    let mut extra = SannyGitApp::with_theme(ThemeChoice::Dark);
+    extra.repository_list.repositories = vec![crate::models::Repository {
+        name: "second".into(),
+        path: "D:/second".into(),
+    }];
+    extra.repository_list.selected_repository = 0;
+    extra.set_view_current(true);
+    extra.workspace.commit.message = "Draft from secondary window".into();
+    windows.add(vec![(None, extra)]);
+    assert_eq!(windows.windows.len(), 1);
+
+    let mut storage = MemStorage::default();
+    windows.save(&mut storage);
+    assert!(windows
+        .root
+        .workspace
+        .commit
+        .commit_drafts
+        .contains_key("D:/second"));
+
+    // Clearing draft removes it when copied back.
+    windows.windows[0].app.workspace.commit.message.clear();
+    windows.save(&mut storage);
+    assert!(!windows
+        .root
+        .workspace
+        .commit
+        .commit_drafts
+        .contains_key("D:/second"));
+
+    windows.on_exit(None);
 }

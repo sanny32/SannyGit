@@ -136,4 +136,19 @@ fn standard_window_renders_empty_and_populated_states_in_both_themes() {
         close(&ctx, &mut app);
         assert!(app.dialogs.standard_window.is_none());
     }
+
+    // Exercise native viewport path (non-embedded).
+    let native_ctx = Context::default();
+    crate::theme::install_fonts(&native_ctx);
+    egui_extras::install_image_loaders(&native_ctx);
+    native_ctx.set_embed_viewports(false);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list.repositories = vec![crate::models::Repository {
+        name: "test".into(),
+        path: repo.0.to_string_lossy().into_owned(),
+    }];
+    app.repository_list.selected_repository = 0;
+    app.open_standard_window(&native_ctx);
+    run_frame(&native_ctx, &mut app);
+    close(&native_ctx, &mut app);
 }

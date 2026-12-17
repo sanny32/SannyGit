@@ -240,3 +240,84 @@ fn push_confirmation_keeps_its_size_while_the_check_loads() {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn push_up_to_show_renders_all_status_branches() {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    crate::theme::ThemeChoice::Light.apply(&ctx);
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.set_view_current(true);
+
+    let render = |app: &mut SannyGitApp| {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1000.0, 680.0),
+                )),
+                ..Default::default()
+            },
+            |ui| show(ui.ctx(), app),
+        );
+        out.textures_delta.clear();
+    };
+
+    // Closed dialog: early return.
+    render(&mut app);
+
+    // 1. None preview (idle retry message)
+    app.set_test_push_up_to(None, None, false);
+    render(&mut app);
+
+    // 2. Error state
+    app.set_test_push_up_to(None, Some("Preview failed"), false);
+    render(&mut app);
+
+    // 3. Fast-forward preview
+    app.set_test_push_up_to(
+        Some(crate::remotes::PushUpToPreview::for_test(true, false, true)),
+        None,
+        false,
+    );
+    render(&mut app);
+
+    // 4. Force push with lease enabled
+    app.set_test_push_up_to(
+        Some(crate::remotes::PushUpToPreview::for_test(
+            true, false, false,
+        )),
+        None,
+        true,
+    );
+    render(&mut app);
+
+    // 5. Non-FF with force_with_lease disabled
+    app.set_test_push_up_to(
+        Some(crate::remotes::PushUpToPreview::for_test(
+            true, false, false,
+        )),
+        None,
+        false,
+    );
+    render(&mut app);
+
+    // 6. Already pushed
+    app.set_test_push_up_to(
+        Some(crate::remotes::PushUpToPreview::for_test(true, true, false)),
+        None,
+        false,
+    );
+    render(&mut app);
+
+    // 7. Not on branch
+    app.set_test_push_up_to(
+        Some(crate::remotes::PushUpToPreview::for_test(
+            false, false, false,
+        )),
+        None,
+        false,
+    );
+    render(&mut app);
+}

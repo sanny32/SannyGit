@@ -15,6 +15,25 @@ pub struct Dialog {
 }
 
 impl SannyGitApp {
+    #[cfg(test)]
+    pub(crate) fn set_test_push_up_to(
+        &mut self,
+        preview: Option<remotes::PushUpToPreview>,
+        error: Option<&str>,
+        force_with_lease: bool,
+    ) {
+        self.dialogs.push_up_to = Some(Dialog {
+            root: "/repo".into(),
+            commit: "aaaaaaa111111111111111111111111111111111".into(),
+            subject: "Subject".into(),
+            branch_name: "main".into(),
+            upstream: "origin/main".into(),
+            force_with_lease,
+            preview,
+            error: error.map(str::to_owned),
+        });
+    }
+
     pub fn push_up_to_commit(&self) -> Option<String> {
         if self.busy() || !self.view_is_current() || !self.branches.current {
             return None;

@@ -61,3 +61,6 @@ pub(super) fn show(ui: &mut Ui, parent: &mut SannyGitApp) {
         show_errors(ui, app);
     });
 }
+
+#[cfg(test)]
+mod tests;

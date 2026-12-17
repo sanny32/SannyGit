@@ -252,3 +252,78 @@ fn launches_diff_tool_and_passes_head_and_working_files() {
     let _ = fs::remove_dir_all(&record_dir);
     assert_eq!(captured.as_deref(), Some("LEFT=v1|RIGHT=v2\n"));
 }
+
+#[test]
+fn external_tools_prepare_diff_variants_and_launch_validation() {
+    // Escaped quotes & backslashes in split_arguments.
+    let parsed = split_arguments(r#"--arg "hello \"world\" \\" 'single\n'"#).unwrap();
+    assert_eq!(parsed, vec!["--arg", "hello \"world\" \\", "single\\n"]);
+
+    let repo = TempRepo::new();
+    repo.write("a.txt", "orig\n");
+    repo.write("del.txt", "gone\n");
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-m", "init"]);
+    repo.write("added.txt", "new\n");
+    repo.git(&["add", "added.txt"]);
+    fs::remove_file(repo.0.join("del.txt")).unwrap();
+    repo.git(&["mv", "a.txt", "renamed.txt"]);
+    repo.write("renamed.txt", "renamed edit\n");
+
+    let temp_dir = create_temp_dir().unwrap();
+    let git = GitContext::new(String::new());
+    for target in [
+        DiffTarget {
+            path: "added.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Added,
+        },
+        DiffTarget {
+            path: "del.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Deleted,
+        },
+        DiffTarget {
+            path: "renamed.txt".into(),
+            original_path: Some("a.txt".into()),
+            kind: ChangeKind::Renamed,
+        },
+    ] {
+        let (left, right) = prepare_diff_files(&git, &repo.0, &target, &temp_dir).unwrap();
+        assert!(left.exists() && right.exists());
+    }
+    let _ = fs::remove_dir_all(&temp_dir);
+
+    // Invalid arguments and missing binary fail cleanly and clean up temp dir.
+    let bad_args = ExternalTool {
+        command: "nonexistent-diff-tool-xyz".into(),
+        arguments: "\"unclosed".into(),
+    };
+    assert!(launch_diff(
+        &git,
+        &repo.0,
+        &DiffTarget {
+            path: "added.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Added,
+        },
+        &bad_args,
+    )
+    .is_err());
+
+    let missing_bin = ExternalTool {
+        command: "nonexistent-diff-tool-xyz-12345".into(),
+        arguments: "${leftFile} ${rightFile}".into(),
+    };
+    assert!(launch_diff(
+        &git,
+        &repo.0,
+        &DiffTarget {
+            path: "added.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Added,
+        },
+        &missing_bin,
+    )
+    .is_err());
+}

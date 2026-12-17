@@ -1,0 +1,114 @@
+use super::*;
+use crate::{
+    models::{Commit, HistoryEdge, Repository},
+    theme::ThemeChoice,
+};
+
+fn sample_commit(hash: &str, lane: usize, parents: Vec<&str>) -> Commit {
+    Commit::new(
+        format!("Commit {hash}"),
+        "Alice",
+        "alice@example.com",
+        "2026-01-01",
+        hash,
+        parents.into_iter().map(str::to_owned).collect(),
+        lane,
+    )
+}
+
+#[test]
+fn journal_graph_and_details_render_embedded_and_native_viewports() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list.repositories.push(Repository {
+        name: "demo".into(),
+        path: "/repo".into(),
+    });
+    app.repository_list.selected_repository = 0;
+    app.workspace.history.commits = vec![
+        sample_commit("aaaaaaa1", 0, vec!["bbbbbbb2", "ccccccc3"]),
+        sample_commit("bbbbbbb2", 1, vec!["ccccccc3"]),
+        sample_commit("ccccccc3", 0, vec![]),
+    ];
+    app.workspace.history.history_edges = vec![
+        HistoryEdge {
+            child: 0,
+            parent: 1,
+            child_lane: 0,
+            parent_lane: 1,
+        },
+        HistoryEdge {
+            child: 0,
+            parent: 2,
+            child_lane: 0,
+            parent_lane: 0,
+        },
+        HistoryEdge {
+            child: 1,
+            parent: 2,
+            child_lane: 1,
+            parent_lane: 0,
+        },
+    ];
+    app.workspace.history.history_max_lane = 8;
+
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let palette = app.palette();
+
+    // 1. Render graph rows (connected + disconnected + wide lanes + root commit) and closed details.
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            ..Default::default()
+        },
+        |ui| {
+            ui.set_max_width(80.0);
+            for idx in 0..3 {
+                graph(ui, &app, idx, true, palette);
+            }
+            graph(ui, &app, 0, false, palette);
+            details(ui, &mut app);
+        },
+    );
+    out.textures_delta.clear();
+
+    // 2. Open history details and render in embedded mode.
+    app.workspace.history.commit_details_open = true;
+    app.workspace.history.selected_commit = Some("aaaaaaa1".into());
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            ..Default::default()
+        },
+        |ui| details(ui, &mut app),
+    );
+    out.textures_delta.clear();
+
+    // 3. Render in non-embedded native viewport mode (first + second frame).
+    let native_ctx = egui::Context::default();
+    crate::theme::install_fonts(&native_ctx);
+    egui_extras::install_image_loaders(&native_ctx);
+    ThemeChoice::Dark.apply(&native_ctx);
+    native_ctx.set_embed_viewports(false);
+    for _ in 0..2 {
+        let mut out = native_ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 840.0),
+                )),
+                ..Default::default()
+            },
+            |ui| details(ui, &mut app),
+        );
+        out.textures_delta.clear();
+    }
+}

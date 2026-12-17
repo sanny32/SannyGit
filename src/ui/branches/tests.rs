@@ -156,3 +156,118 @@ impl BranchPanel {
         self.settle();
     }
 }
+
+#[test]
+fn dispatch_branch_and_stash_requests_cover_all_variants() {
+    let ctx = egui::Context::default();
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.repository_list.repositories = vec![crate::models::Repository {
+        name: "demo".into(),
+        path: ".".into(),
+    }];
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    app.branches.current = true;
+    app.branches.branch_head_exists = true;
+    let oid = "a".repeat(40);
+    app.branches.head_commit = oid.clone();
+    app.branches.current_branch = "main".into();
+    app.branches.entries = vec![
+        BranchRef {
+            name: "main".into(),
+            full_name: "refs/heads/main".into(),
+            hash: oid.clone(),
+            upstream: Some("origin/main".into()),
+            upstream_remote: Some("origin".into()),
+            upstream_delta: None,
+            upstream_gone: false,
+            worktree_path: None,
+            tag_subject: None,
+            created_unix: 0,
+            current: true,
+            kind: RefKind::Local,
+        },
+        BranchRef {
+            name: "origin/main".into(),
+            full_name: "refs/remotes/origin/main".into(),
+            hash: oid.clone(),
+            upstream: None,
+            upstream_remote: None,
+            upstream_delta: None,
+            upstream_gone: false,
+            worktree_path: None,
+            tag_subject: None,
+            created_unix: 0,
+            current: false,
+            kind: RefKind::Remote,
+        },
+        BranchRef {
+            name: "v1.0".into(),
+            full_name: "refs/tags/v1.0".into(),
+            hash: oid.clone(),
+            upstream: None,
+            upstream_remote: None,
+            upstream_delta: None,
+            upstream_gone: false,
+            worktree_path: None,
+            tag_subject: Some("Release 1.0".into()),
+            created_unix: 0,
+            current: false,
+            kind: RefKind::Tag,
+        },
+    ];
+
+    let requests = [
+        BranchRequest::Switch("refs/heads/main".into()),
+        BranchRequest::Delete("refs/heads/main".into()),
+        BranchRequest::DeleteTag("refs/tags/v1.0".into()),
+        BranchRequest::PushTag("refs/tags/v1.0".into()),
+        BranchRequest::PushTagTo("refs/tags/v1.0".into()),
+        BranchRequest::MergeTag("refs/tags/v1.0".into()),
+        BranchRequest::LogRef("refs/tags/v1.0".into()),
+        BranchRequest::ResetRef("refs/heads/main".into()),
+        BranchRequest::ResetRefAdvanced("refs/heads/main".into()),
+        BranchRequest::MergeBranch("refs/heads/main".into()),
+        BranchRequest::RebaseBranch("refs/heads/main".into()),
+        BranchRequest::FastForward("refs/remotes/origin/main".into()),
+        BranchRequest::PushLocal("refs/heads/main".into(), false),
+        BranchRequest::PushLocal("refs/heads/main".into(), true),
+        BranchRequest::SetTracking("refs/heads/main".into()),
+        BranchRequest::StopTracking("refs/heads/main".into()),
+        BranchRequest::PushRemoteBranch("refs/remotes/origin/main".into()),
+        BranchRequest::DeleteRemoteBranch("refs/remotes/origin/main".into()),
+        BranchRequest::Rename("refs/heads/main".into()),
+        BranchRequest::CopyRefName("main".into()),
+        BranchRequest::CopyCommitMessage(oid.clone()),
+        BranchRequest::CopyCommitId(oid.clone()),
+        BranchRequest::CopyTagMessage(oid.clone()),
+        BranchRequest::FormatTagPatch(oid.clone()),
+        BranchRequest::Unavailable,
+    ];
+    for req in requests {
+        dispatch_branch_request(&ctx, &mut app, req);
+    }
+
+    // First frame of pick_pending_tag_patch marks menu_painted_closed = true without opening rfd.
+    assert!(app.branches.pending_tag_patch.is_some());
+    pick_pending_tag_patch(&ctx, &mut app);
+    assert!(app
+        .branches
+        .pending_tag_patch
+        .as_ref()
+        .is_some_and(|p| p.menu_painted_closed));
+    app.branches.pending_tag_patch = None;
+
+    for stash_req in [
+        StashRequest::OpenEntry {
+            index: 0,
+            focus_rename: true,
+        },
+        StashRequest::OpenSave,
+        StashRequest::OpenManage,
+        StashRequest::CopyMessage("WIP".into()),
+        StashRequest::CopyId(oid),
+    ] {
+        dispatch_stash_request(&ctx, &mut app, stash_req);
+    }
+}

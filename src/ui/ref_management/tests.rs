@@ -730,3 +730,101 @@ fn undo_last_commit_dialog_fits_and_keeps_its_layout_during_preview() {
         }
     }
 }
+
+#[test]
+fn branch_action_and_tag_reset_dialogs_render_all_variants() {
+    let repo = crate::test_support::TempRepo::new();
+    repo.git(&["commit", "--allow-empty", "-m", "base"]);
+    repo.git(&["remote", "add", "origin", "https://example.test/repo"]);
+    repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let branch_preview =
+        crate::remotes::preview_branch(&SYSTEM_GIT, &repo.0, "refs/heads/main").unwrap();
+    let reset_preview =
+        crate::branches::preview_reset(&SYSTEM_GIT, &repo.0, "refs/heads/main").unwrap();
+
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.set_view_current(true);
+    let root = repo.0.to_string_lossy().into_owned();
+
+    let branch_actions = [
+        BranchAction::Delete { also_remote: true },
+        BranchAction::Push {
+            custom: true,
+            destination: "refs/heads/custom".into(),
+            force_with_lease: true,
+        },
+        BranchAction::PushLocal {
+            remote: "origin".into(),
+            custom: true,
+            destination: "refs/heads/main".into(),
+            choose_destination: true,
+            force_with_lease: true,
+        },
+        BranchAction::SetTracking {
+            upstream: "refs/remotes/origin/main".into(),
+        },
+        BranchAction::StopTracking,
+    ];
+    for action in branch_actions {
+        for prepared in [None, Some(branch_preview.clone())] {
+            app.branches.ref_dialog = Some(Dialog {
+                root: root.clone(),
+                kind: Kind::Branch {
+                    source: "refs/heads/main".into(),
+                    prepared,
+                    action: action.clone(),
+                },
+                confirmed: false,
+                running: false,
+                reload_pending: false,
+                error: Some("branch action error".into()),
+                status: String::new(),
+            });
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| show(ui.ctx(), &mut app),
+            );
+            out.textures_delta.clear();
+        }
+    }
+
+    // Tag reset dialog across loading, ready, choose_changes, running, and error states.
+    for (prepared, choose_changes, running, error) in [
+        (None, false, false, Some("failed".to_owned())),
+        (Some(reset_preview.clone()), false, false, None),
+        (Some(reset_preview.clone()), true, false, None),
+        (Some(reset_preview), false, true, None),
+    ] {
+        app.branches.ref_dialog = Some(Dialog {
+            root: root.clone(),
+            kind: Kind::Reset {
+                source: "refs/heads/main".into(),
+                prepared,
+                advanced: None,
+                choose_changes,
+            },
+            confirmed: false,
+            running,
+            reload_pending: false,
+            error,
+            status: String::new(),
+        });
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| show(ui.ctx(), &mut app),
+        );
+        out.textures_delta.clear();
+    }
+}

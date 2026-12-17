@@ -462,3 +462,6 @@ impl SannyGitApp {
         self.workspace.status = "Commit message generation cancelled".into();
     }
 }
+
+#[cfg(test)]
+mod tests;

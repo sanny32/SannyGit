@@ -272,7 +272,11 @@ fn selection_is_hunk(lines: &[crate::models::DiffLine], selected: &BTreeSet<usiz
 
 #[cfg(test)]
 mod tests {
-    use super::destination_error;
+    use super::*;
+    use crate::{
+        models::{ChangeFile, DiffPreview, Repository},
+        theme::ThemeChoice,
+    };
 
     #[test]
     fn destination_rejects_empty_parent_and_absolute_paths() {
@@ -283,5 +287,95 @@ mod tests {
         assert!(destination_error("a/./b").is_some());
         assert!(destination_error(&"a".repeat(4_097)).is_some());
         assert!(destination_error("notes/new file.txt").is_none());
+
+        for (edit, hunk) in [
+            (DiffEdit::Stage, true),
+            (DiffEdit::Stage, false),
+            (DiffEdit::Unstage, true),
+            (DiffEdit::Unstage, false),
+            (DiffEdit::Discard, true),
+            (DiffEdit::Discard, false),
+        ] {
+            let _ = edit_success(edit, hunk);
+        }
+
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        assert!(!app.diff_selection_is_hunk());
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_some());
+
+        app.repository_list.repositories.push(Repository {
+            name: "demo".into(),
+            path: "/repo".into(),
+        });
+        app.repository_list.selected_repository = 0;
+        app.set_view_current(true);
+
+        // Ignore whitespace blocker
+        app.settings.preferences.diff_ignore_whitespace = true;
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_some());
+        app.settings.preferences.diff_ignore_whitespace = false;
+
+        // Merging blocker
+        app.workspace.merging = true;
+        assert!(app.diff_edit_blocker(DiffEdit::Discard).is_some());
+        app.workspace.merging = false;
+
+        // No file selected
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_some());
+
+        // Conflicted file blocker
+        app.workspace.changes = vec![ChangeFile {
+            path: "a.txt".into(),
+            original_path: None,
+            kind: ChangeKind::Conflicted,
+            conflict_status: None,
+            staged: false,
+            unstaged: true,
+            diff: String::new(),
+        }];
+        app.workspace.selection.active = 0;
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_some());
+
+        // Modified file without loaded diff preview
+        app.workspace.changes[0].kind = ChangeKind::Modified;
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_some());
+
+        // Loaded diff preview without selected lines
+        let diff = "Working tree changes\ndiff --git a/a.txt b/a.txt\nindex 1111111..2222222 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-old\n+new\n";
+        app.workspace.changes[0].diff = diff.into();
+        app.show_diff_preview_for_test(DiffPreview::new(diff));
+        assert!(app.diff_edit_blocker(DiffEdit::Stage).is_some());
+        app.open_diff_edit(DiffEdit::Stage);
+        assert!(app.workspace.error.is_some());
+        app.workspace.error = None;
+
+        // Select the changed lines (whole hunk) and open discard dialog
+        let hunk_idx = app
+            .selected_diff()
+            .unwrap()
+            .lines
+            .iter()
+            .position(|l| l.kind == DiffLineKind::Hunk)
+            .unwrap();
+        app.workspace.diff_line_selection =
+            diff_edit::hunk_changes(&app.selected_diff().unwrap().lines, hunk_idx);
+        assert!(app.diff_selection_is_hunk());
+        app.open_diff_edit(DiffEdit::Discard);
+        assert!(
+            app.dialogs.diff_discard.is_some(),
+            "error: {:?}",
+            app.workspace.error
+        );
+        app.reload_selected_diff();
+        assert!(app.tasks.diff_refresh_pending);
+
+        // Rename dialog validation paths
+        app.open_rename_dialog();
+        assert!(app.dialogs.rename_dialog.is_some());
+        app.confirm_rename_path();
+        assert!(app.dialogs.rename_dialog.as_ref().unwrap().error.is_some());
+        app.dialogs.rename_dialog.as_mut().unwrap().to = "../bad".into();
+        app.confirm_rename_path();
+        assert!(app.dialogs.rename_dialog.as_ref().unwrap().error.is_some());
     }
 }

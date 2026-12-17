@@ -799,3 +799,37 @@ fn opening_and_applying_llm_settings_never_reads_saved_credentials() {
         }
     }
 }
+
+#[test]
+fn settings_pages_render_all_variants_without_panicking() {
+    let context = egui::Context::default();
+    crate::theme::install_fonts(&context);
+    egui_extras::install_image_loaders(&context);
+    ThemeChoice::Light.apply(&context);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    let pages = [
+        SettingsPage::General,
+        SettingsPage::Appearance,
+        SettingsPage::DateTime,
+        SettingsPage::Remote,
+        SettingsPage::ExternalTools,
+        SettingsPage::CommitMessages,
+        SettingsPage::CommitContext,
+        SettingsPage::AiUsage,
+        SettingsPage::Logging,
+    ];
+    for page in pages {
+        app.settings.settings_window.page = page;
+        app.settings.settings_window.preferences.follow_system_theme =
+            page == SettingsPage::Appearance;
+        let mut output = context.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(760.0, 520.0))),
+                ..Default::default()
+            },
+            |ui| window_contents(ui, &mut app),
+        );
+        output.textures_delta.clear();
+    }
+}

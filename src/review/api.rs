@@ -374,3 +374,6 @@ struct GlNote {
     #[serde(default)]
     system: bool,
 }
+
+#[cfg(test)]
+mod tests;

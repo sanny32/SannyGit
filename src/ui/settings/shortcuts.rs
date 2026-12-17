@@ -373,3 +373,6 @@ pub(super) fn keyboard_shortcuts_page(ui: &mut Ui, app: &mut SannyGitApp, palett
         });
     });
 }
+
+#[cfg(test)]
+mod tests;

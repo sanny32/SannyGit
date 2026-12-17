@@ -329,5 +329,86 @@ mod tests {
         assert!(sender
             .send(message(0, Ok(suggestion("late", "late"))))
             .is_err());
+
+        // Cover provider_tag variants, suggest_tag_blocker branches, error/usage polling, and invalid endpoint.
+        let mut cfg = crate::llm::Config {
+            chatgpt_subscription: true,
+            subscription_provider: crate::llm::SubscriptionProvider::ChatGpt,
+            ..Default::default()
+        };
+        assert_eq!(provider_tag(&cfg), "chatgpt_subscription");
+        cfg.subscription_provider = crate::llm::SubscriptionProvider::Copilot;
+        assert_eq!(provider_tag(&cfg), "copilot_subscription");
+        cfg.chatgpt_subscription = false;
+        cfg.endpoint = "http://127.0.0.1:11434/v1".into();
+        assert_eq!(provider_tag(&cfg), "local");
+        cfg.endpoint = "https://api.openai.com/v1".into();
+        assert_eq!(provider_tag(&cfg), "openai_compatible");
+
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        assert_eq!(app.suggest_tag_blocker(), Some("Open a repository first"));
+        app.repository_list.repositories = vec![crate::models::Repository {
+            name: "demo".into(),
+            path: "D:/repo".into(),
+        }];
+        app.repository_list.selected_repository = 0;
+        assert_eq!(
+            app.suggest_tag_blocker(),
+            Some("Refresh the repository before suggesting a tag")
+        );
+        app.set_view_current(true);
+        app.branches.current = true;
+        assert_eq!(
+            app.suggest_tag_blocker(),
+            Some("Create the first commit before suggesting a tag")
+        );
+        app.branches.branch_head_exists = true;
+        app.branches.tag_from_commit = Some("not-a-commit".into());
+        assert_eq!(
+            app.suggest_tag_blocker(),
+            Some("Refresh history to load the full commit id")
+        );
+        app.branches.tag_from_commit = None;
+        assert_eq!(app.suggest_tag_blocker(), None);
+
+        // Invalid endpoint reports error without spawning worker.
+        app.branches.tag_dialog_open = true;
+        app.settings.llm_config.chatgpt_subscription = false;
+        app.settings.llm_config.endpoint = "not a url".into();
+        app.suggest_tag();
+        assert!(app.workspace.error.is_some());
+
+        // Error result & disconnected worker handling in poll_tag_suggestion.
+        app.workspace.error = None;
+        app.branches.suggesting_tag = true;
+        let (sender, receiver) = mpsc::channel();
+        app.tasks.tag_suggestion_worker = Some(receiver.into());
+        sender.send(message(0, Err("llm failed".into()))).unwrap();
+        app.poll_tag_suggestion();
+        assert_eq!(app.workspace.error.as_deref(), Some("llm failed"));
+
+        app.workspace.error = None;
+        app.branches.suggesting_tag = true;
+        let (sender, receiver) = mpsc::channel::<TagSuggestionMessage>();
+        app.tasks.tag_suggestion_worker = Some(receiver.into());
+        drop(sender);
+        app.poll_tag_suggestion();
+        assert!(app.workspace.error.is_some());
+
+        // Suggestion with usage totals records usage.
+        app.workspace.error = None;
+        app.branches.suggesting_tag = true;
+        let (sender, receiver) = mpsc::channel();
+        app.tasks.tag_suggestion_worker = Some(receiver.into());
+        let mut s = suggestion("v2.0.0", "Release 2.0");
+        s.usage = Some(crate::llm::TokenUsage {
+            input: 10,
+            output: 5,
+            total: 15,
+        });
+        s.model = Some("gpt-5".into());
+        sender.send(message(0, Ok(s))).unwrap();
+        app.poll_tag_suggestion();
+        assert_eq!(app.branches.new_tag_name, "v2.0.0");
     }
 }

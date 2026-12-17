@@ -474,3 +474,98 @@ fn clicking_ribbon_button_triggers_block_stage_action() {
         Some(0)
     );
 }
+
+#[test]
+fn index_editor_window_changes_tab_and_status_indicators_cover_all_states() {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    ThemeChoice::Dark.apply(&ctx);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
+    app.repository_list.repositories.push(Repository {
+        name: "test".into(),
+        path: "unused-test-root".into(),
+    });
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+
+    // Closed editor: early return.
+    let render = |app: &mut SannyGitApp| {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1024.0, 680.0),
+                )),
+                ..Default::default()
+            },
+            |ui| show(ui.ctx(), app),
+        );
+        out.textures_delta.clear();
+    };
+    render(&mut app);
+
+    // Open embedded window in loading state, then identical versions ("No changes"), then 1 change.
+    app.workspace.changes = crate::git::parse_status(b"MM file.txt\0").unwrap();
+    app.workspace.selection.active = 0;
+    app.open_index_editor(&ctx);
+    render(&mut app);
+
+    if let Some(editor) = app.dialogs.index_editor.as_mut() {
+        editor.pending = false;
+        editor.versions = Some(Versions::new(
+            Version::Text(vec!["same".into()]),
+            Version::Text(vec!["same".into()]),
+            Version::Text(vec!["same".into()]),
+        ));
+    }
+    render(&mut app);
+
+    if let Some(editor) = app.dialogs.index_editor.as_mut() {
+        editor.versions = Some(Versions::new(
+            Version::Text(vec!["a".into()]),
+            Version::Text(vec!["a".into()]),
+            Version::Text(vec!["b".into()]),
+        ));
+    }
+    render(&mut app);
+
+    // Switch to Changes tab: missing change, unselected change, loading diff, loaded diff.
+    app.dialogs.index_editor.as_mut().unwrap().changes = true;
+    app.workspace.changes.clear();
+    render(&mut app);
+
+    app.workspace.changes = crate::git::parse_status(b"MM other.txt\0MM file.txt\0").unwrap();
+    app.workspace.selection.active = 0;
+    render(&mut app);
+
+    app.workspace.selection.active = 1;
+    render(&mut app);
+
+    app.workspace.changes[1].diff = "@@ -1 +1 @@\n-old\n+new\n".into();
+    app.workspace.diff_preview = Some(crate::models::DiffPreview::new(
+        &app.workspace.changes[1].diff,
+    ));
+    render(&mut app);
+
+    // Exercise the non-embedded native viewport branch as well.
+    let native_ctx = egui::Context::default();
+    crate::theme::install_fonts(&native_ctx);
+    egui_extras::install_image_loaders(&native_ctx);
+    ThemeChoice::Dark.apply(&native_ctx);
+    native_ctx.set_embed_viewports(false);
+    let mut out = native_ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1024.0, 680.0),
+            )),
+            ..Default::default()
+        },
+        |ui| show(ui.ctx(), &mut app),
+    );
+    out.textures_delta.clear();
+    close(&native_ctx, &mut app);
+    assert!(app.dialogs.index_editor.is_none());
+}

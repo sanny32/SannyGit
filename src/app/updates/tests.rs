@@ -172,4 +172,46 @@ fn updates_check_download_and_lifecycle_flow() {
     app.install_downloaded_update(&ctx);
     app.start_update_download(&ctx, false);
     app.poll_updates(&ctx);
+
+    // Poll progress + finished + disconnected download channels and check worker errors.
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialogs.update_dialog = Some(UpdateDialog::available(release.clone()));
+    app.tasks.update_download_worker = Some(rx.into());
+    tx.send(DownloadMessage::Progress(DownloadProgress {
+        downloaded: 42,
+        total: Some(100),
+    }))
+    .unwrap();
+    tx.send(DownloadMessage::Finished {
+        cancelled: false,
+        result: Ok(DownloadResult {
+            path: PathBuf::from("installer.exe"),
+            sha256_verified: true,
+            sha256_hex: "b".repeat(64),
+        }),
+    })
+    .unwrap();
+    app.poll_updates(&ctx);
+    assert_eq!(
+        app.dialogs.update_dialog.as_ref().unwrap().state,
+        UpdateDialogState::ReadyToInstall
+    );
+
+    let (tx, rx) = std::sync::mpsc::channel::<DownloadMessage>();
+    app.tasks.update_download_worker = Some(rx.into());
+    drop(tx);
+    app.poll_updates(&ctx);
+    assert_eq!(
+        app.dialogs.update_dialog.as_ref().unwrap().state,
+        UpdateDialogState::Available
+    );
+
+    // Disconnected check worker closes checking dialog and reports error.
+    app.dialogs.update_dialog = Some(UpdateDialog::checking());
+    let (tx, rx) = std::sync::mpsc::channel::<CheckMessage>();
+    app.tasks.update_check_worker = Some(rx.into());
+    drop(tx);
+    app.poll_updates(&ctx);
+    assert!(app.dialogs.update_dialog.is_none());
+    assert!(app.workspace.error.is_some());
 }

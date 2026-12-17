@@ -485,3 +485,6 @@ fn row_menu(app: &SannyGitApp, busy: bool) -> Vec<popup_menu::Entry<RowAction>> 
         ),
     ]
 }
+
+#[cfg(test)]
+mod tests;

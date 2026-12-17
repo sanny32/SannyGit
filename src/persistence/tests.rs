@@ -201,3 +201,46 @@ fn llm_document_round_trips_token_usage_and_defaults_when_absent() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn strip_app_keys_dirs_workspace_default_and_encode_failure_are_handled() {
+    use eframe::Storage;
+    #[derive(Default)]
+    struct MapStorage(BTreeMap<String, String>);
+    impl eframe::Storage for MapStorage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.to_owned(), value);
+        }
+        fn remove_string(&mut self, key: &str) {
+            self.0.remove(key);
+        }
+        fn flush(&mut self) {}
+    }
+
+    let mut storage = MapStorage::default();
+    storage.set_string(THEME_STORAGE_KEY, "\"Dark\"".into());
+    storage.set_string("sannygit.auto_fetch", "true".into());
+    storage.set_string("egui_window", "keep".into());
+    strip_app_keys_from_frame_storage(&mut storage);
+    assert!(storage.get_string(THEME_STORAGE_KEY).is_none());
+    assert!(storage.get_string("sannygit.auto_fetch").is_none());
+    assert_eq!(storage.get_string("egui_window").as_deref(), Some("keep"));
+
+    assert!(config_dir().is_some());
+    assert!(data_dir().is_some());
+    assert!(WorkspaceDocument::default().auto_fetch);
+    assert!(load_from_storage(None).saved_theme.is_none());
+
+    // Trigger set_value encode error branch via a failing Serialize impl.
+    struct BadSerialize;
+    impl Serialize for BadSerialize {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("boom"))
+        }
+    }
+    set_value(&mut storage, "bad.key", &BadSerialize);
+    assert!(storage.get_string("bad.key").is_none());
+}

@@ -360,3 +360,6 @@ fn history_panels(ui: &mut Ui, app: &mut SannyGitApp) {
         ui.push_id("history.graph", |ui| rows(ui, app, true));
     });
 }
+
+#[cfg(test)]
+mod tests;

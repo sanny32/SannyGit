@@ -28,6 +28,15 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    #[cfg(test)]
+    pub(crate) fn for_test(app: SannyGitApp, commit_open: bool) -> Self {
+        Self {
+            app,
+            pending: None,
+            commit_open,
+        }
+    }
+
     pub(crate) fn has_ui(&self) -> bool {
         self.commit_open
             || self.app.modal_dialog_open()
@@ -38,6 +47,11 @@ impl Session {
 }
 
 impl SannyGitApp {
+    #[cfg(test)]
+    pub(crate) fn set_test_submodule_action(&mut self, app: SannyGitApp, commit_open: bool) {
+        self.workspace.submodule_action = Some(Box::new(Session::for_test(app, commit_open)));
+    }
+
     pub(crate) fn can_open_submodule_file_action(&self, index: usize) -> bool {
         let view = &self.workspace.submodule_changes;
         self.allows(Action::MutateOpen)

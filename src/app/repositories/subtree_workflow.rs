@@ -224,3 +224,6 @@ pub(super) fn execute(
         ),
     }
 }
+
+#[cfg(test)]
+mod tests;

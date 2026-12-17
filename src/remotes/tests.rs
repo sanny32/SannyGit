@@ -10,6 +10,25 @@ mod pull_flow;
 mod sync_flow;
 mod tag_refs;
 
+impl PushUpToPreview {
+    pub(crate) fn for_test(on_branch: bool, already_pushed: bool, fast_forward: bool) -> Self {
+        Self {
+            commit: "aaaaaaa111111111111111111111111111111111".into(),
+            head: "bbbbbbb222222222222222222222222222222222".into(),
+            branch: "refs/heads/main".into(),
+            branch_name: "main".into(),
+            remote: "origin".into(),
+            destination: "refs/heads/main".into(),
+            upstream_ref: "refs/remotes/origin/main".into(),
+            upstream_oid: "ccccccc333333333333333333333333333333333".into(),
+            on_branch,
+            already_pushed,
+            fast_forward,
+            config: crate::remote_config::Snapshot::default(),
+        }
+    }
+}
+
 fn command(root: &Path, args: &[&str]) -> Vec<u8> {
     let mut configured = vec!["-c", "core.autocrlf=false"];
     configured.extend_from_slice(args);
