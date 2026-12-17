@@ -22,6 +22,7 @@ pub enum WindowKind {
     StandardWindow,
     Preferences,
     RepositoryLlmSettings,
+    #[cfg(windows)]
     MainWindow,
 }
 
@@ -37,6 +38,7 @@ impl WindowKind {
             Self::StandardWindow => "standard_window",
             Self::Preferences => "preferences",
             Self::RepositoryLlmSettings => "repository_llm_settings",
+            #[cfg(windows)]
             Self::MainWindow => "main_window",
         }
     }
