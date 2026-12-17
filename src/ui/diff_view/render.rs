@@ -173,6 +173,7 @@ pub(super) fn render_side_by_side_with(
     // Keep both horizontal bars at the bottom, independent of the visible rows.
     eframe::egui::Panel::bottom(ui.scope_id().with(("diff.side.bars", id)))
         .exact_size(18.0)
+        .show_separator_line(false)
         .frame(Frame::NONE)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
