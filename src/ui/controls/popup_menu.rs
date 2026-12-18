@@ -133,12 +133,14 @@ pub(crate) fn context<T: Clone>(
 
 /// A right-click selects the row before the menu opens. The native menu blocks
 /// the event loop, so it must wait until that selection has been presented.
+#[cfg(any(target_os = "macos", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PendingMenu {
     presented: bool,
     frame: u64,
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn step_pending_menu(
     pending: Option<PendingMenu>,
     secondary_clicked: bool,
