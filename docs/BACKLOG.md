@@ -11,25 +11,30 @@ should be small enough to pick up without re-scoping the roadmap.
 fixes. Neither is in a release `eframe` 0.37 can use.
 
 - `eframe` and `egui_extras` come from `quazardous/egui` at `5a5cc7f`
-  ([emilk/egui#8890](https://github.com/emilk/egui/pull/8890)). Official
-  `eframe` only exposes the root window (`Frame::winit_window`, since 0.34.3).
-  Child viewports need `eframe::viewport_winit_window`, which that PR adds.
-  Crates.io has **eframe 0.38.0**, but neither **0.37** nor **0.38** documents
-  `viewport_winit_window` on docs.rs. [emilk/egui#8890](https://github.com/emilk/egui/pull/8890)
-  is still **open** (not merged).
+  ([emilk/egui#8890](https://github.com/emilk/egui/pull/8890)). Child viewports
+  need `eframe::viewport_winit_window`, which that PR adds, to parent native
+  dialogs and to resolve an `HWND` / Wayland toplevel by `ViewportId` from
+  `Context` alone. Official crates through **eframe 0.38.1** still have no
+  `viewport_winit_window` on docs.rs; [#8889](https://github.com/emilk/egui/issues/8889)
+  and [#8890](https://github.com/emilk/egui/pull/8890) remain **open** (not
+  merged). **eframe 0.38.1** only rephrases `Frame::winit_window` as the window
+  of the active viewport's `Frame`; that does not replace lookup of another
+  viewport by id.
 - `winit` comes from `rust-windowing/winit` at `39c4009`
   ([rust-windowing/winit#4694](https://github.com/rust-windowing/winit/pull/4694)),
   a 0.30 backport of the Windows mixed-DPI drag fix. Crates.io **winit 0.30.13**
-  does not include it; [#4694](https://github.com/rust-windowing/winit/pull/4694)
-  is still **open** (mergeable, CI unstable). The same class of fix is on master
-  ([#4341](https://github.com/rust-windowing/winit/pull/4341)) and in
-  `0.31.0-beta`, which `eframe` 0.37 does not support.
+  (latest on the 0.30 line; no 0.30.14) still uses the pre-fix `WM_DPICHANGED`
+  path while dragging. [#4694](https://github.com/rust-windowing/winit/pull/4694)
+  is still **open** (not merged). The same class of fix **is** on **master**
+  ([#4341](https://github.com/rust-windowing/winit/pull/4341), merged) and in
+  **0.31.0-beta.5**; **eframe 0.37** / **0.38** still depend on **winit 0.30.13**.
 
-**Last checked (2026-12-08):** `[patch.crates-io]` remains in `Cargo.toml`.
+**Last checked (2026-12-18):** `[patch.crates-io]` remains in `Cargo.toml`.
 `Cargo.lock` still pulls `eframe` / `egui_extras` from `quazardous/egui@5a5cc7f`
 and `winit@39c4009`. Six call sites use `eframe::viewport_winit_window`
 (native window helpers, branches dialog, tool output, settings tabs). **Patches
-cannot be removed yet.**
+cannot be removed yet** (upstream has not shipped either fix on the release lines
+this app can use).
 
 **Goal:** When each fix ships in an official release that this app can depend
 on, delete that `[patch.crates-io]` entry and use the crates.io crate. Drop the
