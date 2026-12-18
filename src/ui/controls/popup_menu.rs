@@ -104,13 +104,11 @@ pub(crate) fn context<T: Clone>(
         return None;
     }
     #[cfg(all(target_os = "macos", not(test)))]
-    if response.secondary_clicked() {
-        return crate::native_menu::popup(&entries());
-    }
-    #[cfg(all(target_os = "macos", not(test)))]
     {
         let _ = palette;
-        None
+        // The click frame has already painted the old selection. Wait until the
+        // next frame has presented the highlighted row, then open the menu.
+        deferred_native_menu(response, entries)
     }
     #[cfg(any(not(target_os = "macos"), test))]
     {
@@ -130,6 +128,75 @@ pub(crate) fn context<T: Clone>(
                     .inner;
             });
         selected
+    }
+}
+
+/// A right-click selects the row before the menu opens. The native menu blocks
+/// the event loop, so it must wait until that selection has been presented.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PendingMenu {
+    presented: bool,
+    frame: u64,
+}
+
+fn step_pending_menu(
+    pending: Option<PendingMenu>,
+    secondary_clicked: bool,
+    frame: u64,
+) -> (Option<PendingMenu>, bool) {
+    if secondary_clicked {
+        return (
+            Some(PendingMenu {
+                presented: false,
+                frame,
+            }),
+            false,
+        );
+    }
+    let Some(pending) = pending else {
+        return (None, false);
+    };
+    if frame == pending.frame {
+        return (Some(pending), false);
+    }
+    if frame != pending.frame + 1 {
+        return (None, false);
+    }
+    if !pending.presented {
+        return (
+            Some(PendingMenu {
+                presented: true,
+                frame,
+            }),
+            false,
+        );
+    }
+    (None, true)
+}
+
+#[cfg(all(target_os = "macos", not(test)))]
+fn deferred_native_menu<T: Clone>(
+    response: &Response,
+    entries: impl FnOnce() -> Vec<Entry<T>>,
+) -> Option<T> {
+    let id = eframe::egui::Id::unique(("native-context-menu", response.id));
+    let frame = response.ctx.cumulative_frame_nr();
+    let pending = response.ctx.data(|data| data.get_temp::<PendingMenu>(id));
+    let (pending, open) = step_pending_menu(pending, response.secondary_clicked(), frame);
+    response.ctx.data_mut(|data| {
+        if let Some(pending) = pending {
+            data.insert_temp(id, pending);
+        } else {
+            data.remove::<PendingMenu>(id);
+        }
+    });
+    if pending.is_some() {
+        response.ctx.request_repaint();
+    }
+    if open {
+        crate::native_menu::popup(&entries())
+    } else {
+        None
     }
 }
 
@@ -270,6 +337,37 @@ pub(crate) fn labeled_button<T: Clone>(
 mod tests {
     use super::*;
     use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput};
+
+    #[test]
+    fn native_menu_waits_until_the_selection_frame_is_presented() {
+        let click = step_pending_menu(None, true, 10);
+        assert_eq!(
+            click,
+            (
+                Some(PendingMenu {
+                    presented: false,
+                    frame: 10
+                }),
+                false
+            )
+        );
+        let painted = step_pending_menu(click.0, false, 11);
+        assert_eq!(
+            painted,
+            (
+                Some(PendingMenu {
+                    presented: true,
+                    frame: 11
+                }),
+                false
+            )
+        );
+        let extra_pass = step_pending_menu(painted.0, false, 11);
+        assert_eq!(extra_pass, painted);
+        assert_eq!(step_pending_menu(painted.0, false, 12), (None, true));
+        assert_eq!(step_pending_menu(click.0, false, 13), (None, false));
+        assert_eq!(step_pending_menu(None, false, 14), (None, false));
+    }
 
     #[test]
     fn disabled_items_never_dispatch_an_action() {
