@@ -3,6 +3,7 @@ use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rec
 
 mod branch_dialogs;
 mod branch_interaction;
+mod branch_menus;
 mod branch_stashes;
 mod branch_tree;
 
@@ -155,6 +156,25 @@ impl BranchPanel {
         }]);
         self.settle();
     }
+
+    fn right_click(&mut self, label: &str) {
+        let output = self.render(Vec::new());
+        let pos = label_center(&output, label);
+        self.render(vec![Event::PointerMoved(pos)]);
+        self.render(vec![Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+        self.render(vec![Event::PointerButton {
+            pos,
+            button: PointerButton::Secondary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        self.settle();
+    }
 }
 
 #[test]
@@ -245,6 +265,29 @@ fn dispatch_branch_and_stash_requests_cover_all_variants() {
         BranchRequest::Unavailable,
     ];
     for req in requests {
+        dispatch_branch_request(&ctx, &mut app, req);
+    }
+    // Remote actions must not run Git against this checkout.
+    app.repository_list.repositories[0].path = std::env::temp_dir()
+        .join(format!(
+            "sannygit-branch-menu-missing-{}",
+            std::process::id()
+        ))
+        .display()
+        .to_string();
+    for req in [
+        BranchRequest::AddBranch,
+        BranchRequest::PullCurrent,
+        BranchRequest::RemoteFetch("origin".into()),
+        BranchRequest::RemoteFetchMore("origin".into()),
+        BranchRequest::RemotePull("origin".into()),
+        BranchRequest::RemotePushTo("origin".into()),
+        BranchRequest::RemoteRename("origin".into()),
+        BranchRequest::RemoteDelete("origin".into()),
+        BranchRequest::RemoteCopyUrl("origin".into()),
+        BranchRequest::RemoteSetDepth("origin".into()),
+        BranchRequest::RemoteProperties("origin".into()),
+    ] {
         dispatch_branch_request(&ctx, &mut app, req);
     }
 

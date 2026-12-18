@@ -34,6 +34,17 @@ impl SannyGitApp {
         self.push_to_target().is_some()
     }
 
+    /// Pull and Push To from a remote node act on the checked-out local branch.
+    pub fn current_branch_remote_ready(&self) -> bool {
+        self.remote_allowed()
+            && self.branch_base_blocker().is_none()
+            && self
+                .branches
+                .entries
+                .iter()
+                .any(|entry| entry.kind == crate::models::RefKind::Local && entry.current)
+    }
+
     pub fn open_push_to(&mut self) {
         match self.push_to_target() {
             Some((RefKind::Local, target)) => self.open_branch_action(

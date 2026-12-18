@@ -18,7 +18,7 @@ use self::{
 };
 #[cfg(test)]
 use self::{
-    menus::branch_menu,
+    menus::{add_branch_menu, branch_menu, remote_header_menu, remote_menu},
     row::branch_tooltip,
     tree::{group_title, is_group_folder},
 };
@@ -28,7 +28,10 @@ use super::controls::{popup_menu, section_header};
 #[cfg(test)]
 use crate::models::BranchRef;
 use crate::{
-    app::{ref_management::BranchAction, SannyGitApp},
+    app::{
+        ref_management::{BranchAction, RemoteForm},
+        SannyGitApp,
+    },
     models::RefKind,
     theme::Palette,
 };
@@ -58,6 +61,17 @@ enum BranchRequest {
     StopTracking(String),
     PushRemoteBranch(String),
     DeleteRemoteBranch(String),
+    AddBranch,
+    PullCurrent,
+    RemoteFetch(String),
+    RemoteFetchMore(String),
+    RemotePull(String),
+    RemotePushTo(String),
+    RemoteRename(String),
+    RemoteDelete(String),
+    RemoteCopyUrl(String),
+    RemoteSetDepth(String),
+    RemoteProperties(String),
     Unavailable,
 }
 
@@ -72,12 +86,17 @@ struct BranchRequests {
     tag_patch_allowed: bool,
     ref_reset_allowed: bool,
     has_remote_refs: bool,
+    add_branch_allowed: bool,
+    remote_actions_allowed: bool,
+    current_remote_ready: bool,
 }
 
 struct BranchListCtx<'a> {
     palette: Palette,
     selected: &'a mut String,
     selected_group: &'a mut Option<RefKind>,
+    /// Repository root used to read a remote's fetch URL when its menu opens.
+    repository_path: &'a str,
     requested: &'a mut BranchRequests,
     shortcuts: &'a crate::shortcuts::ShortcutBindings,
 }
@@ -133,6 +152,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .repositories
         .get(app.repository_list.selected_repository)
         .map(|repository| &repository.path);
+    let repository_path = repository.cloned().unwrap_or_default();
     let height = ui.available_height();
     ScrollArea::vertical()
         .id_salt("branches")
@@ -168,6 +188,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         palette,
                         selected: &mut app.branches.selected_branch,
                         selected_group: &mut app.branches.selected_ref_group,
+                        repository_path: &repository_path,
                         requested: &mut requested,
                         shortcuts: &app.settings.preferences.shortcuts,
                     };
@@ -232,6 +253,9 @@ fn branch_requests(app: &SannyGitApp) -> BranchRequests {
             .entries
             .iter()
             .any(|entry| entry.kind == RefKind::Remote),
+        add_branch_allowed: has_repository && !app.busy(),
+        remote_actions_allowed: app.remote_allowed(),
+        current_remote_ready: app.current_branch_remote_ready(),
         ..Default::default()
     }
 }
@@ -324,6 +348,70 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
             app.branches.selected_branch = target;
             app.open_rename_branch();
         }
+        BranchRequest::AddBranch => {
+            if app.repository_open() && !app.busy() {
+                app.branches.branch_dialog_open = true;
+            }
+        }
+        BranchRequest::PullCurrent => app.open_remote(crate::remotes::Operation::Pull),
+        BranchRequest::RemoteFetch(remote) => {
+            app.open_remote_for(crate::remotes::Operation::Fetch, remote);
+        }
+        BranchRequest::RemoteFetchMore(remote) => {
+            app.open_remote_for(crate::remotes::Operation::FetchMore, remote);
+        }
+        BranchRequest::RemotePull(remote) => {
+            app.open_remote_for(crate::remotes::Operation::Pull, remote);
+        }
+        BranchRequest::RemotePushTo(remote) => {
+            let Some(target) = app
+                .branches
+                .entries
+                .iter()
+                .find(|entry| entry.kind == RefKind::Local && entry.current)
+                .map(|entry| entry.full_name.clone())
+            else {
+                return;
+            };
+            app.open_branch_action(
+                target,
+                BranchAction::PushLocal {
+                    remote,
+                    custom: false,
+                    destination: String::new(),
+                    choose_destination: true,
+                    force_with_lease: false,
+                },
+            );
+        }
+        BranchRequest::RemoteRename(remote) => {
+            app.open_remote_manager_for(remote, Some(RemoteForm::Rename));
+        }
+        BranchRequest::RemoteDelete(remote) => {
+            app.open_remote_manager_for(remote, Some(RemoteForm::Remove));
+        }
+        BranchRequest::RemoteCopyUrl(remote) => {
+            let url = app
+                .repository_list
+                .repositories
+                .get(app.repository_list.selected_repository)
+                .and_then(|repository| {
+                    crate::app::configured_remote_url(
+                        std::path::Path::new(&repository.path),
+                        &remote,
+                    )
+                });
+            match url {
+                Some(url) => ctx.copy_text(url),
+                None => {
+                    app.workspace.error = Some("This remote has no fetch URL".into());
+                }
+            }
+        }
+        BranchRequest::RemoteSetDepth(remote) => {
+            app.open_remote_for(crate::remotes::Operation::SetDepth, remote);
+        }
+        BranchRequest::RemoteProperties(remote) => app.open_remote_manager_for(remote, None),
         BranchRequest::CopyRefName(name) => ctx.copy_text(name),
         BranchRequest::CopyCommitMessage(hash) => app.copy_commit_message(ctx, hash),
         BranchRequest::CopyCommitId(hash) => ctx.copy_text(hash),

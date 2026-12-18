@@ -158,13 +158,13 @@ Status means the SannyGit command, not a partial visual similarity.
 | Reset, Reset Advanced | Present from `Local`, remote branch, tag, journal commit, and local branch menus |
 | Set Tracked Branch, Stop Tracking | Present on `Branch` and the local branch context menu (also set upstream from push) |
 | Git-Flow: feature, release, hotfix, support | Present. `Branch → Git-Flow` provides SmartGit-style Light and Full naming configuration (including remote and version-tag prefixes), Start/Finish for `feature`, `release`, and `hotfix`, `Integrate Develop`, `Start Support Branch`, optional lightweight version tags, and Conflict Solver integration |
-| Local branch context menu: Merge, Rebase, Log, Push, Push To, Reset, Copy Message, Copy ID | Present |
+| Local branch context menu: Merge, Rebase, Log, Push, Push To, Pull, Reset, Copy Message, Copy ID | Present. **Pull…** is enabled on the checked-out branch. **Local Branches** and feature groups offer **Add Branch…** |
 
 ### Remote
 
 | SmartGit command | SannyGit |
 | --- | --- |
-| Fetch, Fetch All, Push, Push To, Add/Delete Remote, Properties (Manage Remotes) | Present. Push uses `--no-force` by default, with explicit reviewed `--force-with-lease` for non-fast-forward updates; `Add…`, `Delete…`, and `Properties…` open the table-view Manage Remotes dialog |
+| Fetch, Fetch All, Push, Push To, Add/Delete Remote, Properties (Manage Remotes) | Present. Push uses `--no-force` by default, with explicit reviewed `--force-with-lease` for non-fast-forward updates; `Add…`, `Delete…`, and `Properties…` open the table-view Manage Remotes dialog. The Remote Branches header in the Branches panel offers the same Fetch, Fetch More, Pull, Push To, Rename, Delete, Copy URL, Set Depth, and Properties actions, directly for one remote and as a submenu per remote otherwise |
 | Pull with merge | Present. Fast-forward when possible; otherwise a merge commit (uncommitted changes kept when incoming commits do not touch those files) |
 | Pull with rebase | Present on the Pull dialog (requires a clean working tree) |
 | Fetch More, Set Depth, Push Up To | Present. `Push Up To…` works from `Remote` and commit menus on tracked branches; `Fetch More…` (`--deepen`) and `Set Depth…` (`--depth` / `--unshallow`) manage shallow repository history from `Remote` |

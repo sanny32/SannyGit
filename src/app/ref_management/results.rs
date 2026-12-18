@@ -145,16 +145,24 @@ impl SannyGitApp {
                     editor.current = true;
                     if !editor.keep_draft {
                         editor.select(selected);
-                        if open_form == Some(super::RemoteForm::Rename)
-                            && editor.selected.as_deref().is_some_and(|name| {
+                        if let Some(form) = open_form {
+                            let allowed = editor.selected.as_deref().is_some_and(|name| {
                                 editor
                                     .snapshot
                                     .as_ref()
-                                    .and_then(|s| s.entries.iter().find(|entry| entry.name == name))
-                                    .is_some_and(|entry| entry.can_rename)
-                            })
-                        {
-                            editor.form = Some(super::RemoteForm::Rename);
+                                    .and_then(|snapshot| {
+                                        snapshot.entries.iter().find(|entry| entry.name == name)
+                                    })
+                                    .is_some_and(|entry| match form {
+                                        super::RemoteForm::Rename => entry.can_rename,
+                                        super::RemoteForm::Remove => entry.can_remove,
+                                        super::RemoteForm::Edit => entry.can_edit,
+                                        super::RemoteForm::Add => false,
+                                    })
+                            });
+                            if allowed {
+                                editor.form = Some(form);
+                            }
                         }
                     }
                     editor.keep_draft = false;

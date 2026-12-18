@@ -179,6 +179,7 @@ fn branch_name_requires_double_click_to_switch() {
                         palette: theme.palette(),
                         selected: &mut selected,
                         selected_group: &mut selected_group,
+                        repository_path: "",
                         requested: &mut requested,
                         shortcuts: &shortcuts,
                     };
@@ -362,6 +363,7 @@ fn secondary_click_selects_ref_before_dispatching_a_menu_action() {
                             palette: theme.palette(),
                             selected: &mut selected,
                             selected_group: &mut selected_group,
+                            repository_path: "",
                             requested: &mut requested,
                             shortcuts: &shortcuts,
                         };
@@ -380,6 +382,7 @@ fn secondary_click_selects_ref_before_dispatching_a_menu_action() {
                             "Fast-Forward Merge",
                             "Push",
                             "Push To…",
+                            "Pull…",
                             "Log",
                             "Reset…",
                             "Reset Advanced…",
@@ -415,7 +418,7 @@ fn secondary_click_selects_ref_before_dispatching_a_menu_action() {
                         );
                     }
                     if kind == RefKind::Remote {
-                        for item in ["Copy Message", "Copy ID"] {
+                        for item in ["Copy Message", "Copy ID", "Pull…"] {
                             assert!(
                                 !output.shapes.iter().any(|shape| matches!(
                                     &shape.shape,
@@ -483,6 +486,7 @@ fn group_mouse_click_selects_group_instead_of_branch() {
                         palette: crate::theme::ThemeChoice::Light.palette(),
                         selected: &mut selected,
                         selected_group: &mut selected_group,
+                        repository_path: "",
                         requested: &mut requested,
                         shortcuts: &shortcuts,
                     };
@@ -539,6 +543,7 @@ fn selected_group_keeps_standard_header_geometry() {
                                 palette: theme.palette(),
                                 selected: &mut selected,
                                 selected_group: &mut selected_group,
+                                repository_path: "",
                                 requested: &mut requested,
                                 shortcuts: &shortcuts,
                             };

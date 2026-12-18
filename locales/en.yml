@@ -102,7 +102,9 @@ Changes: Changes
 Check Out: Check Out
 'Check Out Branch:': 'Check Out Branch:'
 Check Out…: Check Out…
+Check out a local branch to push to this remote: Check out a local branch to push to this remote
 Check out commit: Check out commit
+Check out this branch to pull: Check out this branch to pull
 Check out this commit as detached HEAD: Check out this commit as detached HEAD
 Checking branch…: Checking branch…
 Checking file, index and repository state…: Checking file, index and repository state…
@@ -186,6 +188,7 @@ Copy ID: Copy ID
 Copy Message: Copy Message
 Copy full commit hash: Copy full commit hash
 Copy path: Copy path
+Copy URL: Copy URL
 Could not generate commit message: Could not generate commit message
 Could not read the tag history.: Could not read the tag history.
 Could not suggest a tag: Could not suggest a tag
@@ -425,6 +428,7 @@ Fast-forward is unavailable for the selected commit.: Fast-forward is unavailabl
 : Fast-forward when possible. Otherwise create a merge commit. Uncommitted changes stay when incoming commits do not touch those files.
 Favorites: Favorites
 Fetch: Fetch
+Fetch More…: Fetch More…
 'Fetch From:': 'Fetch From:'
 Fetch Only: Fetch Only
 'Fetch URL:': 'Fetch URL:'
@@ -692,8 +696,10 @@ Preview unavailable: Preview unavailable
 'Preview: local changes to save. Save rechecks these contents before changing files.': 'Preview: local changes to save. Save rechecks these contents before changing files.'
 'Provider:': 'Provider:'
 Prune Obsolete Metadata: Prune Obsolete Metadata
+Properties…: Properties…
 Prune obsolete remote tracked branches: Prune obsolete remote tracked branches
 Pull: Pull
+Pull…: Pull…
 settings_tabs:
   pull: Pull
 Pull commits from a remote repository: Pull commits from a remote repository
@@ -863,6 +869,7 @@ Select whether to open or create a local repository, clone a remote repository, 
 'Selected files:': 'Selected files:'
 Selection: Selection
 'Server URL:': 'Server URL:'
+Set Depth…: Set Depth…
 Set Tracked Branch…: Set Tracked Branch…
 Set as Comparison Commit: Set as Comparison Commit
 Set as upstream (track this remote branch): Set as upstream (track this remote branch)
@@ -956,6 +963,7 @@ This branch is checked out in another worktree and cannot be deleted.: This bran
 This commit cannot be pushed without rewriting the remote branch.: This commit cannot be pushed without rewriting the remote branch.
 This commit is not on the current branch.: This commit is not on the current branch.
 This file has no editable text. Use Take Ours or Take Theirs from the file menu.: This file has no editable text. Use Take Ours or Take Theirs from the file menu.
+This remote has no fetch URL: This remote has no fetch URL
 This repository already uses the application defaults: This repository already uses the application defaults
 This tag has no message: This tag has no message
 This will remove the selected tag from the local repository.: This will remove the selected tag from the local repository.

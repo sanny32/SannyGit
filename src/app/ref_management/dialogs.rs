@@ -250,6 +250,19 @@ impl SannyGitApp {
         self.open_remote_manager_with_options(true, Some(super::RemoteForm::Rename));
     }
 
+    /// Open Manage Remotes on `name`. `form` opens Rename, Remove, or Edit once the list loads.
+    pub fn open_remote_manager_for(&mut self, name: String, form: Option<super::RemoteForm>) {
+        if !self.remote_allowed() || name.is_empty() {
+            return;
+        }
+        self.open_ref_dialog(Kind::Remotes(RemoteEditor {
+            selected: Some(name),
+            open_form: form,
+            select_first: false,
+            ..RemoteEditor::default()
+        }));
+    }
+
     fn open_remote_manager_with_options(
         &mut self,
         select_first: bool,

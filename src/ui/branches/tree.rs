@@ -1,6 +1,11 @@
-use super::{row::branch_row, BranchListCtx};
+use super::{
+    menus::{add_branch_menu, remote_header_menu},
+    row::branch_row,
+    BranchListCtx, BranchRequest,
+};
 use crate::{
     models::{BranchRef, RefKind},
+    theme::Palette,
     ui::controls::{popup_menu, section_header, tree_indent, tree_step},
 };
 use eframe::egui::{self, RichText, Ui};
@@ -35,50 +40,68 @@ pub(super) fn branch_group(
         return false;
     }
     let mut add_tag_requested = false;
-    let previous_visuals = ui.visuals().clone();
-    let fill = if *ctx.selected_group == Some(kind) {
-        ctx.palette.selection
-    } else {
-        eframe::egui::Color32::TRANSPARENT
-    };
-    ui.visuals_mut().collapsing_header_frame = true;
-    let widgets = &mut ui.visuals_mut().widgets;
-    for visuals in [
-        &mut widgets.inactive,
-        &mut widgets.hovered,
-        &mut widgets.active,
-    ] {
-        visuals.weak_bg_fill = fill;
-        visuals.bg_stroke = eframe::egui::Stroke::NONE;
-        visuals.corner_radius = eframe::egui::CornerRadius::same(0);
-    }
-    let body_visuals = previous_visuals.clone();
-    let group = section_header(
+    let group_selected = *ctx.selected_group == Some(kind);
+    let group = show_section(
+        ui,
         RichText::new(crate::i18n::tr_args(
             "%{title} (%{count})",
             &[("title", &localized_title), ("count", &shown.to_string())],
         ))
         .text_style(eframe::egui::TextStyle::Body),
-    )
-    .id_salt(title)
-    .default_open(kind == RefKind::Local)
-    .show_unindented(ui, |ui| {
-        *ui.visuals_mut() = body_visuals;
-        let indent = tree_step(ui);
-        if let Some(tree) = tree {
-            for branch in &tree.leaves {
-                branch_row(ui, branch, &branch.name, RefKind::Local, indent, ctx);
+        title,
+        kind == RefKind::Local,
+        group_selected,
+        ctx.palette,
+        |ui| {
+            let indent = tree_step(ui);
+            if let Some(tree) = tree {
+                for branch in &tree.leaves {
+                    branch_row(ui, branch, &branch.name, RefKind::Local, indent, ctx);
+                }
+            } else {
+                for branch in &matching {
+                    branch_row(ui, branch, &branch.name, kind, indent, ctx);
+                }
             }
-        } else {
-            for branch in matching {
-                branch_row(ui, branch, &branch.name, kind, indent, ctx);
-            }
-        }
-    });
-    *ui.visuals_mut() = previous_visuals;
+        },
+    );
     if group.header_response.clicked() || group.header_response.secondary_clicked() {
         *ctx.selected_group = Some(kind);
         ctx.selected.clear();
+    }
+    if kind == RefKind::Remote {
+        let names = remote_names(&matching);
+        if !names.is_empty() {
+            if let Some(action) = popup_menu::context(&group.header_response, ctx.palette, || {
+                let remotes: Vec<(String, Option<String>)> = names
+                    .iter()
+                    .map(|name| {
+                        (
+                            name.clone(),
+                            crate::app::configured_remote_url(
+                                std::path::Path::new(ctx.repository_path),
+                                name,
+                            ),
+                        )
+                    })
+                    .collect();
+                let view: Vec<(&str, Option<&str>)> = remotes
+                    .iter()
+                    .map(|(name, url)| (name.as_str(), url.as_deref()))
+                    .collect();
+                remote_header_menu(&view, ctx.requested)
+            }) {
+                ctx.requested.action = Some(action);
+            }
+        }
+    }
+    if kind == RefKind::Local
+        && popup_menu::context(&group.header_response, ctx.palette, || {
+            add_branch_menu(ctx.requested.add_branch_allowed)
+        })
+        .is_some()
+    {
+        ctx.requested.action = Some(BranchRequest::AddBranch);
     }
     if kind == RefKind::Tag {
         add_tag_requested = popup_menu::context(&group.header_response, ctx.palette, || {
@@ -94,6 +117,60 @@ pub(super) fn branch_group(
         .is_some();
     }
     add_tag_requested
+}
+
+fn show_section(
+    ui: &mut Ui,
+    title: RichText,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    default_open: bool,
+    selected: bool,
+    palette: Palette,
+    body: impl FnOnce(&mut Ui),
+) -> egui::CollapsingResponse<()> {
+    let previous_visuals = ui.visuals().clone();
+    let fill = if selected {
+        palette.selection
+    } else {
+        eframe::egui::Color32::TRANSPARENT
+    };
+    ui.visuals_mut().collapsing_header_frame = true;
+    let widgets = &mut ui.visuals_mut().widgets;
+    for visuals in [
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+    ] {
+        visuals.weak_bg_fill = fill;
+        visuals.bg_stroke = eframe::egui::Stroke::NONE;
+        visuals.corner_radius = eframe::egui::CornerRadius::same(0);
+    }
+    let body_visuals = previous_visuals.clone();
+    let response = section_header(title)
+        .id_salt(id_salt)
+        .default_open(default_open)
+        .show_unindented(ui, |ui| {
+            *ui.visuals_mut() = body_visuals;
+            body(ui);
+        });
+    *ui.visuals_mut() = previous_visuals;
+    response
+}
+
+/// First path segment of each `remote/branch` name, in alphabetical order.
+fn remote_names(refs: &[&BranchRef]) -> Vec<String> {
+    let mut names = Vec::new();
+    for branch in refs {
+        let Some((remote, branch_name)) = branch.name.split_once('/') else {
+            continue;
+        };
+        if remote.is_empty() || branch_name.is_empty() || names.iter().any(|name| name == remote) {
+            continue;
+        }
+        names.push(remote.to_owned());
+    }
+    names.sort();
+    names
 }
 
 /// Slash-separated local feature branches, nested by path segment.
@@ -216,7 +293,7 @@ fn local_group(
     path: &str,
     ctx: &mut BranchListCtx<'_>,
 ) {
-    section_header(
+    let header = section_header(
         RichText::new(format!("{} ({})", group_title(segment), child.count()))
             .text_style(egui::TextStyle::Body),
     )
@@ -225,4 +302,11 @@ fn local_group(
     .show_unindented(ui, |ui| {
         local_tree(ui, child, path, ctx);
     });
+    if popup_menu::context(&header.header_response, ctx.palette, || {
+        add_branch_menu(ctx.requested.add_branch_allowed)
+    })
+    .is_some()
+    {
+        ctx.requested.action = Some(BranchRequest::AddBranch);
+    }
 }

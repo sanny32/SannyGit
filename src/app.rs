@@ -36,6 +36,7 @@ mod operation;
 mod push_up_to;
 pub mod ref_management;
 mod remotes;
+pub(crate) use remotes::configured_remote_url;
 mod repositories;
 pub(crate) mod review;
 pub(crate) mod review_board;

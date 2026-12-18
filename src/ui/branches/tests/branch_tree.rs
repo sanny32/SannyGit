@@ -273,6 +273,9 @@ fn worktree_branch_row_marks_worktree_in_tooltip_menu_and_layout() {
         tag_patch_allowed: true,
         ref_reset_allowed: true,
         has_remote_refs: true,
+        add_branch_allowed: true,
+        remote_actions_allowed: true,
+        current_remote_ready: true,
     };
     let entries = branch_menu(&branch, &requested, &shortcuts);
     let labels: Vec<&str> = entries

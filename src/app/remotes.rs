@@ -2,6 +2,8 @@
 use std::collections::BTreeMap;
 mod config;
 
+pub(crate) use config::configured_remote_url;
+
 use self::config::fill_remote_dialog;
 use super::{SannyGitApp, WorkerResult};
 use crate::remotes::{self, Operation, State};
@@ -95,6 +97,11 @@ impl SannyGitApp {
     }
 
     pub fn open_remote(&mut self, operation: Operation) {
+        self.open_remote_for(operation, String::new());
+    }
+
+    /// Open a remote dialog with `remote` preselected when that name is configured.
+    pub fn open_remote_for(&mut self, operation: Operation, remote: String) {
         if !self.remote_allowed() {
             return;
         }
@@ -108,7 +115,7 @@ impl SannyGitApp {
         let mut dialog = RemoteDialog {
             operation,
             state: None,
-            remote: String::new(),
+            remote,
             branch: String::new(),
             set_upstream: false,
             force_with_lease: false,

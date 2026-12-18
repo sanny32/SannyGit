@@ -89,6 +89,18 @@ pub(super) fn branch_menu(
         )
         .help(refresh)
         .maybe_shortcut(bind(BranchShortcut::PushTo)),
+    ]);
+    if local {
+        let pull = branch.current && requested.current_remote_ready;
+        entries.push(
+            E::item("Pull…", pull, BranchRequest::PullCurrent).help(if branch.current {
+                refresh
+            } else {
+                "Check out this branch to pull"
+            }),
+        );
+    }
+    entries.extend([
         E::Separator,
         E::item(
             "Log",
@@ -281,5 +293,69 @@ pub(super) fn tag_menu(
             BranchRequest::FastForward(tag.full_name.clone()),
         )
         .help("Move HEAD to the tagged commit when it is a descendant of HEAD"),
+    ]
+}
+
+pub(super) fn add_branch_menu(allowed: bool) -> Vec<popup_menu::Entry<BranchRequest>> {
+    use popup_menu::Entry as E;
+    vec![E::item("Add Branch…", allowed, BranchRequest::AddBranch)
+        .help("Wait for the current operation to finish")]
+}
+
+/// One remote shows its actions directly. Several remotes each get a submenu,
+/// so the branch list stays a flat `origin/main` row.
+pub(super) fn remote_header_menu(
+    remotes: &[(&str, Option<&str>)],
+    requested: &BranchRequests,
+) -> Vec<popup_menu::Entry<BranchRequest>> {
+    use popup_menu::Entry as E;
+    match remotes {
+        [] => Vec::new(),
+        [(name, url)] => remote_menu(name, *url, requested),
+        many => many
+            .iter()
+            .map(|(name, url)| E::submenu((*name).to_owned(), remote_menu(name, *url, requested)))
+            .collect(),
+    }
+}
+
+/// Context menu for one remote, such as `origin`.
+pub(super) fn remote_menu(
+    remote: &str,
+    url: Option<&str>,
+    requested: &BranchRequests,
+) -> Vec<popup_menu::Entry<BranchRequest>> {
+    use popup_menu::Entry as E;
+
+    let name = || remote.to_owned();
+    let ready = requested.remote_actions_allowed;
+    let refresh = "Refresh the repository and wait for the current operation";
+    let current = requested.current_remote_ready;
+    vec![
+        E::item("Fetch", ready, BranchRequest::RemoteFetch(name())).help(refresh),
+        E::item("Fetch More…", ready, BranchRequest::RemoteFetchMore(name())).help(refresh),
+        E::Separator,
+        E::item("Pull…", current, BranchRequest::RemotePull(name()))
+            .help("Check out a local branch to pull"),
+        E::item("Push To…", current, BranchRequest::RemotePushTo(name()))
+            .help("Check out a local branch to push to this remote"),
+        E::Separator,
+        E::item("Rename…", ready, BranchRequest::RemoteRename(name())).help(refresh),
+        E::item("Delete…", ready, BranchRequest::RemoteDelete(name())).help(refresh),
+        E::Separator,
+        E::item(
+            "Copy URL",
+            url.is_some(),
+            BranchRequest::RemoteCopyUrl(name()),
+        )
+        .help("This remote has no fetch URL"),
+        E::Separator,
+        E::item("Set Depth…", ready, BranchRequest::RemoteSetDepth(name())).help(refresh),
+        E::item(
+            "Properties…",
+            ready,
+            BranchRequest::RemoteProperties(name()),
+        )
+        .help(refresh),
     ]
 }

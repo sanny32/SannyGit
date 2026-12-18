@@ -79,11 +79,26 @@ impl SannyGitApp {
     }
 }
 
+/// Fetch URL stored for `remote` in the repository config, with credentials removed.
+pub(crate) fn configured_remote_url(root: &Path, remote: &str) -> Option<String> {
+    if remote.is_empty() {
+        return None;
+    }
+    let (_remotes, urls) = local_remote_urls(root);
+    urls.get(remote).filter(|url| !url.is_empty()).cloned()
+}
+
 pub(super) fn fill_remote_dialog(
     dialog: &mut RemoteDialog,
     state: State,
     defaults: Option<&crate::repository::PullDefaults>,
 ) {
+    // A context menu names the remote before the background read finishes.
+    let preferred = {
+        let current = dialog.remote.as_str();
+        (!current.is_empty() && state.remotes.iter().any(|name| name == current))
+            .then(|| dialog.remote.clone())
+    };
     dialog.remote = state
         .upstream_or_origin()
         .or_else(|| state.remotes.first().map(String::as_str))
@@ -96,6 +111,9 @@ pub(super) fn fill_remote_dialog(
             dialog.pull.update_tags = defaults.update_tags;
             dialog.pull.rebase = defaults.rebase;
         }
+    }
+    if let Some(preferred) = preferred {
+        dialog.remote = preferred;
     }
     dialog.branch = state
         .upstream_ref

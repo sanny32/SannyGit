@@ -78,7 +78,13 @@ for local branches and applicable branch actions such as **Push To...**,
 **Set Depth...**, and **Properties...**. Enable or disable actions according to
 the selected branch and repository state.
 
-**Status:** Not started
+**Status:** Implemented. Local Branches and feature groups offer **Add Branch…**.
+Remote branches stay flat (`origin/main`). The **Remote Branches** header offers
+**Fetch**, **Fetch More…**, **Pull…**, **Push To…**, **Rename…**, **Delete…**,
+**Copy URL**, **Set Depth…**, and **Properties…** for the only remote, or one
+submenu per remote when there are several. The checked-out local branch also
+offers **Pull…**. Actions follow the same enablement rules as the Branch and
+Remote menus.
 
 ### Directory group headers: checkbox to stage all files in folder
 
