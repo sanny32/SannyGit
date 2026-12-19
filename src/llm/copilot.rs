@@ -62,8 +62,9 @@ pub(super) async fn complete_prompt(
         .send()
         .await
         .map_err(|error| format!("GitHub Copilot request failed: {}", error.without_url()))?;
+    let secrets = [github_token, session.token.as_str()];
     parse_raw_reply(
-        &super::read_api_response(response)
+        &super::read_api_response(response, &secrets)
             .await
             .map_err(copilot_api_error)?,
         empty_error,
@@ -219,10 +220,9 @@ fn copilot_api_error(error: String) -> String {
     if error.starts_with("LLM API returned HTTP 401")
         || error.starts_with("LLM API returned HTTP 403")
     {
-        SIGN_IN_AGAIN.to_owned()
+        format!("{SIGN_IN_AGAIN}\n{error}")
     } else {
-        "GitHub Copilot could not generate a message. Check your connection and Copilot access."
-            .into()
+        error
     }
 }
 

@@ -310,13 +310,16 @@ fn copilot_headers_direct_session_api_errors_and_reply_parsing() {
 
     assert_eq!(
         copilot_api_error("LLM API returned HTTP 401: bad".into()),
-        SIGN_IN_AGAIN
+        format!("{SIGN_IN_AGAIN}\nLLM API returned HTTP 401: bad")
     );
     assert_eq!(
         copilot_api_error("LLM API returned HTTP 403: forbidden".into()),
-        SIGN_IN_AGAIN
+        format!("{SIGN_IN_AGAIN}\nLLM API returned HTTP 403: forbidden")
     );
-    assert!(copilot_api_error("LLM API returned HTTP 500".into()).contains("could not generate"));
+    assert_eq!(
+        copilot_api_error("LLM API returned HTTP 500: quota exceeded".into()),
+        "LLM API returned HTTP 500: quota exceeded"
+    );
 
     assert!(api_client(Duration::from_secs(5)).is_ok());
 

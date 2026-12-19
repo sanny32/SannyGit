@@ -108,6 +108,14 @@ fn response_requires_completion_and_reassembles_text() {
     let parsed = parse_response(&with_usage).unwrap();
     assert_eq!(parsed.message, "Fix parsing");
     assert_eq!(parsed.usage.unwrap().total, 13);
+
+    let failed = br#"data: {"type":"error","error":{"message":"quota exceeded for sk-testtokenvalue1234567890","code":"insufficient_quota"}}
+
+"#;
+    let error = parse_response(failed).unwrap_err();
+    assert!(error.contains("quota exceeded"), "{error}");
+    assert!(error.contains("insufficient_quota"), "{error}");
+    assert!(!error.contains("sk-testtokenvalue1234567890"), "{error}");
 }
 
 #[test]
@@ -116,6 +124,18 @@ fn chatgpt_http_error_and_access_token_validity_helpers() {
     assert!(http_error(reqwest::StatusCode::FORBIDDEN).contains("plan"));
     assert!(http_error(reqwest::StatusCode::TOO_MANY_REQUESTS).contains("usage limit"));
     assert!(http_error(reqwest::StatusCode::BAD_GATEWAY).contains("502"));
+    let detailed = http_error_with_body(
+        reqwest::StatusCode::BAD_REQUEST,
+        r#"{"error":{"message":"Unknown model o4","code":"model_not_found"}}"#,
+        &[],
+    );
+    let (shown, log) = detailed
+        .split_once(crate::llm::PROVIDER_LOG_SEPARATOR)
+        .unwrap();
+    assert!(shown.contains("400"));
+    assert!(shown.contains("Unknown model o4"));
+    assert!(!shown.contains("model_not_found"));
+    assert!(log.contains("model_not_found"));
 
     let now = chrono::Utc::now().timestamp();
     let valid = Access {
@@ -196,7 +216,7 @@ fn chatgpt_http_error_and_access_token_validity_helpers() {
             }
         });
         let res: Result<Value, String> =
-            rt.block_on(read_json(http.get(format!("http://{addr}/"))));
+            rt.block_on(read_json(http.get(format!("http://{addr}/")), &[]));
         let _ = t.join();
         assert_eq!(res.is_ok(), expect_ok);
     }

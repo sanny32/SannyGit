@@ -113,6 +113,38 @@ fn structured_formatting_redacts_secrets_urls_and_multiline_injections() {
         assert!(!line.contains(forbidden));
     }
 
+    let provider = Event::new(Level::Error, Category::Llm, "llm.generate_finished")
+        .outcome(Outcome::Err)
+        .detail(format!(
+            "LLM API returned HTTP 400. Check the endpoint, model, API key and provider limits.{}Engine protocol predict request returned 400:\n{{\n  \"n_prompt_tokens\": 9456,\n  \"message\": \"context size exceeded for sk-live-abcdefghijklmnopqrstuvwxyz\"\n}}",
+            crate::llm::PROVIDER_DETAILS_SEPARATOR
+        ));
+    let provider_line = format::format_event(Utc::now(), &provider, None);
+    assert_eq!(provider_line.lines().count(), 1);
+    assert!(provider_line.contains("HTTP 400"));
+    assert!(provider_line.contains("n_prompt_tokens"));
+    assert!(provider_line.contains("context size exceeded"));
+    assert!(provider_line.contains("[redacted]"));
+    assert!(!provider_line.contains("sk-live-abcdefghijklmnopqrstuvwxyz"));
+
+    let logged = Event::new(Level::Error, Category::Llm, "llm.generate_finished")
+        .outcome(Outcome::Err)
+        .detail(format!(
+            "LLM API returned HTTP 400. request exceeds the available context size{}{{\"n_ctx\": 8192}}",
+            crate::llm::PROVIDER_LOG_SEPARATOR
+        ));
+    let logged_line = format::format_event(Utc::now(), &logged, None);
+    assert!(logged_line.contains("request exceeds the available context size"));
+    assert!(logged_line.contains("n_ctx"));
+
+    let git_details = Event::new(Level::Error, Category::Ui, "ui.error").detail(format!(
+        "Git status failed.{}fatal: private helper output",
+        crate::git::diagnostics::DETAILS_SEPARATOR
+    ));
+    let git_line = format::format_event(Utc::now(), &git_details, None);
+    assert!(git_line.contains("Git status failed"));
+    assert!(!git_line.contains("private helper output"));
+
     let url_repo = Event::new(Level::Info, Category::Job, "repo.opened")
         .repo("https://alice:hunter2@example.invalid/repo.git");
     let url_line = format::format_event(Utc::now(), &url_repo, None);

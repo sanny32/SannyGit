@@ -22,7 +22,7 @@ fn llm_config_urls_presets_timeouts_and_parsing() {
 fn llm_http_models_local_generation_and_redirect_safety() {
     models_are_loaded_with_optional_auth_and_bounded_responses();
     local_generation_sends_patch_without_auth_and_handles_server_failures();
-    redirects_and_provider_bodies_are_never_disclosed_or_followed();
+    redirects_are_not_followed_and_provider_errors_redact_secrets();
 }
 
 #[test]
@@ -141,9 +141,9 @@ fn models_are_loaded_with_optional_auth_and_bounded_responses() {
             401,
             r#"{"error":{"message":"Invalid key"}}"#.to_owned(),
             "test-key",
-            Err("HTTP 401"),
+            Err("Invalid key"),
         ),
-        (404, "Not found".to_owned(), "", Err("HTTP 404")),
+        (404, "Not found".to_owned(), "", Err("Not found")),
         (200, "not json".to_owned(), "", Err("invalid JSON")),
         (
             200,
@@ -209,7 +209,13 @@ fn models_are_loaded_with_optional_auth_and_bounded_responses() {
         }
         match expected {
             Ok(models) => assert_eq!(result.unwrap(), models),
-            Err(detail) => assert!(result.unwrap_err().contains(detail)),
+            Err(detail) => {
+                let error = result.unwrap_err();
+                assert!(error.contains(detail), "{error}");
+                if status != 200 {
+                    assert!(error.contains(&format!("HTTP {status}")), "{error}");
+                }
+            }
         }
     }
 }
@@ -342,7 +348,7 @@ fn local_generation_sends_patch_without_auth_and_handles_server_failures() {
         (
             404,
             r#"{"error":{"message":"model is not installed"}}"#,
-            Err("HTTP 404"),
+            Err("model is not installed"),
         ),
         (
             200,
@@ -416,7 +422,13 @@ fn local_generation_sends_patch_without_auth_and_handles_server_failures() {
             .contains("diff --git a/file b/file"));
         match expected {
             Ok(message) => assert_eq!(result.unwrap().message, message),
-            Err(detail) => assert!(result.unwrap_err().contains(detail)),
+            Err(detail) => {
+                let error = result.unwrap_err();
+                assert!(error.contains(detail), "{error}");
+                if status != 200 {
+                    assert!(error.contains(&format!("HTTP {status}")), "{error}");
+                }
+            }
         }
     }
 }
@@ -614,7 +626,7 @@ fn provider_presets_have_unique_endpoints_and_models() {
     assert_eq!(PROVIDER_PRESETS[0].model, DEFAULT_MODEL);
 }
 
-fn redirects_and_provider_bodies_are_never_disclosed_or_followed() {
+fn redirects_are_not_followed_and_provider_errors_redact_secrets() {
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
@@ -658,8 +670,9 @@ fn redirects_and_provider_bodies_are_never_disclosed_or_followed() {
             generate(&config, "submitted patch", None, &AtomicBool::new(false)).unwrap_err();
         server.join().unwrap();
         assert!(error.contains(&format!("HTTP {status}")));
-        assert!(!error.contains("secret"));
-        assert!(!error.contains("submitted patch"));
+        assert!(error.contains("submitted patch"), "{error}");
+        assert!(!error.contains("secret"), "{error}");
+        assert!(!error.contains("stolen"), "{error}");
         assert!(
             matches!(target.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
         );

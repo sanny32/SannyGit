@@ -66,7 +66,57 @@ pub(super) fn format_event(
 }
 
 fn sanitize_text(text: &str) -> String {
-    crate::git::diagnostics::redact_for_log(text)
+    let Some((summary, payload)) = provider_sections(text) else {
+        return crate::git::diagnostics::redact_for_log(text);
+    };
+    // The fixed summary mentions "API key", and provider JSON often has a
+    // token count. Git redaction would hide that whole diagnostic.
+    let summary = bounded_log_words(&crate::llm::redact_secrets(summary, &[]), 240);
+    let payload = bounded_log_words(&crate::llm::redact_secrets(payload, &[]), 4_096);
+    if payload.is_empty() {
+        summary
+    } else {
+        format!("{summary} {payload}")
+    }
+}
+
+fn provider_sections(text: &str) -> Option<(&str, &str)> {
+    let shown = text.split_once(crate::llm::PROVIDER_DETAILS_SEPARATOR);
+    let logged = text.split_once(crate::llm::PROVIDER_LOG_SEPARATOR);
+    match (shown, logged) {
+        (Some((summary, _)), Some((logged_summary, payload)))
+            if logged_summary.len() < summary.len() =>
+        {
+            Some((logged_summary, payload))
+        }
+        (Some(sections), _) => Some(sections),
+        (None, Some(sections)) => Some(sections),
+        (None, None) => None,
+    }
+}
+
+fn bounded_log_words(text: &str, limit: usize) -> String {
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        if word.contains("://") {
+            line.push_str("[URL hidden]");
+        } else {
+            line.push_str(word);
+        }
+    }
+    if line.len() <= limit {
+        return line;
+    }
+    let mut end = limit;
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    line.truncate(end);
+    line.push_str("...");
+    line
 }
 
 fn sanitize_path_or_ref(text: &str) -> String {

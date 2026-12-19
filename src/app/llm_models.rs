@@ -157,7 +157,7 @@ impl ModelList {
                         "llm.models_refresh_failed",
                     )
                     .outcome(logging::Outcome::Err)
-                    .detail(error.lines().next().unwrap_or(&error)),
+                    .detail(&error),
                 );
                 self.error = Some(error);
             }

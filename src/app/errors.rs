@@ -24,14 +24,13 @@ impl ErrorDialogs {
                 } else {
                     source.as_str()
                 };
-                let summary = error.lines().next().unwrap_or(error);
                 logging::emit(
                     Event::new(Level::Error, Category::Ui, "ui.error")
                         .repo_opt(repo)
                         .branch_opt(branch)
                         .outcome(Outcome::Err)
                         .field("source", source)
-                        .detail(summary),
+                        .detail(error),
                 );
                 self.pending.push_back(error.clone());
             }

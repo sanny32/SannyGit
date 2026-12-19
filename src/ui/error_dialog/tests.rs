@@ -3,6 +3,88 @@ use crate::{git::diagnostics::CommandError, theme::ThemeChoice};
 use eframe::egui::{self, pos2, vec2, Event, FullOutput, Modifiers, PointerButton, RawInput, Rect};
 
 #[test]
+fn provider_error_payload_is_shown_in_the_details_block() {
+    let ctx = egui::Context::default();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    let summary =
+        "LLM API returned HTTP 400. Check the endpoint, model, API key and provider limits.";
+    let payload = "Engine protocol predict request returned 400:\n{\n  \"error\": {\n    \"message\": \"request exceeds the available context size\"\n  }\n}";
+    app.workspace.error = Some(format!(
+        "{summary}{}{payload}",
+        crate::llm::PROVIDER_DETAILS_SEPARATOR
+    ));
+    let render = |app: &mut SannyGitApp| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                ..Default::default()
+            },
+            |ui| super::show(ui, app),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    for _ in 0..3 {
+        render(&mut app);
+    }
+    let output = render(&mut app);
+    let shown = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(shown.contains(&summary), "missing summary in {shown:?}");
+    assert!(!shown.contains(&"Provider details"));
+    assert!(shown.contains(&payload));
+    assert!(shown.contains(&"Copy details"));
+    assert!(!shown.contains(&"Git details"));
+    assert!(!shown
+        .iter()
+        .any(|text| { text.contains("HTTP 400") && text.contains("context size") }));
+}
+
+#[test]
+fn parsed_provider_message_hides_the_logged_payload() {
+    let ctx = egui::Context::default();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    let summary = "LLM API returned HTTP 400. request exceeds the available context size";
+    let payload = "{\n  \"n_ctx\": 8192\n}";
+    app.workspace.error = Some(format!(
+        "{summary}{}{payload}",
+        crate::llm::PROVIDER_LOG_SEPARATOR
+    ));
+    let render = |app: &mut SannyGitApp| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                ..Default::default()
+            },
+            |ui| super::show(ui, app),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    for _ in 0..3 {
+        render(&mut app);
+    }
+    let output = render(&mut app);
+    let shown = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(shown.contains(&summary), "missing summary in {shown:?}");
+    assert!(!shown.iter().any(|text| text.contains("n_ctx")));
+    assert!(!shown.contains(&"Copy details"));
+}
+
+#[test]
 fn clone_error_stays_above_the_wizard_and_can_be_dismissed() {
     let ctx = egui::Context::default();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);

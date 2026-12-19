@@ -259,7 +259,8 @@ pub fn sign_in() -> Result<String, String> {
             false,
         )
         .await?;
-        let jwks: Value = read_json(client.get(format!("{ISSUER}/.well-known/jwks.json"))).await?;
+        let jwks: Value =
+            read_json(client.get(format!("{ISSUER}/.well-known/jwks.json")), &[]).await?;
         let subject = validate_id_token(&tokens.id_token, &jwks, &client_id, &nonce)
             .ok_or("ChatGPT returned an invalid identity token")?;
         if previous
@@ -357,8 +358,11 @@ pub fn sign_out() -> Result<String, String> {
     };
     let revoke = runtime()?.block_on(async {
         let client = client()?;
-        let metadata: Value =
-            read_json(client.get(format!("{ISSUER}/.well-known/openid-configuration"))).await?;
+        let metadata: Value = read_json(
+            client.get(format!("{ISSUER}/.well-known/openid-configuration")),
+            &[],
+        )
+        .await?;
         let endpoint = metadata["revocation_endpoint"]
             .as_str()
             .and_then(|url| Url::parse(url).ok())
@@ -396,6 +400,10 @@ fn http_error(status: reqwest::StatusCode) -> String {
         429 => "The ChatGPT usage limit was reached. Check ChatGPT Settings > Usage.".into(),
         _ => format!("ChatGPT returned HTTP {}", status.as_u16()),
     }
+}
+
+fn http_error_with_body(status: reqwest::StatusCode, body: &str, secrets: &[&str]) -> String {
+    crate::llm::format_provider_failure(&http_error(status), body, secrets)
 }
 
 #[cfg(test)]

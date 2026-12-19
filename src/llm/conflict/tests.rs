@@ -156,7 +156,7 @@ fn solve_conflict_accepts_markdown_fenced_json_and_rejects_bad_replies() {
 }
 
 #[test]
-fn solve_conflict_hides_secrets_on_http_error_and_respects_cancellation() {
+fn solve_conflict_shows_provider_error_without_the_api_key() {
     let (_repo, review, text) = conflict_fixture();
     let request = build_request("file.txt", &text, &review, &[], true, None, 64 * 1024).unwrap();
 
@@ -175,8 +175,8 @@ fn solve_conflict_hides_secrets_on_http_error_and_respects_cancellation() {
         solve_conflict(&config, &text, &request, &review, &AtomicBool::new(false)).unwrap_err();
     server.join().unwrap();
     assert!(error.contains("HTTP 500"));
-    assert!(!error.contains("super-secret-api-key"));
-    assert!(!error.contains("conflict contents"));
+    assert!(error.contains("conflict contents"), "{error}");
+    assert!(!error.contains("super-secret-api-key"), "{error}");
 
     let cancelled =
         solve_conflict(&config, &text, &request, &review, &AtomicBool::new(true)).unwrap_err();

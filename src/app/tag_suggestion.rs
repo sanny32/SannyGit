@@ -228,7 +228,7 @@ impl SannyGitApp {
                         logging::Outcome::Err,
                         duration_ms,
                     )
-                    .detail(error.lines().next().unwrap_or(&error)),
+                    .detail(&error),
                 );
                 if current || self.workspace.status == "Suggesting a tag…" {
                     self.workspace.error = Some(error);

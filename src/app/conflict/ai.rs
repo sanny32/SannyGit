@@ -343,7 +343,7 @@ impl SannyGitApp {
                                 logging::Outcome::Err,
                                 duration_ms,
                             )
-                            .detail(error.lines().next().unwrap_or(&error)),
+                            .detail(&error),
                         );
                         self.workspace.error = Some(error);
                         self.workspace.status = "Could not resolve conflict with AI".into();

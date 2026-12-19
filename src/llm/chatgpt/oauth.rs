@@ -1,4 +1,4 @@
-use super::{http_error, Access, TokenResponse, CALLBACK, ISSUER, PLAN_SCOPE, TOKEN_URL};
+use super::{Access, TokenResponse, CALLBACK, ISSUER, PLAN_SCOPE, TOKEN_URL};
 use crate::llm::read_response_body;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::{Client, RequestBuilder, Url};
@@ -194,10 +194,15 @@ pub(super) async fn send(request: RequestBuilder) -> Result<reqwest::Response, S
         .map_err(|_| "Cannot reach ChatGPT. Check your network connection.".into())
 }
 
-pub(super) async fn read_json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, String> {
+pub(super) async fn read_json<T: DeserializeOwned>(
+    request: RequestBuilder,
+    secrets: &[&str],
+) -> Result<T, String> {
     let mut response = send(request).await?;
     if !response.status().is_success() {
-        return Err(http_error(response.status()));
+        let status = response.status();
+        let body = crate::llm::read_error_text(&mut response).await;
+        return Err(super::http_error_with_body(status, &body, secrets));
     }
     serde_json::from_slice(&read_response_body(&mut response).await?)
         .map_err(|_| "ChatGPT returned an invalid response".into())
@@ -221,7 +226,9 @@ pub(super) async fn exchange(
                     .into(),
             );
         }
-        return Err(http_error(status));
+        let text = String::from_utf8_lossy(&body);
+        let secrets: Vec<&str> = form.iter().map(|(_, value)| *value).collect();
+        return Err(super::http_error_with_body(status, &text, &secrets));
     }
     let tokens: TokenResponse =
         serde_json::from_slice(&body).map_err(|_| "ChatGPT returned an invalid token response")?;

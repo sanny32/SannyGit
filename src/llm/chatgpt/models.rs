@@ -1,5 +1,5 @@
 use super::{
-    client, http_error,
+    client, http_error_with_body,
     oauth::{read_json, send},
     runtime, RESOURCE,
 };
@@ -32,7 +32,11 @@ pub fn list_models(token: &str) -> Result<Vec<Model>, String> {
 }
 
 async fn fetch_models(client: &Client, token: &str) -> Result<Vec<Model>, String> {
-    let catalog = read_json(client.get(format!("{RESOURCE}/models")).bearer_auth(token)).await?;
+    let catalog = read_json(
+        client.get(format!("{RESOURCE}/models")).bearer_auth(token),
+        &[token],
+    )
+    .await?;
     parse_models(&catalog)
 }
 
@@ -173,7 +177,9 @@ pub(in crate::llm) async fn complete_prompt(
     )
     .await?;
     if !response.status().is_success() {
-        return Err(http_error(response.status()));
+        let status = response.status();
+        let body = crate::llm::read_error_text(&mut response).await;
+        return Err(http_error_with_body(status, &body, &[token]));
     }
     let mut result = parse_raw_response(
         &read_response_body(&mut response).await?,
@@ -290,13 +296,23 @@ fn parse_raw_response(
             Some("response.failed" | "response.incomplete" | "error") => {
                 let code = event
                     .pointer("/response/error/code")
+                    .or_else(|| event.pointer("/error/code"))
                     .or_else(|| event.get("code"))
                     .and_then(Value::as_str);
-                return Err(match code {
-                    Some("subscription_sharing_usage_limit_exceeded" | "subscription_sharing_usage_unavailable") =>
-                        "ChatGPT plan usage is unavailable or its limit was reached. Check ChatGPT Settings > Usage.",
+                let base = match code {
+                    Some(
+                        "subscription_sharing_usage_limit_exceeded"
+                        | "subscription_sharing_usage_unavailable",
+                    ) => {
+                        "ChatGPT plan usage is unavailable or its limit was reached. Check ChatGPT Settings > Usage."
+                    }
                     _ => failed_error,
-                }.into());
+                };
+                return Err(crate::llm::format_provider_failure(
+                    base,
+                    &event.to_string(),
+                    &[],
+                ));
             }
             _ => {}
         }

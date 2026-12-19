@@ -9,6 +9,7 @@ use crate::git::diagnostics::{
     recovery::{self, Recovery},
     DETAILS_SEPARATOR, SWITCH_DETAILS_SEPARATOR,
 };
+use crate::llm::{PROVIDER_DETAILS_SEPARATOR, PROVIDER_LOG_SEPARATOR};
 use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Ui};
 
 /// Show errors above every other dialog in the active viewport.
@@ -18,17 +19,31 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let Some(error) = app.workspace.error_dialogs.pending.front().cloned() else {
         return;
     };
-    let separator = [DETAILS_SEPARATOR, SWITCH_DETAILS_SEPARATOR]
-        .into_iter()
-        .filter_map(|separator| error.find(separator).map(|index| (index, separator)))
-        .min_by_key(|(index, _)| *index);
-    let (summary, details) = separator.map_or((error.as_str(), None), |(index, marker)| {
-        (
-            &error[..index],
-            Some(error[index + marker.len()..].trim_end()),
-        )
-    });
+    let log_index = error.find(PROVIDER_LOG_SEPARATOR);
+    let separator = [
+        DETAILS_SEPARATOR,
+        SWITCH_DETAILS_SEPARATOR,
+        PROVIDER_DETAILS_SEPARATOR,
+    ]
+    .into_iter()
+    .filter_map(|separator| error.find(separator).map(|index| (index, separator)))
+    .min_by_key(|(index, _)| *index);
+    // A parsed provider message keeps its payload for the log only.
+    let (summary, details) = if log_index
+        .is_some_and(|index| separator.is_none_or(|(detail_index, _)| index < detail_index))
+    {
+        (&error[..log_index.unwrap_or(0)], None)
+    } else {
+        separator.map_or((error.as_str(), None), |(index, marker)| {
+            (
+                &error[..index],
+                Some(error[index + marker.len()..].trim_end()),
+            )
+        })
+    };
     let switch_details = separator.is_some_and(|(_, marker)| marker == SWITCH_DETAILS_SEPARATOR);
+    let provider_details =
+        separator.is_some_and(|(_, marker)| marker == PROVIDER_DETAILS_SEPARATOR);
     let recovery = (!switch_details)
         .then(|| recovery::for_error(&error))
         .flatten();
@@ -78,7 +93,11 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     } else {
                         details.to_owned()
                     };
-                    let title = crate::i18n::tr_msg("Git details");
+                    let title = if provider_details {
+                        String::new()
+                    } else {
+                        crate::i18n::tr_msg("Git details")
+                    };
                     let revealed = {
                         let show_details = |ui: &mut Ui| {
                             ui.add_space(4.0);
@@ -110,7 +129,9 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             }
                             open
                         } else {
-                            ui.label(title);
+                            if !provider_details {
+                                ui.label(title);
+                            }
                             show_details(ui);
                             true
                         }

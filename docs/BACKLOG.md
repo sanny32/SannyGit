@@ -100,26 +100,6 @@ staging).
 
 ## AI
 
-### Show AI provider error details to the user
-
-**Problem:** Failed AI calls (commit message, conflict solver, model list, and
-similar) often surface only an HTTP status plus static guidance. OpenAI-compatible
-paths use `api_error`, which explicitly says provider error details are hidden;
-Copilot replaces many failures with a generic connection/access message. Users
-cannot see the provider’s own reason (quota, model name, auth, bad request, etc.).
-
-**Goal:** Do not hide information from AI providers. Include the provider’s error
-payload or message in the user-facing error dialog alongside the HTTP status.
-Still redact secrets if a response echoes an API key or similar credential; do
-not strip the rest of the provider message for that reason alone.
-
-**Likely touch points:** `src/llm/client.rs` (`api_error`, HTTP error handling),
-`src/llm/copilot.rs` (`copilot_api_error`), ChatGPT / conflict solver error
-paths, `src/llm/tests.rs` (`provider_errors_show_only_status_and_static_guidance`),
-`src/llm/conflict/tests.rs` (HTTP error assertions).
-
-**Status:** Not started
-
 ### Settings: expose all AI prompts for editing (global and per repository)
 
 **Problem:** Only **commit message** system instructions are user-editable today

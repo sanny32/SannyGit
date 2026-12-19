@@ -20,7 +20,7 @@ fn credentials_model_restoration_and_validation() {
     invalid_saved_credentials_do_not_change_the_configuration_or_expose_secrets();
     explicitly_provided_api_key_is_not_replaced();
     omits_temperature_from_generation_requests();
-    provider_errors_show_only_status_and_static_guidance();
+    provider_errors_include_status_and_redacted_provider_detail();
     endpoints_require_secure_transport_and_separate_authentication();
     validates_configuration_without_exposing_key();
 }
@@ -231,12 +231,69 @@ fn omits_temperature_from_generation_requests() {
     assert_eq!(body.get("model"), Some(&json!(DEFAULT_MODEL)));
 }
 
-fn provider_errors_show_only_status_and_static_guidance() {
+fn provider_errors_include_status_and_redacted_provider_detail() {
     for status in [302, 400, 401, 429, 500] {
-        let error = api_error(status);
+        let error = api_error(status, "", &[]);
         assert!(error.contains(&format!("HTTP {status}")));
-        assert!(error.contains("Provider error details are hidden"));
+        assert!(!error.contains("hidden"));
     }
+    let detailed = api_error(
+        400,
+        r#"{"error":{"message":"Model gpt-missing does not exist","code":"model_not_found"}}"#,
+        &[],
+    );
+    let (shown, log) = detailed.split_once(PROVIDER_LOG_SEPARATOR).unwrap();
+    assert!(shown.contains("HTTP 400"));
+    assert!(shown.contains("Model gpt-missing does not exist"));
+    assert!(!shown.contains("model_not_found"));
+    assert!(log.contains("model_not_found"));
+    assert!(!detailed.contains(PROVIDER_DETAILS_SEPARATOR));
+    let secret = "sk-live-abcdefghijklmnopqrstuvwxyz";
+    let redacted = api_error(
+        401,
+        &format!(r#"{{"error":{{"message":"bad key {secret} and quota exceeded"}}}}"#),
+        &[secret],
+    );
+    assert!(redacted.contains("quota exceeded"));
+    assert!(redacted.contains("[redacted]"));
+    assert!(!redacted.contains(secret));
+    let plain = api_error(404, "model is not installed", &[]);
+    assert!(plain.contains("HTTP 404"));
+    assert!(plain.contains("model is not installed"));
+    let wrapped = api_error(
+        400,
+        r#"Engine protocol predict request returned 400: {"error":{"code":400,"message":"request exceeds the available context size","type":"exceed_context_size_error","n_prompt_tokens":9456,"n_ctx":8192}}"#,
+        &[],
+    );
+    let (shown, log) = wrapped.split_once(PROVIDER_LOG_SEPARATOR).unwrap();
+    assert!(shown.contains("HTTP 400"));
+    assert!(shown.contains("request exceeds the available context size"));
+    assert!(!shown.contains("n_ctx"));
+    assert!(log.contains("\"n_ctx\": 8192"));
+    assert!(log.contains("exceed_context_size_error"));
+    assert!(!log.contains("\\\""));
+    let nested = api_error(
+        400,
+        r#"{"error":"Engine protocol predict request returned 400: {\"error\":{\"code\":400,\"message\":\"request (13431 tokens) exceeds the available context size (8192 tokens), try increasing it\",\"type\":\"exceed_context_size_error\",\"n_prompt_tokens\":13431,\"n_ctx\":8192}}"}"#,
+        &[],
+    );
+    let (shown, log) = nested.split_once(PROVIDER_LOG_SEPARATOR).unwrap();
+    assert!(shown.contains("request (13431 tokens) exceeds the available context size (8192 tokens), try increasing it"));
+    assert!(!shown.contains("n_prompt_tokens"));
+    assert!(log.contains("\"n_ctx\": 8192"));
+    assert!(!log.contains("\\\""));
+    let complex = api_error(500, r#"{"status":"failed","attempt":2,"retry":false}"#, &[]);
+    let (shown, details) = complex.split_once(PROVIDER_DETAILS_SEPARATOR).unwrap();
+    assert!(shown.contains("HTTP 500"));
+    assert!(details.contains("\"attempt\": 2"));
+    assert!(!complex.contains(PROVIDER_LOG_SEPARATOR));
+    let echoed = api_error(
+        403,
+        "Bearer ghp_abcdefghijklmnopqrstuvwxyz was rejected",
+        &[],
+    );
+    assert!(echoed.contains("was rejected"));
+    assert!(!echoed.contains("ghp_abcdefghijklmnopqrstuvwxyz"));
 }
 
 fn endpoints_require_secure_transport_and_separate_authentication() {

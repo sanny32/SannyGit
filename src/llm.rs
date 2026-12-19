@@ -17,6 +17,7 @@ mod usage;
 #[cfg(test)]
 use client::api_error;
 use client::chat_completions_endpoint;
+pub(crate) use client::format_provider_failure;
 pub use client::generate;
 pub use client::list_models;
 pub use client::models_endpoint;
@@ -25,10 +26,14 @@ use client::parse_chat_completion;
 #[cfg(test)]
 use client::parse_models;
 pub(crate) use client::read_api_response;
+pub(crate) use client::read_error_text;
 use client::read_response_body;
+pub(crate) use client::redact_secrets;
 pub use client::request_endpoint;
 pub(crate) use client::token_usage_from_json;
 pub use client::GenerationResult;
+pub(crate) use client::PROVIDER_DETAILS_SEPARATOR;
+pub(crate) use client::PROVIDER_LOG_SEPARATOR;
 pub use config::base_endpoint;
 pub use config::patch_byte_limit_label;
 use config::validated_endpoint;
