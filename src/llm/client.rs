@@ -264,19 +264,14 @@ pub(crate) async fn read_api_response(
 pub(crate) async fn read_error_text(response: &mut reqwest::Response) -> String {
     const LIMIT: usize = 8 * 1024;
     let mut bytes = Vec::new();
-    loop {
-        match response.chunk().await {
-            Ok(Some(chunk)) => {
-                if bytes.len() >= LIMIT {
-                    break;
-                }
-                let room = LIMIT - bytes.len();
-                bytes.extend_from_slice(&chunk[..chunk.len().min(room)]);
-                if chunk.len() > room {
-                    break;
-                }
-            }
-            _ => break,
+    while let Ok(Some(chunk)) = response.chunk().await {
+        if bytes.len() >= LIMIT {
+            break;
+        }
+        let room = LIMIT - bytes.len();
+        bytes.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if chunk.len() > room {
+            break;
         }
     }
     String::from_utf8_lossy(&bytes).into_owned()
