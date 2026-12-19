@@ -19,9 +19,10 @@ Always enabled while reads are not blocked.
 ## Tester actions
 
 1. Open **Tools → Git Config**.
-2. Scroll through the effective configuration entries, test **Copy**, and close.
+2. Scroll through the effective configuration entries. Long lines stay on one line and scroll horizontally. Resize the dialog from the corner, test **Copy**, and close.
 3. Reopen **Tools → Git Config** and verify the scroll position starts back at the top.
 
 ## Expected result
 
 - Output dialog lists effective Git configuration entries from system, global, and repository files.
+- The dialog can be resized. Configuration lines do not wrap.

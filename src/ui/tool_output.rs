@@ -42,10 +42,14 @@ pub(super) fn pick_pending_apply_patch(ctx: &egui::Context, app: &mut SannyGitAp
     }
 }
 
-/// Output well grows with the text and never drops below this height.
+/// Output well never drops below this height.
 const OUTPUT_MIN_HEIGHT: f32 = 48.0;
-/// Long command output scrolls instead of growing past this height.
-const OUTPUT_MAX_HEIGHT: f32 = 220.0;
+/// Initial outer size of the tool output dialog.
+const DIALOG_DEFAULT_SIZE: egui::Vec2 = egui::vec2(760.0, 400.0);
+/// Smallest size that still fits the header, a few lines, and the action row.
+const DIALOG_MIN_SIZE: egui::Vec2 = egui::vec2(420.0, 240.0);
+/// Footer bar: vertical margin 10 + 10 and a 28px action row.
+const FOOTER_HEIGHT: f32 = 48.0;
 
 fn displayed_output(output: &str) -> (bool, String) {
     if output.trim().is_empty() {
@@ -53,17 +57,6 @@ fn displayed_output(output: &str) -> (bool, String) {
     } else {
         (false, output.trim_end_matches(['\r', '\n']).to_owned())
     }
-}
-
-fn output_area_height(ui: &egui::Ui, text: &str) -> f32 {
-    let font_id = egui::TextStyle::Monospace.resolve(ui.style());
-    let text_height = ui.fonts_mut(|fonts| {
-        fonts
-            .layout_no_wrap(text.to_owned(), font_id, egui::Color32::PLACEHOLDER)
-            .rect
-            .height()
-    });
-    text_height.clamp(OUTPUT_MIN_HEIGHT, OUTPUT_MAX_HEIGHT)
 }
 
 pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
@@ -80,58 +73,77 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
     let mut cancel_operation = false;
     let mut scroll_offset = None;
     let mut scroll_id = None;
-    dialog_style::DialogScaffold::new("tools.output", 540.0)
+    dialog_style::DialogScaffold::new("tools.output", DIALOG_DEFAULT_SIZE.x)
+        .resizable(DIALOG_DEFAULT_SIZE, DIALOG_MIN_SIZE)
         .header(&title, &description, Icon::Command)
         .show(ctx, palette, |ui| {
-            dialog_style::section(ui, palette.panel, Margin::same(18), |ui| {
-                Frame::new()
-                    .fill(palette.header)
-                    .stroke((1.0, palette.border))
-                    .inner_margin(8)
-                    .show(ui, |ui| {
-                        if dialog.loading {
-                            let status = crate::i18n::tr_key(if dialog.cancelling {
-                                "tools.status_cancelling"
-                            } else {
-                                dialog.status_key
-                            });
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(ui.available_width(), OUTPUT_MIN_HEIGHT),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.set_min_size(egui::vec2(
-                                        ui.available_width(),
-                                        OUTPUT_MIN_HEIGHT,
-                                    ));
-                                    ui.horizontal(|ui| {
-                                        ui.spinner();
-                                        ui.add(
-                                            Label::new(RichText::new(status).color(palette.muted))
-                                                .selectable(false),
-                                        );
+            // Keep the footer out of the well so the dialog can shrink to the grip size.
+            let body_height = (ui.available_height() - FOOTER_HEIGHT).max(OUTPUT_MIN_HEIGHT);
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), body_height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_min_height(body_height);
+                    dialog_style::section(ui, palette.panel, Margin::same(18), |ui| {
+                        Frame::new()
+                            .fill(palette.header)
+                            .stroke((1.0, palette.border))
+                            .inner_margin(8)
+                            .show(ui, |ui| {
+                                let height = ui.available_height().max(OUTPUT_MIN_HEIGHT);
+                                ui.set_min_height(height);
+                                if dialog.loading {
+                                    let status = crate::i18n::tr_key(if dialog.cancelling {
+                                        "tools.status_cancelling"
+                                    } else {
+                                        dialog.status_key
                                     });
-                                },
-                            );
-                        } else {
-                            let (placeholder, shown) = displayed_output(&dialog.output);
-                            let height = output_area_height(ui, &shown);
-                            let mut text = RichText::new(shown).monospace();
-                            if placeholder {
-                                text = text.color(palette.muted);
-                            }
-                            let output = ScrollArea::both()
-                                .id_salt(("tools.output.scroll", dialog.session_id))
-                                .min_scrolled_height(height)
-                                .max_height(height)
-                                .auto_shrink([false, false])
-                                .show(ui, |ui| {
-                                    ui.add(Label::new(text).selectable(true));
-                                });
-                            scroll_id = Some(output.id);
-                            scroll_offset = Some(output.state.clamped_offset());
-                        }
+                                    ui.allocate_ui_with_layout(
+                                        egui::vec2(ui.available_width(), height),
+                                        egui::Layout::top_down(egui::Align::Min),
+                                        |ui| {
+                                            ui.set_min_size(egui::vec2(
+                                                ui.available_width(),
+                                                height,
+                                            ));
+                                            ui.horizontal(|ui| {
+                                                ui.spinner();
+                                                ui.add(
+                                                    Label::new(
+                                                        RichText::new(status).color(palette.muted),
+                                                    )
+                                                    .selectable(false),
+                                                );
+                                            });
+                                        },
+                                    );
+                                } else {
+                                    let (placeholder, shown) = displayed_output(&dialog.output);
+                                    let mut text = RichText::new(shown).monospace();
+                                    if placeholder {
+                                        text = text.color(palette.muted);
+                                    }
+                                    let output = ScrollArea::both()
+                                        .id_salt(("tools.output.scroll", dialog.session_id))
+                                        .min_scrolled_height(height)
+                                        .max_height(height)
+                                        .auto_shrink([false, false])
+                                        .show(ui, |ui| {
+                                            ui.style_mut().wrap_mode =
+                                                Some(egui::TextWrapMode::Extend);
+                                            ui.add(
+                                                Label::new(text)
+                                                    .selectable(true)
+                                                    .wrap_mode(egui::TextWrapMode::Extend),
+                                            );
+                                        });
+                                    scroll_id = Some(output.id);
+                                    scroll_offset = Some(output.state.clamped_offset());
+                                }
+                            });
                     });
-            });
+                },
+            );
             dialog_style::footer(ui, palette, |ui| {
                 if dialog.loading {
                     if dialog.cancel.is_some() {
@@ -290,15 +302,56 @@ mod tests {
             .any(|shape| shape_contains_text(&shape.shape, expected))
     }
 
+    fn diagonal_grip_lines(shapes: &[egui::epaint::ClippedShape], corner: egui::Pos2) -> usize {
+        fn walk(shape: &egui::Shape, corner: egui::Pos2, count: &mut usize) {
+            match shape {
+                egui::Shape::LineSegment { points, .. } => {
+                    let delta = points[1] - points[0];
+                    let mid = points[0] + delta * 0.5;
+                    let near = mid.distance(corner) < 24.0;
+                    let diagonal =
+                        (delta.x.abs() - delta.y.abs()).abs() < 1.5 && delta.length() < 20.0;
+                    if near && diagonal {
+                        *count += 1;
+                    }
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, corner, count);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut count = 0;
+        for shape in shapes {
+            walk(&shape.shape, corner, &mut count);
+        }
+        count
+    }
+
+    fn galley_row_count(shapes: &[egui::epaint::ClippedShape], snippet: &str) -> Option<usize> {
+        fn walk(shape: &egui::Shape, snippet: &str) -> Option<usize> {
+            match shape {
+                egui::Shape::Text(text) if text.galley.job.text.contains(snippet) => {
+                    Some(text.galley.rows.len())
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| walk(shape, snippet)),
+                _ => None,
+            }
+        }
+        shapes.iter().find_map(|shape| walk(&shape.shape, snippet))
+    }
+
     #[test]
-    fn tool_output_dialog_sizes_to_content_and_shows_empty_placeholder() {
+    fn tool_output_dialog_keeps_a_resizable_size_and_does_not_wrap_lines() {
         let ctx = egui::Context::default();
         crate::theme::install_fonts(&ctx);
         egui_extras::install_image_loaders(&ctx);
         ThemeChoice::Light.apply(&ctx);
         let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
 
-        let paint = |app: &mut SannyGitApp| {
+        let paint = |app: &mut SannyGitApp, events: Vec<egui::Event>| {
             let mut settled = (None, Vec::new());
             for _ in 0..3 {
                 let mut output = ctx.run_ui(
@@ -307,6 +360,7 @@ mod tests {
                             egui::Pos2::ZERO,
                             egui::vec2(1100.0, 700.0),
                         )),
+                        events: events.clone(),
                         ..Default::default()
                     },
                     |ui| {
@@ -326,7 +380,7 @@ mod tests {
             "tools.git_version_desc",
             " \n".into(),
         ));
-        let (empty_rect, empty_shapes) = paint(&mut app);
+        let (empty_rect, empty_shapes) = paint(&mut app, Vec::new());
         let empty_rect = empty_rect.unwrap();
         assert!(visible_text(&empty_shapes, "(no output)"));
         assert!(!visible_text(&empty_shapes, "Copy"));
@@ -336,36 +390,75 @@ mod tests {
             "tools.git_version_desc",
             "git version 2.45.1.windows.1\n".into(),
         ));
-        let (short_rect, short_shapes) = paint(&mut app);
+        let (short_rect, short_shapes) = paint(&mut app, Vec::new());
         let short_rect = short_rect.unwrap();
-        assert_eq!(short_rect.height(), empty_rect.height());
+        assert_eq!(short_rect.size(), empty_rect.size());
         assert!(visible_text(&short_shapes, "Copy"));
 
-        let medium = (0..8)
-            .map(|index| format!("core.setting{index}=value"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let long_line = format!("http.sslcainfo={}", "C:/Program Files/Git/".repeat(8));
         app.dialogs.tool_output = Some(ToolOutputDialog::finished(
             "tools.git_config",
             "tools.git_config_desc",
-            medium,
+            long_line.clone(),
         ));
-        let medium_rect = paint(&mut app).0.unwrap();
-        assert!(medium_rect.height() > short_rect.height());
+        let (config_rect, config_shapes) = paint(&mut app, Vec::new());
+        let config_rect = config_rect.unwrap();
+        assert_eq!(config_rect.size(), short_rect.size());
+        assert_eq!(galley_row_count(&config_shapes, &long_line), Some(1));
+        assert_eq!(
+            diagonal_grip_lines(&config_shapes, config_rect.right_bottom()),
+            0,
+            "the resize corner must not paint a grip"
+        );
 
-        let long_output = (0..60)
-            .map(|index| format!("dangling commit {index:040x}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        app.dialogs.tool_output = Some(ToolOutputDialog::finished(
-            "tools.verify_database",
-            "tools.verify_database_desc",
-            long_output,
-        ));
-        let long_rect = paint(&mut app).0.unwrap();
-        assert!(long_rect.height() > medium_rect.height());
+        let mut time = 0.0_f64;
+        let mut step = |time: &mut f64, events: Vec<egui::Event>| {
+            *time += 0.1;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(*time),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1100.0, 700.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let _ = render(ui.ctx(), &mut app);
+                },
+            );
+            output.textures_delta.clear();
+            ctx.memory(|memory| memory.area_rect(egui::Id::unique("tools.output")))
+                .unwrap()
+        };
+        let grip = config_rect.right_bottom() - egui::vec2(6.0, 6.0);
+        let pulled = grip + egui::vec2(80.0, 50.0);
+        let _ = step(&mut time, vec![egui::Event::PointerMoved(grip)]);
+        let _ = step(
+            &mut time,
+            vec![egui::Event::PointerButton {
+                pos: grip,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let mut grown = config_rect;
+        for _ in 0..4 {
+            grown = step(&mut time, vec![egui::Event::PointerMoved(pulled)]);
+        }
         assert!(
-            long_rect.height() - short_rect.height() <= OUTPUT_MAX_HEIGHT - OUTPUT_MIN_HEIGHT + 1.0
+            grown.width() > config_rect.width() + 40.0,
+            "expected a wider dialog, got {} -> {}",
+            config_rect.width(),
+            grown.width()
+        );
+        assert!(
+            grown.height() > config_rect.height() + 20.0,
+            "expected a taller dialog, got {} -> {}",
+            config_rect.height(),
+            grown.height()
         );
     }
 

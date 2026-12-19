@@ -5,12 +5,18 @@ use super::icons::Icon;
 use crate::theme::Palette;
 use eframe::egui::{self, Button, Frame, Id, Margin, Modal, RichText, Ui};
 
+struct ResizableDialog {
+    default_size: egui::Vec2,
+    min_size: egui::Vec2,
+}
+
 /// Shared dialog chrome. Sections inside the body retain their own compact margins.
 pub struct DialogScaffold<'a> {
     id: &'static str,
     width: f32,
     heading: Option<(&'a str, &'a str, Icon)>,
     order: egui::Order,
+    resizable: Option<ResizableDialog>,
 }
 
 impl<'a> DialogScaffold<'a> {
@@ -20,11 +26,25 @@ impl<'a> DialogScaffold<'a> {
             width,
             heading: None,
             order: egui::Order::Foreground,
+            resizable: None,
         }
     }
 
     pub fn above_dialogs(mut self) -> Self {
         self.order = egui::Order::Tooltip;
+        self
+    }
+
+    /// Drag any edge to resize. No resize decoration is painted.
+    pub fn resizable(
+        mut self,
+        default_size: impl Into<egui::Vec2>,
+        min_size: impl Into<egui::Vec2>,
+    ) -> Self {
+        self.resizable = Some(ResizableDialog {
+            default_size: default_size.into(),
+            min_size: min_size.into(),
+        });
         self
     }
 
@@ -39,16 +59,231 @@ impl<'a> DialogScaffold<'a> {
         palette: Palette,
         contents: impl FnOnce(&mut Ui) -> T,
     ) -> egui::ModalResponse<T> {
-        modal_with_order(ctx, palette, self.id, self.order).show(ctx, |ui| {
-            ui.set_width(self.width);
-            setup(ui);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if let Some((title, description, icon)) = self.heading {
-                header_with_icon(ui, palette, title, description, icon);
+        let DialogScaffold {
+            id,
+            width,
+            heading,
+            order,
+            resizable,
+        } = self;
+        let forced_size = resizable
+            .as_ref()
+            .map(|resize| applied_dialog_size(ctx, id, resize.default_size, resize.min_size));
+        let response =
+            modal_with_order(ctx, palette, id, order, resizable.is_some()).show(ctx, |ui| {
+                setup(ui);
+                let body = |ui: &mut Ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if let Some((title, description, icon)) = heading {
+                        header_with_icon(ui, palette, title, description, icon);
+                    }
+                    contents(ui)
+                };
+                if let Some(size) = forced_size {
+                    ui.set_max_size(size);
+                    ui.set_min_size(size);
+                    let inner = body(ui);
+                    install_resize_handles(ui, Id::unique(id));
+                    inner
+                } else {
+                    ui.set_width(width);
+                    body(ui)
+                }
+            });
+        if resizable.is_some() {
+            if let Some(rect) = ctx.memory(|memory| memory.area_rect(Id::unique(id))) {
+                ctx.data_mut(|data| data.insert_temp(Id::unique(id).with("pinned_pos"), rect.min));
             }
-            contents(ui)
-        })
+        }
+        response
     }
+}
+
+#[derive(Clone, Copy)]
+struct ResizeDrag {
+    origin_pos: egui::Pos2,
+    origin_size: egui::Vec2,
+    left: bool,
+    right: bool,
+    top: bool,
+    bottom: bool,
+}
+
+fn applied_dialog_size(
+    ctx: &egui::Context,
+    id: &'static str,
+    default_size: egui::Vec2,
+    min_size: egui::Vec2,
+) -> egui::Vec2 {
+    let id = Id::unique(id);
+    let size_id = id.with("dialog_size");
+    let drag_id = id.with("resize_drag");
+    let pinned_id = id.with("pinned_pos");
+    let mut size = ctx
+        .data(|data| data.get_temp::<egui::Vec2>(size_id))
+        .unwrap_or(default_size);
+    let bounds = ctx.content_rect();
+    let max_size = ctx
+        .data(|data| data.get_temp::<egui::Pos2>(pinned_id))
+        .map(|pos| (bounds.right_bottom() - pos - egui::vec2(8.0, 8.0)).max(min_size))
+        .unwrap_or_else(|| (bounds.size() - egui::vec2(48.0, 48.0)).max(min_size));
+    let (left, right, top, bottom) = dragged_resize_edges(ctx, id);
+    let pointer_down = ctx.input(|input| input.pointer.primary_down());
+    if !pointer_down {
+        ctx.data_mut(|data| data.remove::<ResizeDrag>(drag_id));
+    } else if left || right || top || bottom {
+        let delta = ctx
+            .input(|input| input.pointer.total_drag_delta())
+            .unwrap_or_default();
+        let origin_pos = ctx
+            .data(|data| data.get_temp::<egui::Pos2>(pinned_id))
+            .or_else(|| {
+                ctx.memory(|memory| memory.area_rect(id))
+                    .map(|rect| rect.min)
+            })
+            .unwrap_or(egui::Pos2::ZERO);
+        let drag = ctx.data_mut(|data| {
+            *data.get_temp_mut_or(
+                drag_id,
+                ResizeDrag {
+                    origin_pos,
+                    origin_size: size,
+                    left,
+                    right,
+                    top,
+                    bottom,
+                },
+            )
+        });
+        let mut next = drag.origin_size;
+        let mut pos = drag.origin_pos;
+        if drag.right {
+            next.x += delta.x;
+        }
+        if drag.bottom {
+            next.y += delta.y;
+        }
+        if drag.left {
+            next.x -= delta.x;
+        }
+        if drag.top {
+            next.y -= delta.y;
+        }
+        next = next.clamp(min_size, max_size.max(min_size));
+        if drag.left {
+            pos.x = drag.origin_pos.x + (drag.origin_size.x - next.x);
+        }
+        if drag.top {
+            pos.y = drag.origin_pos.y + (drag.origin_size.y - next.y);
+        }
+        size = next;
+        ctx.data_mut(|data| data.insert_temp(pinned_id, pos));
+    }
+    size = size.clamp(min_size, max_size.max(min_size));
+    ctx.data_mut(|data| data.insert_temp(size_id, size));
+    size
+}
+
+fn dragged_resize_edges(ctx: &egui::Context, id: Id) -> (bool, bool, bool, bool) {
+    let dragged = |salt: &str| {
+        ctx.read_response(id.with(salt))
+            .is_some_and(|response| response.dragged())
+    };
+    let mut left = dragged("resize.left");
+    let mut right = dragged("resize.right");
+    let mut top = dragged("resize.top");
+    let mut bottom = dragged("resize.bottom");
+    if dragged("resize.nw") {
+        left = true;
+        top = true;
+    }
+    if dragged("resize.ne") {
+        right = true;
+        top = true;
+    }
+    if dragged("resize.sw") {
+        left = true;
+        bottom = true;
+    }
+    if dragged("resize.se") {
+        right = true;
+        bottom = true;
+    }
+    (left, right, top, bottom)
+}
+
+fn install_resize_handles(ui: &Ui, id: Id) {
+    let rect = ui.min_rect();
+    let side = 5.0;
+    let corner = 10.0;
+    let handle = |salt: &str, rect: egui::Rect, cursor: egui::CursorIcon| {
+        let response = ui.interact(rect, id.with(salt), egui::Sense::DRAG);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, "Resize"));
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(cursor);
+        }
+    };
+    handle(
+        "resize.left",
+        egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.top() + corner),
+            egui::pos2(rect.left() + side, rect.bottom() - corner),
+        ),
+        egui::CursorIcon::ResizeHorizontal,
+    );
+    handle(
+        "resize.right",
+        egui::Rect::from_min_max(
+            egui::pos2(rect.right() - side, rect.top() + corner),
+            egui::pos2(rect.right(), rect.bottom() - corner),
+        ),
+        egui::CursorIcon::ResizeHorizontal,
+    );
+    handle(
+        "resize.top",
+        egui::Rect::from_min_max(
+            egui::pos2(rect.left() + corner, rect.top()),
+            egui::pos2(rect.right() - corner, rect.top() + side),
+        ),
+        egui::CursorIcon::ResizeVertical,
+    );
+    handle(
+        "resize.bottom",
+        egui::Rect::from_min_max(
+            egui::pos2(rect.left() + corner, rect.bottom() - side),
+            egui::pos2(rect.right() - corner, rect.bottom()),
+        ),
+        egui::CursorIcon::ResizeVertical,
+    );
+    handle(
+        "resize.nw",
+        egui::Rect::from_min_size(rect.left_top(), egui::Vec2::splat(corner)),
+        egui::CursorIcon::ResizeNwSe,
+    );
+    handle(
+        "resize.ne",
+        egui::Rect::from_min_size(
+            egui::pos2(rect.right() - corner, rect.top()),
+            egui::Vec2::splat(corner),
+        ),
+        egui::CursorIcon::ResizeNeSw,
+    );
+    handle(
+        "resize.sw",
+        egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.bottom() - corner),
+            egui::Vec2::splat(corner),
+        ),
+        egui::CursorIcon::ResizeNeSw,
+    );
+    handle(
+        "resize.se",
+        egui::Rect::from_min_size(
+            egui::pos2(rect.right() - corner, rect.bottom() - corner),
+            egui::Vec2::splat(corner),
+        ),
+        egui::CursorIcon::ResizeNwSe,
+    );
 }
 
 /// Apply only one final action after the dialog has released its state borrow.
@@ -183,7 +418,7 @@ impl DialogModal {
 }
 
 pub fn modal(ctx: &egui::Context, palette: Palette, id: &'static str) -> DialogModal {
-    modal_with_order(ctx, palette, id, egui::Order::Foreground)
+    modal_with_order(ctx, palette, id, egui::Order::Foreground, false)
 }
 
 fn modal_with_order(
@@ -191,40 +426,67 @@ fn modal_with_order(
     palette: Palette,
     id: &'static str,
     order: egui::Order,
+    pin_position: bool,
 ) -> DialogModal {
     let id = Id::unique(id);
     let offset_id = id.with("header_offset");
     let drag_origin_id = id.with("header_drag_origin");
+    let pinned_pos_id = id.with("pinned_pos");
     let drag_id = id.with("header_drag");
     let dragging = ctx.is_being_dragged(drag_id) && ctx.input(|input| input.pointer.primary_down());
     let drag_delta = dragging
         .then(|| ctx.input(|input| input.pointer.total_drag_delta()))
         .flatten();
-    let area = ctx.memory(|memory| memory.area_rect(id));
+    let area_rect = ctx.memory(|memory| memory.area_rect(id));
     let bounds = ctx.content_rect();
-    let offset = ctx.data_mut(|data| {
-        let offset = data.get_temp::<egui::Vec2>(offset_id).unwrap_or_default();
-        if let (Some(delta), Some(area)) = (drag_delta, area) {
-            // A fixed origin prevents pixel rounding from discarding small pointer movements.
-            let start = *data.get_temp_mut_or(drag_origin_id, area.center() - bounds.center());
-            let limit = ((bounds.size() - area.size()) / 2.0).max(egui::Vec2::ZERO);
-            let offset = (start + delta).clamp(-limit, limit);
-            data.insert_temp(offset_id, offset);
-            offset
-        } else {
-            if !dragging {
-                data.remove::<egui::Vec2>(drag_origin_id);
+    let mut area = Modal::default_area(id).order(order);
+    if pin_position {
+        // A centered anchor would move every edge when the size changes, so the
+        // corner grip would not follow the pointer. Keep the top-left instead.
+        let pos = ctx.data_mut(|data| {
+            if let (Some(delta), Some(area_rect)) = (drag_delta, area_rect) {
+                let start = *data.get_temp_mut_or(drag_origin_id, area_rect.min);
+                let limit_max = (bounds.max - area_rect.size()).max(bounds.min);
+                let pos = egui::pos2(
+                    (start.x + delta.x).clamp(bounds.min.x, limit_max.x),
+                    (start.y + delta.y).clamp(bounds.min.y, limit_max.y),
+                );
+                data.insert_temp(pinned_pos_id, pos);
+                Some(pos)
+            } else {
+                if !dragging {
+                    data.remove::<egui::Pos2>(drag_origin_id);
+                }
+                data.get_temp::<egui::Pos2>(pinned_pos_id)
             }
-            offset
-        }
-    });
+        });
+        area = match pos {
+            Some(pos) => area.current_pos(pos),
+            None => area.anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO),
+        };
+    } else {
+        let offset = ctx.data_mut(|data| {
+            let offset = data.get_temp::<egui::Vec2>(offset_id).unwrap_or_default();
+            if let (Some(delta), Some(area_rect)) = (drag_delta, area_rect) {
+                // A fixed origin prevents pixel rounding from discarding small pointer movements.
+                let start =
+                    *data.get_temp_mut_or(drag_origin_id, area_rect.center() - bounds.center());
+                let limit = ((bounds.size() - area_rect.size()) / 2.0).max(egui::Vec2::ZERO);
+                let offset = (start + delta).clamp(-limit, limit);
+                data.insert_temp(offset_id, offset);
+                offset
+            } else {
+                if !dragging {
+                    data.remove::<egui::Vec2>(drag_origin_id);
+                }
+                offset
+            }
+        });
+        area = area.anchor(egui::Align2::CENTER_CENTER, offset);
+    }
     DialogModal(
         Modal::new(id)
-            .area(
-                Modal::default_area(id)
-                    .order(order)
-                    .anchor(egui::Align2::CENTER_CENTER, offset),
-            )
+            .area(area)
             .frame(frame(ctx, palette))
             .backdrop_color(egui::Color32::TRANSPARENT),
     )
