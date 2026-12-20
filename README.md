@@ -2,6 +2,8 @@
 
 A desktop Git client for Windows, Linux and macOS, built with Rust and egui and inspired by SmartGit.
 
+![SannyGit main window](.github/assets/main-window.png)
+
 Requires Rust 1.95+ and Git 2.36+ on `PATH`.
 
 Supports:
