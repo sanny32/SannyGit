@@ -97,3 +97,27 @@ checkbox on each `ChangeRow::Directory` header when grouping is enabled:
 staging).
 
 **Status:** Not started
+
+### Changes list: path tooltip only when the name is truncated
+
+**Problem:** File rows in the changes table set `Label::truncate()` and
+`show_tooltip_when_elided(false)`, but still attach `.help_text(...)` with the
+full path (or rename `source → dest`) on every hover (`src/ui/changes/table.rs`).
+The same pattern appears on submodule and index-only rows
+(`src/ui/changes/submodule.rs`, `src/ui/changes/tracked.rs`). When the **File**
+column is wide enough to show the whole label (ungrouped or grouped basename),
+hover still opens a tooltip that covers neighbouring rows (screenshot 2026-12-20).
+
+**Goal:** Show path/rename tooltips **only** when the painted label is elided
+(truncated). Follow the filter-tab pattern in `src/ui/changes/header.rs`
+(`galley.elided` before `help_text`). When text fits, no tooltip on hover; when
+truncated, tooltip shows the full repository-relative path (and rename pair if
+applicable). Cover main file rows, submodule file rows, and unchanged index rows;
+optional shared helper to avoid duplicating layout measurement.
+
+**Likely touch points:** `src/ui/changes/table.rs`, `src/ui/changes/submodule.rs`,
+`src/ui/changes/tracked.rs`, `src/ui/changes/label.rs`; tests in
+`src/ui/changes/tests/` (assert no tooltip / no `help_text` when label not elided
+at a wide column width).
+
+**Status:** Not started
