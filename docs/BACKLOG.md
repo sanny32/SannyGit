@@ -121,3 +121,33 @@ optional shared helper to avoid duplicating layout measurement.
 at a wide column width).
 
 **Status:** Not started
+
+### Changes context menu: Show Changes opens the comparison editor
+
+**Problem:** In the **Changes** file list context menu (below **Open**, above **Index
+Editor**; screenshot 2026-12-20), **Show Changes** only updates the row
+selection: `FileAction::ShowChanges` calls `select_change` /
+`select_submodule_file` (`src/ui/changes/menu.rs`,
+`src/ui/changes/submodule.rs`). It does not mirror **Query → Show Changes**
+(F4), which loads the diff and focuses the comparison UI via
+`show_selected_changes` (`src/app/compare.rs`). If the file was already
+selected, `select_change` leaves `active` unchanged, so no
+`explicit_diff_pending` / reload runs and the diff panel may stay empty or on
+another file. Submodule rows have the same gap when the file is already
+selected (`explicit_read` is not set).
+
+**Goal:** **Show Changes** from the Changes context menu (and submodule file
+menu) should open the **change comparison editor** for that file—the in-app diff
+view for working-tree/index changes (not **Index Editor**, not external diff).
+Behavior should match **Query → Show Changes** / F4 for the targeted row:
+ensure diff load/reload, show the Diff panel content for that path, and focus
+or reveal the comparison area as the main-window layout already does for an
+explicit diff request.
+
+**Likely touch points:** `apply_file_action` / `apply_submodule_file_action`,
+reuse or call `show_selected_changes` with the context-menu target index,
+`reload_selected_diff`, submodule preview read path; tests in
+`src/ui/changes/tests.rs`, `src/ui/toolbar/tests/menu_branch_query_tools.rs`
+(context menu vs F4 parity).
+
+**Status:** Not started
