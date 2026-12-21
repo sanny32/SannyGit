@@ -433,7 +433,7 @@ Fetch More…: Fetch More…
 Fetch Only: Fetch Only
 'Fetch URL:': 'Fetch URL:'
 Fetch all Heads and Tags: Fetch all Heads and Tags
-Fetch inactive repositories in the background: Fetch inactive repositories in the background
+Fetch inactive repositories in the background every 120 seconds: Fetch inactive repositories in the background every 120 seconds
 Fetch remote branches and refresh the repository: Fetch remote branches and refresh the repository
 Fetch the upstream repository every 60 seconds: Fetch the upstream repository every 60 seconds
 File: File

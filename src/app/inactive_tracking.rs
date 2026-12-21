@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) const INACTIVE_FETCH_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const INACTIVE_FETCH_INTERVAL: Duration = Duration::from_secs(120);
 
 struct InactiveUpdate {
     path: String,

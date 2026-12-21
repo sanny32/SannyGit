@@ -263,7 +263,9 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                         .settings_window
                         .preferences
                         .auto_fetch_inactive_repositories,
-                    crate::i18n::tr_msg("Fetch inactive repositories in the background"),
+                    crate::i18n::tr_msg(
+                        "Fetch inactive repositories in the background every 120 seconds",
+                    ),
                 );
                 ui.label(
                     RichText::new(crate::i18n::tr_msg(
