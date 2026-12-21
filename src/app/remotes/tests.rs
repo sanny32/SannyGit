@@ -518,3 +518,69 @@ fn fetch_more_and_set_depth_dialogs_update_shallow_repository_and_refresh_histor
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
     assert_eq!(app.workspace.history.commits.len(), 4);
 }
+
+#[test]
+fn pull_refreshes_remote_branches_list_in_app() {
+    let source = crate::test_support::TempRepo::new();
+    source.git(&["commit", "--allow-empty", "-m", "Initial commit"]);
+    source.git(&["branch", "stale-branch"]);
+    let repo = crate::test_support::TempRepo::new();
+    repo.git(&["remote", "add", "origin", source.0.to_str().unwrap()]);
+    repo.git(&["fetch", "origin"]);
+    repo.git(&["checkout", "-b", "main", "--track", "origin/main"]);
+    repo.git(&["config", "fetch.prune", "true"]);
+
+    source.git(&["branch", "-D", "stale-branch"]);
+    source.git(&["branch", "feature/from-remote"]);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Test".into(),
+            path: repo.0.to_string_lossy().into_owned(),
+        });
+    app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.open_remote(Operation::Pull);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while app.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_worker();
+    }
+    app.run_remote();
+    while app.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_worker();
+    }
+    assert_eq!(app.workspace.status, "Pull complete");
+    assert!(app.branches.pending);
+    app.load_history();
+    app.load_refs();
+    while app.branches.loading {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_refs();
+    }
+    assert!(app.branches.current);
+    let remote_branches: Vec<_> = app
+        .branches
+        .entries
+        .iter()
+        .filter(|entry| entry.kind == crate::models::RefKind::Remote)
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert!(
+        remote_branches.contains(&"origin/main"),
+        "expected origin/main in {remote_branches:?}"
+    );
+    assert!(
+        remote_branches.contains(&"origin/feature/from-remote"),
+        "expected origin/feature/from-remote in {remote_branches:?}"
+    );
+    assert!(
+        !remote_branches.contains(&"origin/stale-branch"),
+        "expected origin/stale-branch to be pruned from {remote_branches:?}"
+    );
+}

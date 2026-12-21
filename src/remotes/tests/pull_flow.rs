@@ -528,3 +528,84 @@ fn pull_tag_option_updates_only_when_requested_and_fetch_only_preserves_work() {
         format!("{before}\n").as_bytes()
     );
 }
+
+#[test]
+fn pull_updates_all_remote_tracking_branches_and_prunes_when_configured() {
+    let (_temp, source, other) = fixture();
+    // Create a branch that sorts before `main` so we also verify FETCH_HEAD
+    // still resolves `main` rather than the alphabetically earliest branch.
+    command(&source, &["checkout", "-b", "alpha/feature"]);
+    commit(&source, "alpha 1\n");
+    command(&source, &["push", "origin", "alpha/feature"]);
+    command(&source, &["checkout", "-b", "obsolete"]);
+    commit(&source, "obsolete\n");
+    command(&source, &["push", "origin", "obsolete"]);
+    command(&other, &["fetch", "origin"]);
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/remotes/origin/obsolete"]
+    )
+    .is_ok());
+
+    // Advance `alpha/feature`, add a brand new branch, delete `obsolete`, and advance `main`.
+    command(&source, &["checkout", "alpha/feature"]);
+    commit(&source, "alpha 2\n");
+    command(&source, &["push", "origin", "alpha/feature"]);
+    let alpha_tip = head(&SYSTEM_GIT, &source).unwrap();
+
+    command(&source, &["checkout", "-b", "topic/new"]);
+    commit(&source, "topic\n");
+    command(&source, &["push", "origin", "topic/new"]);
+    let topic_tip = head(&SYSTEM_GIT, &source).unwrap();
+
+    command(&source, &["push", "origin", ":obsolete"]);
+    command(&source, &["checkout", "main"]);
+    commit(&source, "main 2\n");
+    command(&source, &["push", "origin", "main"]);
+    let main_tip = head(&SYSTEM_GIT, &source).unwrap();
+
+    command(&other, &["config", "fetch.prune", "true"]);
+    run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Pull,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), main_tip);
+    assert_eq!(
+        git::text(command(&other, &["rev-parse", "refs/remotes/origin/main"]))
+            .unwrap()
+            .trim(),
+        main_tip
+    );
+    assert_eq!(
+        git::text(command(
+            &other,
+            &["rev-parse", "refs/remotes/origin/alpha/feature"]
+        ))
+        .unwrap()
+        .trim(),
+        alpha_tip
+    );
+    assert_eq!(
+        git::text(command(
+            &other,
+            &["rev-parse", "refs/remotes/origin/topic/new"]
+        ))
+        .unwrap()
+        .trim(),
+        topic_tip
+    );
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/remotes/origin/obsolete"]
+    )
+    .is_err());
+}

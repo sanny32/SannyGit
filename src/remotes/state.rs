@@ -53,6 +53,7 @@ pub struct State {
     pub upstream_tracking_ref: Option<String>,
     pub remote_tips: std::collections::BTreeMap<String, RemoteTip>,
     pub standard_fetch_remotes: std::collections::BTreeSet<String>,
+    pub remote_fetch_refspecs: std::collections::BTreeMap<String, Vec<String>>,
     pub is_shallow: bool,
     pub head_commit_count: Option<usize>,
 }
@@ -87,6 +88,13 @@ impl State {
             expected_remote_oid: tip.oid.clone(),
             tracking_ref,
         })
+    }
+
+    pub(super) fn fetch_refspecs(&self, remote: &str) -> impl Iterator<Item = &str> {
+        self.remote_fetch_refspecs
+            .get(remote)
+            .into_iter()
+            .flat_map(|specs| specs.iter().map(String::as_str))
     }
 }
 
@@ -154,6 +162,10 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
         .filter(|remote| config.has_standard_branch_fetch(remote))
         .cloned()
         .collect();
+    let remote_fetch_refspecs = remotes
+        .iter()
+        .map(|remote| (remote.clone(), config.fetch_refspecs(remote)))
+        .collect();
     let remote_tips = collect_remote_tips(git, root, &refs.refs, branch_oid.as_deref())?;
     let is_shallow = git::text(git::run(
         git,
@@ -181,6 +193,7 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
         branch_oid,
         remote_tips,
         standard_fetch_remotes,
+        remote_fetch_refspecs,
         is_shallow,
         head_commit_count,
         ..Default::default()

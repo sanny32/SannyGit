@@ -67,15 +67,6 @@ frame, or wait for upstream support in a version compatible with eframe.
 
 **Status:** Not started
 
-### Fix remote branch list after pull
-
-**Problem:** The remote branches list is displayed incorrectly after pulling.
-
-**Goal:** Refresh and display the remote branches list correctly after a pull,
-consistent with the repository's updated remote-tracking branches.
-
-**Status:** Not started
-
 ### Directory group headers: checkbox to stage all files in folder
 
 **Problem:** With **Group by Directory** (`changes_group_directories`), folder rows

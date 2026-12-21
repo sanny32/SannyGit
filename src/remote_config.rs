@@ -34,6 +34,18 @@ impl Snapshot {
             [refspec] if refspec.strip_prefix('+').unwrap_or(refspec) == standard
         )
     }
+
+    pub fn fetch_refspecs(&self, remote: &str) -> Vec<String> {
+        let mut specs = Vec::new();
+        for value in values(&self.effective, &format!("remote.{remote}.fetch")) {
+            if value.is_empty() {
+                specs.clear();
+            } else {
+                specs.push(value.to_owned());
+            }
+        }
+        specs
+    }
 }
 
 #[derive(Clone)]

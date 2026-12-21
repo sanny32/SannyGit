@@ -196,20 +196,18 @@ pub fn run_with_options(
                 // the reviewed branch in the following fetch.
                 fetch_tags(git, root, remote, cancel)?;
             }
-            git::run_controlled(
-                git,
-                root,
-                &[
-                    "fetch",
-                    fetch_recurse_arg,
-                    "--no-tags",
-                    "--",
-                    remote,
-                    &destination,
-                ],
-                timeout,
-                Some(cancel),
-            )?;
+            let mut fetch_args = vec![
+                "fetch",
+                fetch_recurse_arg,
+                "--no-tags",
+                "--",
+                remote,
+                &destination,
+            ];
+            if operation == Operation::Pull {
+                fetch_args.extend(state.fetch_refspecs(remote));
+            }
+            git::run_controlled(git, root, &fetch_args, timeout, Some(cancel))?;
             let fetched = git::text(git::run(
                 git,
                 root,
