@@ -67,6 +67,15 @@ frame, or wait for upstream support in a version compatible with eframe.
 
 **Status:** Not started
 
+### Fix remote branch list after pull
+
+**Problem:** The remote branches list is displayed incorrectly after pulling.
+
+**Goal:** Refresh and display the remote branches list correctly after a pull,
+consistent with the repository's updated remote-tracking branches.
+
+**Status:** Not started
+
 ### Directory group headers: checkbox to stage all files in folder
 
 **Problem:** With **Group by Directory** (`changes_group_directories`), folder rows
@@ -149,6 +158,36 @@ reuse or call `show_selected_changes` with the context-menu target index,
 `reload_selected_diff`, submodule preview read path; tests in
 `src/ui/changes/tests.rs`, `src/ui/toolbar/tests/menu_branch_query_tools.rs`
 (context menu vs F4 parity).
+
+**Status:** Not started
+
+### Always show the full project name
+
+**Problem:** Project names in the project list can be truncated, making it
+difficult to distinguish projects.
+
+**Goal:** Keep the full project name visible in the project list, including
+when names are long.
+
+**Status:** Not started
+
+### Fix incorrect rendering in the Pull Requests dialog
+
+**Problem:** Content in the Pull Requests dialog is displayed incorrectly.
+
+**Goal:** Correct the dialog layout so pull request information is displayed
+clearly and without clipping or overlap.
+
+**Status:** Not started
+
+### Dim a modal window's parent, not the main window
+
+**Problem:** When a modal window is shown from a secondary window, the main
+window is dimmed instead of the window that opened the modal.
+
+**Goal:** Dim the modal window's direct parent so the visual focus and modality
+are associated with the correct window, including dialogs opened from the Pull
+Requests window.
 
 **Status:** Not started
 
