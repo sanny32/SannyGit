@@ -8,7 +8,7 @@ use crate::{
         TABLE_CELL_PADDING,
     },
 };
-use eframe::egui::{Checkbox, Direction, Label, Layout, Response, RichText, Vec2};
+use eframe::egui::{Checkbox, Direction, Layout, Response, RichText, Vec2};
 use egui_extras::TableRow;
 
 pub(super) fn show(
@@ -26,10 +26,6 @@ pub(super) fn show(
         .as_deref()
         .filter(|_| app.settings.preferences.show_rename_source)
         .map(|source| format!("{}/{source}", entry.key.module));
-    let tooltip = match &source {
-        Some(source) => format!("{source} → {}", entry.display_path),
-        None => entry.display_path.clone(),
-    };
     let label = super::label::grouped_file_label(
         &entry.display_path,
         source.as_deref(),
@@ -71,12 +67,12 @@ pub(super) fn show(
         let color = super::header::status_color(kind, palette);
         icons::paint(ui, Icon::for_file(&entry.key.path), color, 16.0);
         ui.add_space(4.0);
-        ui.add(
-            Label::new(RichText::new(label).color(palette.text))
-                .truncate()
-                .show_tooltip_when_elided(false),
-        )
-        .help_text(tooltip);
+        super::label::paint_truncated_label(ui, RichText::new(label).color(palette.text), || {
+            match &source {
+                Some(source) => format!("{source} → {}", entry.display_path),
+                None => entry.display_path.clone(),
+            }
+        });
     });
     row.col(|ui| {
         ui.add_space(TABLE_CELL_PADDING);

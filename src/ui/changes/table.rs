@@ -1,6 +1,6 @@
 use super::{
     header::{status_badge, status_color},
-    label::grouped_file_label,
+    label::{grouped_file_label, paint_truncated_label},
     menu::{
         apply_file_action, file_context_menu, index_flag_menu, submodule_file_context_menu,
         FileAction,
@@ -334,12 +334,13 @@ pub(super) fn show(
                     if change.kind == ChangeKind::Deleted {
                         name = name.strikethrough();
                     }
-                    ui.add(eframe::egui::Label::new(name).truncate().show_tooltip_when_elided(false))
-                        .help_text(if let Some(source) = &change.original_path {
+                    paint_truncated_label(ui, name, || {
+                        if let Some(source) = &change.original_path {
                             format!("{source} → {}", change.path)
                         } else {
                             change.path.clone()
-                        });
+                        }
+                    });
                 });
                 row.col(|ui| {
                     ui.add_space(controls::TABLE_CELL_PADDING);

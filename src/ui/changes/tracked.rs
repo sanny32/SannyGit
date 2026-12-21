@@ -7,7 +7,7 @@ use crate::{
         TABLE_CELL_PADDING,
     },
 };
-use eframe::egui::{Label, RichText, Ui};
+use eframe::egui::{RichText, Ui};
 use egui_extras::TableRow;
 
 pub(super) fn show(
@@ -25,23 +25,19 @@ pub(super) fn show(
         ui.add_space(TABLE_CELL_PADDING);
         icons::paint(ui, Icon::for_file(path), palette.muted, 16.0);
         ui.add_space(4.0);
-        ui.add(
-            Label::new(RichText::new(label).color(palette.text))
-                .truncate()
-                .show_tooltip_when_elided(false),
-        )
-        .help_text(path);
+        super::label::paint_truncated_label(ui, RichText::new(label).color(palette.text), || {
+            path.to_owned()
+        });
     });
     row.col(|ui| {
         ui.add_space(TABLE_CELL_PADDING);
         if flags == IndexFlags::default() {
             let label = crate::i18n::tr_msg("Unchanged");
-            ui.add(
-                Label::new(RichText::new(&label).color(palette.muted))
-                    .truncate()
-                    .show_tooltip_when_elided(false),
-            )
-            .help_text(label);
+            super::label::paint_truncated_label(
+                ui,
+                RichText::new(&label).color(palette.muted),
+                || label.clone(),
+            );
         } else {
             flag_labels(ui, flags, palette);
         }

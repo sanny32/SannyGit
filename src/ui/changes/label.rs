@@ -1,3 +1,30 @@
+use crate::ui::controls::tooltips::TooltipResponse;
+use eframe::egui::{Label, Response, RichText, Role, Ui, WidgetInfo};
+
+/// Paint a single-line truncated label and attach `tooltip` only when the
+/// rendered text is elided.
+pub(super) fn paint_truncated_label(
+    ui: &mut Ui,
+    text: RichText,
+    tooltip: impl FnOnce() -> String,
+) -> Response {
+    let (pos, galley, response) = Label::new(text)
+        .truncate()
+        .show_tooltip_when_elided(false)
+        .layout_in_ui(ui);
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), galley.text()));
+    let elided = galley.elided;
+    if ui.is_rect_visible(response.rect) {
+        let text_color = ui.style().interact(&response).text_color();
+        ui.painter().galley(pos, galley, text_color);
+    }
+    if elided {
+        response.help_text(tooltip())
+    } else {
+        response
+    }
+}
+
 /// Name painted on a Changes row.
 ///
 /// With directory grouping, the folder header already shows the directory, so the
