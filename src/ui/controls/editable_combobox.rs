@@ -19,6 +19,19 @@ pub fn show(
     palette: Palette,
     empty_text: &str,
 ) -> Response {
+    show_with_selection(ui, id, value, options, width, palette, empty_text).0
+}
+
+/// Editable text with a full-width dropdown that also reports the clicked option.
+pub fn show_with_selection(
+    ui: &mut Ui,
+    id: Id,
+    value: &mut String,
+    options: &[String],
+    width: f32,
+    palette: Palette,
+    empty_text: &str,
+) -> (Response, Option<String>) {
     let edit_id = id.with("editor");
     let focused = ui.memory(|memory| memory.has_focus(edit_id));
     let height = ui.spacing().interact_size.y.max(CONTROL_HEIGHT);
@@ -93,6 +106,7 @@ pub fn show(
     {
         Popup::open_id(ui.ctx(), popup_id);
     }
+    let mut picked = None;
     Popup::menu(&response).id(popup_id).width(width).show(|ui| {
         ui.set_min_width((width - 16.0).max(120.0));
         if options.is_empty() {
@@ -107,6 +121,7 @@ pub fn show(
                             value.clone_from(option);
                             response.mark_changed();
                         }
+                        picked = Some(option.clone());
                         ui.close();
                     }
                 }
@@ -115,7 +130,7 @@ pub fn show(
     // `put` advances to the inset editor; keep following controls outside the
     // entire field, including its dropdown arrow.
     ui.advance_cursor_after_rect(rect);
-    response
+    (response, picked)
 }
 
 #[cfg(test)]

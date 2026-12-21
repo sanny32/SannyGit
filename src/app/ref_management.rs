@@ -184,6 +184,7 @@ pub struct BranchState {
     pub(super) automatic_read: bool,
     pub(super) worker: Option<TaskHandle<WorkerResult>>,
     pub(super) tag_message_reader: Option<TaskHandle<Result<String, String>>>,
+    pub(super) tag_template_reader: Option<TaskHandle<Result<String, String>>>,
     pub(super) commit_message_reader: Option<TaskHandle<Result<String, String>>>,
     pub(super) tag_patch_reader: Option<TaskHandle<Result<std::path::PathBuf, String>>>,
     /// Directory chooser for Format Patch. The flag becomes true after one
@@ -230,6 +231,7 @@ impl Default for BranchState {
             automatic_read: false,
             worker: None,
             tag_message_reader: None,
+            tag_template_reader: None,
             commit_message_reader: None,
             tag_patch_reader: None,
             pending_tag_patch: None,
@@ -281,6 +283,10 @@ impl BranchState {
         self.selected_stashes_group = false;
     }
 
+    pub(crate) fn cancel_tag_message_load(&mut self) {
+        self.tag_template_reader = None;
+    }
+
     pub(super) fn has_open_dialog(&self) -> bool {
         self.ref_dialog.is_some()
             || self.remote_checkout.is_some()
@@ -305,6 +311,7 @@ impl BranchState {
         self.new_branch_name.clear();
         self.new_tag_name.clear();
         self.new_tag_message.clear();
+        self.tag_template_reader = None;
         self.suggesting_tag = false;
         self.remote_checkout = None;
         self.worktree_checkout = None;

@@ -63,9 +63,50 @@ impl SannyGitApp {
         }
     }
 
+    /// Load an existing tag's annotated message into the Add Tag dialog draft.
+    /// Lightweight tags have no tag object; clear the draft for them.
+    pub fn load_tag_message_for_dialog(&mut self, ctx: &eframe::egui::Context, tag_name: &str) {
+        self.branches.tag_template_reader = None;
+        let Some(tag) = self
+            .branches
+            .entries
+            .iter()
+            .find(|entry| entry.kind == crate::models::RefKind::Tag && entry.name == tag_name)
+        else {
+            return;
+        };
+        if tag.tag_subject.is_none() {
+            self.branches.new_tag_message.clear();
+            return;
+        }
+        let oid = tag.hash.clone();
+        let Some(repository) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
+            return;
+        };
+        let root = PathBuf::from(&repository.path);
+        match self.spawn_reader(Some(ctx.clone()), move |git| {
+            crate::branches::read_tag_message(git, &root, &oid)
+        }) {
+            Ok(reader) => self.branches.tag_template_reader = Some(reader),
+            Err(_) => self.branches.tag_template_reader = None,
+        }
+    }
+
     pub(super) fn poll_tag_message(&mut self, ctx: &eframe::egui::Context) {
         if let Some(result) = Self::poll_reader(&mut self.branches.tag_message_reader) {
             self.finish_copied_text(ctx, result);
+        }
+        if let Some(result) = Self::poll_reader(&mut self.branches.tag_template_reader) {
+            if self.branches.tag_dialog_open && !self.branches.suggesting_tag {
+                if let Ok(Ok(message)) = result {
+                    self.branches.new_tag_message =
+                        message.trim_end_matches(['\r', '\n']).to_owned();
+                }
+            }
         }
         if let Some(result) = Self::poll_reader(&mut self.branches.commit_message_reader) {
             self.finish_copied_text(ctx, result);

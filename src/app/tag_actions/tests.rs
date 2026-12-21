@@ -98,3 +98,47 @@ fn copy_commit_and_tag_messages_and_format_tag_patch_flow() {
     app.finish_copied_text(&ctx, Err("copy failed".into()));
     assert_eq!(app.workspace.error.as_deref(), Some("copy failed"));
 }
+
+#[test]
+fn load_tag_message_for_dialog_loads_annotated_and_clears_lightweight() {
+    let ctx = eframe::egui::Context::default();
+    let repo = TempRepo::new();
+    repo.write("hello.txt", "world\n");
+    repo.git(&["add", "hello.txt"]);
+    repo.git(&["commit", "-m", "Initial commit"]);
+    repo.git(&["tag", "-a", "v1.0.0", "-m", "Release 1.0\n\nDetailed notes"]);
+    repo.git(&["tag", "v0.1.0"]);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list.repositories = vec![Repository {
+        name: "repo".into(),
+        path: repo.0.to_string_lossy().into_owned(),
+    }];
+    app.repository_list.selected_repository = 0;
+    app.branches.entries =
+        crate::branches::load(&crate::git::GitContext::new("git".into()), &repo.0)
+            .unwrap()
+            .refs;
+    app.branches.tag_dialog_open = true;
+
+    app.load_tag_message_for_dialog(&ctx, "v1.0.0");
+    assert!(app.branches.tag_template_reader.is_some());
+    poll_until(&mut app, &ctx, |a| a.branches.tag_template_reader.is_none());
+    assert_eq!(
+        app.branches.new_tag_message,
+        "Release 1.0\n\nDetailed notes"
+    );
+
+    // Lightweight tag clears the draft immediately without spawning a reader.
+    app.load_tag_message_for_dialog(&ctx, "v0.1.0");
+    assert!(app.branches.tag_template_reader.is_none());
+    assert!(app.branches.new_tag_message.is_empty());
+
+    // Closing the dialog ignores a late reader result.
+    app.branches.new_tag_message = "kept".into();
+    app.load_tag_message_for_dialog(&ctx, "v1.0.0");
+    assert!(app.branches.tag_template_reader.is_some());
+    app.branches.tag_dialog_open = false;
+    poll_until(&mut app, &ctx, |a| a.branches.tag_template_reader.is_none());
+    assert_eq!(app.branches.new_tag_message, "kept");
+}

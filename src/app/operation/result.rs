@@ -181,6 +181,7 @@ impl crate::app::SannyGitApp {
             self.branches.selected_ref_group = None;
             self.branches.clear_stash_selection();
             self.branches.tag_dialog_open = false;
+            self.branches.tag_template_reader = None;
             self.branches.new_tag_name.clear();
             self.branches.new_tag_message.clear();
         }

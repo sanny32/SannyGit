@@ -42,19 +42,22 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                         ui.label(RichText::new(&hash[..12]).monospace())
                             .help_text(hash);
                     }
+                    let mut picked_tag = None;
                     ui.horizontal(|ui| {
                         ui.label(crate::i18n::tr_msg("Tag:"));
                         let combo_width = ui.available_width().max(40.0);
                         ui.add_enabled_ui(inputs_enabled, |ui| {
-                            let combo = crate::ui::controls::editable_combobox::show(
-                                ui,
-                                ui.make_persistent_id("tag.name"),
-                                &mut app.branches.new_tag_name,
-                                &tag_names,
-                                combo_width,
-                                palette,
-                                "No existing tags",
-                            );
+                            let (combo, picked) =
+                                crate::ui::controls::editable_combobox::show_with_selection(
+                                    ui,
+                                    ui.make_persistent_id("tag.name"),
+                                    &mut app.branches.new_tag_name,
+                                    &tag_names,
+                                    combo_width,
+                                    palette,
+                                    "No existing tags",
+                                );
+                            picked_tag = picked;
                             if generating {
                                 let time = ui.input(|input| input.time);
                                 crate::ui::commit_panel::draw_generation_animation(
@@ -66,6 +69,9 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                             }
                         });
                     });
+                    if let Some(tag_name) = picked_tag {
+                        app.load_tag_message_for_dialog(&ctx, &tag_name);
+                    }
                     ui.label(crate::i18n::tr_msg("Annotated Tag Message:"));
                     let editor_width = ui.available_width();
                     let editor_height = 120.0;
@@ -100,6 +106,9 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                                             crate::ui::controls::dialog_style::preserve_multiline_enter(
                                                 &response,
                                             );
+                                            if response.changed() {
+                                                app.branches.cancel_tag_message_load();
+                                            }
                                             response
                                         })
                                         .inner
@@ -260,6 +269,7 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
         app.branches.tag_from_commit = None;
         app.branches.new_tag_name.clear();
         app.branches.new_tag_message.clear();
+        app.branches.cancel_tag_message_load();
         app.branches.new_tag_sign = false;
         app.branches.new_tag_signing_key.clear();
     }
