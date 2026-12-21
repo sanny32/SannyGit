@@ -87,7 +87,39 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let marks = app.tracking.marks();
     let badge = app.tracking.badge();
     let tracking_help = app.tracking.description();
-    let branch_status = Some((badge.as_str(), tracking_help.as_str(), marks.as_slice()));
+    let active_branch_status = Some((badge.as_str(), tracking_help.as_str(), marks.as_slice()));
+    let inactive_statuses: Vec<(String, String, String, Vec<crate::tracking::SyncMark>)> =
+        if app.settings.preferences.auto_fetch_inactive_repositories {
+            app.repository_list
+                .repositories
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != app.repository_list.selected_repository)
+                .filter_map(|(_, repo)| {
+                    let status = app.inactive_tracking.status(&repo.path)?;
+                    let marks = status.marks();
+                    if marks.is_empty() {
+                        return None;
+                    }
+                    let badge = crate::tracking::format_marks(&marks);
+                    let help = status.description();
+                    Some((repo.path.clone(), badge, help, marks))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+    let selected_repository = app.repository_list.selected_repository;
+    let branch_status_for = |index: usize, path: &str| {
+        if index == selected_repository {
+            active_branch_status
+        } else {
+            inactive_statuses
+                .iter()
+                .find(|(stored, _, _, _)| crate::repository::same_path(stored, path))
+                .map(|(_, badge, help, marks)| (badge.as_str(), help.as_str(), marks.as_slice()))
+        }
+    };
     let conflicted = app
         .workspace
         .changes
@@ -192,7 +224,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                     app.repository_list.selected_repository,
                                     app.workspace.merging,
                                     conflicted,
-                                    branch_status,
+                                    branch_status_for(index, &repository.path),
                                     &mut app.manager.highlighted_repository,
                                     palette,
                                     &group_names,
@@ -277,7 +309,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                         app.repository_list.selected_repository,
                                         app.workspace.merging,
                                         conflicted,
-                                        branch_status,
+                                        branch_status_for(index, &repository.path),
                                         &mut app.manager.highlighted_repository,
                                         palette,
                                         &group_names,
@@ -351,7 +383,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     app.repository_list.selected_repository,
                     app.workspace.merging,
                     conflicted,
-                    branch_status,
+                    branch_status_for(index, &repository.path),
                     &mut app.manager.highlighted_repository,
                     palette,
                     &group_names,

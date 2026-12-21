@@ -73,9 +73,37 @@ fn sync_badge(
     marks: &[crate::tracking::SyncMark],
     palette: Palette,
 ) -> eframe::egui::text::LayoutJob {
+    sync_badge_colored(ui, marks, palette, false)
+}
+
+fn sync_badge_muted(
+    ui: &Ui,
+    marks: &[crate::tracking::SyncMark],
+    palette: Palette,
+) -> eframe::egui::text::LayoutJob {
+    sync_badge_colored(ui, marks, palette, true)
+}
+
+fn sync_badge_colored(
+    ui: &Ui,
+    marks: &[crate::tracking::SyncMark],
+    palette: Palette,
+    muted: bool,
+) -> eframe::egui::text::LayoutJob {
     use crate::tracking::SyncMark;
-    use eframe::egui::{text::LayoutJob, TextFormat, TextStyle};
+    use eframe::egui::{text::LayoutJob, Color32, TextFormat, TextStyle};
     let font = TextStyle::Body.resolve(ui.style());
+    let inactive_color = {
+        let toward = palette.panel;
+        let mix = |from: u8, to: u8| -> u8 {
+            (f32::from(from) + (f32::from(to) - f32::from(from)) * 0.5).round() as u8
+        };
+        Color32::from_rgb(
+            mix(palette.muted.r(), toward.r()),
+            mix(palette.muted.g(), toward.g()),
+            mix(palette.muted.b(), toward.b()),
+        )
+    };
     let mut job = LayoutJob::default();
     for (index, mark) in marks.iter().enumerate() {
         if index > 0 {
@@ -84,15 +112,19 @@ fn sync_badge(
                 0.0,
                 TextFormat {
                     font_id: font.clone(),
-                    color: palette.muted,
+                    color: if muted { inactive_color } else { palette.muted },
                     ..Default::default()
                 },
             );
         }
-        let color = match mark {
-            SyncMark::Outgoing(_) => palette.outgoing,
-            SyncMark::Incoming(_) | SyncMark::Synced => palette.incoming,
-            SyncMark::Unknown => palette.muted,
+        let color = if muted {
+            inactive_color
+        } else {
+            match mark {
+                SyncMark::Outgoing(_) => palette.outgoing,
+                SyncMark::Incoming(_) | SyncMark::Synced => palette.incoming,
+                SyncMark::Unknown => palette.muted,
+            }
         };
         job.append(
             &crate::tracking::format_marks(&[*mark]),

@@ -86,6 +86,25 @@ impl SannyGitApp {
             &self.settings.preferences.git_executable,
             ui.ctx(),
         );
+        let repository_paths: Vec<String> = self
+            .repository_list
+            .repositories
+            .iter()
+            .map(|r| r.path.clone())
+            .collect();
+        let active_path = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|r| r.path.as_str());
+        self.inactive_tracking.update(
+            &repository_paths,
+            active_path,
+            self.settings.preferences.auto_fetch_inactive_repositories,
+            allow_tracking,
+            &self.settings.preferences.git_executable,
+            ui.ctx(),
+        );
         if tracking_recovered {
             if let Some(path) = self.current_repo_path().map(str::to_owned) {
                 self.clear_status_degraded(&path);
@@ -189,6 +208,7 @@ impl SannyGitApp {
             crate::git::signal_cancel(cancel);
         }
         self.tracking.cancel();
+        self.inactive_tracking.cancel();
         if let Some(cancel) = &self.manager.cancel {
             crate::git::signal_cancel(cancel);
             if let Some(receiver) = &self.tasks.worker {

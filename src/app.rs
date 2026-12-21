@@ -20,6 +20,7 @@ pub(crate) mod file_selection;
 mod frame;
 mod garbage_collection;
 mod history;
+mod inactive_tracking;
 pub(crate) mod index_editor;
 mod index_flags;
 pub(crate) mod interactive_rebase;
@@ -110,6 +111,7 @@ pub struct SannyGitApp {
     window_requests: Vec<Option<String>>,
     pub manager: RepositoryManager,
     pub tracking: tracking::Monitor,
+    pub inactive_tracking: inactive_tracking::InactiveMonitor,
     #[cfg(target_os = "macos")]
     native_menu: Option<crate::native_menu::NativeMenu>,
     pub branches: ref_management::BranchState,
@@ -289,6 +291,7 @@ impl SannyGitApp {
             window_requests: Vec::new(),
             manager: RepositoryManager::default(),
             tracking: tracking::Monitor::default(),
+            inactive_tracking: inactive_tracking::InactiveMonitor::default(),
             #[cfg(target_os = "macos")]
             native_menu: None,
             branches: Default::default(),

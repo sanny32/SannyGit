@@ -79,7 +79,7 @@ Applying conflict resolution…: Applying conflict resolution…
 Attention required: Attention required
 Automatic (system): Automatic (system)
 Automatic fetch: Automatic fetch
-Automatic fetch runs only while a repository is open and the application is idle.: Automatic fetch runs only while a repository is open and the application is idle.
+Automatic fetch runs for open and added repositories while the application is idle.: Automatic fetch runs for open and added repositories while the application is idle.
 Available when using the branch's configured upstream.: Available when using the branch's configured upstream.
 Behavior: Behavior
 'Branch:': 'Branch:'
@@ -433,6 +433,7 @@ Fetch More…: Fetch More…
 Fetch Only: Fetch Only
 'Fetch URL:': 'Fetch URL:'
 Fetch all Heads and Tags: Fetch all Heads and Tags
+Fetch inactive repositories in the background: Fetch inactive repositories in the background
 Fetch remote branches and refresh the repository: Fetch remote branches and refresh the repository
 Fetch the upstream repository every 60 seconds: Fetch the upstream repository every 60 seconds
 File: File

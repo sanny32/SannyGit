@@ -257,9 +257,17 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                     &mut app.settings.settings_window.auto_fetch,
                     crate::i18n::tr_msg("Fetch the upstream repository every 60 seconds"),
                 );
+                ui.checkbox(
+                    &mut app
+                        .settings
+                        .settings_window
+                        .preferences
+                        .auto_fetch_inactive_repositories,
+                    crate::i18n::tr_msg("Fetch inactive repositories in the background"),
+                );
                 ui.label(
                     RichText::new(crate::i18n::tr_msg(
-                        "Automatic fetch runs only while a repository is open and the application is idle.",
+                        "Automatic fetch runs for open and added repositories while the application is idle.",
                     ))
                     .small()
                     .color(palette.muted),

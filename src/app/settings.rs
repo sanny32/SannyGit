@@ -122,6 +122,8 @@ impl SannyGitApp {
                 self.settings.settings_window.skip_push_confirmation;
             self.tracking
                 .set_auto_fetch(self.settings.settings_window.auto_fetch);
+            self.inactive_tracking
+                .set_auto_fetch(self.settings.preferences.auto_fetch_inactive_repositories);
             self.settings.llm_config = self.settings.settings_window.llm.config.clone();
             for config in self.settings.repository_llm_configs.values_mut() {
                 SannyGitApp::strip_repository_connection_mode(config, &self.settings.llm_config);

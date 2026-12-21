@@ -333,11 +333,7 @@ pub(super) fn repository_row_in_section(
                 icon_response.help_text(crate::i18n::tr_msg("Unresolved conflicts"));
             }
             let name = RichText::new(label).color(palette.text);
-            let (badge, _, marks) = if active {
-                branch_status.unwrap_or(("", "", &[][..]))
-            } else {
-                ("", "", &[][..])
-            };
+            let (badge, _, marks) = branch_status.unwrap_or(("", "", &[][..]));
             let suffix = badge.to_owned();
             let suffix_width = ui
                 .painter()
@@ -412,10 +408,12 @@ pub(super) fn repository_row_in_section(
                 },
             );
             if !suffix.is_empty() {
-                ui.add(
-                    eframe::egui::Label::new(crate::ui::sync_badge(ui, marks, palette))
-                        .sense(eframe::egui::Sense::hover()),
-                );
+                let job = if active {
+                    crate::ui::sync_badge(ui, marks, palette)
+                } else {
+                    crate::ui::sync_badge_muted(ui, marks, palette)
+                };
+                ui.add(eframe::egui::Label::new(job).sense(eframe::egui::Sense::hover()));
             }
         },
     );
@@ -440,12 +438,12 @@ pub(super) fn repository_row_in_section(
         } else {
             String::new()
         }
-    } else if active {
-        format!(
-            "{}\n{}",
-            repository.path,
-            branch_status.map(|(_, help, _)| help).unwrap_or("")
-        )
+    } else if let Some((_, help, _)) = branch_status {
+        if help.is_empty() {
+            repository.path.clone()
+        } else {
+            format!("{}\n{help}", repository.path)
+        }
     } else {
         repository.path.clone()
     };
