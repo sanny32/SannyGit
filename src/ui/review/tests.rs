@@ -185,3 +185,48 @@ fn pull_request_configure_is_not_painted_on_the_main_window() {
         .memory(|memory| memory.area_rect(egui::Id::unique("review.configure")))
         .is_none());
 }
+
+#[test]
+fn error_modal_from_pull_requests_dims_pull_requests_not_main_window() {
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "SannyGit".into(),
+            path: ".".into(),
+        });
+    app.repository_list.selected_repository = 0;
+    app.open_review_board(&ctx);
+    app.dialogs.review_board.as_mut().unwrap().focused = true;
+    app.workspace.error = Some("Pull request action failed".into());
+
+    assert!(
+        !app.modal_dialog_open(),
+        "Main window must not be dimmed when Pull Requests hosts the error modal"
+    );
+    assert!(
+        !app.main_hosts_errors(false),
+        "Main window must not host errors when Pull Requests is focused"
+    );
+
+    let mut board_enabled = true;
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| {
+            show_over_board(ui, &mut app, |ui, _| {
+                board_enabled = ui.is_enabled();
+            });
+        },
+    );
+    output.textures_delta.clear();
+    assert!(
+        !board_enabled,
+        "Pull Requests window must be dimmed while hosting an error modal"
+    );
+}

@@ -32,6 +32,7 @@ mod llm_models;
 pub(crate) mod main_windows;
 mod menu_actions;
 pub mod merge;
+mod modal_state;
 mod notes;
 mod operation;
 mod push_up_to;
@@ -376,52 +377,6 @@ impl SannyGitApp {
     /// block actions that only read files, diffs, or history.
     pub fn blocks_reads(&self) -> bool {
         self.readiness().blocks_reads()
-    }
-
-    /// A modal dialog owns interaction with the main window. Secondary windows
-    /// like commit details and Conflict Solver remain independent. Configure
-    /// opened from the Pull Requests window blocks that window only.
-    pub fn modal_dialog_open(&self) -> bool {
-        self.workspace
-            .submodule_action
-            .as_ref()
-            .is_some_and(|session| session.has_ui())
-            || self.settings.settings_window.open
-            || self.dialogs.welcome_open
-            || self.review_dialog_blocks_main()
-            || self.dialogs.about_dialog
-            || self.dialogs.update_dialog.is_some()
-            || self.dialogs.tool_output.is_some()
-            || (!self.workspace.background_progress_only && self.operation_dialog_open())
-            || self.workspace.error.is_some()
-            || !self.workspace.error_dialogs.pending.is_empty()
-    }
-
-    fn operation_dialog_open(&self) -> bool {
-        self.repository_list.open_dialog
-            || self.manager.dialog.is_some()
-            || self.dialogs.has_operation_dialog(
-                self.dialogs.network_dialog.is_some() && !self.remote_confirmation_hidden(),
-                self.dialogs
-                    .conflict_dialog
-                    .as_ref()
-                    .is_some_and(|dialog| dialog.action != crate::conflict::Action::Edit),
-                self.edit_message_dialog_open() || self.edit_author_dialog_open(),
-            )
-            || self.branches.has_open_dialog()
-    }
-
-    pub(super) fn tracking_blocked_by_dialog(&self) -> bool {
-        self.repository_list.open_dialog
-            || self.dialogs.welcome_open
-            || self.review_dialog_blocks_main()
-            || self.manager.dialog.is_some()
-            || self.dialogs.has_operation_dialog(
-                self.dialogs.network_dialog.is_some(),
-                self.dialogs.conflict_dialog.is_some(),
-                self.edit_message_dialog_open() || self.edit_author_dialog_open(),
-            )
-            || self.branches.has_open_dialog()
     }
 
     pub(crate) fn open_add_repository_dialog(&mut self) {

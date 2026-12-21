@@ -74,6 +74,9 @@ pub(super) fn show_with_id(ctx: &egui::Context, app: &mut SannyGitApp, name: &'s
         if let Some(editor) = &mut app.dialogs.index_editor {
             editor.focused = focused;
         }
+        if focused && app.has_error_dialog() {
+            ui.disable();
+        }
         contents(ui, app);
         if let Some(editor) = &mut app.dialogs.index_editor {
             if editor.revealed {

@@ -12,6 +12,21 @@ pub(crate) struct Dialog {
     pub(crate) focus: bool,
 }
 
+#[cfg(test)]
+impl Dialog {
+    pub(crate) fn for_viewport(viewport: egui::ViewportId) -> Self {
+        Self {
+            root: ".".into(),
+            commit: "0123456789abcdef0123456789abcdef01234567".into(),
+            original_note: None,
+            draft: String::new(),
+            viewport,
+            visible: true,
+            focus: false,
+        }
+    }
+}
+
 impl SannyGitApp {
     pub(crate) fn can_edit_commit_note(&self, hash: &str) -> bool {
         !self.busy()

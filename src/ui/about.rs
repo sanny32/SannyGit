@@ -82,6 +82,9 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 ui.set_width(SIZE.x);
                 (dismiss, check_updates) = contents(ui, app.palette());
             } else {
+                if app.has_error_dialog() {
+                    ui.disable();
+                }
                 egui::CentralPanel::default()
                     .frame(Frame::new().fill(app.palette().panel))
                     .show(ui, |ui| {

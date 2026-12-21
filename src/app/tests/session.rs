@@ -90,6 +90,20 @@ fn modal_dialog_open_tracks_dialog_states_but_not_the_history_window() {
     // The commit details history window is non-modal and must not dim the workspace.
     app.workspace.history.commit_details_open = true;
     assert!(!app.modal_dialog_open());
+    // Errors hosted by a secondary window dim that window, not the main window.
+    app.workspace.error = Some("History failure".into());
+    assert!(!app.main_modal_dialog_open(false));
+    assert!(app.main_modal_dialog_open(true));
+    assert!(app.history_window_modal_open(egui::ViewportId::from_hash_of("history")));
+    app.workspace.error = None;
+    app.workspace.history.commit_details_open = false;
+    // Viewport-scoped modals opened on a secondary viewport dim only that viewport.
+    let secondary = egui::ViewportId::from_hash_of("history-secondary");
+    app.dialogs.git_note = Some(crate::app::notes::Dialog::for_viewport(secondary));
+    assert!(!app.main_modal_dialog_open(false));
+    assert!(app.history_window_modal_open(secondary));
+    assert!(!app.history_window_modal_open(egui::ViewportId::ROOT));
+    app.dialogs.git_note = None;
 }
 fn startup_keeps_remote_model_cache_without_requesting_models_when_keys_are_missing() {
     let context = egui::Context::default();

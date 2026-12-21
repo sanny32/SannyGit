@@ -127,14 +127,3 @@ reuse or call `show_selected_changes` with the context-menu target index,
 (context menu vs F4 parity).
 
 **Status:** Not started
-
-### Dim a modal window's parent, not the main window
-
-**Problem:** When a modal window is shown from a secondary window, the main
-window is dimmed instead of the window that opened the modal.
-
-**Goal:** Dim the modal window's direct parent so the visual focus and modality
-are associated with the correct window, including dialogs opened from the Pull
-Requests window.
-
-**Status:** Not started

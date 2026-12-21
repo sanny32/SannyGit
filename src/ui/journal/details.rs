@@ -193,6 +193,9 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
         if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
             app.workspace.error = Some(error.to_string());
         }
+        if app.history_window_modal_open(ui.ctx().viewport_id()) {
+            ui.disable();
+        }
         app.with_history_window(|app| history_contents(ui, app));
         crate::ui::edit_message::show(ui.ctx(), app);
         crate::ui::edit_author::show(ui.ctx(), app);

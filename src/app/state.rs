@@ -248,10 +248,10 @@ impl DialogsState {
             bisect_start,
             edit_message: _,
             edit_author: _,
-            git_note,
-            interactive_rebase,
-            squash,
-            modify_split,
+            git_note: _,
+            interactive_rebase: _,
+            squash: _,
+            modify_split: _,
             push_up_to,
             conflict_dialog: _,
             abort_merge_dialog,
@@ -288,10 +288,6 @@ impl DialogsState {
             || rebase_to_head.is_some()
             || bisect_start.is_some()
             || edit_message_open
-            || git_note.is_some()
-            || interactive_rebase.is_some()
-            || squash.is_some()
-            || modify_split.is_some()
             || push_up_to.is_some()
             || conflict_open
             || abort_merge_dialog.is_some()

@@ -86,6 +86,9 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         if let Some(window) = &mut app.dialogs.investigate {
             window.focused = focused;
         }
+        if focused && app.has_error_dialog() {
+            ui.disable();
+        }
         contents(ui, app);
         if let Some(window) = &mut app.dialogs.investigate {
             if window.revealed {

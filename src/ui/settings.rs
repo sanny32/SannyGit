@@ -286,6 +286,9 @@ fn settings_page_panel(
 pub(crate) fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     dialog_style::prepare_keyboard(ui);
+    if app.has_error_dialog() {
+        ui.disable();
+    }
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
     footer(ui, app, palette, false);
     navigation(ui, app, palette);
@@ -302,6 +305,9 @@ pub(crate) fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
 fn repository_window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     dialog_style::prepare_keyboard(ui);
+    if app.has_error_dialog() {
+        ui.disable();
+    }
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
     footer(ui, app, palette, true);
     repository_navigation(ui, app, palette);

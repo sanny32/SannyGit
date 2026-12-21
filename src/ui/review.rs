@@ -20,11 +20,17 @@ pub(super) fn show_over_board(
     app: &mut SannyGitApp,
     contents: impl FnOnce(&mut egui::Ui, &mut SannyGitApp),
 ) {
+    let board_focused = app
+        .dialogs
+        .review_board
+        .as_ref()
+        .is_some_and(|board| board.focused);
     if app
         .dialogs
         .review
         .as_ref()
         .is_some_and(|form| form.host == ReviewDialogHost::ReviewBoard)
+        || (board_focused && app.has_error_dialog())
     {
         ui.disable();
     }

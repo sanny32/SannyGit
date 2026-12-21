@@ -180,14 +180,14 @@ fn sidebar_contents(ui: &mut Ui, app: &mut SannyGitApp) -> eframe::egui::Rect {
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     crate::i18n::activate(app.settings.preferences.language);
+    let modal_open = app.main_modal_dialog_open(ui.ctx().embed_viewports());
     #[cfg(target_os = "windows")]
-    crate::native_window::repair_root_focus(ui.ctx(), app.modal_dialog_open());
+    crate::native_window::repair_root_focus(ui.ctx(), modal_open);
     // Rows that are scrolled out of view do not rebuild their menu. Close any
     // open context menu here before the panels paint.
     controls::popup_menu::dismiss_on_focus_loss(ui.ctx());
     branches::pick_pending_tag_patch(ui.ctx(), app);
     tool_output::pick_pending_apply_patch(ui.ctx(), app);
-    let modal_open = app.modal_dialog_open();
     submodule_action::show(ui, app);
     if modal_open {
         ui.disable();
@@ -261,20 +261,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
 
     if app.settings.interface_style == crate::theme::InterfaceStyle::Modern {
         modern_workspace(ui, app);
-        if !app.settings.settings_window.open
-            && (context.embed_viewports()
-                || (!app.history_window().commit_details_open
-                    && !app.dialogs.about_dialog
-                    && !app.dialogs.blame.as_ref().is_some_and(|w| w.focused)
-                    && !app.dialogs.investigate.as_ref().is_some_and(|w| w.focused)
-                    && !app.dialogs.review_board.as_ref().is_some_and(|w| w.focused)
-                    && !app
-                        .dialogs
-                        .standard_window
-                        .as_ref()
-                        .is_some_and(|w| w.focused)
-                    && !app.conflict_solver_open()))
-        {
+        if app.main_hosts_errors(context.embed_viewports()) {
             show_errors(ui, app);
         }
         return;
@@ -333,25 +320,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 }))
                 .show(ui, |ui| diff_view::show(ui, app));
         });
-    if !app.settings.settings_window.open
-        && (context.embed_viewports()
-            || (!app.history_window().commit_details_open
-                && !app.dialogs.about_dialog
-                && !app
-                    .dialogs
-                    .index_editor
-                    .as_ref()
-                    .is_some_and(|editor| editor.focused)
-                && !app.dialogs.blame.as_ref().is_some_and(|w| w.focused)
-                && !app.dialogs.investigate.as_ref().is_some_and(|w| w.focused)
-                && !app.dialogs.review_board.as_ref().is_some_and(|w| w.focused)
-                && !app
-                    .dialogs
-                    .standard_window
-                    .as_ref()
-                    .is_some_and(|w| w.focused)
-                && !app.conflict_solver_open()))
-    {
+    if app.main_hosts_errors(context.embed_viewports()) {
         show_errors(ui, app);
     }
 }
