@@ -20,7 +20,11 @@ pub(super) fn show_with_id(ctx: &egui::Context, app: &mut SannyGitApp, name: &'s
     let Some(editor) = app.dialogs.index_editor.as_mut() else {
         return;
     };
-    let title = i18n::tr_args("%{file} - Index Editor", &[("file", &editor.path)]);
+    let title = if editor.changes {
+        format!("{} - {}", editor.path, i18n::tr_msg("Changes"))
+    } else {
+        i18n::tr_args("%{file} - Index Editor", &[("file", &editor.path)])
+    };
     let id = crate::branding::dialog_viewport(ctx, name);
     if ctx.embed_viewports() {
         let size = ctx.content_rect().size() - egui::vec2(36.0, 55.0);

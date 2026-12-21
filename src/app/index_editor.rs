@@ -42,6 +42,7 @@ pub(crate) struct Editor {
     pub focused: bool,
     pub revealed: bool,
     pub pending: bool,
+    owner_root: String,
     root: String,
     automatic_read: bool,
     reader: Option<TaskHandle<Result<Versions, String>>>,
@@ -85,13 +86,79 @@ impl SannyGitApp {
         let root = self.repository_list.repositories[self.repository_list.selected_repository]
             .path
             .clone();
+        self.open_editor_window(ctx, root.clone(), root, path, false, Layout::default());
+    }
+
+    pub(crate) fn open_changes_editor(&mut self, ctx: &Context, index: usize) {
+        if self.blocks_reads() {
+            return;
+        }
+        let Some(repo) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
+            return;
+        };
+        let Some(change) = self.workspace.changes.get(index) else {
+            return;
+        };
+        let layout = if change.staged && !change.unstaged {
+            Layout::HeadIndex
+        } else {
+            Layout::IndexWorktree
+        };
+        let root = repo.path.clone();
+        let path = change.path.clone();
+        self.open_editor_window(ctx, root.clone(), root, path, true, layout);
+    }
+
+    pub(crate) fn open_submodule_changes_editor(&mut self, ctx: &Context, index: usize) {
+        if self.blocks_reads() {
+            return;
+        }
+        let Some(repo) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
+            return;
+        };
+        let Some(entry) = self.workspace.submodule_changes.entries.get(index) else {
+            return;
+        };
+        let layout = if entry.change.staged && !entry.change.unstaged {
+            Layout::HeadIndex
+        } else {
+            Layout::IndexWorktree
+        };
+        let owner_root = repo.path.clone();
+        let sub_root = Path::new(&owner_root)
+            .join(&entry.key.module)
+            .to_string_lossy()
+            .into_owned();
+        let path = entry.key.path.clone();
+        self.open_editor_window(ctx, owner_root, sub_root, path, false, layout);
+    }
+
+    fn open_editor_window(
+        &mut self,
+        ctx: &Context,
+        owner_root: String,
+        root: String,
+        path: String,
+        changes: bool,
+        layout: Layout,
+    ) {
+        let was_open = self.dialogs.index_editor.is_some();
         self.close_index_editor();
         self.dialogs.index_editor = Some(Editor {
             path,
+            owner_root,
             root,
             versions: None,
-            changes: false,
-            layout: Layout::default(),
+            changes,
+            layout,
             selected_block: None,
             reveal_selected: false,
             scroll_y: 0.0,
@@ -103,6 +170,12 @@ impl SannyGitApp {
             automatic_read: false,
             reader: None,
         });
+        if was_open && !ctx.embed_viewports() {
+            ctx.send_viewport_cmd_to(
+                crate::branding::dialog_viewport(ctx, "sannygit.index_editor"),
+                eframe::egui::ViewportCommand::Focus,
+            );
+        }
         ctx.request_repaint();
     }
 
@@ -138,7 +211,7 @@ impl SannyGitApp {
             .repository_list
             .repositories
             .get(self.repository_list.selected_repository)
-            .is_some_and(|repo| crate::repository::same_path(&repo.path, &editor.root))
+            .is_some_and(|repo| crate::repository::same_path(&repo.path, &editor.owner_root))
         {
             self.close_index_editor();
             return;

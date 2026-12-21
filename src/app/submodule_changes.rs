@@ -213,6 +213,29 @@ impl SannyGitApp {
         })
     }
 
+    pub(crate) fn show_submodule_changes(
+        &mut self,
+        index: usize,
+        scope: ChangesScope,
+        ctx: &Context,
+    ) {
+        if self.blocks_reads()
+            || self
+                .workspace
+                .submodule_changes
+                .entries
+                .get(index)
+                .is_none()
+        {
+            return;
+        }
+        self.select_submodule_file(index, scope, ctx);
+        let view = &mut self.workspace.submodule_changes;
+        view.explicit_read = true;
+        view.read_soon();
+        self.open_submodule_changes_editor(ctx, index);
+    }
+
     pub(crate) fn select_submodule_file(
         &mut self,
         index: usize,

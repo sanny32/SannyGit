@@ -194,7 +194,9 @@ impl SannyGitApp {
         if self.blocks_reads() {
             return false;
         }
-        if self.active_selected_change_index().is_some() {
+        if self.active_selected_change_index().is_some()
+            || self.workspace.submodule_changes.selected.is_some()
+        {
             return true;
         }
         self.repository_list
@@ -206,17 +208,40 @@ impl SannyGitApp {
                 .is_some_and(|commit| !commit.hash.is_empty())
     }
 
+    pub(crate) fn show_change(
+        &mut self,
+        index: usize,
+        visible: &[usize],
+        context: &eframe::egui::Context,
+    ) {
+        if self.blocks_reads() || self.workspace.changes.get(index).is_none() {
+            return;
+        }
+        self.select_change(index, false, false, visible);
+        self.reload_selected_diff();
+        self.open_changes_editor(context, index);
+    }
+
     pub fn show_selected_changes(&mut self, context: &eframe::egui::Context) {
         if self.blocks_reads() {
             return;
         }
         if let Some(index) = self.active_selected_change_index() {
             let visible = self.visible_change_indices();
-            self.select_change(index, false, false, &visible);
-            if self.selected_diff().is_none() {
-                self.reload_selected_diff();
-            }
+            self.show_change(index, &visible, context);
             return;
+        }
+        if let Some((key, scope)) = self.workspace.submodule_changes.selected.clone() {
+            if let Some(index) = self
+                .workspace
+                .submodule_changes
+                .entries
+                .iter()
+                .position(|entry| entry.key == key)
+            {
+                self.show_submodule_changes(index, scope, context);
+                return;
+            }
         }
         if let Some(hash) = self
             .selected_history_commit()

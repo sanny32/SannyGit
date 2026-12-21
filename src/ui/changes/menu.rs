@@ -442,7 +442,7 @@ pub(crate) fn apply_file_action(
 ) {
     app.workspace.selection.active = index;
     match action {
-        FileAction::ShowChanges => app.select_change(index, false, false, visible),
+        FileAction::ShowChanges => app.show_change(index, visible, ctx),
         FileAction::LogFile(path) => {
             app.open_file_log(path);
             crate::ui::journal::focus_history(ctx);

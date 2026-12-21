@@ -95,7 +95,7 @@ pub(super) fn apply_menu_action(
         FileAction::SelectDirectory | FileAction::SelectRepository => {
             app.select_submodule_group(index, scope, action == FileAction::SelectDirectory, ctx);
         }
-        FileAction::ShowChanges => app.select_submodule_file(index, scope, ctx),
+        FileAction::ShowChanges => app.show_submodule_changes(index, scope, ctx),
         FileAction::Copy(text) => ctx.copy_text(text),
         FileAction::Open(path) => app.run_repository_job(RepositoryJob::OpenFile(path)),
         FileAction::Reveal(path) => app.run_repository_job(RepositoryJob::RevealFile(path)),

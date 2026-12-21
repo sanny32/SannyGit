@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 
 #[test]
 fn file_context_menu_exposes_external_diff_and_merge_tools() {
@@ -462,4 +462,54 @@ fn view_menu_navigation_and_visibility_toggles_update_changes_list() {
     );
     assert_eq!(app.visible_change_indices(), vec![0]);
     assert_eq!(app.workspace.selection.active, 0);
+}
+
+#[test]
+fn show_changes_context_menu_matches_query_show_changes_and_opens_comparison_editor() {
+    let ctx = Context::default();
+    install_fonts(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Repo".into(),
+            path: "/repo".into(),
+        });
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    app.workspace.changes = crate::mock_data::changes();
+    let visible: Vec<usize> = (0..app.workspace.changes.len()).collect();
+    let expected_path = app.workspace.changes[0].path.clone();
+
+    // Select row 0 first (as right-clicking a row does) and clear pending diff flags.
+    app.select_change(0, false, false, &visible);
+    app.clear_diff_reload_flags();
+    assert!(app.dialogs.index_editor.is_none());
+
+    // Context menu Show Changes opens the comparison editor window in Changes mode.
+    super::super::menu::apply_file_action(&ctx, &mut app, 0, FileAction::ShowChanges, &visible);
+    assert_eq!(app.workspace.selection.active, 0);
+    assert_eq!(app.diff_reload_flags(), (true, true));
+    let editor = app
+        .dialogs
+        .index_editor
+        .as_ref()
+        .expect("Show Changes should open the comparison editor window");
+    assert_eq!(editor.path, expected_path);
+    assert!(editor.changes);
+
+    // Query -> Show Changes (F4) opens the same comparison editor window.
+    app.close_index_editor();
+    app.clear_diff_reload_flags();
+    app.handle_menu_action(crate::menu::MenuAction::ShowChanges, &ctx);
+    assert_eq!(app.workspace.selection.active, 0);
+    assert_eq!(app.diff_reload_flags(), (true, true));
+    let editor = app
+        .dialogs
+        .index_editor
+        .as_ref()
+        .expect("Query -> Show Changes should open the comparison editor window");
+    assert_eq!(editor.path, expected_path);
+    assert!(editor.changes);
 }

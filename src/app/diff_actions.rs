@@ -121,6 +121,20 @@ impl SannyGitApp {
         self.tasks.explicit_diff_pending = true;
     }
 
+    #[cfg(test)]
+    pub(crate) fn diff_reload_flags(&self) -> (bool, bool) {
+        (
+            self.tasks.diff_refresh_pending,
+            self.tasks.explicit_diff_pending,
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clear_diff_reload_flags(&mut self) {
+        self.tasks.diff_refresh_pending = false;
+        self.tasks.explicit_diff_pending = false;
+    }
+
     pub fn confirm_diff_discard(&mut self) {
         let Some(request) = self.dialogs.diff_discard.take() else {
             return;

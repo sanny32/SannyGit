@@ -107,3 +107,56 @@ fn submodule_context_menu_selects_the_child_without_selecting_parent_files() {
         assert!(app.workspace.submodule_changes.selected.is_none());
     }
 }
+
+#[test]
+fn submodule_show_changes_context_menu_opens_comparison_editor_even_when_selected() {
+    let ctx = Context::default();
+    install_fonts(&ctx);
+    ThemeChoice::Light.apply(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Repo".into(),
+            path: "/repo".into(),
+        });
+    app.repository_list.selected_repository = 0;
+    app.set_view_current(true);
+    let change = crate::mock_data::changes().remove(0);
+    let expected_path = change.path.clone();
+    let display_path = format!("vendor/library/{}", change.path);
+    app.workspace.submodule_changes.entries.push(Entry {
+        key: Key {
+            module: "vendor/library".into(),
+            path: change.path.clone(),
+        },
+        change,
+        display_path,
+    });
+
+    // Select the submodule file first (same as right-clicking it).
+    app.select_submodule_file(0, ChangesScope::All, &ctx);
+    assert!(app.dialogs.index_editor.is_none());
+
+    super::super::submodule::apply_menu_action(
+        &mut app,
+        &ctx,
+        0,
+        ChangesScope::All,
+        FileAction::ShowChanges,
+    );
+    assert!(app.workspace.submodule_changes.selected.is_some());
+    assert_eq!(
+        app.dialogs.index_editor.as_ref().map(|e| e.path.as_str()),
+        Some(expected_path.as_str())
+    );
+
+    // Query -> Show Changes (F4) also opens the comparison editor for a selected submodule file.
+    app.close_index_editor();
+    assert!(app.can_show_changes());
+    app.show_selected_changes(&ctx);
+    assert_eq!(
+        app.dialogs.index_editor.as_ref().map(|e| e.path.as_str()),
+        Some(expected_path.as_str())
+    );
+}
