@@ -151,3 +151,19 @@ reuse or call `show_selected_changes` with the context-menu target index,
 (context menu vs F4 parity).
 
 **Status:** Not started
+
+## Git
+
+### Do not hide or redact Git error messages
+
+**Problem:** Git command error formatting currently redacts and hides parts of
+Git diagnostics (for example via `redact` / `redact_diagnostic`, non-UTF-8
+placeholders, and output-hidden placeholders in `src/git/diagnostics.rs`),
+preventing users from seeing the full Git error message.
+
+**Goal:** Stop hiding or redacting content in Git error messages so the user
+sees the actual Git error output without hidden/redacted fragments.
+
+**Likely touch points:** `src/git/diagnostics.rs` and its tests.
+
+**Status:** Not started
