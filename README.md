@@ -14,6 +14,7 @@ Supports:
 - Single-file discard
 - Stash save/apply/pop/drop
 - Commit/amend
+- AI commit messages
 - History
 - Branches and tags
 - Merged-branch deletion
@@ -44,34 +45,13 @@ On Windows:
 .\build.ps1 -InstallPrefix "C:\Apps\SannyGit"
 ```
 
-Linux dependency setup uses apt, dnf, zypper or pacman and may require sudo.
-macOS requires Xcode Command Line Tools; missing tools use Homebrew or rustup.
-Windows dependency setup requires winget and may request elevation.
-The build scripts use `cargo gc build` when `cargo-gc` is on `PATH`.
+On macOS, sign each build with the same Keychain certificate so access survives updates. The certificate must already be installed:
 
-For macOS Keychain access across updates, sign each build with the same certificate:
-`./build.sh --sign="Certificate name or SHA-1 identity" --install`. The certificate
-must already be installed in Keychain. Ad-hoc builds, including `cargo run`, may
-trigger two Keychain authorization dialogs even for a single API-key read. An
-existing key may need authorization again when changing the signing identity.
+```sh
+./build.sh --sign="Certificate name or SHA-1 identity" --install
+```
 
-For Touch ID, also pass `--keychain-profile=/path/SannyGit.provisionprofile`
-with a matching macOS provisioning profile for `io.github.sanny32.SannyGit`
-that permits Keychain access. Re-enter and save an existing API key once in
-this signed build. Unlocked keys stay in memory until the app closes.
-Use `--debug` for a development bundle that supports debugger attachment.
-
-Default install locations are `~/Applications` on macOS, `~/.local` on Linux and
-`%LOCALAPPDATA%\Programs\SannyGit` on Windows. 
-
-You need add `~/.local/bin` to `PATH` on Linux.
-
-## Commit message generation
-
-In **Settings → AI**, configure browser sign-in, an API key, or a local
-model. For browser sign-in, select **Sign in** and follow the prompts. Reopen
-Settings and select **OK** to save your choice. When you generate a commit
-message, SannyGit sends the selected diff to the configured service.
+Touch ID also needs `--keychain-profile=/path/SannyGit.provisionprofile`: a provisioning profile for `io.github.sanny32.SannyGit` that allows Keychain access.
 
 ## MIT License
 
