@@ -216,6 +216,13 @@ pub(super) fn show(
                             response.ctx.data_mut(|data| data.insert_temp(click_id, frame));
                             click_handled = true;
                         }
+                        if response.double_clicked()
+                            && !checkbox_clicked
+                            && app.settings.preferences.file_double_click
+                                == crate::preferences::FileDoubleClick::ShowDiff
+                        {
+                            submodule_request = Some((*index, *scope, FileAction::ShowChanges));
+                        }
                         if let Some(action) = popup_menu::context(&response, palette, || submodule_file_context_menu(app, *index)) {
                             submodule_request = Some((*index, *scope, action));
                         }
@@ -381,12 +388,14 @@ pub(super) fn show(
                 if let Some(action) = popup_menu::context(&response, palette, || file_context_menu(app, index)) {
                     file_request = Some((index, action));
                 }
-                if response.double_clicked() {
+                if response.double_clicked() && !index_clicked {
                     if conflicted {
                         file_request = Some((index, FileAction::Conflict(crate::conflict::Action::Edit)));
-                    } else if can_toggle
-                        && app.settings.preferences.file_double_click == crate::preferences::FileDoubleClick::ToggleStage
+                    } else if app.settings.preferences.file_double_click
+                        == crate::preferences::FileDoubleClick::ShowDiff
                     {
+                        file_request = Some((index, FileAction::ShowChanges));
+                    } else if can_toggle {
                         staging_request = Some((index, toggle_staged));
                     }
                 }

@@ -512,4 +512,67 @@ fn show_changes_context_menu_matches_query_show_changes_and_opens_comparison_edi
         .expect("Query -> Show Changes should open the comparison editor window");
     assert_eq!(editor.path, expected_path);
     assert!(editor.changes);
+
+    // Double-clicking a file row with default FileDoubleClick::ShowDiff opens the same editor.
+    app.close_index_editor();
+    app.settings.preferences.changes_group_directories = false;
+    app.settings.preferences.file_double_click = crate::preferences::FileDoubleClick::ShowDiff;
+    let mut time = 0.0;
+    let mut render = |app: &mut SannyGitApp, events, dt| {
+        time += dt;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(720.0, 420.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| show(ui, app),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    let initial = render(&mut app, vec![], 0.1);
+    let pos = initial
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            eframe::egui::Shape::Text(text) if text.galley.job.text == expected_path => {
+                Some(text.pos + text.galley.size() * 0.5)
+            }
+            _ => None,
+        })
+        .expect("expected file row");
+    for _ in 0..2 {
+        render(
+            &mut app,
+            vec![
+                eframe::egui::Event::PointerMoved(pos),
+                eframe::egui::Event::PointerButton {
+                    pos,
+                    button: eframe::egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: eframe::egui::Modifiers::NONE,
+                },
+            ],
+            0.05,
+        );
+        render(
+            &mut app,
+            vec![eframe::egui::Event::PointerButton {
+                pos,
+                button: eframe::egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: eframe::egui::Modifiers::NONE,
+            }],
+            0.05,
+        );
+    }
+    let editor = app
+        .dialogs
+        .index_editor
+        .as_ref()
+        .expect("Double-clicking a file row should open the comparison editor window");
+    assert_eq!(editor.path, expected_path);
+    assert!(editor.changes);
 }
