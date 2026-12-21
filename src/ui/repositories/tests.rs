@@ -4,5 +4,6 @@ use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rec
 mod context_menus;
 mod favorite_rows;
 mod group_rows;
+mod name_wrapping;
 mod row_appearance;
 mod row_reorder;

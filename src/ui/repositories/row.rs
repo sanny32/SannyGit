@@ -1,6 +1,7 @@
 use super::{
     drag::{repository_drag, RepositoryDragTarget},
     menus::{repository_menu_entries, RepositoryAction},
+    name_line::NameLineLayout,
 };
 use crate::{
     menu::MenuAction,
@@ -25,98 +26,6 @@ pub(super) fn shown_branch(
             .filter(|branch| !branch.is_empty())
             .map(ToOwned::to_owned)
     }
-}
-
-fn repository_name_line(
-    ui: &mut Ui,
-    name: eframe::egui::Label,
-    branch: Option<&str>,
-    favorite: bool,
-    merging: bool,
-    palette: crate::theme::Palette,
-    line_height: f32,
-) {
-    let spacing = ui.spacing().item_spacing.x;
-    let branch_text = branch
-        .filter(|branch| !branch.is_empty())
-        .map(|branch| format!("({branch})"));
-    let measure = |ui: &Ui, text: &str| {
-        ui.painter()
-            .layout_no_wrap(
-                text.to_owned(),
-                eframe::egui::TextStyle::Body.resolve(ui.style()),
-                palette.muted,
-            )
-            .size()
-            .x
-    };
-    let full_branch = branch_text
-        .as_deref()
-        .map(|text| measure(ui, text))
-        .unwrap_or(0.0);
-    let star = if favorite { measure(ui, "★") } else { 0.0 };
-    let marker = merging.then(|| {
-        ui.painter().layout_no_wrap(
-            "<merging>".into(),
-            eframe::egui::TextStyle::Body.resolve(ui.style()),
-            palette.outgoing,
-        )
-    });
-    let marker_width = marker.as_ref().map(|galley| galley.size().x).unwrap_or(0.0);
-    let mut gaps = 0.0;
-    if full_branch > 0.0 {
-        gaps += spacing;
-    }
-    if favorite {
-        gaps += spacing;
-    }
-    if marker.is_some() {
-        gaps += spacing;
-    }
-    ui.allocate_ui_with_layout(
-        eframe::egui::vec2(ui.available_width(), line_height),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            let available = ui.available_width();
-            let mut branch_width = full_branch;
-            let fixed = star + marker_width + gaps;
-            let mut name_width = available - branch_width - fixed;
-            if name_width < 32.0 && branch_width > 0.0 {
-                let give = (32.0 - name_width).min(branch_width);
-                branch_width -= give;
-                name_width += give;
-            }
-            let show_branch = branch_text.is_some() && branch_width >= 12.0;
-            if !show_branch && branch_width > 0.0 {
-                name_width += branch_width + spacing;
-                branch_width = 0.0;
-            }
-            ui.scope(|ui| {
-                ui.set_max_width(name_width.max(0.0));
-                ui.add(name);
-            });
-            if show_branch {
-                ui.scope(|ui| {
-                    ui.set_max_width(branch_width.max(0.0));
-                    ui.add(
-                        eframe::egui::Label::new(
-                            RichText::new(branch_text.clone().unwrap_or_default())
-                                .color(palette.muted),
-                        )
-                        .truncate()
-                        .show_tooltip_when_elided(true),
-                    );
-                });
-            }
-            if favorite {
-                ui.label(RichText::new(crate::i18n::tr_msg("★")).color(palette.warning));
-            }
-            if let Some(marker) = marker {
-                ui.add(eframe::egui::Label::new(marker))
-                    .help_text(crate::i18n::tr_msg("Merge in progress"));
-            }
-        },
-    );
 }
 
 /// Gap between the repository name and the path line when repository paths are shown.
@@ -295,15 +204,56 @@ pub(super) fn repository_row_in_section(
     } else {
         inactive_repository_icon_color(palette)
     };
+    let (badge, _, marks) = branch_status.unwrap_or(("", "", &[][..]));
+    let suffix = badge.to_owned();
+    let suffix_width = ui
+        .painter()
+        .layout_no_wrap(
+            suffix.clone(),
+            TextStyle::Body.resolve(ui.style()),
+            palette.muted,
+        )
+        .size()
+        .x;
+    let spacing = ui.spacing().item_spacing.x;
+    let inner_width = (ui.available_width() - 12.0).max(0.0);
+    let planned_width = (inner_width - 16.0 - spacing - suffix_width - 4.0).max(20.0);
+    let name_height = ui.text_style_height(&TextStyle::Body);
+    let path_font = repository_path_font(ui);
+    let path_height = ui.fonts_mut(|f| f.row_height(&path_font));
+    let name_layout = NameLineLayout::plan(
+        ui,
+        label,
+        active,
+        branch,
+        favorite && !(active && merging),
+        active && merging,
+        palette,
+        planned_width,
+        REPOSITORY_PATH_GAP,
+    );
+    let stacked = show_path || name_layout.is_multiline();
+    let text_height = if show_path {
+        name_layout.total_height() + REPOSITORY_PATH_GAP + path_height
+    } else if name_layout.is_multiline() {
+        name_layout.total_height()
+    } else {
+        20.0
+    };
+    let row_height = if stacked {
+        height.max((text_height + 4.0).ceil())
+    } else {
+        height
+    };
     let mut path_elided = false;
     let response = crate::ui::controls::selectable_row_with_outset(
         ui,
         selected_row,
-        height,
+        row_height,
         8.0,
         eframe::egui::Sense::click_and_drag(),
         |ui| {
-            if show_path {
+            if stacked {
                 ui.spacing_mut().item_spacing.y = REPOSITORY_PATH_GAP;
             }
             let mut icon_response = repository_icon(ui, icon, icon_color);
@@ -332,51 +282,18 @@ pub(super) fn repository_row_in_section(
                 );
                 icon_response.help_text(crate::i18n::tr_msg("Unresolved conflicts"));
             }
-            let name = RichText::new(label).color(palette.text);
-            let (badge, _, marks) = branch_status.unwrap_or(("", "", &[][..]));
-            let suffix = badge.to_owned();
-            let suffix_width = ui
-                .painter()
-                .layout_no_wrap(
-                    suffix.clone(),
-                    eframe::egui::TextStyle::Body.resolve(ui.style()),
-                    palette.muted,
-                )
-                .size()
-                .x;
             let width = (ui.available_width() - suffix_width - 4.0).max(20.0);
-            let name_height = ui.text_style_height(&TextStyle::Body);
-            let path_font = repository_path_font(ui);
-            let text_height = if show_path {
-                name_height
-                    + ui.spacing().item_spacing.y
-                    + ui.fonts_mut(|f| f.row_height(&path_font))
-            } else {
-                20.0
-            };
             ui.allocate_ui_with_layout(
                 eframe::egui::vec2(width, text_height),
-                if show_path {
+                if stacked {
                     Layout::top_down(Align::Min)
                 } else {
                     Layout::left_to_right(Align::Center).with_main_align(Align::Min)
                 },
                 |ui| {
                     ui.set_min_width(width);
-                    let name = eframe::egui::Label::new(if active {
-                        name.clone().family(semibold_family())
-                    } else {
-                        name.clone()
-                    })
-                    .halign(Align::Min)
-                    .truncate()
-                    .show_tooltip_when_elided(false);
-                    repository_name_line(
+                    name_layout.show(
                         ui,
-                        name,
-                        branch,
-                        favorite && !(active && merging),
-                        active && merging,
                         palette,
                         if show_path {
                             name_height

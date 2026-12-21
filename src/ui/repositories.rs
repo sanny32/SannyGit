@@ -1,6 +1,7 @@
 mod add_dialog;
 mod drag;
 mod menus;
+mod name_line;
 mod row;
 
 #[cfg(test)]

@@ -128,16 +128,6 @@ reuse or call `show_selected_changes` with the context-menu target index,
 
 **Status:** Not started
 
-### Always show the full project name
-
-**Problem:** Project names in the project list can be truncated, making it
-difficult to distinguish projects.
-
-**Goal:** Keep the full project name visible in the project list, including
-when names are long.
-
-**Status:** Not started
-
 ### Fix incorrect rendering in the Pull Requests dialog
 
 **Problem:** Content in the Pull Requests dialog is displayed incorrectly.
