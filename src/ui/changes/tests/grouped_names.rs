@@ -75,6 +75,15 @@ fn hover_changes_row(
     install_fonts(&ctx);
     egui_extras::install_image_loaders(&ctx);
     ThemeChoice::Light.apply(&ctx);
+    // The wide width below is sized for the 14px Linux body text. Pin that size
+    // so Windows (12px) and macOS (13px) exercise the same elision.
+    ctx.all_styles_mut(|style| {
+        style
+            .text_styles
+            .get_mut(&eframe::egui::TextStyle::Body)
+            .unwrap()
+            .size = 14.0;
+    });
     let mut time = 0.0;
     let mut render = |app: &mut SannyGitApp, events, dt| {
         time += dt;
@@ -195,7 +204,7 @@ fn path_tooltips_appear_only_when_file_submodule_or_tracked_labels_are_elided() 
         (tracked_path, tracked_path),
     ] {
         let mut app = make_app(false);
-        let (elided, texts) = hover_changes_row(&mut app, 1100.0, displayed);
+        let (elided, texts) = hover_changes_row(&mut app, 1600.0, displayed);
         assert!(!elided, "{displayed} should fit at wide width");
         let count = texts.iter().filter(|(text, _)| text == tooltip).count();
         assert_eq!(
