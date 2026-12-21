@@ -128,15 +128,6 @@ reuse or call `show_selected_changes` with the context-menu target index,
 
 **Status:** Not started
 
-### Fix incorrect rendering in the Pull Requests dialog
-
-**Problem:** Content in the Pull Requests dialog is displayed incorrectly.
-
-**Goal:** Correct the dialog layout so pull request information is displayed
-clearly and without clipping or overlap.
-
-**Status:** Not started
-
 ### Dim a modal window's parent, not the main window
 
 **Problem:** When a modal window is shown from a secondary window, the main

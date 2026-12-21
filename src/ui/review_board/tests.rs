@@ -168,3 +168,144 @@ fn review_board_renders_all_states_and_styles() {
     run_frame(&native_ctx, &mut app);
     close(&native_ctx, &mut app);
 }
+
+#[test]
+fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() {
+    let long_author = "very_long_repository_contributor_username";
+    let long_head = "feature/extremely-long-branch-name-that-must-truncate";
+    let long_title = "Implement a very long pull request title that must truncate cleanly instead of overlapping controls";
+    let branch_pair = format!("{long_head} → main");
+
+    for language in [
+        crate::preferences::Language::English,
+        crate::preferences::Language::Russian,
+    ] {
+        crate::i18n::activate(language);
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        ThemeChoice::Light.apply_style(&ctx, InterfaceStyle::Modern);
+
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.settings.interface_style = InterfaceStyle::Modern;
+        let mut board = make_board();
+        board.pending_list = false;
+        board.has_token = true;
+        board.target = Some(sample_target(Provider::GitHub));
+        board.pulls = vec![PullRequest {
+            number: 4242,
+            title: long_title.into(),
+            state: "open".into(),
+            author: long_author.into(),
+            head_branch: long_head.into(),
+            base_branch: "main".into(),
+            draft: false,
+            body: "Detailed pull request description.".into(),
+            html_url: "https://github.com/sanny32/SannyGit/pull/4242".into(),
+            updated_at: "2026-12-21T10:00:00Z".into(),
+        }];
+        board.selected = Some(0);
+        board.comments = vec![ReviewComment {
+            author: "reviewer".into(),
+            body: "Looks clean and well structured.".into(),
+            created_at: "2026-12-21T11:00:00Z".into(),
+        }];
+        app.dialogs.review_board = Some(board);
+
+        let size = egui::vec2(1100.0, 700.0);
+        let mut output = egui::FullOutput::default();
+        for _ in 0..2 {
+            output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    ..Default::default()
+                },
+                |ui| contents(ui, &mut app),
+            );
+            output.textures_delta.clear();
+        }
+
+        let texts: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect();
+        let find_all = |needle: &str| -> Vec<_> {
+            texts
+                .iter()
+                .copied()
+                .filter(|t| t.galley.job.text == needle)
+                .collect()
+        };
+
+        // 1. PR list row cells stay single-line and strictly ordered left-to-right without overlap.
+        let number_list = find_all("#4242")
+            .into_iter()
+            .min_by(|a, b| a.pos.y.total_cmp(&b.pos.y))
+            .expect("list PR number");
+        let author = find_all(long_author)
+            .into_iter()
+            .next()
+            .expect("list author");
+        let branch = find_all(&branch_pair)
+            .into_iter()
+            .next()
+            .expect("list branch pair");
+        let list_title = find_all(long_title)
+            .into_iter()
+            .min_by(|a, b| a.pos.y.total_cmp(&b.pos.y))
+            .expect("list title");
+
+        for cell in [number_list, author, branch, list_title] {
+            assert_eq!(
+                cell.galley.rows.len(),
+                1,
+                "PR list cell {:?} must stay single-line",
+                cell.galley.job.text
+            );
+        }
+        assert!(number_list.pos.x + number_list.galley.size().x <= author.pos.x + 0.5);
+        assert!(author.pos.x + author.galley.size().x <= branch.pos.x + 0.5);
+        assert!(branch.pos.x + branch.galley.size().x <= list_title.pos.x + 0.5);
+
+        // 2. Detail header title stays single-line to the left of the action controls.
+        let detail_title = find_all(long_title)
+            .into_iter()
+            .max_by(|a, b| a.pos.y.total_cmp(&b.pos.y))
+            .expect("detail header title");
+        assert_eq!(detail_title.galley.rows.len(), 1);
+        let open_browser_label = i18n::tr_key("review.open_browser");
+        let open_browser = find_all(&open_browser_label)
+            .into_iter()
+            .next()
+            .expect("Open in Browser button");
+        assert!(
+            detail_title.pos.x + detail_title.galley.size().x < open_browser.pos.x,
+            "Detail title overlapped action buttons ({language:?})"
+        );
+        assert!(open_browser.pos.x + open_browser.galley.size().x <= size.x);
+
+        // 3. Post Comment button stays fully inside the viewport at the bottom.
+        let post_label = i18n::tr_key("review.post_comment");
+        let post_button = find_all(&post_label)
+            .into_iter()
+            .next()
+            .expect("Post Comment button");
+        assert!(
+            post_button.pos.x + post_button.galley.size().x <= size.x,
+            "Post Comment button clipped at right edge ({language:?})"
+        );
+
+        // 4. PR body sits strictly between detail header and comment composer.
+        let body = find_all("Detailed pull request description.")
+            .into_iter()
+            .next()
+            .expect("PR body");
+        assert!(body.pos.y > detail_title.pos.y + detail_title.galley.size().y);
+        assert!(body.pos.y + body.galley.size().y < post_button.pos.y);
+    }
+    crate::i18n::activate_english();
+}
