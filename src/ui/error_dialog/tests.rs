@@ -163,8 +163,8 @@ fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
         })
     }
 
-    let stderr = b"fatal: helper failed at https://alice:hunter2@example.invalid";
-    let details = "fatal: helper failed at [URL hidden]";
+    let stderr = b"fatal: helper failed at https://example.invalid/repo";
+    let details = "fatal: helper failed at https://example.invalid/repo";
     let error = CommandError::exited("switch", Some(1), stderr).to_string();
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = egui::Context::default();

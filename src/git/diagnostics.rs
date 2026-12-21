@@ -41,15 +41,14 @@ impl CommandError {
             kind,
             exit_code: None,
             operation,
-            message: redact(message.as_ref()),
+            message: message.as_ref().to_owned(),
             diagnostic: String::new(),
         }
     }
 
     pub fn exited(operation: &'static str, code: Option<i32>, stderr: &[u8]) -> Self {
-        let reason = (operation == "switch" && stderr.len() <= super::OUTPUT_LIMIT)
-            .then(|| decode_stderr(stderr))
-            .flatten()
+        let reason = (operation == "switch")
+            .then(|| decode_stderr(stderr).unwrap_or_else(|| String::from_utf8_lossy(stderr)))
             .and_then(|text| switch::reason(&text));
         let diagnostic = display_output(stderr, operation == "add");
         Self {
@@ -84,18 +83,47 @@ impl fmt::Debug for CommandError {
 }
 
 fn display_output(bytes: &[u8], defer_line_ending_warnings: bool) -> String {
-    if bytes.len() > super::OUTPUT_LIMIT {
-        return "[Git diagnostic hidden: output exceeds the capture limit]".into();
-    }
-    decode_stderr(bytes).map_or_else(
-        || "[Non-UTF-8 Git diagnostic hidden]".into(),
-        |text| {
-            redact_diagnostic(
-                &text.replace("\r\n", "\n").replace('\r', "\n"),
-                defer_line_ending_warnings,
-            )
-        },
+    let text = decode_stderr(bytes).unwrap_or_else(|| String::from_utf8_lossy(bytes));
+    format_diagnostic(
+        &text.replace("\r\n", "\n").replace('\r', "\n"),
+        defer_line_ending_warnings,
     )
+}
+
+fn format_diagnostic(text: &str, defer_line_ending_warnings: bool) -> String {
+    let mut display = String::new();
+    let mut warnings = String::new();
+    for line in text.lines() {
+        // On failed adds, keep the error and its path ahead of line-ending
+        // warnings so those warnings cannot consume the display budget.
+        let target = if defer_line_ending_warnings
+            && line.starts_with("warning: in the working copy of ")
+            && line.trim_end().ends_with("the next time Git touches it")
+        {
+            &mut warnings
+        } else {
+            &mut display
+        };
+        if !target.is_empty() {
+            target.push('\n');
+        }
+        target.push_str(line);
+    }
+    if !warnings.is_empty() {
+        if !display.is_empty() {
+            display.push('\n');
+        }
+        display.push_str(&warnings);
+    }
+    if display.len() > DISPLAY_LIMIT {
+        let mut end = DISPLAY_LIMIT;
+        while !display.is_char_boundary(end) {
+            end -= 1;
+        }
+        display.truncate(end);
+        display.push_str("\n[Diagnostic truncated]");
+    }
+    display
 }
 
 impl fmt::Display for CommandError {
@@ -311,12 +339,6 @@ fn single_line_bounded(text: &str) -> String {
 }
 
 fn redact(text: &str) -> String {
-    redact_diagnostic(text, false)
-}
-
-fn redact_diagnostic(text: &str, defer_line_ending_warnings: bool) -> String {
-    // Inspect the complete captured message before truncation. Suppress the
-    // whole diagnostic on credential markers, including wrapped/PEM values.
     let compact: String = text
         .chars()
         .filter(char::is_ascii_alphanumeric)
@@ -361,18 +383,7 @@ fn redact_diagnostic(text: &str, defer_line_ending_warnings: bool) -> String {
         return "[Diagnostic hidden: unsupported control characters]".into();
     }
     let mut display = String::new();
-    let mut warnings = String::new();
     for line in text.lines() {
-        // On failed adds, keep the error and its path ahead of line-ending
-        // warnings so those warnings cannot consume the display budget.
-        let display = if defer_line_ending_warnings
-            && line.starts_with("warning: in the working copy of ")
-            && line.trim_end().ends_with("the next time Git touches it")
-        {
-            &mut warnings
-        } else {
-            &mut display
-        };
         if !display.is_empty() {
             display.push('\n');
         }
@@ -381,27 +392,11 @@ fn redact_diagnostic(text: &str, defer_line_ending_warnings: bool) -> String {
                 display.push(' ');
             }
             if word.contains("://") || word.contains('@') && word.contains(':') {
-                // Hide the complete address, including malformed URLs and
-                // credentials encoded in paths, query strings or fragments.
                 display.push_str("[URL hidden]");
             } else {
                 display.push_str(word);
             }
         }
-    }
-    if !warnings.is_empty() {
-        if !display.is_empty() {
-            display.push('\n');
-        }
-        display.push_str(&warnings);
-    }
-    if display.len() > DISPLAY_LIMIT {
-        let mut end = DISPLAY_LIMIT;
-        while !display.is_char_boundary(end) {
-            end -= 1;
-        }
-        display.truncate(end);
-        display.push_str("\n[Diagnostic truncated]");
     }
     display
 }

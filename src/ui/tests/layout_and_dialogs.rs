@@ -224,37 +224,49 @@ fn error_dialog_does_not_move_panels_and_can_be_dismissed() {
                 if text.galley.job.text == "Attention required")
         }));
         app.workspace.commit.message = "Keep this draft".into();
-        for diagnostic in [
-                "fatal: unable to access 'https://alice:hunter2@example.invalid/repo?auth=abc123': connection refused".to_owned(),
-                format!("{}\nAPI-Key: unlabelled-value", "ordinary text ".repeat(5_000)),
-            ] {
-                let error = crate::git::diagnostics::CommandError::exited(
-                    "status", Some(128), diagnostic.as_bytes(),
-                ).to_string();
-                app.workspace.error = Some(error.clone());
-                for _ in 0..3 {
-                    render(&mut app, vec![]);
-                }
-                let (panels, output) = render(&mut app, vec![]);
-                assert_eq!(panels, before);
-                assert_eq!(app.workspace.commit.message, "Keep this draft");
-                let shown = output.shapes.iter().filter_map(|shape| match &shape.shape {
-                    eframe::egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
-                    _ => None,
-                }).collect::<Vec<_>>();
-                assert!(shown.contains(&"Attention required"));
-                let (summary, details) = error.split_once("\n\nGit diagnostic:\n").unwrap();
-                assert!(shown.contains(&summary));
-                assert!(shown.contains(&details.trim_end()));
-                assert!(error.contains("exit code: 128"));
-                for text in shown {
-                    for hidden in ["alice", "hunter2", "abc123", "unlabelled-value"] {
-                        assert!(!text.contains(hidden));
-                    }
-                }
-                app.dismiss_error();
+        for (diagnostic, expected_fragment) in [
+            (
+                "fatal: unable to access 'https://example.invalid/org/repo.git': connection refused"
+                    .to_owned(),
+                "https://example.invalid/org/repo.git",
+            ),
+            (
+                "remote: Invalid username or token.".to_owned(),
+                "Invalid username or token.",
+            ),
+        ] {
+            let error = crate::git::diagnostics::CommandError::exited(
+                "status",
+                Some(128),
+                diagnostic.as_bytes(),
+            )
+            .to_string();
+            app.workspace.error = Some(error.clone());
+            for _ in 0..3 {
                 render(&mut app, vec![]);
             }
+            let (panels, output) = render(&mut app, vec![]);
+            assert_eq!(panels, before);
+            assert_eq!(app.workspace.commit.message, "Keep this draft");
+            let shown = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    eframe::egui::Shape::Text(text) => Some(text.galley.job.text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert!(shown.contains(&"Attention required"));
+            let (summary, details) = error.split_once("\n\nGit diagnostic:\n").unwrap();
+            assert!(shown.contains(&summary));
+            assert!(shown.contains(&details.trim_end()));
+            assert!(details.contains(expected_fragment));
+            assert!(!details.contains("[URL hidden]"));
+            assert!(!details.contains("potentially sensitive data"));
+            assert!(error.contains("exit code: 128"));
+            app.dismiss_error();
+            render(&mut app, vec![]);
+        }
         let scrolling_details = (1..=25)
             .map(|line| format!("fatal: detail line {line} for repository ownership check"))
             .collect::<Vec<_>>()

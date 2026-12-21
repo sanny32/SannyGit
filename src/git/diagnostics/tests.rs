@@ -13,12 +13,12 @@ fn git_add_and_trust_recovery_diagnostics() {
 
 #[test]
 fn diagnostic_redaction_encoding_and_log_sanitization() {
-    url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded();
-    credential_markers_hide_the_entire_diagnostic_before_truncation();
+    url_diagnostics_keep_full_addresses_in_error_messages();
+    credential_markers_are_not_hidden_in_git_error_messages();
     hook_network_and_unknown_operations_show_output_only_in_display();
-    localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden();
+    localized_diagnostics_are_bounded_and_never_hidden_on_control_or_non_utf8();
     #[cfg(windows)]
-    windows_ansi_diagnostics_decode_mixed_utf8_and_still_redact_or_reject_invalid();
+    windows_ansi_diagnostics_decode_mixed_utf8_and_preserve_error_output();
     argv_summary_and_log_diagnostic_stay_single_line_and_secret_free();
 }
 
@@ -61,58 +61,41 @@ fn git_add_filter_output_cannot_offer_a_trust_repair() {
     ));
 }
 
-fn url_diagnostics_hide_complete_addresses_even_when_malformed_or_encoded() {
+fn url_diagnostics_keep_full_addresses_in_error_messages() {
     for url in [
-        "https://alice:hunter2@example.invalid/repo?auth=abc123#fragment",
-        "ssh://alice:hunter2@example.invalid/repo",
-        "https://example.invalid/abc123/repo",
-        "https://alice%3Ahunter2@example.invalid/%61%62%63",
-        "https://[malformed/alice:hunter2",
-        "alice:hunter2@example.invalid:repo",
+        "https://example.invalid/repo?ref=main#top",
+        "ssh://git@example.invalid/repo",
+        "https://example.invalid/org/repo",
+        "git@example.invalid:org/repo.git",
     ] {
         let error = CommandError::exited(
-            "add",
+            "fetch",
             Some(128),
-            format!("fatal: cannot access '{url}': connection refused").as_bytes(),
+            format!("fatal: unable to access '{url}': connection refused").as_bytes(),
         );
         let shown = error.to_string();
+        assert!(shown.contains(url), "{shown}");
         assert!(shown.contains("connection refused"));
         assert!(shown.contains("exit code: 128"));
-        for hidden in [
-            "alice",
-            "hunter2",
-            "abc123",
-            "fragment",
-            "%61",
-            "example.invalid",
-        ] {
-            assert!(!shown.contains(hidden));
-            assert!(!format!("{error:?}").contains(hidden));
-        }
+        assert!(!shown.contains("[URL hidden]"));
+        assert!(!format!("{error:?}").contains(url));
+        assert!(!redact_for_log(&shown).contains(url));
     }
 }
 
-fn credential_markers_hide_the_entire_diagnostic_before_truncation() {
+fn credential_markers_are_not_hidden_in_git_error_messages() {
     for text in [
-        "Authorization: Basic YWxhZGRpbjpvcGVuIHNlc2FtZQ==",
-        "access_token=unlabelled-value",
-        "API-Key: unlabelled-value",
-        "client-secret: unlabelled-value",
-        "pass\nword=unlabelled-value",
-        "-----BEGIN OPENSSH PRIVATE KEY-----\nunlabelled-value\n-----END OPENSSH PRIVATE KEY-----",
-        "ghp_unlabelled-value",
-        "glpat-unlabelled-value",
-        "sk-unlabelled-value",
-        "eyJhbGciOiJIUzI1NiJ9.unlabelled-value.signature",
+        "remote: Invalid username or token.",
+        "fatal: Authentication failed for 'https://github.com/org/repo.git/'",
+        "error: cannot read password from terminal",
+        "Permission denied (publickey): ssh-ed25519 key rejected",
     ] {
-        let raw = format!("{}\n{text}", "ordinary text ".repeat(DISPLAY_LIMIT));
-        let error = CommandError::exited("add", Some(1), raw.as_bytes());
+        let error = CommandError::exited("push", Some(128), text.as_bytes());
         let shown = error.to_string();
-        assert!(shown.contains("potentially sensitive data"));
-        assert!(!shown.contains("unlabelled-value"));
-        assert!(!shown.contains("YWxh"));
-        assert!(!shown.contains("ordinary text"));
-        assert!(!format!("{error:?}").contains("unlabelled-value"));
+        assert!(shown.contains(text), "{shown}");
+        assert!(!shown.contains("potentially sensitive data"));
+        assert!(!format!("{error:?}").contains(text));
+        assert!(!redact_for_log(&shown).contains(text));
     }
 }
 
@@ -171,7 +154,7 @@ fn hook_network_and_unknown_operations_show_output_only_in_display() {
     assert_eq!(operation(&["-c", "status"]), "command");
 }
 
-fn localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden() {
+fn localized_diagnostics_are_bounded_and_never_hidden_on_control_or_non_utf8() {
     let message = "fatal: dépôt introuvable\r\n";
     let error = CommandError::exited("status", Some(128), message.as_bytes());
     assert!(error.to_string().contains("fatal: dépôt introuvable"));
@@ -182,28 +165,32 @@ fn localized_diagnostics_are_bounded_and_control_or_binary_output_is_hidden() {
     assert!(long.to_string().contains("without an exit code"));
     assert!(long.diagnostic.ends_with("[Diagnostic truncated]"));
     for bytes in [
-        b"\x1b[31mprivate".as_slice(),
-        b"private\0rest",
-        "\u{202e}private".as_bytes(),
+        b"\x1b[31mfatal: colored error".as_slice(),
+        b"fatal: detail\0rest",
+        "\u{202e}fatal: bidi detail".as_bytes(),
     ] {
         let error = CommandError::exited("status", Some(1), bytes);
-        assert!(!error.to_string().contains("private"));
+        let shown = error.to_string();
+        assert!(shown.contains("fatal:"), "{shown}");
+        assert!(!shown.contains("unsupported control characters"));
     }
-    #[cfg(not(windows))]
-    {
-        let error = CommandError::exited("status", Some(1), b"\xffprivate");
-        assert!(!error.to_string().contains("private"));
-    }
+    let non_utf8 = CommandError::exited("status", Some(1), b"\xffinvalid-utf8-detail");
+    let shown = non_utf8.to_string();
+    assert!(shown.contains("invalid-utf8-detail"), "{shown}");
+    assert!(!shown.contains("Non-UTF-8 Git diagnostic hidden"));
+
     let huge = CommandError::exited(
         "status",
         Some(1),
         &vec![b'x'; super::super::OUTPUT_LIMIT + 1],
     );
-    assert!(huge.diagnostic.contains("capture limit"));
+    assert!(huge.diagnostic.starts_with("xxxx"));
+    assert!(huge.diagnostic.ends_with("[Diagnostic truncated]"));
+    assert!(!huge.diagnostic.contains("capture limit"));
 }
 
 #[cfg(windows)]
-fn windows_ansi_diagnostics_decode_mixed_utf8_and_still_redact_or_reject_invalid() {
+fn windows_ansi_diagnostics_decode_mixed_utf8_and_preserve_error_output() {
     let mut mixed = Vec::new();
     mixed.extend_from_slice(
         "fatal: detected dubious ownership in repository at 'D:/Work/Проект'\n\
@@ -220,28 +207,17 @@ fn windows_ansi_diagnostics_decode_mixed_utf8_and_still_redact_or_reject_invalid
     );
 
     let decoded = decode_windows_stderr(&mixed, 1251).expect("mixed UTF-8 + CP1251 should decode");
-    let shown = redact(&decoded);
+    let shown = format_diagnostic(&decoded, false);
     assert!(shown.contains("fatal: detected dubious ownership in repository at 'D:/Work/Проект'"));
     assert!(shown.contains("BUILTIN/Администраторы (S-1-5-32-544)"));
     assert!(shown.contains("git config --global --add safe.directory D:/Work/Проект"));
-
-    let c1_control = decode_windows_stderr(b"\x98private", 1251).unwrap();
-    assert_eq!(
-        redact(&c1_control),
-        "[Diagnostic hidden: unsupported control characters]"
-    );
     assert_eq!(decode_windows_stderr(b"\xffprivate", 65001), None);
 
+    // Log redaction continues to protect structured log files.
     let sensitive = decode_windows_stderr(b"password=\xc0\xe4\xecsecret", 1251).unwrap();
     assert_eq!(
         redact(&sensitive),
         "[Diagnostic hidden: potentially sensitive data]"
-    );
-
-    let with_control = decode_windows_stderr(b"\x1b[31m\xc0\xe4\xecprivate", 1251).unwrap();
-    assert_eq!(
-        redact(&with_control),
-        "[Diagnostic hidden: unsupported control characters]"
     );
 
     #[link(name = "kernel32")]
@@ -349,15 +325,19 @@ fn switch_recognizes_common_failures_and_keeps_stderr_in_details() {
 }
 
 fn switch_fallback_is_sanitized_and_excluded_from_logs() {
-    let stderr = b"fatal: external helper failed at https://alice:hunter2@example.invalid";
+    let stderr = b"fatal: external helper failed at https://example.invalid/repo";
     let error = CommandError::exited("switch", Some(1), stderr);
     let shown = error.to_string();
     let (_, details) = shown.split_once(SWITCH_DETAILS_SEPARATOR).unwrap();
-    assert_eq!(details, "fatal: external helper failed at [URL hidden]");
+    assert_eq!(
+        details,
+        "fatal: external helper failed at https://example.invalid/repo"
+    );
     assert!(!redact_for_log(&shown).contains("external helper"));
 
-    let error = CommandError::exited("switch", Some(1), b"Authorization: Bearer private-value");
-    assert!(!error.to_string().contains("private-value"));
+    let error = CommandError::exited("switch", Some(1), b"remote: invalid token");
+    assert!(error.to_string().contains("remote: invalid token"));
+    assert!(!redact_for_log(&error.to_string()).contains("invalid token"));
 }
 fn worktree_details_identify_subcommand_and_show_output() {
     let op = operation(&["worktree", "add", "--", "private-path", "main"]);
