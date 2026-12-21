@@ -1,7 +1,7 @@
 use super::{
     drag::{repository_drag, RepositoryDragTarget},
     menus::{repository_menu_entries, RepositoryAction},
-    name_line::NameLineLayout,
+    name_line,
 };
 use crate::{
     menu::MenuAction,
@@ -215,45 +215,24 @@ pub(super) fn repository_row_in_section(
         )
         .size()
         .x;
-    let spacing = ui.spacing().item_spacing.x;
-    let inner_width = (ui.available_width() - 12.0).max(0.0);
-    let planned_width = (inner_width - 16.0 - spacing - suffix_width - 4.0).max(20.0);
     let name_height = ui.text_style_height(&TextStyle::Body);
     let path_font = repository_path_font(ui);
     let path_height = ui.fonts_mut(|f| f.row_height(&path_font));
-    let name_layout = NameLineLayout::plan(
-        ui,
-        label,
-        active,
-        branch,
-        favorite && !(active && merging),
-        active && merging,
-        palette,
-        planned_width,
-        REPOSITORY_PATH_GAP,
-    );
-    let stacked = show_path || name_layout.is_multiline();
     let text_height = if show_path {
-        name_layout.total_height() + REPOSITORY_PATH_GAP + path_height
-    } else if name_layout.is_multiline() {
-        name_layout.total_height()
+        name_height + REPOSITORY_PATH_GAP + path_height
     } else {
         20.0
     };
-    let row_height = if stacked {
-        height.max((text_height + 4.0).ceil())
-    } else {
-        height
-    };
+    let mut name_elided = false;
     let mut path_elided = false;
     let response = crate::ui::controls::selectable_row_with_outset(
         ui,
         selected_row,
-        row_height,
+        height,
         8.0,
         eframe::egui::Sense::click_and_drag(),
         |ui| {
-            if stacked {
+            if show_path {
                 ui.spacing_mut().item_spacing.y = REPOSITORY_PATH_GAP;
             }
             let mut icon_response = repository_icon(ui, icon, icon_color);
@@ -282,18 +261,28 @@ pub(super) fn repository_row_in_section(
                 );
                 icon_response.help_text(crate::i18n::tr_msg("Unresolved conflicts"));
             }
-            let width = (ui.available_width() - suffix_width - 4.0).max(20.0);
+            let suffix_reserve = if suffix.is_empty() {
+                0.0
+            } else {
+                suffix_width + ui.spacing().item_spacing.x
+            };
+            let width = (ui.available_width() - suffix_reserve).max(20.0);
             ui.allocate_ui_with_layout(
                 eframe::egui::vec2(width, text_height),
-                if stacked {
+                if show_path {
                     Layout::top_down(Align::Min)
                 } else {
                     Layout::left_to_right(Align::Center).with_main_align(Align::Min)
                 },
                 |ui| {
                     ui.set_min_width(width);
-                    name_layout.show(
+                    name_elided = name_line::show(
                         ui,
+                        label,
+                        active,
+                        branch,
+                        favorite && !(active && merging),
+                        active && merging,
                         palette,
                         if show_path {
                             name_height
@@ -364,6 +353,13 @@ pub(super) fn repository_row_in_section(
     } else {
         repository.path.clone()
     };
+    if name_elided {
+        if tip.is_empty() {
+            tip = label.to_owned();
+        } else {
+            tip = format!("{label}\n{tip}");
+        }
+    }
     if let Some(error) = status_error {
         if !tip.is_empty() {
             tip.push('\n');

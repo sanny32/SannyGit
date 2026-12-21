@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn project_name_is_never_truncated_with_long_branches_or_long_names() {
+fn project_name_takes_priority_over_branch_without_wrapping() {
     use crate::theme::{InterfaceStyle, ThemeChoice};
 
     let medium_name = "my-project-frontend";
@@ -71,8 +71,8 @@ fn project_name_is_never_truncated_with_long_branches_or_long_names() {
             );
             assert_eq!(rendered_medium.galley.rows.len(), 1);
 
-            // 2. Very long project name in a narrow sidebar: wraps across multiple lines so the
-            //    entire name remains visible without elision.
+            // 2. Very long project name in a narrow sidebar: stays on a single line without
+            //    wrapping and hides the branch so the project name gets the full row width.
             let long_repo = crate::models::Repository {
                 name: long_name.into(),
                 path: "/repos/enterprise-analytics".into(),
@@ -117,25 +117,17 @@ fn project_name_is_never_truncated_with_long_branches_or_long_names() {
                     _ => None,
                 })
                 .expect("long project name should be painted");
-            assert!(
-                !rendered_long.galley.elided,
-                "Long project name must not be truncated ({theme:?}, show_path={show_path})"
+            assert_eq!(
+                rendered_long.galley.rows.len(),
+                1,
+                "Long project name must stay on a single line without wrapping"
             );
             assert!(
-                rendered_long.galley.rows.len() > 1,
-                "Long project name should wrap across multiple lines at 210px width"
-            );
-            let branch_label = output
-                .shapes
-                .iter()
-                .find_map(|s| match &s.shape {
-                    eframe::egui::Shape::Text(t) if t.galley.job.text == "(main)" => Some(t),
-                    _ => None,
-                })
-                .expect("branch label should still appear below wrapped project name");
-            assert!(
-                branch_label.pos.y >= rendered_long.pos.y + rendered_long.galley.size().y - 0.5,
-                "Branch label should sit below wrapped name without overlap"
+                !output.shapes.iter().any(|s| match &s.shape {
+                    eframe::egui::Shape::Text(t) => t.galley.job.text == "(main)",
+                    _ => false,
+                }),
+                "Branch should yield its space when the project name needs the full row width"
             );
         }
     }
