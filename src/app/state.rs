@@ -174,6 +174,8 @@ pub(crate) struct DialogsState {
     pub(crate) review_board: Option<super::review_board::ReviewBoardWindow>,
     pub(crate) standard_window: Option<super::standard_window::StandardWindow>,
     pub(crate) diff_discard: Option<crate::hunk::Request>,
+    pub(crate) reveal_commit: Option<super::history::RevealCommitDialog>,
+    pub(crate) graph_drop: Option<super::history::GraphDropDialog>,
     pub(crate) about_dialog: bool,
     pub(crate) update_dialog: Option<super::updates::UpdateDialog>,
     pub(crate) tool_output: Option<super::tools::ToolOutputDialog>,
@@ -217,6 +219,8 @@ impl DialogsState {
             review_board: None,
             standard_window: None,
             diff_discard: None,
+            reveal_commit: None,
+            graph_drop: None,
             about_dialog: false,
             update_dialog: None,
             tool_output: None,
@@ -263,6 +267,8 @@ impl DialogsState {
             garbage_collection,
             case_change,
             diff_discard,
+            reveal_commit,
+            graph_drop,
             // Handled separately in `modal_dialog_open` or independent windows/workflows.
             review: _,
             index_editor: _,
@@ -299,6 +305,8 @@ impl DialogsState {
             || garbage_collection.is_some()
             || case_change.is_some()
             || diff_discard.is_some()
+            || reveal_commit.is_some()
+            || graph_drop.is_some()
     }
 
     /// Clears repository-scoped operation dialogs when switching repositories.
@@ -330,6 +338,8 @@ impl DialogsState {
             garbage_collection,
             case_change,
             diff_discard,
+            reveal_commit,
+            graph_drop,
             blame,
             investigate,
             review_board,
@@ -374,6 +384,8 @@ impl DialogsState {
         *garbage_collection = None;
         *case_change = None;
         *diff_discard = None;
+        *reveal_commit = None;
+        *graph_drop = None;
         *blame = None;
         *investigate = None;
         *review_board = None;

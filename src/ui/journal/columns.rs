@@ -30,10 +30,7 @@ pub(super) struct Widths {
     pub hash: f32,
 }
 
-pub(super) fn visible(
-    history_window: bool,
-    preferences: &crate::preferences::Preferences,
-) -> Vec<Kind> {
+pub(super) fn visible(preferences: &crate::preferences::Preferences) -> Vec<Kind> {
     let mut columns = vec![Kind::Graph, Kind::Message];
     if preferences.journal_column_author {
         columns.push(Kind::Author);
@@ -41,7 +38,7 @@ pub(super) fn visible(
     if preferences.journal_column_date {
         columns.push(Kind::Date);
     }
-    if !history_window && preferences.journal_column_hash {
+    if preferences.journal_column_hash {
         columns.push(Kind::Hash);
     }
     columns
@@ -169,7 +166,9 @@ fn pair_drag_delta(
 }
 
 fn message_cell(ui: &mut Ui, app: &SannyGitApp, index: usize) {
+    use crate::models::CommitRelation;
     ui.spacing_mut().item_spacing.x = 4.0;
+    let palette = app.palette();
     let commit = &app.workspace.history.commits[index];
     if app.settings.preferences.journal_show_branch_labels {
         crate::ui::controls::branch_badges::branch_badges(
@@ -177,10 +176,45 @@ fn message_cell(ui: &mut Ui, app: &SannyGitApp, index: usize) {
             &app.branches.entries,
             &app.branches.head_commit,
             &commit.hash,
-            app.palette(),
+            palette,
         );
     }
-    ui.add(Label::new(commit.subject()).show_tooltip_when_elided(false))
+    match commit.relation {
+        CommitRelation::Outgoing => {
+            ui.label(RichText::new("↑").color(palette.outgoing).small())
+                .help_text(crate::i18n::tr_msg("Outgoing commit (ahead of upstream)"));
+        }
+        CommitRelation::Incoming => {
+            ui.label(RichText::new("↓").color(palette.incoming).small())
+                .help_text(crate::i18n::tr_msg(
+                    "Incoming commit (not yet on current branch)",
+                ));
+        }
+        CommitRelation::Rewritten => {
+            ui.label(RichText::new("↺").color(palette.muted).small())
+                .help_text(crate::i18n::tr_msg("Rewritten commit (from reflog)"));
+        }
+        CommitRelation::Recyclable => {
+            ui.label(
+                RichText::new("♻")
+                    .color(palette.warning.gamma_multiply(0.85))
+                    .small(),
+            )
+            .help_text(crate::i18n::tr_msg(
+                "Recyclable commit (unreachable from branches or tags)",
+            ));
+        }
+        CommitRelation::Normal => {}
+    }
+    let subject = match commit.relation {
+        CommitRelation::Rewritten | CommitRelation::Recyclable => RichText::new(commit.subject())
+            .italics()
+            .color(palette.muted),
+        CommitRelation::Normal | CommitRelation::Outgoing | CommitRelation::Incoming => {
+            RichText::new(commit.subject())
+        }
+    };
+    ui.add(Label::new(subject).show_tooltip_when_elided(false))
         .help_text(&commit.message);
 }
 

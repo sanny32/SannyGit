@@ -141,3 +141,102 @@ fn view_menu_toggles_labels_columns_and_avatar() {
     );
     assert!(painted(&output, "Дмитрий"));
 }
+
+#[test]
+fn renders_commit_relation_markers_comparison_chip_and_reveal_and_drop_dialogs() {
+    use crate::app::history::GraphDropTarget;
+    use crate::models::{Commit, CommitRelation};
+
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    crate::theme::ThemeChoice::Light.apply(&ctx);
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.dialogs.welcome_open = false;
+    app.repository_list.selected_repository = 0;
+    let painted = |output: &egui::FullOutput, label: &str| {
+        output.shapes.iter().any(|shape| match &shape.shape {
+            egui::Shape::Text(text) => text.galley.job.text == label,
+            _ => false,
+        })
+    };
+    let render = |app: &mut SannyGitApp| {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960.0, 420.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| crate::ui::journal::show(ui, app));
+            },
+        );
+        output.textures_delta.clear();
+        output
+    };
+    app.repository_list.repositories = vec![crate::models::Repository {
+        name: "Demo".into(),
+        path: "D:/demo".into(),
+    }];
+    let mut out_commit = Commit::new(
+        "Outgoing change",
+        "Alice",
+        "alice@example.com",
+        "2026-12-22T10:00:00Z",
+        "1111111111111111111111111111111111111111",
+        vec![],
+        0,
+    );
+    out_commit.relation = CommitRelation::Outgoing;
+    let mut in_commit = Commit::new(
+        "Incoming change",
+        "Bob",
+        "bob@example.com",
+        "2026-12-22T10:01:00Z",
+        "2222222222222222222222222222222222222222",
+        vec![],
+        1,
+    );
+    in_commit.relation = CommitRelation::Incoming;
+    let mut rec_commit = Commit::new(
+        "Lost commit",
+        "Carol",
+        "carol@example.com",
+        "2026-12-22T10:02:00Z",
+        "3333333333333333333333333333333333333333",
+        vec![],
+        1,
+    );
+    rec_commit.relation = CommitRelation::Recyclable;
+    app.workspace.history.commits = vec![out_commit, in_commit, rec_commit];
+    app.workspace.history.auxiliary_branch = Some("refs/heads/topic".into());
+
+    let output = render(&mut app);
+    assert!(painted(&output, "vs topic ×"));
+    assert!(painted(&output, "↑"));
+    assert!(painted(&output, "↓"));
+    assert!(painted(&output, "♻"));
+
+    // Open Reveal Commit dialog and verify it renders.
+    app.open_reveal_commit();
+    assert!(app.dialogs.reveal_commit.is_some());
+    let _ = render(&mut app);
+    let output = render(&mut app);
+    assert!(painted(&output, "Reveal Commit"));
+    app.dialogs.reveal_commit = None;
+
+    // Open Graph Drop (Merge or Rebase) dialog and verify it renders.
+    app.dialogs.graph_drop = Some(crate::app::history::GraphDropDialog {
+        source_label: "topic".into(),
+        target_label: "main".into(),
+        action_target: GraphDropTarget::Branch {
+            full_name: "refs/heads/topic".into(),
+            label: "topic".into(),
+        },
+    });
+    let _ = render(&mut app);
+    let output = render(&mut app);
+    assert!(painted(&output, "Merge or Rebase"));
+}

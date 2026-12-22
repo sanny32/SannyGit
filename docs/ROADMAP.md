@@ -179,14 +179,14 @@ Status means the SannyGit command, not a partial visual similarity.
 | --- | --- |
 | Query: Open, Show Changes, Conflict Solver, Log | Present (`Query → Log` adapts to selected file, branch/tag, commit, or repository) |
 | Log, graph, current branch and all branches | Present, with the load limits below |
-| Journal: incoming, outgoing, and rewritten commits | Partial. Ahead/behind tracking exists; the journal does not color incoming, outgoing, or rewritten commits, and has no second comparison branch |
+| Journal: incoming, outgoing, and rewritten commits | Present. Incoming, outgoing, rewritten, and recyclable commits are colored and badged in the graph and message column; supports a second comparison ref (`Compare in Journal` / `Show Auxiliary Branch`) with a removable header chip |
 | Blame, Investigate | Present (`Query → Blame` / `Query → Investigate` and Changes context menu). Blame runs `git blame --porcelain` with parent-revision navigation (Back/Forward/Working Tree), whitespace/move options, line filtering, and commit details. Investigate traces line ranges (`-L`), text pickaxe (`-S`), regex (`-G`), and symbols (`-L :sym:`) with unified diff patches and cross-links to Blame and Log |
 | Commit context menu: Log, Merge, Rebase, Reset, Reset Advanced, Push Up To, Copy Message, Copy ID | Journal and history menus group these actions with Cherry-Pick, Revert, Add Branch…, Add Tag…, and Use Message for Commit. Edit Message is available for commits on the current local branch. The history window also offers Check Out and comparisons. |
-| Compare two commits, compare with HEAD, reveal commit | Partial. Compare with HEAD and two-commit compare (set comparison commit) are present. No **Reveal commit** command |
+| Compare two commits, compare with HEAD, reveal commit | Present. Compare with HEAD, two-commit compare (set comparison commit), and **Reveal Commit…** (`Ctrl+G` / Journal View menu / Branches `Reveal in Journal`) |
 | File log | Present from `Query → Log` and the changes list (`open_file_log`) |
 | Format Patch, Apply Patch | Present (`Tools → Format Patch` for selected commit or tag; `Tools → Apply Patch` with file picker) |
-| Filter the graph by selected refs, recyclable commits | Absent |
-| Drag a ref or a commit to rebase or merge | Absent |
+| Filter the graph by selected refs, recyclable commits | Present. **Filter by Refs** submenu and Branches `Filter Journal by Ref` filter the graph to chosen branches/tags; **Show Recyclable Commits** includes unreachable reflog commits |
+| Drag a ref or a commit to rebase or merge | Present. Dragging a branch/tag onto another branch or a commit onto another commit opens a Merge / Rebase confirmation flow |
 
 ### Tools, conflict solver, and AI
 
@@ -233,9 +233,9 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Rebase in progress | Continue, Skip, Abort, Step, conflict solver | **Done:** Continue, Skip, Abort, and Step on the Changes banner (Continue/Abort in `Branch`); `Sequencing::Rebase` enables Conflict Solver like merge | Richer rebase UI | Phase 3 |
 | Cherry-pick / Revert | Confirm optional; Continue and Skip; revert merge with parent choice | **Done:** Continue/Skip on banner, optional confirmation, and merge-commit revert parent dialog | — | Phase 3 |
 | Cherry-pick preflight | Same safety checks as merge | **Done:** `git::preflight_apply_commit` (including untracked collision checks when enabled) | — | Phase 3 |
-| Commit menu parity | Checkout, new branch, compare with HEAD, compare two commits | **Done:** Check Out, New Branch…, Compare with HEAD, comparison commit and two-commit compare | Reveal commit if required for parity | Phase 3 |
+| Commit menu parity | Checkout, new branch, compare with HEAD, compare two commits | **Done:** Check Out, New Branch…, Compare with HEAD, comparison commit, two-commit compare, and **Reveal Commit…** | — | Phase 3 |
 | File history | File log from selection | **Done:** `Query → Log` and Changes context menu open a history window with `git rev-list --follow` | — | Phase 3 |
-| Journal presentation | Incoming, outgoing, rewritten coloring; second comparison branch | Ahead/behind in status; plain graph | Color journal rows; optional comparison ref | Later UX, not in current phases |
+| Journal presentation | Incoming, outgoing, rewritten coloring; second comparison branch | **Done:** incoming/outgoing/rewritten/recyclable coloring and markers, comparison ref (`Compare in Journal` / `Show Auxiliary Branch`), ref filtering, Reveal Commit, and drag-and-drop Merge/Rebase | — | Done |
 | Remote fetch / push | Fetch All, Fetch More, Set Depth, Push To, Push Up To, Rename | **Done:** `Fetch All`, `Fetch More…`, `Set Depth…`, `Push To…`, `Push Up To…`, and table-view Manage Remotes including `Rename…` | — | Phase 4 |
 | Pull | Merge or rebase pull | **Done:** FF merge or rebase on Pull dialog; clean-tree check for rebase | — | Phase 4 |
 | Force push | Explicit reviewed non-FF push | **Done:** `--no-force` by default; explicit reviewed `--force-with-lease` against the reviewed remote OID in Push, Branch Push / Push To, and Push Up To | — | Phase 4 |
@@ -253,7 +253,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | --- | --- | --- |
 | 1 | Toolbar Log → history window; tag FF merge; copy tag message | — |
 | 2 | Hunk, line, and fragment editing; standalone HEAD / Index / Working Tree editor; core changes view options + `Edit`/`View` menus; compact layout, line-ending markers and conversion, and split index/working-tree diff; multi-file discard/remove/delete; stash selection + Branches Stashes section; move/rename and case-only name fixes; edit ignore file; Changes visibility options, including unchanged and index flags; setting and clearing index flags | — |
-| 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase Continue/Skip/Abort/Step + solver; optional cherry-pick/revert confirmation | Reveal commit |
+| 3 | Journal/branch commit menus; cherry-pick/revert with banner; merge FF/squash; compare; file log; rebase Continue/Skip/Abort/Step + solver; optional cherry-pick/revert confirmation; Reveal Commit | — |
 | 4 | Pull merge/rebase; Fetch All, Fetch More, Set Depth; Push To / Push Up To; unmerged delete; force-with-lease; set/stop tracking; worktree checkout hint; table-view Manage Remotes (including Rename) | — |
 | 5 | Open in Terminal & full `Tools` menu + output dialog; favorites section; group reorder; external tools; customizable shortcuts; EN/RU i18n; Conflict Solver layouts, inner-line apply, whitespace modes, Find & AI Solver; AI token usage stats | — |
 | 6 | LFS; Git-Flow; full Submodule commands + table manager + recursive Fetch/Pull; Subtree (Add, Merge, Push, Reset, Split); annotated & signed tags (`-s`/`-u`); Git Notes (`Git Note…`); Clean Working Tree; manual garbage collection; Bisect (Start/Good/Bad/Reset); Rebase To HEAD; Interactive Rebase, Squash, Modify, Split, Edit Message, Edit Author | — |

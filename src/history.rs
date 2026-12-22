@@ -1,6 +1,7 @@
 //! Bounded history reads and graph preparation, executed by background workers.
 mod parse;
 mod query;
+mod relations;
 
 #[cfg(test)]
 pub use self::parse::patch;
@@ -11,9 +12,10 @@ use self::parse::{parse, parse_files};
 use self::query::first_with_limits;
 pub(crate) use self::query::ref_identity;
 use self::query::{first_with_limits as run_first_with_limits, read_to};
+pub use self::relations::resolve_commit;
 use crate::git::{self, is_object_id as valid_hash, GitContext};
-use crate::models::{Commit, History};
-use std::{path::Path, sync::atomic::AtomicBool};
+use crate::models::{Commit, CommitRelation, History};
+use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};
 
 pub const PAGE_SIZE: usize = 500;
 pub const HISTORY_LIMIT: usize = 10_000;
@@ -32,10 +34,13 @@ struct Basis {
 pub struct JournalWalk {
     pub incoming: bool,
     pub rewritten: bool,
+    pub recyclable: bool,
     /// When another tip is included, also keep commits reachable from every tip.
     pub common: bool,
     /// Full ref name, such as `refs/heads/topic`.
     pub auxiliary: Option<String>,
+    /// Optional explicit list of full ref names (`refs/heads/...`, `refs/tags/...`) to filter the graph.
+    pub selected_refs: Vec<String>,
 }
 
 impl Default for JournalWalk {
@@ -43,8 +48,10 @@ impl Default for JournalWalk {
         Self {
             incoming: false,
             rewritten: false,
+            recyclable: false,
             common: true,
             auxiliary: None,
+            selected_refs: Vec::new(),
         }
     }
 }
@@ -56,6 +63,7 @@ pub struct Cursor {
     tag: Option<String>,
     tag_commit: Option<String>,
     ids: Vec<String>,
+    relations: HashMap<String, CommitRelation>,
     next: usize,
     capped: bool,
     page_size: usize,
@@ -107,10 +115,22 @@ pub fn reload(
     keep: &[String],
     cancel: &AtomicBool,
 ) -> Result<Page, String> {
+    reload_all(git, root, all, false, requested, keep, cancel)
+}
+
+pub fn reload_all(
+    git: &GitContext,
+    root: &Path,
+    all: bool,
+    recyclable: bool,
+    requested: usize,
+    keep: &[String],
+    cancel: &AtomicBool,
+) -> Result<Page, String> {
     run_first_with_limits(
         git,
         root,
-        Scope::Branches(all),
+        Scope::Branches { all, recyclable },
         requested,
         keep,
         PAGE_SIZE,
@@ -204,7 +224,7 @@ pub fn compare_commits(
 
 #[derive(Clone, Copy)]
 enum Scope<'a> {
-    Branches(bool),
+    Branches { all: bool, recyclable: bool },
     Tag(&'a str),
     File(&'a str),
     Walk(&'a JournalWalk),
@@ -244,7 +264,10 @@ fn load_limited(git: &GitContext, root: &Path, all: bool, limit: usize) -> Resul
     run_first_with_limits(
         git,
         root,
-        Scope::Branches(all),
+        Scope::Branches {
+            all,
+            recyclable: false,
+        },
         limit,
         &[],
         limit,

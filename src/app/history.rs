@@ -1,4 +1,5 @@
 mod loader;
+mod reveal;
 use super::{SannyGitApp, WorkerResult};
 #[cfg(test)]
 use crate::app::operation::OperationKind;
@@ -7,6 +8,7 @@ use crate::{
     history as backend,
     models::{Commit, DiffPreview, HistoryEdge},
 };
+pub use reveal::{GraphDropDialog, GraphDropTarget, RevealCommitDialog};
 use std::sync::{atomic::AtomicBool, Arc};
 
 #[derive(Default)]
@@ -20,6 +22,8 @@ pub struct View {
     pub history_all_branches: bool,
     /// Full ref added beside the current branch, such as `refs/heads/topic`.
     pub auxiliary_branch: Option<String>,
+    /// Explicit refs (`refs/heads/...`, `refs/tags/...`) filtering the Journal graph.
+    pub selected_refs: Vec<String>,
     pub journal_filter: String,
     pub selected_commit: Option<String>,
     pub commit_details_open: bool,

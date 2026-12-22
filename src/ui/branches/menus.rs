@@ -172,7 +172,34 @@ pub(super) fn branch_menu(
             .maybe_shortcut(bind(BranchShortcut::StopTracking)),
         ]);
     }
+    let comparing = requested.journal_comparison.as_deref() == Some(branch.full_name.as_str());
+    let filtering = requested
+        .journal_selected_refs
+        .iter()
+        .any(|r| r == &branch.full_name);
     entries.extend([
+        E::Separator,
+        E::item(
+            if comparing {
+                "Stop Comparing in Journal"
+            } else {
+                "Compare in Journal"
+            },
+            requested.tag_log_allowed && other_branch,
+            BranchRequest::CompareInJournal((!comparing).then(target)),
+        )
+        .checked(comparing),
+        E::item(
+            "Filter Journal by Ref",
+            requested.tag_log_allowed,
+            BranchRequest::ToggleJournalFilter(target()),
+        )
+        .checked(filtering),
+        E::item(
+            "Reveal in Journal",
+            requested.tag_log_allowed && crate::branches::is_commit_id(&branch.hash),
+            BranchRequest::RevealInJournal(branch.hash.clone()),
+        ),
         E::Separator,
         E::item(
             "Copy",
@@ -209,6 +236,11 @@ pub(super) fn tag_menu(
 ) -> Vec<popup_menu::Entry<BranchRequest>> {
     use popup_menu::Entry as E;
 
+    let comparing = requested.journal_comparison.as_deref() == Some(tag.full_name.as_str());
+    let filtering = requested
+        .journal_selected_refs
+        .iter()
+        .any(|r| r == &tag.full_name);
     vec![
         E::item(
             "Check Out…",
@@ -224,6 +256,28 @@ pub(super) fn tag_menu(
         )
         .help(
             "Merge requires an existing HEAD, fresh repository data and no operation in progress",
+        ),
+        E::Separator,
+        E::item(
+            if comparing {
+                "Stop Comparing in Journal"
+            } else {
+                "Compare in Journal"
+            },
+            requested.tag_log_allowed,
+            BranchRequest::CompareInJournal((!comparing).then(|| tag.full_name.clone())),
+        )
+        .checked(comparing),
+        E::item(
+            "Filter Journal by Ref",
+            requested.tag_log_allowed,
+            BranchRequest::ToggleJournalFilter(tag.full_name.clone()),
+        )
+        .checked(filtering),
+        E::item(
+            "Reveal in Journal",
+            requested.tag_log_allowed && crate::branches::is_commit_id(&tag.hash),
+            BranchRequest::RevealInJournal(tag.hash.clone()),
         ),
         E::Separator,
         E::item(

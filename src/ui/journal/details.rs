@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     app::SannyGitApp,
-    models::HistoryEdge,
+    models::{CommitRelation, HistoryEdge},
     theme::Palette,
     ui::controls::tooltips::TooltipResponse,
     window_size::{self, WindowKind},
@@ -43,6 +43,26 @@ pub(super) fn graph(
             rect.center().y + (row as f32 - index as f32) * 20.0,
         )
     };
+    let edge_color = |child: usize, child_lane: usize| match app
+        .workspace
+        .history
+        .commits
+        .get(child)
+        .map(|commit| commit.relation)
+        .unwrap_or_default()
+    {
+        CommitRelation::Outgoing => palette.outgoing,
+        CommitRelation::Incoming => palette.incoming,
+        CommitRelation::Rewritten => palette.muted,
+        CommitRelation::Recyclable => palette.warning.gamma_multiply(0.8),
+        CommitRelation::Normal => {
+            if child_lane == 0 {
+                palette.graph_main
+            } else {
+                palette.graph_branch
+            }
+        }
+    };
     if connected {
         for HistoryEdge {
             child,
@@ -52,11 +72,7 @@ pub(super) fn graph(
         } in &app.workspace.history.history_edges
         {
             if *child <= index && *parent >= index {
-                let color = if *child_lane == 0 {
-                    palette.graph_main
-                } else {
-                    palette.graph_branch
-                };
+                let color = edge_color(*child, *child_lane);
                 let bend = position(child + 1, *parent_lane);
                 painter.line_segment([position(*child, *child_lane), bend], (1.25, color));
                 painter.line_segment([bend, position(*parent, *parent_lane)], (1.25, color));
@@ -64,18 +80,53 @@ pub(super) fn graph(
         }
     }
     let commit = &app.workspace.history.commits[index];
-    painter.circle_filled(
-        position(index, commit.lane),
-        3.5,
-        if commit.parents.is_empty() {
-            palette.graph_root
-        } else if commit.lane == 0 {
-            palette.graph_main
-        } else {
-            palette.graph_branch
-        },
-    );
-    if let Some(text) = help {
+    let center = position(index, commit.lane);
+    match commit.relation {
+        CommitRelation::Outgoing => {
+            painter.circle_filled(center, 3.8, palette.outgoing);
+        }
+        CommitRelation::Incoming => {
+            painter.circle_filled(center, 3.8, palette.incoming);
+        }
+        CommitRelation::Rewritten => {
+            painter.circle(center, 3.5, palette.panel, (1.5, palette.muted));
+        }
+        CommitRelation::Recyclable => {
+            painter.circle(
+                center,
+                3.5,
+                palette.panel,
+                (1.5, palette.warning.gamma_multiply(0.85)),
+            );
+        }
+        CommitRelation::Normal => {
+            painter.circle_filled(
+                center,
+                3.5,
+                if commit.parents.is_empty() {
+                    palette.graph_root
+                } else if commit.lane == 0 {
+                    palette.graph_main
+                } else {
+                    palette.graph_branch
+                },
+            );
+        }
+    }
+    let relation_help = match commit.relation {
+        CommitRelation::Outgoing => {
+            Some(crate::i18n::tr_msg("Outgoing commit (ahead of upstream)"))
+        }
+        CommitRelation::Incoming => Some(crate::i18n::tr_msg(
+            "Incoming commit (not yet on current branch)",
+        )),
+        CommitRelation::Rewritten => Some(crate::i18n::tr_msg("Rewritten commit (from reflog)")),
+        CommitRelation::Recyclable => Some(crate::i18n::tr_msg(
+            "Recyclable commit (unreachable from branches or tags)",
+        )),
+        CommitRelation::Normal => None,
+    };
+    if let Some(text) = help.or(relation_help) {
         response.help_text(text);
     }
 }
@@ -87,20 +138,19 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
         ui.data_mut(|data| data.remove::<bool>(shown_id));
         return;
     }
-    let default_name = crate::i18n::tr_msg("Repository");
-    let name = app
+    let repository = app
         .repository_list
         .repositories
-        .get(app.repository_list.selected_repository)
-        .map_or(default_name.as_str(), |repository| repository.name.as_str());
+        .get(app.repository_list.selected_repository);
     let history_title = view.ref_name().map_or_else(
         || crate::i18n::tr_msg("History"),
         |tag| crate::i18n::tr_args("Log: %{tag}", &[("tag", tag)]),
     );
-    let title = crate::i18n::tr_args(
-        "SannyGit — %{name} — %{history}",
-        &[("name", name), ("history", &history_title)],
-    );
+    let base_title = crate::branding::main_window_title(repository);
+    let title = match view.ref_name() {
+        Some(tag) => format!("{tag} - {base_title}"),
+        None => base_title,
+    };
     let ctx = ui.ctx().clone();
     if ctx.embed_viewports() {
         let mut open = true;

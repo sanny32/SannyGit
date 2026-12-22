@@ -28,18 +28,51 @@ pub(super) fn branch_row(
         return;
     }
     ui.push_id(&branch.full_name, |ui| {
+        let drag_id = egui::Id::unique("branches.ref.drag");
+        let dragged: Option<(String, String)> = ui.data(|data| data.get_temp(drag_id));
+        let pointer_released = ui.input(|input| input.pointer.any_released());
         let response = crate::ui::controls::selectable_row_with_outset(
             ui,
             ctx.selected_group.is_none() && *ctx.selected == branch.full_name,
             22.0,
             8.0,
-            eframe::egui::Sense::click(),
+            eframe::egui::Sense::click_and_drag(),
             |ui| branch_row_contents(ui, branch, display_name, kind, indent, ctx.palette),
         )
         .help_text(branch_tooltip(branch, kind));
         if response.clicked() || response.secondary_clicked() {
             *ctx.selected_group = None;
             *ctx.selected = branch.full_name.clone();
+        }
+        if ctx.requested.tag_merge_allowed
+            && !branch.current
+            && response.drag_started_by(egui::PointerButton::Primary)
+        {
+            ui.data_mut(|data| {
+                data.insert_temp(drag_id, (branch.full_name.clone(), branch.name.clone()));
+            });
+        }
+        if let Some((ref src_full, ref src_name)) = dragged {
+            if src_full != &branch.full_name && response.hovered() {
+                ui.painter().rect_stroke(
+                    response.rect,
+                    2.0,
+                    (1.5, ctx.palette.accent),
+                    egui::StrokeKind::Inside,
+                );
+                if pointer_released {
+                    ctx.requested.action = Some(BranchRequest::DropBranch {
+                        source_full: src_full.clone(),
+                        source_name: src_name.clone(),
+                        target_name: branch.name.clone(),
+                    });
+                }
+            }
+            if pointer_released {
+                ui.data_mut(|data| data.remove::<(String, String)>(drag_id));
+            } else if src_full == &branch.full_name {
+                crate::ui::journal::dialogs::paint_drag_ghost(ui.ctx(), ctx.palette, src_name);
+            }
         }
         response.widget_info(|| {
             let label = if let Some(path) = &branch.worktree_path {

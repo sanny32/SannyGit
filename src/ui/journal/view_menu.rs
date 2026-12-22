@@ -10,10 +10,14 @@ use eframe::egui::Ui;
 
 #[derive(Clone)]
 enum Action {
+    RevealCommit,
     Auxiliary(Option<String>),
+    ToggleRefFilter(String),
+    ClearRefFilter,
     More,
     Incoming,
     Rewritten,
+    Recyclable,
     Common,
     Labels,
     Author,
@@ -23,17 +27,17 @@ enum Action {
     Unavailable,
 }
 
-pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
-    if let Some(action) = popup_menu::button(ui, Icon::List, "View options", || {
-        entries(app, history_window)
-    }) {
+pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
+    if let Some(action) = popup_menu::button(ui, Icon::List, "View options", || entries(app)) {
         apply(app, action);
     }
 }
 
-fn entries(app: &SannyGitApp, history_window: bool) -> Vec<Entry<Action>> {
+fn entries(app: &SannyGitApp) -> Vec<Entry<Action>> {
     let history = &app.workspace.history;
-    let current = !history.history_all_branches && history.ref_name().is_none();
+    let not_scoped_log = history.ref_name().is_none();
+    let current =
+        !history.history_all_branches && not_scoped_log && history.selected_refs.is_empty();
     let preferences = &app.settings.preferences;
     let more = app.history_can_load_more();
     let more_help = if more {
@@ -53,26 +57,31 @@ fn entries(app: &SannyGitApp, history_window: bool) -> Vec<Entry<Action>> {
             })
     };
     let toggle = |label, checked, action| Entry::item(label, true, action).checked(checked);
-    let mut columns = vec![
+    let columns = vec![
         toggle("Author", preferences.journal_column_author, Action::Author),
         toggle("Date", preferences.journal_column_date, Action::Date),
+        toggle("Hash", preferences.journal_column_hash, Action::Hash),
     ];
-    if !history_window {
-        columns.push(toggle(
-            "Hash",
-            preferences.journal_column_hash,
-            Action::Hash,
-        ));
-    }
 
     vec![
+        Entry::item(
+            "Reveal Commit…",
+            !app.blocks_reads() && !history.commits.is_empty(),
+            Action::RevealCommit,
+        )
+        .help("Jump to a commit by hash, branch, or tag (Ctrl+G)."),
+        Entry::Separator,
         Entry::submenu("Show Auxiliary Branch", auxiliary(app, current)),
+        Entry::submenu("Filter by Refs", ref_filter_entries(app, not_scoped_log)),
         Entry::item("Show More Commits (Temporarily)", more, Action::More).help(more_help),
         Entry::Separator,
         filter("Show Incoming Commits", preferences.journal_show_incoming, Action::Incoming,
             "Include commits from the upstream that are not on this branch."),
         filter("Show Rewritten Behind Commits", preferences.journal_show_rewritten, Action::Rewritten,
             "Include recent commits replaced by rebase or amend."),
+        Entry::item("Show Recyclable Commits", not_scoped_log, Action::Recyclable)
+            .checked(preferences.journal_show_recyclable)
+            .help("Include unreachable commits from reflogs that are no longer on any branch or tag."),
         filter("Show Common Commits", preferences.journal_show_common, Action::Common,
             "Also show commits shared with the other branches. The current branch alone stays complete."),
         toggle("Show Branch Labels", preferences.journal_show_branch_labels, Action::Labels)
@@ -125,40 +134,89 @@ fn auxiliary_choices(app: &SannyGitApp) -> Vec<(String, String)> {
         .branches
         .entries
         .iter()
-        .filter(|entry| !entry.current && matches!(entry.kind, RefKind::Local | RefKind::Remote))
+        .filter(|entry| {
+            !entry.current && matches!(entry.kind, RefKind::Local | RefKind::Remote | RefKind::Tag)
+        })
         .map(|entry| (entry.name.clone(), entry.full_name.clone()))
         .collect();
     choices.sort_by(|left, right| left.0.cmp(&right.0));
     choices
 }
 
-fn apply(app: &mut SannyGitApp, action: Action) {
-    let preferences = &mut app.settings.preferences;
-    match action {
-        Action::Auxiliary(branch) => {
-            if app.workspace.history.auxiliary_branch != branch {
-                app.workspace.history.auxiliary_branch = branch;
-                app.reload_history();
-            }
+fn ref_filter_entries(app: &SannyGitApp, allowed: bool) -> Vec<Entry<Action>> {
+    if !allowed {
+        return vec![Entry::item(
+            "Ref filters are unavailable in single-ref or file logs.",
+            false,
+            Action::Unavailable,
+        )];
+    }
+    let selected = &app.workspace.history.selected_refs;
+    let mut entries = vec![
+        Entry::item(
+            "Clear Ref Filter",
+            !selected.is_empty(),
+            Action::ClearRefFilter,
+        ),
+        Entry::Separator,
+    ];
+    let mut refs: Vec<_> = app
+        .branches
+        .entries
+        .iter()
+        .map(|entry| (entry.name.clone(), entry.full_name.clone()))
+        .collect();
+    refs.sort_by(|left, right| left.0.cmp(&right.0));
+    if refs.is_empty() {
+        entries.push(Entry::item(
+            "No branches or tags",
+            false,
+            Action::Unavailable,
+        ));
+    } else {
+        for (label, full) in refs {
+            let checked = selected.iter().any(|r| r == &full);
+            entries.push(Entry::Item {
+                label,
+                enabled: true,
+                checked,
+                action: Action::ToggleRefFilter(full),
+                help: String::new(),
+                shortcut: None,
+            });
         }
+    }
+    entries
+}
+
+fn apply(app: &mut SannyGitApp, action: Action) {
+    match action {
+        Action::RevealCommit => app.open_reveal_commit(),
+        Action::Auxiliary(branch) => app.set_journal_comparison_ref(branch),
+        Action::ToggleRefFilter(full_name) => app.toggle_journal_ref_filter(full_name),
+        Action::ClearRefFilter => app.clear_journal_ref_filter(),
         Action::More => app.load_more_history(),
         Action::Incoming => {
-            preferences.journal_show_incoming ^= true;
+            app.settings.preferences.journal_show_incoming ^= true;
             app.reload_history();
         }
         Action::Rewritten => {
-            preferences.journal_show_rewritten ^= true;
+            app.settings.preferences.journal_show_rewritten ^= true;
+            app.reload_history();
+        }
+        Action::Recyclable => {
+            app.settings.preferences.journal_show_recyclable ^= true;
             app.reload_history();
         }
         Action::Common => {
-            preferences.journal_show_common ^= true;
+            app.settings.preferences.journal_show_common ^= true;
             app.reload_history();
         }
-        Action::Labels => preferences.journal_show_branch_labels ^= true,
-        Action::Author => preferences.journal_column_author ^= true,
-        Action::Date => preferences.journal_column_date ^= true,
-        Action::Hash => preferences.journal_column_hash ^= true,
-        Action::Avatar => preferences.journal_show_author_avatar ^= true,
+        Action::Labels => app.settings.preferences.journal_show_branch_labels ^= true,
+        Action::Author => app.settings.preferences.journal_column_author ^= true,
+        Action::Date => app.settings.preferences.journal_column_date ^= true,
+        Action::Hash => app.settings.preferences.journal_column_hash ^= true,
+        Action::Avatar => app.settings.preferences.journal_show_author_avatar ^= true,
         Action::Unavailable => {}
     }
 }

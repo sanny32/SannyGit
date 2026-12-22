@@ -93,6 +93,10 @@ pub(super) enum WorkerResult {
         hash: String,
         result: Result<crate::models::DiffPreview, String>,
     },
+    RevealCommit {
+        root: String,
+        result: Result<String, String>,
+    },
     CommitMessage {
         result: Result<crate::llm::GenerationResult, String>,
         config: crate::llm::Config,
@@ -373,6 +377,7 @@ impl SannyGitApp {
                 generation,
                 result,
             } => self.apply_commit_patch(path, file, hash, generation, result),
+            WorkerResult::RevealCommit { root, result } => self.finish_reveal_commit(root, result),
             WorkerResult::AmendMessage(result) => self.apply_amend_message_result(result),
             WorkerResult::CommitMessage {
                 result,

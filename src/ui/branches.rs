@@ -13,13 +13,13 @@ pub(crate) use self::shortcuts::handle_branch_shortcuts;
 use self::{
     checkout_dialogs::{remote_dialog, worktree_checkout_dialog},
     dialogs::{create_dialog, rename_dialog, tag_dialog},
-    stashes::StashRequest,
     tree::{branch_group, local_folder_groups, LocalTree},
 };
 #[cfg(test)]
 use self::{
     menus::{add_branch_menu, branch_menu, remote_header_menu, remote_menu},
     row::branch_tooltip,
+    stashes::{dispatch as dispatch_stash_request, StashRequest},
     tree::{group_title, is_group_folder},
 };
 use super::controls::icons::{self, Icon};
@@ -72,6 +72,14 @@ enum BranchRequest {
     RemoteCopyUrl(String),
     RemoteSetDepth(String),
     RemoteProperties(String),
+    CompareInJournal(Option<String>),
+    ToggleJournalFilter(String),
+    RevealInJournal(String),
+    DropBranch {
+        source_full: String,
+        source_name: String,
+        target_name: String,
+    },
     Unavailable,
 }
 
@@ -89,6 +97,8 @@ struct BranchRequests {
     add_branch_allowed: bool,
     remote_actions_allowed: bool,
     current_remote_ready: bool,
+    journal_comparison: Option<String>,
+    journal_selected_refs: Vec<String>,
 }
 
 struct BranchListCtx<'a> {
@@ -225,7 +235,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         dispatch_branch_request(ui.ctx(), app, request);
     }
     if let Some(request) = stash_request {
-        dispatch_stash_request(ui.ctx(), app, request);
+        stashes::dispatch(ui.ctx(), app, request);
     }
     if add_tag_requested {
         app.open_tag_dialog(None);
@@ -256,6 +266,8 @@ fn branch_requests(app: &SannyGitApp) -> BranchRequests {
         add_branch_allowed: has_repository && !app.busy(),
         remote_actions_allowed: app.remote_allowed(),
         current_remote_ready: app.current_branch_remote_ready(),
+        journal_comparison: app.workspace.history.auxiliary_branch.clone(),
+        journal_selected_refs: app.workspace.history.selected_refs.clone(),
         ..Default::default()
     }
 }
@@ -425,26 +437,24 @@ fn dispatch_branch_request(ctx: &egui::Context, app: &mut SannyGitApp, request: 
             });
             ctx.request_repaint();
         }
-        BranchRequest::Unavailable => {}
-    }
-}
-
-fn dispatch_stash_request(ctx: &egui::Context, app: &mut SannyGitApp, request: StashRequest) {
-    match request {
-        StashRequest::OpenEntry {
-            index,
-            focus_rename,
+        BranchRequest::CompareInJournal(target) => app.set_journal_comparison_ref(target),
+        BranchRequest::ToggleJournalFilter(target) => app.toggle_journal_ref_filter(target),
+        BranchRequest::RevealInJournal(hash) => app.reveal_commit_hash(hash),
+        BranchRequest::DropBranch {
+            source_full,
+            source_name,
+            target_name,
         } => {
-            app.branches.selected_stash = Some(index);
-            app.branches.selected_stashes_group = false;
-            app.branches.selected_ref_group = None;
-            app.branches.selected_branch.clear();
-            app.open_stash_entry(index, focus_rename);
+            app.open_graph_drop(
+                source_name.clone(),
+                target_name,
+                crate::app::history::GraphDropTarget::Branch {
+                    full_name: source_full,
+                    label: source_name,
+                },
+            );
         }
-        StashRequest::OpenSave => app.open_save_stash(),
-        StashRequest::OpenManage => app.open_stashes(),
-        StashRequest::CopyMessage(message) => ctx.copy_text(message),
-        StashRequest::CopyId(oid) => ctx.copy_text(oid),
+        BranchRequest::Unavailable => {}
     }
 }
 

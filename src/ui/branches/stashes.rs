@@ -21,6 +21,29 @@ pub(super) enum StashRequest {
     CopyId(String),
 }
 
+pub(super) fn dispatch(
+    ctx: &eframe::egui::Context,
+    app: &mut crate::app::SannyGitApp,
+    request: StashRequest,
+) {
+    match request {
+        StashRequest::OpenEntry {
+            index,
+            focus_rename,
+        } => {
+            app.branches.selected_stash = Some(index);
+            app.branches.selected_stashes_group = false;
+            app.branches.selected_ref_group = None;
+            app.branches.selected_branch.clear();
+            app.open_stash_entry(index, focus_rename);
+        }
+        StashRequest::OpenSave => app.open_save_stash(),
+        StashRequest::OpenManage => app.open_stashes(),
+        StashRequest::CopyMessage(message) => ctx.copy_text(message),
+        StashRequest::CopyId(oid) => ctx.copy_text(oid),
+    }
+}
+
 pub(super) struct StashListCtx<'a> {
     pub(super) selected_stash: &'a mut Option<usize>,
     pub(super) selected_branch: &'a mut String,

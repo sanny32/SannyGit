@@ -86,6 +86,16 @@ pub struct RefSnapshot {
     pub has_head: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CommitRelation {
+    #[default]
+    Normal,
+    Outgoing,
+    Incoming,
+    Rewritten,
+    Recyclable,
+}
+
 #[derive(Clone)]
 pub struct Commit {
     pub message: String,
@@ -95,6 +105,7 @@ pub struct Commit {
     pub hash: String,
     pub parents: Vec<String>,
     pub lane: usize,
+    pub relation: CommitRelation,
     /// Lowercased message, author, email and hash. Rebuilt only when those fields change.
     search: [String; 4],
 }
@@ -117,6 +128,7 @@ impl Commit {
             hash: hash.into(),
             parents,
             lane,
+            relation: CommitRelation::Normal,
             search: [String::new(), String::new(), String::new(), String::new()],
         };
         commit.sync_search();

@@ -2,6 +2,7 @@ mod avatar;
 mod columns;
 mod commit_files;
 mod details;
+pub(crate) mod dialogs;
 mod menu;
 mod view_menu;
 
@@ -19,13 +20,13 @@ use crate::app::SannyGitApp;
 use crate::{app::commit_actions::CommitAction, models::RefKind};
 pub(super) use details::history_contents;
 use eframe::egui::{
-    self, Align, Button, ComboBox, Label, Layout, RichText, Sense, Ui, Vec2, ViewportCommand,
-    ViewportId,
+    self, Align, Button, Label, Layout, RichText, Sense, Ui, Vec2, ViewportCommand, ViewportId,
 };
 use egui_extras::{Column, TableBuilder};
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     details(ui, app);
+    dialogs::show_dialogs(ui.ctx(), app);
     rows(ui, app, false);
 }
 
@@ -46,6 +47,17 @@ pub(crate) fn focus_history(ctx: &egui::Context) {
 fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     if history_window {
         menu::handle_shortcut(ui.ctx(), app, true);
+    }
+    if !app.modal_dialog_open()
+        && !egui::Popup::is_any_open(ui.ctx())
+        && ui
+            .ctx()
+            .memory(|m| m.focused() == Some(menu::focus_id(history_window)))
+    {
+        let reveal_shortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::G);
+        if ui.input_mut(|input| input.consume_shortcut(&reveal_shortcut)) {
+            app.open_reveal_commit();
+        }
     }
     let palette = app.palette();
     ui.spacing_mut().item_spacing.y = 0.0;
@@ -70,30 +82,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         );
         ui.spacing_mut().interact_size.y = search.rect.height();
         ui.spacing_mut().button_padding.y = 2.0;
-        let mut all = app.workspace.history.history_all_branches;
-        if let Some(tag) = app.workspace.history.ref_name() {
-            let scope = format!("HEAD + {tag}");
-            ui.add_sized([110.0, search.rect.height()], Label::new(&scope).truncate())
-                .help_text(scope);
-        } else {
-            ui.add_enabled_ui(!app.blocks_reads(), |ui| {
-                ComboBox::from_id_salt("journal.scope")
-                    .width(100.0)
-                    .selected_text(crate::i18n::tr_msg(if all {
-                        "All branches"
-                    } else {
-                        "Current branch"
-                    }))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut all, false, crate::i18n::tr_msg("Current branch"));
-                        ui.selectable_value(&mut all, true, crate::i18n::tr_msg("All branches"));
-                    });
-            });
-        }
-        if all != app.workspace.history.history_all_branches {
-            app.workspace.history.history_all_branches = all;
-            app.reload_history();
-        }
+        dialogs::scope_controls(ui, app, search.rect.height());
         if ui
             .add_enabled(
                 !app.blocks_reads()
@@ -171,7 +160,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         // stationary during loading, errors and retries, including narrow panels.
         let remaining = ui.available_size();
         ui.allocate_ui_with_layout(remaining, Layout::right_to_left(Align::Center), |ui| {
-            view_menu::show(ui, app, history_window);
+            view_menu::show(ui, app);
             super::controls::dialog_style::text_line(
                 ui,
                 RichText::new(status).small().color(color),
@@ -232,9 +221,11 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     if offset.is_some() {
         ui.style_mut().scroll_animation = eframe::egui::style::ScrollAnimation::none();
     }
-    let reveal = if history_window && !app.history_reload_pending() {
+    let reveal = if !app.history_reload_pending() {
         app.workspace.history.reveal_commit.take().or_else(|| {
-            ui.data_mut(|data| data.remove_temp::<String>(egui::Id::unique("history.reveal")))
+            history_window.then(|| {
+                ui.data_mut(|data| data.remove_temp::<String>(egui::Id::unique("history.reveal")))
+            })?
         })
     } else {
         None
@@ -273,11 +264,15 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
     author_width = author_width.clamp(50.0, 260.0);
     date_column_width = date_column_width.clamp(96.0, 240.0);
     hash_width = hash_width.clamp(48.0, 200.0);
-    let columns = columns::visible(history_window, &app.settings.preferences);
+    let drag_id = dialogs::commit_drag_id();
+    let mut dragged_commit: Option<(String, String)> = ui.data(|data| data.get_temp(drag_id));
+    let mut commit_drop: Option<(String, String)> = None;
+    let pointer_released = ui.input(|input| input.pointer.any_released());
+    let columns = columns::visible(&app.settings.preferences);
     let mut table = TableBuilder::new(ui)
         .id_salt("journal.commits")
         .striped(true)
-        .sense(Sense::click())
+        .sense(Sense::click_and_drag())
         .cell_layout(Layout::left_to_right(Align::Center))
         .min_scrolled_height(0.0);
     for kind in &columns {
@@ -334,6 +329,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         }
         // The table row handles selection, including clicks on cell text.
         body.ui_mut().style_mut().interaction.selectable_labels = false;
+        let row_painter = body.ui_mut().painter().clone();
         body.rows(20.0, visible.len(), |mut row| {
             let (original, commit) = visible[row.index()];
             row.set_selected(app.workspace.history.selected_commit.as_ref() == Some(&commit.hash));
@@ -350,6 +346,24 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             } else if response.clicked() || response.secondary_clicked() {
                 selected = Some(commit.hash.clone());
             }
+            if app.merge_allowed() && response.drag_started_by(egui::PointerButton::Primary) {
+                let short = commit.hash.get(..8).unwrap_or(&commit.hash);
+                let label = format!("{short} {}", commit.subject());
+                dragged_commit = Some((commit.hash.clone(), label));
+            }
+            if let Some((ref src_hash, _)) = dragged_commit {
+                if src_hash != &commit.hash && response.hovered() {
+                    row_painter.rect_stroke(
+                        response.rect,
+                        2.0,
+                        (1.5, palette.accent),
+                        egui::StrokeKind::Inside,
+                    );
+                    if pointer_released {
+                        commit_drop = Some((src_hash.clone(), commit.hash.clone()));
+                    }
+                }
+            }
             if let Some(action) = popup_menu::context(&response, palette, || {
                 commit_menu(app, original, history_window)
             }) {
@@ -357,6 +371,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             }
         });
     });
+    dialogs::finish_commit_drag(ui, palette, dragged_commit, pointer_released);
     let focus = ui.interact(
         output.inner_rect,
         menu::focus_id(history_window),
@@ -416,6 +431,9 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         }
         app.select_commit(hash);
         app.workspace.history.commit_details_open = details_open || open_details;
+    }
+    if let Some((src, dst)) = commit_drop {
+        dialogs::handle_commit_drop(app, src, dst);
     }
     if let Some(action) = menu_action {
         if let Some(hash) = app.apply_commit_action(ui.ctx(), action, history_window) {

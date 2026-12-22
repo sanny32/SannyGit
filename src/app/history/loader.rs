@@ -201,7 +201,15 @@ impl SannyGitApp {
                         backend::reload_tag(git, &root, tag, requested, &keep, &cancel)
                     }
                 } else if all {
-                    backend::reload(git, &root, true, requested, &keep, &cancel)
+                    backend::reload_all(
+                        git,
+                        &root,
+                        true,
+                        walk.recyclable,
+                        requested,
+                        &keep,
+                        &cancel,
+                    )
                 } else {
                     backend::reload_walk(git, &root, &walk, requested, &keep, &cancel)
                 };
@@ -295,8 +303,10 @@ impl SannyGitApp {
         backend::JournalWalk {
             incoming: preferences.journal_show_incoming,
             rewritten: preferences.journal_show_rewritten,
+            recyclable: preferences.journal_show_recyclable,
             common: preferences.journal_show_common,
             auxiliary: self.workspace.history.auxiliary_branch.clone(),
+            selected_refs: self.workspace.history.selected_refs.clone(),
         }
     }
 

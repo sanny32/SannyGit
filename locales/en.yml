@@ -422,6 +422,32 @@ No matches: No matches
 Close Find (Esc): Close Find (Esc)
 Apply Inner-Line Change from Ours: Apply Inner-Line Change from Ours
 Apply Inner-Line Change from Theirs: Apply Inner-Line Change from Theirs
+Reveal Commit: Reveal Commit
+Reveal Commit…: Reveal Commit…
+Reveal: Reveal
+'Commit ID or revision:': 'Commit ID or revision:'
+Jump to a commit by hash, branch, tag, or Git revision.: Jump to a commit by hash, branch, tag, or Git revision.
+Jump to a commit by hash, branch, or tag (Ctrl+G).: Jump to a commit by hash, branch, or tag (Ctrl+G).
+e.g. a1b2c3d, HEAD~3, v1.0: e.g. a1b2c3d, HEAD~3, v1.0
+Merge or Rebase: Merge or Rebase
+Choose how to combine the dragged ref or commit with the current branch.: Choose how to combine the dragged ref or commit with the current branch.
+Dropped '%{source}' onto '%{target}'.: Dropped '%{source}' onto '%{target}'.
+Refs (%{count}): Refs (%{count})
+Click to clear comparison branch: Click to clear comparison branch
+Filter by Refs: Filter by Refs
+Clear Ref Filter: Clear Ref Filter
+No branches or tags: No branches or tags
+Ref filters are unavailable in single-ref or file logs.: Ref filters are unavailable in single-ref or file logs.
+Show Recyclable Commits: Show Recyclable Commits
+Include unreachable commits from reflogs that are no longer on any branch or tag.: Include unreachable commits from reflogs that are no longer on any branch or tag.
+Outgoing commit (ahead of upstream): Outgoing commit (ahead of upstream)
+Incoming commit (not yet on current branch): Incoming commit (not yet on current branch)
+Rewritten commit (from reflog): Rewritten commit (from reflog)
+Recyclable commit (unreachable from branches or tags): Recyclable commit (unreachable from branches or tags)
+Compare in Journal: Compare in Journal
+Stop Comparing in Journal: Stop Comparing in Journal
+Filter Journal by Ref: Filter Journal by Ref
+Reveal in Journal: Reveal in Journal
 Edit the repository settings: Edit the repository settings
 Editing lines…: Editing lines…
 Editing fragment…: Editing fragment…

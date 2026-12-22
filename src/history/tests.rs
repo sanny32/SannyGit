@@ -60,7 +60,10 @@ fn first(root: &Path, all: bool, limit: usize) -> Page {
     first_with_limits(
         &SYSTEM_GIT,
         root,
-        Scope::Branches(all),
+        Scope::Branches {
+            all,
+            recyclable: false,
+        },
         2,
         &[],
         2,
@@ -203,7 +206,10 @@ fn changed_head_requires_reload_and_reload_keeps_requested_old_commit() {
     let refreshed = first_with_limits(
         &SYSTEM_GIT,
         &repo.0,
-        Scope::Branches(false),
+        Scope::Branches {
+            all: false,
+            recyclable: false,
+        },
         2,
         std::slice::from_ref(&selected),
         2,
@@ -307,7 +313,10 @@ fn snapshot_limits_empty_repositories_and_mismatched_prefixes_are_explicit() {
     assert!(first_with_limits(
         &SYSTEM_GIT,
         &repo.0,
-        Scope::Branches(false),
+        Scope::Branches {
+            all: false,
+            recyclable: false,
+        },
         1,
         &[],
         0,
@@ -441,7 +450,7 @@ fn head_change_during_message_read_is_detected_before_the_page_is_published() {
         let script = format!("#!/bin/sh\nchange=0\nfor arg in \"$@\"; do if [ \"$arg\" = log ]; then change=1; fi; done\ngit \"$@\"\nresult=$?\nif [ \"$change\" = 1 ]; then git update-ref HEAD {}; fi\nexit \"$result\"\n", next.trim());
         std::fs::write(&wrapper, script).unwrap(); std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
         let git = &crate::git::GitContext::new(wrapper.to_string_lossy().into_owned());
-        let error = first_with_limits(git, &repo.0, Scope::Branches(false), 2, &[], 2, HISTORY_LIMIT, &AtomicBool::new(false)).err().unwrap();
+        let error = first_with_limits(git, &repo.0, Scope::Branches { all: false, recyclable: false }, 2, &[], 2, HISTORY_LIMIT, &AtomicBool::new(false)).err().unwrap();
         assert!(error.contains("History changed"));
     }).join().unwrap();
 }
@@ -792,4 +801,96 @@ fn journal_walk_adds_upstream_auxiliary_and_rewritten_commits() {
         .commits
         .iter()
         .all(|commit| commit.hash != old));
+}
+
+#[test]
+fn classifies_incoming_outgoing_rewritten_recyclable_and_filters_selected_refs() {
+    use crate::models::CommitRelation;
+
+    let repo = TempRepo::new();
+    let bare = repo.0.parent().unwrap().join(format!(
+        "sannygit-bare-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&bare).unwrap();
+    git::run(&SYSTEM_GIT, &bare, &["init", "--bare"]).unwrap();
+    repo.git(&["commit", "--allow-empty", "-m", "Base"]);
+    let base = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["tag", "v1"]);
+    repo.git(&["remote", "add", "origin", bare.to_str().unwrap()]);
+    repo.git(&["push", "-u", "origin", "main"]);
+
+    // Incoming commit on origin/main (via a second clone or branch push).
+    repo.git(&["checkout", "-b", "remote-tip"]);
+    repo.git(&["commit", "--allow-empty", "-m", "Incoming from upstream"]);
+    let incoming = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["push", "origin", "remote-tip:main"]);
+    repo.git(&["fetch", "origin"]);
+
+    // Outgoing commit on local main.
+    repo.git(&["checkout", "main"]);
+    repo.git(&["branch", "-D", "remote-tip"]);
+    repo.git(&["commit", "--allow-empty", "-m", "Local outgoing"]);
+    let outgoing = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+
+    // Recyclable commit: create and reset away.
+    repo.git(&["commit", "--allow-empty", "-m", "Dropped recyclable"]);
+    let dropped = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.git(&["reset", "--hard", &outgoing]);
+
+    let page = reload_walk(
+        &SYSTEM_GIT,
+        &repo.0,
+        &JournalWalk {
+            incoming: true,
+            rewritten: false,
+            recyclable: true,
+            common: true,
+            auxiliary: None,
+            selected_refs: Vec::new(),
+        },
+        PAGE_SIZE,
+        &[],
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    let relation = |hash: &str| {
+        page.history
+            .commits
+            .iter()
+            .find(|c| c.hash == hash)
+            .map(|c| c.relation)
+    };
+    assert_eq!(relation(&outgoing), Some(CommitRelation::Outgoing));
+    assert_eq!(relation(&incoming), Some(CommitRelation::Incoming));
+    assert_eq!(relation(&dropped), Some(CommitRelation::Recyclable));
+    assert_eq!(relation(&base), Some(CommitRelation::Normal));
+
+    // Filter by selected ref (v1 tag only) excludes outgoing and incoming.
+    let filtered = reload_walk(
+        &SYSTEM_GIT,
+        &repo.0,
+        &JournalWalk {
+            selected_refs: vec!["refs/tags/v1".into()],
+            ..JournalWalk::default()
+        },
+        PAGE_SIZE,
+        &[],
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(filtered.history.commits.len(), 1);
+    assert_eq!(filtered.history.commits[0].hash, base);
+
+    // Resolve commit works for short hash, tag, and fails for missing rev.
+    assert_eq!(
+        resolve_commit(&SYSTEM_GIT, &repo.0, &base[..7]).unwrap(),
+        base
+    );
+    assert_eq!(resolve_commit(&SYSTEM_GIT, &repo.0, "v1").unwrap(), base);
+    assert!(resolve_commit(&SYSTEM_GIT, &repo.0, "no-such-ref-xyz").is_err());
 }

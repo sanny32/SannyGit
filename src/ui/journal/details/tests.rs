@@ -209,6 +209,12 @@ fn history_native_viewport_restores_saved_size_after_close_and_reopen() {
     // Frame 1: opens at default size and reveals.
     run_frame(&mut app);
     assert_eq!(
+        seen_builders.borrow()[0].title,
+        Some(crate::branding::main_window_title(
+            app.repository_list.repositories.first()
+        ))
+    );
+    assert_eq!(
         seen_builders.borrow()[0].inner_size,
         Some(Vec2::new(1200.0, 800.0))
     );

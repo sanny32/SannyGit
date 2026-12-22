@@ -19,7 +19,7 @@ mod errors;
 pub(crate) mod file_selection;
 mod frame;
 mod garbage_collection;
-mod history;
+pub(crate) mod history;
 mod inactive_tracking;
 pub(crate) mod index_editor;
 mod index_flags;
