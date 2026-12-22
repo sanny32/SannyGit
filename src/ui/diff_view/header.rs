@@ -217,6 +217,7 @@ fn header_tool_button(
                 .gap(4.0)
                 .frame(true)
                 .frame_when_inactive(false)
+                .min_size(Vec2::new(0.0, icons::BUTTON_SIZE))
                 .wrap_mode(TextWrapMode::Extend),
             )
         })
