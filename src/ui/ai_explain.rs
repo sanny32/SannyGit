@@ -5,7 +5,7 @@ use super::controls::{
     tooltips::TooltipResponse,
 };
 use crate::app::{ai_assistant::AssistantKind, SannyGitApp};
-use eframe::egui::{self, Align, Button, Layout, RichText, ScrollArea};
+use eframe::egui::{self, RichText, ScrollArea};
 
 pub(crate) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let palette = app.palette();
@@ -80,17 +80,17 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     {
                         cancel = true;
                     }
-                } else if ui.add(dialog_style::button("Close")).dialog_cancel() {
-                    close = true;
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    if !loading && !content.is_empty() {
+                } else {
+                    if ui.add(dialog_style::button("Close")).dialog_cancel() {
+                        close = true;
+                    }
+                    if !content.is_empty() {
                         copy = ui
-                            .add(Button::new(crate::i18n::tr_msg("Copy")))
+                            .add(dialog_style::button("Copy"))
                             .help_text(crate::i18n::tr_msg("Copy explanation to clipboard"))
                             .clicked();
                     }
-                });
+                }
             });
         });
 
