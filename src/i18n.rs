@@ -2,21 +2,47 @@
 //!
 //! Call [`activate`] once per frame from the main UI loop so [`tr_msg`] resolves the
 //! language from user preferences without threading locale through every widget.
+//!
+//! The active locale is stored per thread. Cargo runs tests in parallel on a shared
+//! process locale, and a lookup that followed that global value could translate one
+//! widget in English and the next in Russian. Threads that have not called
+//! [`activate`] keep using the process locale outside tests, and English in tests.
+
+use std::cell::Cell;
 
 use crate::preferences::Language;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
+thread_local! {
+    static LOCALE: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
 pub fn activate(language: Language) {
     let locale = language.locale();
+    LOCALE.with(|current| current.set(Some(locale)));
     if &*rust_i18n::locale() != locale {
         rust_i18n::set_locale(locale);
     }
 }
 
+fn active_locale() -> std::borrow::Cow<'static, str> {
+    if let Some(locale) = LOCALE.with(|current| current.get()) {
+        return std::borrow::Cow::Borrowed(locale);
+    }
+    #[cfg(test)]
+    {
+        std::borrow::Cow::Borrowed("en")
+    }
+    #[cfg(not(test))]
+    {
+        std::borrow::Cow::Owned(rust_i18n::locale().to_string())
+    }
+}
+
 /// Translate a stable key such as `repository.new_window` (see shortcut catalog).
 pub fn tr_key(key: &str) -> String {
-    translate(&rust_i18n::locale(), key)
+    translate(&active_locale(), key)
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -192,5 +218,21 @@ mod tests {
     fn english_activation_is_neutral() {
         activate_english();
         assert_eq!(tr_msg("Branches"), "Branches");
+    }
+
+    #[test]
+    fn each_thread_keeps_the_language_it_activated() {
+        activate(Language::English);
+        let english = std::thread::spawn(|| {
+            activate(Language::English);
+            tr_msg("Cancel")
+        });
+        let russian = std::thread::spawn(|| {
+            activate(Language::Russian);
+            tr_msg("Cancel")
+        });
+        assert_eq!(english.join().expect("english thread"), "Cancel");
+        assert_eq!(russian.join().expect("russian thread"), "Отмена");
+        assert_eq!(tr_msg("Cancel"), "Cancel");
     }
 }
