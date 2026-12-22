@@ -1,4 +1,3 @@
-#[cfg(any(not(target_os = "macos"), test))]
 use super::menu_rows;
 use super::{
     icons::{self, Icon},
@@ -6,13 +5,14 @@ use super::{
 };
 use crate::theme::Palette;
 #[cfg(any(not(target_os = "macos"), test))]
-use eframe::egui::{
-    containers::menu::{self, MenuButton, MenuConfig},
-    CornerRadius, Popup, Stroke, Style, TextWrapMode, UiKind, UiStackInfo,
-};
-use eframe::egui::{Atom, Button, Response, Ui, Vec2};
-
+use eframe::egui::containers::menu::MenuButton;
+use eframe::egui::containers::menu::{self, MenuConfig};
+use eframe::egui::{Atom, Button, CornerRadius, Response, Stroke, Style, TextWrapMode, Ui, Vec2};
 #[cfg(any(not(target_os = "macos"), test))]
+use eframe::egui::{Popup, UiKind, UiStackInfo};
+
+/// Popup chrome for egui menus. The main menu bar is native on macOS, but the
+/// Conflict Solver menu is an in-window egui bar on every platform.
 pub(crate) fn config(palette: Palette) -> MenuConfig {
     MenuConfig::new()
         .submenu_gap(0.0)
@@ -235,7 +235,6 @@ fn show_entries<T: Clone>(ui: &mut Ui, entries: &[Entry<T>]) -> Option<T> {
     selected
 }
 
-#[cfg(any(not(target_os = "macos"), test))]
 fn apply_style(style: &mut Style, palette: Palette) {
     menu::menu_style(style);
     style.override_font_id = Some(eframe::egui::TextStyle::Body.resolve(style));

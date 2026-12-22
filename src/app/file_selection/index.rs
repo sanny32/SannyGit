@@ -87,6 +87,24 @@ impl SannyGitApp {
         self.update_index(paths, staged);
     }
 
+    pub fn set_indices_staged(&mut self, indices: &[usize], staged: bool) {
+        let paths: Vec<_> = indices
+            .iter()
+            .copied()
+            .filter(|&i| {
+                self.workspace
+                    .changes
+                    .get(i)
+                    .is_some_and(|c| c.kind != ChangeKind::Conflicted)
+                    && self.staging_allowed(i, staged)
+            })
+            .map(|i| self.workspace.changes[i].path.clone())
+            .collect();
+        if !paths.is_empty() {
+            self.update_index(paths, staged);
+        }
+    }
+
     pub(in crate::app) fn update_index(&mut self, paths: Vec<String>, staged: bool) {
         let Some(launch) =
             self.begin_operation(if staged { "Staging?" } else { "Unstaging?" }, false)

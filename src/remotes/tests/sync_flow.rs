@@ -402,3 +402,77 @@ fn sync_stops_on_transport_failure_before_pulling() {
     assert!(error.contains("push failed"));
     assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), original);
 }
+
+#[test]
+fn sync_pull_then_push_fast_forwards_pushes_merges_and_stops_on_conflict() {
+    let (temp, source, other) = fixture();
+    let cancel = AtomicBool::new(false);
+    let remote = temp.0.join("remote.git");
+    let pull_then_push = |repo: &Path| {
+        run_with_options(
+            &SYSTEM_GIT,
+            repo,
+            Operation::Sync,
+            "origin",
+            "main",
+            &cancel,
+            RunOptions {
+                expected_branch: Some("main"),
+                sync_order: SyncOrder::PullThenPush,
+                ..Default::default()
+            },
+        )
+    };
+
+    // 1. Remote is ahead: fast-forwards without needing a push.
+    commit(&source, "remote update\n");
+    command(&source, &["push", "origin", "main"]);
+    pull_then_push(&other).unwrap();
+    assert_eq!(
+        head(&SYSTEM_GIT, &other).unwrap(),
+        head(&SYSTEM_GIT, &source).unwrap()
+    );
+
+    // 2. Local is ahead: pulls (already up to date) and pushes local tip.
+    commit(&other, "local ahead\n");
+    let local_ahead = head(&SYSTEM_GIT, &other).unwrap();
+    pull_then_push(&other).unwrap();
+    assert_eq!(head(&SYSTEM_GIT, &remote).unwrap(), local_ahead);
+
+    // 3. Already in sync: repeatable no-op.
+    pull_then_push(&other).unwrap();
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), local_ahead);
+    assert_eq!(head(&SYSTEM_GIT, &remote).unwrap(), local_ahead);
+
+    // 4. Diverged (non-conflicting): pulls/merges then pushes the merged commit.
+    fs::write(other.join("local-only"), "local\n").unwrap();
+    command(&other, &["add", "local-only"]);
+    command(&other, &["commit", "-m", "Local only"]);
+    let diverged_local = head(&SYSTEM_GIT, &other).unwrap();
+    command(&source, &["pull", "--ff-only", "origin", "main"]);
+    fs::write(source.join("remote-only"), "remote\n").unwrap();
+    command(&source, &["add", "remote-only"]);
+    command(&source, &["commit", "-m", "Remote only"]);
+    command(&source, &["push", "origin", "main"]);
+    pull_then_push(&other).unwrap();
+    let merged = head(&SYSTEM_GIT, &other).unwrap();
+    assert_eq!(head(&SYSTEM_GIT, &remote).unwrap(), merged);
+    assert_eq!(
+        git::text(command(&other, &["rev-parse", "HEAD^1"]))
+            .unwrap()
+            .trim(),
+        diverged_local
+    );
+
+    // 5. Diverged (conflicting): stops at merge conflict without pushing.
+    command(&source, &["pull", "--ff-only", "origin", "main"]);
+    commit(&other, "local conflict\n");
+    let conflict_local = head(&SYSTEM_GIT, &other).unwrap();
+    commit(&source, "remote conflict\n");
+    command(&source, &["push", "origin", "main"]);
+    let conflict_remote = head(&SYSTEM_GIT, &remote).unwrap();
+    pull_then_push(&other).unwrap();
+    assert!(!command(&other, &["ls-files", "-u"]).is_empty());
+    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), conflict_local);
+    assert_eq!(head(&SYSTEM_GIT, &remote).unwrap(), conflict_remote);
+}

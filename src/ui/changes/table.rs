@@ -1,4 +1,5 @@
 use super::{
+    directory::{self, DirectoryRowOptions},
     header::{status_badge, status_color},
     label::{grouped_file_label, paint_truncated_label},
     menu::{
@@ -6,7 +7,7 @@ use super::{
         FileAction,
     },
     rows::{
-        column_separator, paint_directory_header, select_row, set_scope, toggle_collapsed, ui_line,
+        column_separator, file_checkbox_center_x, index_checkbox, select_row, set_scope, ui_line,
         ChangeRow,
     },
     submodule, tracked,
@@ -22,7 +23,7 @@ use crate::{
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{Align, Direction, Id, Layout, Rect, RichText, Sense, Ui, Vec2};
+use eframe::egui::{Align, Id, Layout, Rect, RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
 pub(super) struct Options<'a> {
@@ -60,6 +61,7 @@ pub(super) fn show(
     let index_sort = ui.data(|data| data.get_temp::<bool>(index_sort_id));
     let operations_enabled = app.allows(crate::app::Action::MutateOpen);
     let mut staging_request = None;
+    let mut directory_staging_request = None;
     let mut submodule_request = None;
     let mut file_request = None;
     let mut tracked_request = None;
@@ -72,9 +74,15 @@ pub(super) fn show(
     ui.shrink_clip_rect(table_clip);
     ui.spacing_mut().item_spacing.x = 4.0;
     let widths_id = eframe::egui::Id::unique("files.header_column_widths");
+    let min_index_width = if app.settings.preferences.changes_group_directories {
+        52.0
+    } else {
+        44.0
+    };
     let [mut index_width, mut status_width] = ui
         .data_mut(|data| data.get_persisted::<[f32; 2]>(widths_id))
         .unwrap_or([52.0, 72.0]);
+    index_width = index_width.max(min_index_width);
     let mut table = TableBuilder::new(ui)
         .id_salt(("files.columns.v3", label))
         .auto_shrink([true, scope == ChangesScope::All])
@@ -109,7 +117,14 @@ pub(super) fn show(
                     });
                     ui.ctx().request_repaint();
                 }
-                column_separator(ui, "index", &mut index_width, 1.0, 44.0..=80.0, palette);
+                column_separator(
+                    ui,
+                    "index",
+                    &mut index_width,
+                    1.0,
+                    min_index_width..=80.0,
+                    palette,
+                );
             });
             header.col(|ui| {
                 ui.add_space(controls::TABLE_CELL_PADDING);
@@ -139,67 +154,28 @@ pub(super) fn show(
             body.ui_mut().style_mut().interaction.selectable_labels = false;
             body.rows(row_height, table_rows.len(), |mut row| {
                 if let ChangeRow::Directory { key, label, files, scope } = &table_rows[row.index()] {
-                    let files = files.clone();
-                    let label = label.clone();
-                    let key = key.clone();
-                    let expanded = !collapsed.iter().any(|item| item == &key);
-                    row.set_selected(false);
-                    let mut row_rect = Rect::NOTHING;
-                    let mut file_right = 0.0;
-                    row.col(|ui| {
-                        row_rect = ui.max_rect();
-                    });
-                    row.col(|ui| {
-                        file_right = ui.max_rect().right();
-                        row_rect = row_rect.union(ui.max_rect());
-                    });
-                    let mut chevron = Rect::NOTHING;
-                    row.col(|ui| {
-                        row_rect = row_rect.union(ui.max_rect());
-                        chevron = paint_directory_header(
-                            ui,
-                            row_rect,
-                            file_right,
-                            table_clip,
-                            &label,
+                    let expanded = !collapsed.iter().any(|item| item == key);
+                    if let Some(request) = directory::show(
+                        row,
+                        app,
+                        DirectoryRowOptions {
+                            key,
+                            label,
+                            files,
+                            scope: *scope,
                             expanded,
+                            operations_enabled,
+                            row_height,
+                            table_clip,
+                            collapsed_id,
+                            list_region_id,
+                            click_id,
+                            frame,
                             palette,
-                        );
-                    });
-                    let response = row.response();
-                    ui_line(&response, row_rect, table_clip, palette);
-                    let chevron_hit = Rect::from_min_max(
-                        row_rect.left_top(),
-                        eframe::egui::pos2(chevron.right() + 4.0, row_rect.bottom()),
-                    );
-                    if response.clicked() && !click_handled {
-                        let toggle = response
-                            .interact_pointer_pos()
-                            .is_some_and(|pos| chevron_hit.contains(pos));
-                        if toggle || files.is_empty() {
-                            toggle_collapsed(&response.ctx, collapsed_id, &key);
-                        } else {
-                            app.clear_submodule_file_selection();
-                            app.workspace.selection.paths = files
-                                .iter()
-                                .map(|&index| app.workspace.changes[index].path.clone())
-                                .collect();
-                            app.diff_closed = false;
-                            app.workspace.selection.active = files.first().copied().unwrap_or(usize::MAX);
-                            app.workspace.selection.anchor = app
-                                .workspace.changes
-                                .get(app.workspace.selection.active)
-                                .map(|change| change.path.clone());
-                            set_scope(app, *scope);
-                            app.workspace.clear_diff_selection();
-                            response.ctx.memory_mut(|memory| {
-                                memory.request_focus(list_region_id);
-                            });
-                        }
-                        response
-                            .ctx
-                            .data_mut(|data| data.insert_temp(click_id, frame));
-                        click_handled = true;
+                        },
+                        &mut click_handled,
+                    ) {
+                        directory_staging_request = Some(request);
                     }
                     return;
                 }
@@ -306,18 +282,12 @@ pub(super) fn show(
                     } else {
                         None
                     };
-                    let mut response = ui
-                        .allocate_ui_with_layout(
-                            Vec2::new(ui.available_width(), row_height),
-                            Layout::centered_and_justified(Direction::LeftToRight),
-                            |ui| {
-                                ui.add_enabled(
-                                    can_toggle,
-                                    eframe::egui::Checkbox::without_text(&mut checked),
-                                )
-                            },
-                        )
-                        .inner;
+                    let center_x = file_checkbox_center_x(
+                        row_rect,
+                        app.settings.preferences.changes_group_directories,
+                    );
+                    let mut response =
+                        index_checkbox(ui, row_rect, center_x, can_toggle, &mut checked, false);
                     if let Some(tooltip) = &tooltip {
                         response = response
                             .help_text(tooltip)
@@ -329,7 +299,12 @@ pub(super) fn show(
                     index_toggle = Some(response);
                 });
                 row.col(|ui| {
-                    ui.add_space(controls::TABLE_CELL_PADDING);
+                    let pad = if app.settings.preferences.changes_group_directories {
+                        2.0
+                    } else {
+                        controls::TABLE_CELL_PADDING
+                    };
+                    ui.add_space(pad);
                     icons::paint(ui, Icon::for_file(&change.path), status_color(change.kind, palette), 16.0);
                     ui.add_space(4.0);
                     let display_path = grouped_file_label(
@@ -421,6 +396,9 @@ pub(super) fn show(
     ui.data_mut(|data| data.insert_persisted(widths_id, [index_width, status_width]));
     if let Some((index, scope, action)) = submodule_request {
         submodule::apply_menu_action(app, ui.ctx(), index, scope, action);
+    }
+    if let Some((indices, staged)) = directory_staging_request {
+        app.set_indices_staged(&indices, staged);
     }
     if let Some((index, staged)) = staging_request {
         if !app.change_is_selected(index) {

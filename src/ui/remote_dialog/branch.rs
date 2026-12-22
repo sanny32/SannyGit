@@ -189,6 +189,33 @@ pub(super) fn branch_confirmation(
                                 crate::ui::controls::singleline(&mut dialog.branch).desired_width(220.0),
                             );
                             ui.end_row();
+                            if sync {
+                                ui.add(
+                                    egui::Label::new(crate::i18n::tr_msg("Order:"))
+                                        .wrap_mode(egui::TextWrapMode::Extend),
+                                );
+                                ui.scope(|ui| {
+                                    ui.spacing_mut().button_padding.x = 5.0;
+                                    ComboBox::from_id_salt("sync.order")
+                                        .width(220.0)
+                                        .selected_text(crate::i18n::tr_msg(
+                                            dialog.sync_order.label(),
+                                        ))
+                                        .show_ui(ui, |ui| {
+                                            for order in [
+                                                crate::remotes::SyncOrder::PushThenPull,
+                                                crate::remotes::SyncOrder::PullThenPush,
+                                            ] {
+                                                ui.selectable_value(
+                                                    &mut dialog.sync_order,
+                                                    order,
+                                                    crate::i18n::tr_msg(order.label()),
+                                                );
+                                            }
+                                        });
+                                });
+                                ui.end_row();
+                            }
                         });
                     if dialog.remote != previous_remote || dialog.branch != previous_branch {
                         dialog.force_with_lease = false;

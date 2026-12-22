@@ -24,6 +24,43 @@ impl Operation {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PullStrategy {
+    #[default]
+    FastForward,
+    Rebase,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum SyncOrder {
+    #[default]
+    PushThenPull,
+    PullThenPush,
+}
+
+impl SyncOrder {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::PushThenPull => "Push, then Pull",
+            Self::PullThenPush => "Pull, then Push",
+        }
+    }
+}
+
+/// Optional parameters for [`run_with_options`].
+#[derive(Default)]
+pub struct RunOptions<'a> {
+    pub expected_branch: Option<&'a str>,
+    /// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
+    pub update_tags: Option<bool>,
+    pub pull_strategy: Option<PullStrategy>,
+    pub sync_order: SyncOrder,
+    /// Enables `--force-with-lease` only for a reviewed non-fast-forward Push.
+    pub force_push: Option<&'a ReviewedForcePush>,
+    /// Enables `--recurse-submodules=on-demand` (Fetch) and `submodule.recurse=true` (Pull).
+    pub recurse_submodules: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteTip {
     pub oid: String,

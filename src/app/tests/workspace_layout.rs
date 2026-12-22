@@ -499,6 +499,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
                     set_upstream: false,
                     force_with_lease: false,
                     dont_show_again: false,
+                    sync_order: Default::default(),
                     pull: Default::default(),
                     depth: Default::default(),
                 });

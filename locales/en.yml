@@ -1023,6 +1023,7 @@ Squash the selected commit into staged changes. Review and commit when ready.: S
 Stage: Stage
 Stage all changes in the selected files: Stage all changes in the selected files
 Stage all changes in this file: Stage all changes in this file
+'Stage files in %{folder} (%{count})': 'Stage files in %{folder} (%{count})'
 Stage or unstage changes: Stage or unstage changes
 Stage selected changes. For a merge conflict, stage after editing the file to resolve it.: Stage selected changes. For a merge conflict, stage after editing the file to resolve it.
 Stage the working copy after resolving the conflict: Stage the working copy after resolving the conflict
@@ -1096,6 +1097,7 @@ Unified diff from the first commit to the second: Unified diff from the first co
 Uninitialized: Uninitialized
 Unresolved conflicts: Unresolved conflicts
 Unstage: Unstage
+'Unstage files in %{folder} (%{count})': 'Unstage files in %{folder} (%{count})'
 Unstage the selected files; preserve working-tree contents: Unstage the selected files; preserve working-tree contents
 Unstage this file (preserve working-tree contents): Unstage this file (preserve working-tree contents)
 Untracked or ignored files in the way may be overwritten or removed.: Untracked or ignored files in the way may be overwritten or removed.
@@ -1295,6 +1297,9 @@ remote:
 remote repository: remote repository
 'remote %{name} repository': 'remote %{name} repository'
 '%{branch} → %{remote}/%{target} · Clean working tree required.': '%{branch} → %{remote}/%{target} · Clean working tree required.'
+'Order:': 'Order:'
+'Push, then Pull': 'Push, then Pull'
+'Pull, then Push': 'Pull, then Push'
 'Sync local and remote commits, merging if needed.': 'Sync local and remote commits, merging if needed.'
 'Sync with %{repository}. Merge and push if the branches diverge.': 'Sync with %{repository}. Merge and push if the branches diverge.'
 'Fetch branches and tags from the %{repository}.': 'Fetch branches and tags from the %{repository}.'

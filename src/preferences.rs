@@ -217,6 +217,7 @@ pub struct Preferences {
     pub allow_modifying_pushed_commits: bool,
     pub auto_fetch_inactive_repositories: bool,
     pub skip_sync_confirmation: bool,
+    pub sync_order: crate::remotes::SyncOrder,
     pub log_level: crate::logging::Level,
     pub show_toolbar: bool,
     pub show_output_panel: bool,
@@ -285,6 +286,7 @@ impl Default for Preferences {
             allow_modifying_pushed_commits: false,
             auto_fetch_inactive_repositories: false,
             skip_sync_confirmation: false,
+            sync_order: crate::remotes::SyncOrder::default(),
             log_level: crate::logging::Level::default(),
             show_toolbar: true,
             show_output_panel: false,
@@ -422,6 +424,7 @@ mod tests {
             allow_modifying_pushed_commits: true,
             verbose_dates: true,
             skip_sync_confirmation: true,
+            sync_order: crate::remotes::SyncOrder::PullThenPush,
             log_level: crate::logging::Level::Debug,
             git_executable: "/Applications/Git Tools/git".into(),
             external_diff_tool: ExternalTool {

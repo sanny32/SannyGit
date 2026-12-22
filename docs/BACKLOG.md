@@ -66,34 +66,3 @@ usual controls. Verify both windows on Ubuntu GNOME Wayland.
 frame, or wait for upstream support in a version compatible with eframe.
 
 **Status:** Not started
-
-### Directory group headers: checkbox to stage all files in folder
-
-**Problem:** With **Group by Directory** (`changes_group_directories`), folder rows
-use `paint_directory_header` — chevron, folder icon, and label only
-(`src/ui/changes/rows.rs`, `src/ui/changes/table.rs`). File rows have a **Staged**
-checkbox column for per-file index updates; directory headers do not. Clicking a
-folder row selects its files in the list but does not stage them. **Select
-Directory** in the context menu exists; there is no inline bulk-stage control
-like SmartGit folder checkboxes.
-
-**Goal:** In the **Staged** column (or aligned with file checkboxes), show a
-checkbox on each `ChangeRow::Directory` header when grouping is enabled:
-
-- Checked when all stageable files under that folder (respecting current filter
-  scope: All / Staged / Unstaged, submodule scope) are staged; indeterminate when
-  only some are staged; disabled when nothing can be toggled (conflicts, busy,
-  blocked reads).
-- Toggle stages or unstages every applicable file in the folder (same rules as
-  per-file `set_staged` / `set_selected_staged`, including merge/conflict
-  constraints). Chevron click still expands/collapses; checkbox click does not
-  change selection unless needed for UX consistency.
-
-**Likely touch points:** `src/ui/changes/table.rs` (directory row branch),
-`src/ui/changes/rows.rs` (`paint_directory_header` or separate checkbox hit target),
-`src/app/commit_actions.rs` (`staging_allowed`, batch stage), existing
-`select_directory_for` / `FileAction::SelectDirectory` logic in
-`src/ui/changes/menu.rs`; tests in `src/ui/changes/tests.rs` (grouped table,
-staging).
-
-**Status:** Not started

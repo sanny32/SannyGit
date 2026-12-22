@@ -8,7 +8,7 @@ use crate::{
         TABLE_CELL_PADDING,
     },
 };
-use eframe::egui::{Checkbox, Direction, Layout, Response, RichText, Vec2};
+use eframe::egui::{Response, RichText};
 use egui_extras::TableRow;
 
 pub(super) fn show(
@@ -45,14 +45,13 @@ pub(super) fn show(
     let mut toggle = None;
     let mut checkbox_clicked = false;
     row.col(|ui| {
-        let size = Vec2::new(ui.available_width(), ui.available_height());
-        let mut response = ui
-            .allocate_ui_with_layout(
-                size,
-                Layout::centered_and_justified(Direction::LeftToRight),
-                |ui| ui.add_enabled(allowed, Checkbox::without_text(&mut stage)),
-            )
-            .inner;
+        let cell_rect = ui.max_rect();
+        let center_x = super::rows::file_checkbox_center_x(
+            cell_rect,
+            app.settings.preferences.changes_group_directories,
+        );
+        let mut response =
+            super::rows::index_checkbox(ui, cell_rect, center_x, allowed, &mut stage, false);
         if let Some(hint) = hint {
             let tooltip = crate::i18n::tr_msg(hint);
             response = response.help_text(&tooltip).disabled_help_text(&tooltip);
@@ -63,7 +62,12 @@ pub(super) fn show(
         checkbox_clicked = response.clicked() || response.changed();
     });
     row.col(|ui| {
-        ui.add_space(TABLE_CELL_PADDING);
+        let pad = if app.settings.preferences.changes_group_directories {
+            2.0
+        } else {
+            TABLE_CELL_PADDING
+        };
+        ui.add_space(pad);
         let color = super::header::status_color(kind, palette);
         icons::paint(ui, Icon::for_file(&entry.key.path), color, 16.0);
         ui.add_space(4.0);

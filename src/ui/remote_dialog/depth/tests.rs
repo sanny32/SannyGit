@@ -14,6 +14,7 @@ fn make_dialog(operation: Operation) -> RemoteDialog {
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     }

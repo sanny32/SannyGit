@@ -1,26 +1,6 @@
 //! remotes network implementation.
 use super::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PullStrategy {
-    #[default]
-    FastForward,
-    Rebase,
-}
-
-/// Optional parameters for [`run_with_options`].
-#[derive(Default)]
-pub struct RunOptions<'a> {
-    pub expected_branch: Option<&'a str>,
-    /// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
-    pub update_tags: Option<bool>,
-    pub pull_strategy: Option<PullStrategy>,
-    /// Enables `--force-with-lease` only for a reviewed non-fast-forward Push.
-    pub force_push: Option<&'a ReviewedForcePush>,
-    /// Enables `--recurse-submodules=on-demand` (Fetch) and `submodule.recurse=true` (Pull).
-    pub recurse_submodules: bool,
-}
-
 fn require_pull_ready(
     git: &GitContext,
     root: &Path,
@@ -75,6 +55,7 @@ pub fn run_with_options(
         expected_branch,
         update_tags,
         pull_strategy,
+        sync_order,
         force_push,
         recurse_submodules,
     } = options;
@@ -126,7 +107,7 @@ pub fn run_with_options(
     } else {
         PullStrategy::FastForward
     };
-    let push_rejected = if operation == Operation::Sync {
+    let push_rejected = if operation == Operation::Sync && sync_order == SyncOrder::PushThenPull {
         require_pull_ready(git, root, operation, strategy)?;
         // Only a non-fast-forward rejection permits continuing after a failed push.
         let rejected = git::run_sync_push(
@@ -237,7 +218,7 @@ pub fn run_with_options(
                     cancel,
                 )?;
             } else if diverged && strategy == PullStrategy::FastForward {
-                if !push_rejected {
+                if sync_order == SyncOrder::PushThenPull && !push_rejected {
                     return Err("The fetched branch diverged after the initial push. Refresh before retrying Sync.".into());
                 }
                 if !merge_fetched(
@@ -253,6 +234,12 @@ pub fn run_with_options(
                 }
                 let merged = head(git, root)?;
                 return push_tip(git, root, remote, &destination, &merged, None, cancel);
+            } else if operation == Operation::Sync
+                && sync_order == SyncOrder::PullThenPush
+                && local_is_ahead
+                && !remote_is_ahead
+            {
+                return push_tip(git, root, remote, &destination, &original, None, cancel);
             } else if remote_is_ahead || (diverged && strategy == PullStrategy::Rebase) {
                 let fetched = fetched.trim();
                 match strategy {

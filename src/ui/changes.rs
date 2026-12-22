@@ -1,3 +1,4 @@
+mod directory;
 mod header;
 mod label;
 pub(super) mod menu;

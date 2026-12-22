@@ -122,6 +122,7 @@ fn fetch_skips_confirmation_only_for_the_single_configured_remote() {
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     };
@@ -184,6 +185,7 @@ fn fetch_with_one_remote_starts_immediately_and_several_remotes_keep_the_dialog(
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     });
@@ -221,6 +223,7 @@ fn skip_confirmation_requires_the_current_branch_upstream() {
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     };
@@ -271,6 +274,7 @@ fn non_fast_forward_push_cannot_skip_confirmation() {
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     });
@@ -295,6 +299,7 @@ fn skipped_push_hides_loading_and_preserves_configuration_error_for_modal() {
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     });
@@ -321,6 +326,7 @@ fn sync_skip_is_independent_and_requires_upstream() {
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     });
@@ -362,6 +368,7 @@ fn remote_dialog_defaults_to_upstream_and_ignores_results_after_cancel() {
         set_upstream: false,
         force_with_lease: false,
         dont_show_again: false,
+        sync_order: Default::default(),
         pull: Default::default(),
         depth: Default::default(),
     });

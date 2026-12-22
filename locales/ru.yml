@@ -1023,6 +1023,7 @@ Squash the selected commit into staged changes. Review and commit when ready.: '
 Stage: Индексировать
 Stage all changes in the selected files: 'Индексировать все изменения в выбранных файлах'
 Stage all changes in this file: 'Индексировать все изменения в этом файле'
+'Stage files in %{folder} (%{count})': 'Индексировать файлы в %{folder} (%{count})'
 Stage or unstage changes: 'Индексировать изменения или убрать их из индекса'
 Stage selected changes. For a merge conflict, stage after editing the file to resolve it.: 'Индексировать выбранные изменения. При конфликте слияния сначала отредактируйте файл, чтобы разрешить конфликт.'
 Stage the working copy after resolving the conflict: 'Индексировать рабочую копию после разрешения конфликта'
@@ -1096,6 +1097,7 @@ Unified diff from the first commit to the second: 'Общие различия �
 Uninitialized: Не инициализирован
 Unresolved conflicts: 'Неразрешённые конфликты'
 Unstage: Убрать из индекса
+'Unstage files in %{folder} (%{count})': 'Убрать из индекса файлы в %{folder} (%{count})'
 Unstage the selected files; preserve working-tree contents: 'Убрать выбранные файлы из индекса; сохранить содержимое рабочей копии'
 Unstage this file (preserve working-tree contents): 'Убрать этот файл из индекса (сохранить содержимое рабочей копии)'
 Untracked or ignored files in the way may be overwritten or removed.: 'Мешающие неотслеживаемые или игнорируемые файлы могут быть перезаписаны или удалены.'
@@ -1295,6 +1297,9 @@ remote:
 remote repository: 'удалённый репозиторий'
 'remote %{name} repository': 'удалённый репозиторий %{name}'
 '%{branch} → %{remote}/%{target} · Clean working tree required.': '%{branch} → %{remote}/%{target} · Требуется чистое рабочее дерево.'
+'Order:': 'Порядок:'
+'Push, then Pull': 'Сначала отправить, затем получить'
+'Pull, then Push': 'Сначала получить, затем отправить'
 'Sync local and remote commits, merging if needed.': 'Синхронизировать коммиты и при необходимости выполнить слияние.'
 'Sync with %{repository}. Merge and push if the branches diverge.': 'Синхронизировать с %{repository}. Если ветки разошлись, выполнить слияние и отправить результат.'
 'Fetch branches and tags from the %{repository}.': 'Получить ветки и теги (%{repository}).'

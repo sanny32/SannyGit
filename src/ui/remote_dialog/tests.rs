@@ -24,6 +24,7 @@ fn pull_template_changes_size_only_when_options_are_expanded() {
                 set_upstream: false,
                 force_with_lease: false,
                 dont_show_again: false,
+                sync_order: Default::default(),
                 pull: Default::default(),
                 depth: Default::default(),
             });
@@ -137,6 +138,7 @@ fn single_remote_fetch_does_not_render_a_modal() {
             set_upstream: false,
             force_with_lease: false,
             dont_show_again: false,
+            sync_order: Default::default(),
             pull: Default::default(),
             depth: Default::default(),
         });
@@ -202,6 +204,7 @@ fn skipped_push_and_sync_do_not_render_a_modal() {
                     set_upstream: false,
                     force_with_lease: false,
                     dont_show_again: false,
+                    sync_order: Default::default(),
                     pull: Default::default(),
                     depth: Default::default(),
                 });
@@ -250,6 +253,7 @@ fn branch_confirmation_size_is_stable_from_loading_through_progress_and_errors()
                     set_upstream: false,
                     force_with_lease: false,
                     dont_show_again: false,
+                    sync_order: Default::default(),
                     pull: Default::default(),
                     depth: Default::default(),
                 };
@@ -352,6 +356,7 @@ fn push_uses_the_same_confirmation_while_loading_and_on_error() {
             set_upstream: false,
             force_with_lease: false,
             dont_show_again: false,
+            sync_order: Default::default(),
             pull: Default::default(),
             depth: Default::default(),
         });
@@ -442,6 +447,7 @@ fn push_confirmation_is_compact_in_both_themes_and_window_sizes() {
                 set_upstream: false,
                 force_with_lease: false,
                 dont_show_again: false,
+                sync_order: Default::default(),
                 pull: Default::default(),
                 depth: Default::default(),
             });
@@ -576,6 +582,7 @@ fn non_fast_forward_push_shows_warning_and_force_push_option_in_both_themes() {
             set_upstream: false,
             force_with_lease: false,
             dont_show_again: true,
+            sync_order: Default::default(),
             pull: Default::default(),
             depth: Default::default(),
         });

@@ -1,3 +1,4 @@
+mod directory_checkbox;
 mod grouped_names;
 mod index_files;
 mod menus_and_filters;
@@ -863,7 +864,7 @@ fn directory_groups_start_left_of_files_and_collapse() {
         folder_x + 12.0 < file_x,
         "Folder header should start left of its files: {folder_x} vs {file_x}"
     );
-    let output = click(&mut app, Pos2::new(folder_x - 30.0, folder_y));
+    let output = click(&mut app, Pos2::new(9.0, folder_y));
     assert!(text_anchor(&output, folder).0 > 0.0);
     assert!(
         output.shapes.iter().all(|shape| {
@@ -874,8 +875,8 @@ fn directory_groups_start_left_of_files_and_collapse() {
     assert!(output.shapes.iter().any(|shape| {
         matches!(&shape.shape, eframe::egui::Shape::Text(text) if text.galley.job.text == nested)
     }));
-    let (folder_x, folder_y) = text_anchor(&output, folder);
-    let output = click(&mut app, Pos2::new(folder_x - 30.0, folder_y));
+    let (_, folder_y) = text_anchor(&output, folder);
+    let output = click(&mut app, Pos2::new(9.0, folder_y));
     let (file_x, file_y) = text_anchor(&output, file);
     click(&mut app, Pos2::new(file_x + 8.0, file_y));
     assert!(app.workspace.selection.paths.contains(file_path));

@@ -33,6 +33,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                         set_upstream: false,
                         force_with_lease: false,
                         dont_show_again: false,
+                        sync_order: Default::default(),
                         pull: Default::default(),
                         depth: Default::default(),
                     });
@@ -118,6 +119,7 @@ fn network_dialogs_keep_geometry_through_loading_errors_retry_and_cancellation()
                         set_upstream: false,
                         force_with_lease: false,
                         dont_show_again: false,
+                        sync_order: Default::default(),
                         pull: Default::default(),
                         depth: Default::default(),
                     });

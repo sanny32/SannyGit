@@ -157,6 +157,11 @@ pub(super) enum WorkerResult {
 }
 
 impl SannyGitApp {
+    #[cfg(test)]
+    pub(crate) fn poll_worker_for_test(&mut self) {
+        self.poll_worker();
+    }
+
     pub(super) fn poll_worker(&mut self) {
         if let Some(result) = Self::poll_reader(&mut self.tasks.generation_worker) {
             let active = self.tasks.generation_operation.take();

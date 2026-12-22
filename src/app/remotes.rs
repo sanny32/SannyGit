@@ -20,6 +20,7 @@ pub struct RemoteDialog {
     pub set_upstream: bool,
     pub force_with_lease: bool,
     pub dont_show_again: bool,
+    pub sync_order: crate::remotes::SyncOrder,
     pub pull: PullDialog,
     pub depth: DepthDialog,
 }
@@ -120,6 +121,7 @@ impl SannyGitApp {
             set_upstream: false,
             force_with_lease: false,
             dont_show_again: false,
+            sync_order: self.settings.preferences.sync_order,
             pull: PullDialog {
                 update_tags: operation == Operation::Pull
                     && defaults.is_none_or(|defaults| defaults.update_tags),
@@ -235,6 +237,7 @@ impl SannyGitApp {
         let remote = dialog.remote.clone();
         let target = dialog.branch.clone();
         let expected_branch = state.branch.clone();
+        let sync_order = dialog.sync_order;
         let set_upstream = operation == Operation::Push && dialog.set_upstream;
         let force_push = if operation == Operation::Push && dialog.force_with_lease {
             let Some(lease) = state.force_push_lease(&remote, &target) else {
@@ -277,6 +280,9 @@ impl SannyGitApp {
             }),
             _ => None,
         };
+        if dialog.operation == Operation::Sync {
+            self.settings.preferences.sync_order = sync_order;
+        }
         if dialog.operation == Operation::Pull {
             let path = self.repository_list.repositories[self.repository_list.selected_repository]
                 .path
@@ -328,6 +334,7 @@ impl SannyGitApp {
                         expected_branch: expected_branch.as_deref(),
                         update_tags: tag_policy,
                         pull_strategy,
+                        sync_order,
                         force_push: force_push.as_ref(),
                         recurse_submodules,
                     },

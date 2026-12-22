@@ -1,10 +1,40 @@
-use crate::{
-    app::SannyGitApp,
-    preferences::ChangesScope,
-    theme::Palette,
-    ui::controls::icons::{self, Icon},
-};
-use eframe::egui::{Rect, Ui, Vec2};
+use crate::{app::SannyGitApp, preferences::ChangesScope, theme::Palette};
+use eframe::egui::{Checkbox, Direction, Layout, Rect, Response, Ui, UiBuilder, Vec2};
+
+pub(super) fn index_checkbox(
+    ui: &mut Ui,
+    cell_rect: Rect,
+    center_x: f32,
+    enabled: bool,
+    checked: &mut bool,
+    indeterminate: bool,
+) -> Response {
+    let rect = Rect::from_center_size(
+        eframe::egui::pos2(center_x, cell_rect.center().y),
+        Vec2::new(ui.spacing().icon_width + 2.0, cell_rect.height()),
+    );
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::centered_and_justified(Direction::LeftToRight)),
+        |ui| {
+            ui.spacing_mut().button_padding = Vec2::ZERO;
+            ui.add_enabled(
+                enabled,
+                Checkbox::without_text(checked).indeterminate(indeterminate),
+            )
+        },
+    )
+    .inner
+}
+
+pub(super) fn file_checkbox_center_x(cell_rect: Rect, grouped: bool) -> f32 {
+    if grouped {
+        (cell_rect.left() + 42.0).min((cell_rect.right() - 10.0).max(cell_rect.center().x))
+    } else {
+        cell_rect.center().x
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FileTarget {
@@ -367,68 +397,6 @@ pub(super) fn toggle_collapsed(ctx: &eframe::egui::Context, id: eframe::egui::Id
         }
         data.insert_persisted(id, collapsed);
     });
-}
-
-/// Folder headers start at the left of the row, ahead of the file names.
-///
-/// Table cells clip to their own column, so this paints on the row layer instead.
-pub(super) fn paint_directory_header(
-    ui: &Ui,
-    row: Rect,
-    file_right: f32,
-    clip: Rect,
-    label: &str,
-    expanded: bool,
-    palette: Palette,
-) -> Rect {
-    let painter = ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(clip);
-    let icon = 14.0;
-    let center_y = row.center().y;
-    let left = row.left() + 2.0;
-    let chevron = Rect::from_center_size(
-        eframe::egui::pos2(left + icon * 0.5, center_y),
-        Vec2::splat(icon),
-    );
-    if ui.input(|input| {
-        input
-            .pointer
-            .hover_pos()
-            .is_some_and(|pos| chevron.expand(2.0).contains(pos))
-    }) {
-        painter.rect_filled(chevron.expand(2.0), 3.0, palette.hover);
-    }
-    let angle = if expanded {
-        0.0
-    } else {
-        -std::f32::consts::FRAC_PI_2
-    };
-    icons::paint_at(ui, &painter, Icon::Chevron, palette.text, chevron, angle);
-    let folder = Rect::from_center_size(
-        eframe::egui::pos2(chevron.right() + 4.0 + 8.0, center_y),
-        Vec2::splat(16.0),
-    );
-    icons::paint_at(ui, &painter, Icon::Folder, palette.muted, folder, 0.0);
-    let text_x = folder.right() + 4.0;
-    let mut job = eframe::egui::text::LayoutJob {
-        wrap: eframe::egui::text::TextWrapping::truncate_at_width((file_right - text_x).max(1.0)),
-        ..Default::default()
-    };
-    job.append(
-        label,
-        0.0,
-        eframe::egui::TextFormat {
-            font_id: eframe::egui::TextStyle::Heading.resolve(ui.style()),
-            color: palette.text,
-            ..Default::default()
-        },
-    );
-    let galley = painter.layout_job(job);
-    painter.galley(
-        eframe::egui::pos2(text_x, center_y - galley.size().y * 0.5),
-        galley,
-        palette.text,
-    );
-    chevron
 }
 
 pub(super) fn column_separator(
