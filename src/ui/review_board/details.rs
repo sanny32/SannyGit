@@ -181,7 +181,9 @@ fn comment_composer(
     action: &mut BoardAction,
 ) {
     Panel::bottom("review_board.comment_composer")
-        .min_size(0.0)
+        .resizable(true)
+        .default_size(56.0)
+        .size_range(44.0..=260.0)
         .frame(Frame::new().fill(palette.header).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
             let panel_rect = ui.max_rect();
@@ -192,8 +194,9 @@ fn comment_composer(
             );
 
             Frame::new()
-                .inner_margin(Margin::symmetric(10, 6))
+                .inner_margin(Margin::symmetric(10, 8))
                 .show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
                     if !board.has_token {
                         Sides::new().shrink_left().show(
                             ui,
@@ -218,45 +221,93 @@ fn comment_composer(
 
                     let enabled = !board.running_action();
                     let can_post = enabled && !board.comment_draft.trim().is_empty();
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        if ui
-                            .add_enabled(
-                                can_post,
-                                dialog_style::primary("review.post_comment", palette),
-                            )
-                            .clicked()
-                        {
-                            *action = BoardAction::PostComment;
-                        }
-                        let edit_width = ui.available_width().max(120.0);
-                        let long_draft = board.comment_draft.lines().count() > 5;
-                        let edit = TextEdit::multiline(&mut board.comment_draft)
-                            .id_salt("review_board.comment_input")
-                            .desired_rows(1)
-                            .margin(Margin::symmetric(5, 2))
-                            .min_size(egui::vec2(edit_width, crate::theme::CONTROL_HEIGHT))
-                            .align(egui::Align2::LEFT_CENTER)
-                            .desired_width(edit_width)
-                            .hint_text(i18n::tr_key("review.comment_hint_submit"));
-                        let resp = if long_draft {
+                    let content_rect = ui.available_rect_before_wrap();
+                    let content_h = content_rect.height().max(crate::theme::CONTROL_HEIGHT);
+                    let post_label = i18n::tr_key("review.post_comment");
+                    let btn_font = TextStyle::Button.resolve(ui.style());
+                    let btn_text_w = ui
+                        .painter()
+                        .layout_no_wrap(post_label, btn_font, palette.on_accent)
+                        .size()
+                        .x;
+                    let btn_w = (btn_text_w + ui.spacing().button_padding.x * 2.0 + 12.0).max(88.0);
+                    let gap = 10.0;
+                    let edit_w = (content_rect.width() - btn_w - gap).max(120.0);
+
+                    let edit_rect =
+                        egui::Rect::from_min_size(content_rect.min, egui::vec2(edit_w, content_h));
+                    let btn_rect = egui::Rect::from_min_size(
+                        egui::pos2(
+                            content_rect.right() - btn_w,
+                            content_rect.bottom() - crate::theme::CONTROL_HEIGHT,
+                        ),
+                        egui::vec2(btn_w, crate::theme::CONTROL_HEIGHT),
+                    );
+
+                    let mut edit_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(edit_rect)
+                            .layout(Layout::top_down(Align::Min)),
+                    );
+                    let corner_radius = edit_ui.visuals().widgets.inactive.corner_radius;
+                    let editor = Frame::new()
+                        .fill(edit_ui.visuals().text_edit_bg_color())
+                        .corner_radius(corner_radius)
+                        .show(&mut edit_ui, |ui| {
                             ScrollArea::vertical()
                                 .id_salt("review_board.comment_scroll")
-                                .min_scrolled_height(0.0)
-                                .max_height(140.0)
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| ui.add_enabled(enabled, edit))
+                                .min_scrolled_height(content_h)
+                                .max_height(content_h)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    ui.add_enabled(
+                                        enabled,
+                                        TextEdit::multiline(&mut board.comment_draft)
+                                            .id_salt("review_board.comment_input")
+                                            .frame(
+                                                Frame::NONE.inner_margin(Margin::symmetric(6, 5)),
+                                            )
+                                            .desired_rows(1)
+                                            .desired_width(f32::INFINITY)
+                                            .min_size(egui::vec2(0.0, content_h))
+                                            .hint_text(i18n::tr_key("review.comment_hint_submit")),
+                                    )
+                                })
                                 .inner
-                        } else {
-                            ui.add_enabled(enabled, edit)
-                        };
-                        if resp.has_focus()
-                            && can_post
-                            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))
-                        {
-                            *action = BoardAction::PostComment;
-                        }
-                    });
+                        });
+                    let border = if editor.inner.has_focus() {
+                        edit_ui.visuals().widgets.hovered.bg_stroke
+                    } else {
+                        edit_ui.style().interact(&editor.inner).bg_stroke
+                    };
+                    edit_ui.painter().rect_stroke(
+                        editor.response.rect,
+                        corner_radius,
+                        border,
+                        egui::StrokeKind::Inside,
+                    );
+                    if editor.inner.has_focus()
+                        && can_post
+                        && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))
+                    {
+                        *action = BoardAction::PostComment;
+                    }
+
+                    let mut btn_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(btn_rect)
+                            .layout(Layout::left_to_right(Align::Center)),
+                    );
+                    if btn_ui
+                        .add_enabled(
+                            can_post,
+                            dialog_style::primary("review.post_comment", palette),
+                        )
+                        .clicked()
+                    {
+                        *action = BoardAction::PostComment;
+                    }
+                    ui.advance_cursor_after_rect(content_rect);
                 });
         });
 }

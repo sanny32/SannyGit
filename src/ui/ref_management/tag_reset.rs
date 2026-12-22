@@ -56,15 +56,14 @@ pub(super) fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp) {
                     )
                     .help_text(label);
                 });
-                let status = if dialog.running {
-                    crate::i18n::tr_msg("Deleting tag…")
-                } else if busy {
-                    crate::i18n::tr_msg("Checking tag…")
-                } else {
-                    String::new()
-                };
-                dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 18.0);
             });
+            let status = if dialog.running {
+                crate::i18n::tr_msg("Deleting tag…")
+            } else if busy {
+                crate::i18n::tr_msg("Checking tag…")
+            } else {
+                String::new()
+            };
             dialog_style::footer(ui, palette, |ui| {
                 close = ui
                     .add_enabled(!busy, dialog_style::button("Cancel"))
@@ -80,6 +79,14 @@ pub(super) fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp) {
                             dialog_style::primary("Delete", palette),
                         )
                         .clicked();
+                }
+                if !status.is_empty() {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(
+                            egui::Label::new(RichText::new(&status).color(palette.muted))
+                                .truncate(),
+                        );
+                    });
                 }
             });
         });

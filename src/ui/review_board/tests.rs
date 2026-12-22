@@ -341,7 +341,7 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
         );
         assert!(
             size.y - post_button.pos.y <= 36.0,
-            "Comment composer is too tall when empty: post_button.y={} (height={})",
+            "Post Comment button must stay pinned to the bottom edge: post_button.y={} (height={})",
             post_button.pos.y,
             size.y
         );

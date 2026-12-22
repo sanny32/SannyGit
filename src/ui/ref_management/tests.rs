@@ -55,6 +55,30 @@ fn tag_delete_keeps_its_layout_and_enter_defaults_to_cancel() {
         }
         let id = egui::Id::unique("ref.tag.delete");
         let loading = ctx.memory(|memory| memory.area_rect(id)).unwrap();
+        app.branches.ref_dialog.as_mut().unwrap().running = true;
+        let running = render(&mut app, Vec::new());
+        assert_eq!(ctx.memory(|memory| memory.area_rect(id)).unwrap(), loading);
+        let status_pos = running
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Deleting tag…" => {
+                    Some(text.pos)
+                }
+                _ => None,
+            })
+            .expect("delete tag status text should render in the footer");
+        let delete_pos = running
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Delete" => Some(text.pos),
+                _ => None,
+            })
+            .expect("Delete button text should render in the footer");
+        assert!(status_pos.x < delete_pos.x);
+        assert!((status_pos.y - delete_pos.y).abs() < 4.0);
+        app.branches.ref_dialog.as_mut().unwrap().running = false;
         if let Kind::DeleteTag { prepared: slot, .. } =
             &mut app.branches.ref_dialog.as_mut().unwrap().kind
         {
