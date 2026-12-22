@@ -1,7 +1,7 @@
 # SannyGit roadmap compared with SmartGit
 
 Compared on 2026-11-22. Parity audit for implemented phases: 2026-11-23.
-**Working Tree menu implementation audited against source on 2026-12-16.**
+**Working Tree menu implementation and roadmap audited against source on 2026-12-22.**
 
 The reference is the installed application `/Applications/SmartGit.app`,
 build 261056, dated 2026-09-29. Command names come from the English catalog
@@ -30,7 +30,7 @@ parity). Phase 7 continues only as an explicit project decision.
 | 2 | Diff index editor, changes view, file actions | **Complete** | 100% |
 | 3 | Commit/journal operations, sequence UI | **Complete** for phase scope | 100% |
 | 4 | Pull, push safety, tracking, worktrees, remotes | **Complete** (including Fetch All, Push To, table-view Manage Remotes) | 100% |
-| 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** (all 164 menu entries wired) | 100% |
+| 5 | Repository list tools, external tools, SmartGit menus & shortcuts | **Complete** (all 167 menu entries wired) | 100% |
 | 6 | Submodule, subtree, LFS, notes, bisect, interactive rebase, clean | **Complete** (Submodule + submodule files + recursive Fetch/Pull, Subtree, LFS, Git-Flow, Git Notes, signed tags `-s`/`-u`, Bisect, Interactive Rebase, Clean Working Tree) | 100% |
 | 7 | Hosting Review, Standard window | **Complete** (Multi-provider Hosting Review for GitHub/GitLab/Bitbucket/Azure DevOps with integrated Pull Requests/Comments/Merge board + Standard Window with Favorite Branches, My History, and feature workflow) | 100% |
 | 8 | In-app application updates | **Complete** (Check for Updates via GitHub Releases, release notes, SHA-256 verification, per-platform installer hand-off, opt-in daily background check, Skip This Version) | 100% |
@@ -65,9 +65,10 @@ no disabled placeholders remain.
 
 The native macOS menu and the in-window menu on Windows and Linux share the
 catalog and dispatch rules. Commands with handlers can be disabled according
-to selection and repository state. Review Create Pull Request and Sync require
-a GitHub.com remote and a checked-out branch with a commit. Configure is
-available for the selected repository. Git LFS availability and
+to selection and repository state. Review Pull Requests, Create Pull Request,
+and Sync require a supported hosting remote (GitHub, GitLab, Bitbucket, or
+Azure DevOps) and, for branch actions, a checked-out branch with a commit.
+Configure is available for the selected repository. Git LFS availability and
 operation-specific conditions gate LFS commands. Submodule Reset, Deactivate,
 Deinit, and Unregister require a submodule target. The counts come from static
 inspection of the catalog, dispatch, and availability rules.
@@ -87,7 +88,7 @@ inspection of the catalog, dispatch, and availability rules.
 | Tags | Lightweight tag without message; annotated tag when a message is entered; explicit **Sign tag (GPG / SSH)** (`-s`) and optional **Signing key** (`-u`) in Add Tag; checkout as detached HEAD, push, push to, delete, format patch |
 | Merge | Create merge-commit, merge into the working tree, fast-forward and squash from the main merge dialog, abort, text conflict solver |
 | Cherry-pick and revert | One commit from the journal, history window, or **Branch** menu; `preflight_apply_commit`; Continue, Skip, and Abort on the Changes banner (and Continue/Abort in **Branch** menu); revert of merge commits with parent choice |
-| Rebase | Replay the current clean branch onto one selected commit; Continue, Skip, Abort, and Step on the Changes banner (Step requires a merge-backend rebase with a queued commit); text conflict solver while `Sequencing::Rebase` is active (no interactive rebase UI) |
+| Rebase | Replay the current clean branch onto one selected commit (`Rebase HEAD To…` / `Rebase To HEAD…`) or run **Interactive Rebase** (reorder, squash, modify, split, edit message, edit author); Continue, Skip, Abort, and Step on the Changes banner (Step requires a merge-backend rebase with a queued commit); text conflict solver while `Sequencing::Rebase` is active |
 | Commit menu / push up to | Log, merge, rebase, reset, push up to on tracked branch, check out, new branch, compare with HEAD, two-commit compare via comparison commit, cherry-pick, revert, copy message and id on journal and history commits |
 | Reset | Reset and Reset Advanced from **Local** menu, remote branch, tag, journal commit, or local branch context |
 | Remote | Fetch, **Fetch All**, **Fetch More…**, **Set Depth…** (deepen, set depth, or unshallow shallow repositories); pull with fast-forward merge or rebase; push of the reviewed branch tip (`--no-force` by default, or explicit reviewed `--force-with-lease` for non-fast-forward updates); **Push To…** and **Push Up To…**; **Synchronize…** (push first, then fast-forward or merge and push); set upstream from push or branch menu; **Add…**, **Rename…**, **Delete…**, and **Properties…** opening the redesigned table-view Manage Remotes dialog with form-based actions |
@@ -147,7 +148,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | SmartGit command | SannyGit |
 | --- | --- |
 | Add Branch, Check Out, Rename, Delete | Present. An unmerged local branch can be deleted after confirmation; `Branch → Delete…` also handles selected remote branches and tags. The current branch and worktree branches stay protected |
-| Add Tag | Partial. Lightweight tag without message; annotated tag when a message is entered. Signed tags follow repository `tag.gpgSign`; SannyGit does not enable signing by itself |
+| Add Tag | Present. Lightweight tag without message; annotated tag when a message is entered; explicit **Sign tag (GPG / SSH)** (`-s`) and optional **Signing key** (`-u`) without enabling `tag.gpgSign` implicitly |
 | Merge: Create Merge-Commit, Merge to Working Tree | Present |
 | Fast-Forward, Squash | Present in the main merge dialog (`merge::Mode`), on `Branch`/`Tools` **Fast-Forward Merge**, and when merging a tag |
 | Rebase HEAD To / Rebase To HEAD | Present for a clean branch (`Branch → Rebase → Rebase HEAD To…` and `Rebase To HEAD…`) |
@@ -198,14 +199,14 @@ Status means the SannyGit command, not a partial visual similarity.
 | Configurable keyboard shortcuts | Present in Preferences → Keyboard Shortcuts, with per-platform defaults and user overrides |
 | Check for updates / in-app upgrade | Present (`Help → Check for Updates…`, About button, opt-in daily background check, release notes, SHA-256 verification, per-platform installer hand-off) |
 | AI commit message and AI conflict resolution | Present for ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server, with per-model and per-repository token usage statistics |
-| AI reword, explain commit, explain diff, stash description, Git Notes | Absent |
+| AI reword, explain commit, explain diff, stash description | Absent |
 | Garbage collection, live output log panel, proxy, spellcheck | Partial. Manual garbage collection, a diagnostic output dialog, and a structured application log are available. The live output panel (`Clear Output`), proxy, and spellcheck are pending. |
 
 ### Submodule, subtree, LFS, bisect, review
 
 | SmartGit menu | SannyGit |
 | --- | --- |
-| Submodule: add, initialize, synchronize, reset, deactivate, deinit, unregister, open | Partial. `Remote → Submodule` provides dedicated dialogs plus the table-view **Submodules…** manager (`Open`, `Add…`, `Initialize…`, `Synchronize…`, `More`). Parent Fetch/Pull do not recurse and `Show Files From Submodules` lists and previews changes in initialized submodules |
+| Submodule: add, initialize, synchronize, reset, deactivate, deinit, unregister, open | Present. `Remote → Submodule` provides dedicated dialogs plus the table-view **Submodules…** manager (`Open`, `Add…`, `Initialize…`, `Synchronize…`, `More`). Parent Fetch/Pull support optional `Recurse into submodules`, and `Show Files From Submodules` lists and previews changes in initialized submodules |
 | Subtree: add, merge, push, reset, split | Present. `Remote → Subtree` provides Add…, Merge… (local merge and remote pull), Push…, Reset… (staged or committed with subtree trailers), and Split… |
 | LFS: install, track, lock, unlock, prune | Present. `Local → LFS` and the Changes **LFS** submenu: Install…, Track…, Lock, Unlock, Prune…, with availability-gated enablement |
 | Bisect: start, good, bad, reset | Present under `Branch → Bisect` and Changes banner (detects CLI-started bisect sessions as well) |
@@ -224,7 +225,7 @@ SmartGit menu** section above should stay aligned when parity changes.
 | Toolbar Log | Opens the Log window on HEAD | **Done:** `open_current_branch_log` on the current local branch (detached HEAD falls back to `open_head_log`) | — | Phase 1 |
 | Repository favorites | Dedicated favorites list in the repositories UI | **Done:** collapsible Favorites section at the top of Repositories with bookmark rename persistence | — | Phase 5 |
 | Repository groups | Rename, delete, reorder groups | **Done:** rename, delete, Move Up/Move Down menus, and drag-and-drop group header reordering | — | Phase 5 |
-| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | — (all 164 menu entries have handlers) | Phase 5 complete for phase scope |
+| Menu bar & shortcuts | SmartGit Working Tree menu bar and per-platform shortcuts | **Done:** 11 SmartGit-aligned menus (`src/menu/items.rs`), customizable per-platform shortcuts (`Settings → Keyboard Shortcuts`), and bundled font fallback for shortcut glyphs | — (all 167 menu entries have handlers) | Phase 5 complete for phase scope |
 | Index Editor | Hunk, line, inner-line, and selection | Hunk, individual lines, Shift-click ranges, drag-selected text, and a standalone three-pane editor | — | Phase 2 complete |
 | Changes view | Compact, line endings, index vs working tree, unchanged, skip-worktree | Grouping, scope, file filter, visibility toggles including unchanged and index flags, side-by-side, ignore-whitespace, compact layout, line-ending markers and conversion, and split index/working-tree diff | — | Phase 2 complete |
 | Discard / Remove / Delete | Directories, submodules, conflicts outside an active merge | Multi-file discard/remove/delete with per-file 2 MiB cap; still refuses directories and submodule gitlinks | Extend for submodule paths or keep refusing (use Reset Submodule) | Phase 6 |
@@ -261,9 +262,8 @@ SmartGit menu** section above should stay aligned when parity changes.
 
 ## Proposed order
 
-Each phase should leave the current Working Tree usable. See the [menu
-priorities](#priorities-for-the-13-disabled-commands) for proposed sequencing
-and visibility decisions on disabled commands.
+Each phase leaves the current Working Tree usable. All 8 proposed phases are
+complete.
 
 ### 1. Commands the window already shows — **complete**
 
@@ -275,7 +275,7 @@ Wire or remove the disabled controls whose meaning is already clear.
 - Fast-Forward Merge on a tag via the merge confirmation. **Implemented.**
 - Copy Message for a tag. **Implemented.**
 
-Blame and Investigate are implemented under `Query` and the Changes context menu. Review commands are available for GitHub.com. Format Patch works on selected commits and tags via `Tools → Format Patch`.
+Blame and Investigate are implemented under `Query` and the Changes context menu. Review commands support GitHub, GitLab, Bitbucket, and Azure DevOps. Format Patch works on selected commits and tags via `Tools → Format Patch`.
 
 ### 2. Working-tree diff and file commands — **complete**
 
@@ -394,11 +394,11 @@ These ship in this SmartGit build and do not belong on the Working Tree roadmap:
 - Unattended mass rollout without user action (contrast with phase 8 opt-in
   upgrade)
 
-## Limits that remain until their phase
+## Current limits
 
 - History search covers loaded commits only, with a 10,000 commit cap.
 - Discard/Remove/Delete reviews at most 2 MiB per file; directories and submodule gitlinks are refused outside an active merge.
 - Cherry-pick, revert, and rebase can be aborted, continued, or skipped from the Changes banner; the text conflict solver applies during merge, cherry-pick, revert, and `Sequencing::Rebase`. **Step** supports a merge-backend rebase with a queued commit. Rebase sessions started externally with `--apply` can still use Continue, Skip, and Abort.
 - Ordinary push uses `--no-force`; rewriting remote history requires an explicit reviewed `--force-with-lease` push.
-- Tags without a message are always lightweight; annotated tags require a message. Signing follows repository `tag.gpgSign` only.
+- Tags without a message are lightweight unless signed; annotated tags require a message. Explicit signing (`-s` / `-u`) is available in Add Tag without enabling `tag.gpgSign` implicitly.
 - Supported interface languages are English and Russian.
