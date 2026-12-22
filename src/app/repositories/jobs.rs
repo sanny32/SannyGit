@@ -96,6 +96,7 @@ impl SannyGitApp {
         }
         let diff_tool = self.settings.preferences.external_diff_tool.clone();
         let merge_tool = self.settings.preferences.external_merge_tool.clone();
+        let edit_tool = self.settings.preferences.external_edit_tool.clone();
         let repaint = self.tasks.index_repaint.clone();
         let repository_path = self
             .repository_list
@@ -215,6 +216,7 @@ impl SannyGitApp {
             repository_path,
             diff_tool,
             merge_tool,
+            edit_tool,
             repaint,
             cancel,
             clone_progress,

@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn external_tool_fields_share_column_origins() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for size in [Vec2::new(740.0, 420.0), Vec2::new(680.0, 380.0)] {
+        for size in [Vec2::new(740.0, 560.0), Vec2::new(680.0, 560.0)] {
             let context = egui::Context::default();
             crate::theme::install_fonts(&context);
             egui_extras::install_image_loaders(&context);
@@ -15,6 +15,8 @@ fn external_tool_fields_share_column_origins() {
             preferences.external_diff_tool.arguments = "diff-arguments".into();
             preferences.external_merge_tool.command = "merge-command".into();
             preferences.external_merge_tool.arguments = "merge-arguments".into();
+            preferences.external_edit_tool.command = "edit-command".into();
+            preferences.external_edit_tool.arguments = "edit-arguments".into();
             // Let Grid remember column widths before checking the final layout.
             for _ in 0..2 {
                 let mut output = context.run_ui(
@@ -28,6 +30,7 @@ fn external_tool_fields_share_column_origins() {
                 for (command, arguments) in [
                     ("diff-command", "diff-arguments"),
                     ("merge-command", "merge-arguments"),
+                    ("edit-command", "edit-arguments"),
                 ] {
                     let command = text_rect(&output.shapes, command).unwrap();
                     let arguments = text_rect(&output.shapes, arguments).unwrap();

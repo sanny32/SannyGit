@@ -16,6 +16,7 @@ pub(super) struct JobContext {
     pub(super) repository_path: String,
     pub(super) diff_tool: crate::preferences::ExternalTool,
     pub(super) merge_tool: crate::preferences::ExternalTool,
+    pub(super) edit_tool: crate::preferences::ExternalTool,
     pub(super) repaint: Option<eframe::egui::Context>,
     pub(super) cancel: Arc<AtomicBool>,
     pub(super) clone_progress: Option<CloneProgressSlot>,
@@ -27,6 +28,7 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
         repository_path,
         diff_tool,
         merge_tool,
+        edit_tool,
         repaint,
         cancel,
         clone_progress,
@@ -47,7 +49,11 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
             ResultMessage::Editor(repository::open_in_git_shell(git, &PathBuf::from(path)))
         }
         Job::OpenFile(path) => ResultMessage::Editor(repository::open_file(&path)),
-        Job::EditFile(path) => ResultMessage::Editor(repository::edit_file(&path)),
+        Job::EditFile(path) => ResultMessage::Editor(if edit_tool.is_configured() {
+            external_tools::launch_edit(root.as_deref(), &path, &edit_tool)
+        } else {
+            repository::edit_file(&path)
+        }),
         Job::RevealFile(path) => ResultMessage::Editor(repository::reveal_file(&path)),
         Job::GitVersion => ResultMessage::ToolOutput {
             title_key: "tools.git_version",
@@ -384,11 +390,25 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
                     } else {
                         repository::config_path(git, &root)
                     })
-                    .and_then(|path| repository::edit_config(&path)),
+                    .and_then(|path| {
+                        if edit_tool.is_configured() {
+                            let path = repository::ensure_config_file(&path)?;
+                            external_tools::launch_edit(Some(&root), &path, &edit_tool)
+                        } else {
+                            repository::edit_config(&path)
+                        }
+                    }),
                 ),
-                Job::EditIgnoreFile => {
-                    ResultMessage::Editor(repository::edit_config(&root.join(".gitignore")))
-                }
+                Job::EditIgnoreFile => ResultMessage::Editor({
+                    let path = root.join(".gitignore");
+                    if edit_tool.is_configured() {
+                        repository::ensure_config_file(&path).and_then(|path| {
+                            external_tools::launch_edit(Some(&root), &path, &edit_tool)
+                        })
+                    } else {
+                        repository::edit_config(&path)
+                    }
+                }),
                 _ => ResultMessage::Editor(Err("This repository action is not available.".into())),
             }
         }

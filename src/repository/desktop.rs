@@ -1,7 +1,7 @@
 //! repository desktop implementation.
 use super::*;
 
-pub fn edit_config(path: &Path) -> Result<(), String> {
+pub fn ensure_config_file(path: &Path) -> Result<PathBuf, String> {
     let absolute;
     let path = if path.is_absolute() {
         path
@@ -21,7 +21,11 @@ pub fn edit_config(path: &Path) -> Result<(), String> {
             .open(path)
             .map_err(|e| e.to_string())?;
     }
-    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    path.canonicalize().map_err(|e| e.to_string())
+}
+
+pub fn edit_config(path: &Path) -> Result<(), String> {
+    let path = ensure_config_file(path)?;
     run_desktop_command(
         text_editor_command(),
         &path,

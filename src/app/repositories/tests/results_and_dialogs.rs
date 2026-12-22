@@ -395,6 +395,7 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
         repository_path: path.clone(),
         diff_tool: crate::preferences::ExternalTool::default_diff(),
         merge_tool: crate::preferences::ExternalTool::default_merge(),
+        edit_tool: crate::preferences::ExternalTool::default_edit(),
         repaint: None,
         cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         clone_progress: None,

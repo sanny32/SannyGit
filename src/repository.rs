@@ -28,6 +28,7 @@ pub use clone_progress::parse_clone_progress_line;
 pub use clone_progress::CloneProgress;
 pub use desktop::edit_config;
 pub use desktop::edit_file;
+pub use desktop::ensure_config_file;
 #[cfg(test)]
 use desktop::flag_with_path;
 pub use desktop::is_obsolete;

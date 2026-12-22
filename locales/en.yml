@@ -468,6 +468,9 @@ Manual proxy configuration: Manual proxy configuration
 'HTTP proxy:': 'HTTP proxy:'
 'HTTPS proxy:': 'HTTPS proxy:'
 'No proxy for:': 'No proxy for:'
+External edit tool: External edit tool
+Choose external edit tool: Choose external edit tool
+'Placeholders: ${filePath}': 'Placeholders: ${filePath}'
 Applies to Git network commands (fetch, pull, push, clone). Leave empty to inherit or skip.: Applies to Git network commands (fetch, pull, push, clone). Leave empty to inherit or skip.
 Edit the repository settings: Edit the repository settings
 Editing lines…: Editing lines…

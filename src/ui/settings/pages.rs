@@ -317,6 +317,16 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 "Placeholders: ${baseFile}, ${leftFile}, ${rightFile}, ${mergedFile}",
                 crate::preferences::ExternalTool::DEFAULT_MERGE_ARGUMENTS,
             );
+            ui.add_space(6.0);
+            external_tool_group(
+                ui,
+                palette,
+                "External edit tool",
+                &mut app.settings.settings_window.preferences.external_edit_tool,
+                "Choose external edit tool",
+                "Placeholders: ${filePath}",
+                crate::preferences::ExternalTool::DEFAULT_EDIT_ARGUMENTS,
+            );
         }
         SettingsPage::Llm => {
             ai_page(ui, app, palette, true, None);

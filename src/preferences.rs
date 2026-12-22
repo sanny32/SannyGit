@@ -108,6 +108,7 @@ impl ExternalTool {
     pub const DEFAULT_DIFF_ARGUMENTS: &str = "\"${leftFile}\" \"${rightFile}\"";
     pub const DEFAULT_MERGE_ARGUMENTS: &str =
         "\"${baseFile}\" \"${leftFile}\" \"${rightFile}\" \"${mergedFile}\"";
+    pub const DEFAULT_EDIT_ARGUMENTS: &str = "\"${filePath}\"";
 
     pub fn default_diff() -> Self {
         Self {
@@ -120,6 +121,13 @@ impl ExternalTool {
         Self {
             command: String::new(),
             arguments: Self::DEFAULT_MERGE_ARGUMENTS.into(),
+        }
+    }
+
+    pub fn default_edit() -> Self {
+        Self {
+            command: String::new(),
+            arguments: Self::DEFAULT_EDIT_ARGUMENTS.into(),
         }
     }
 
@@ -194,6 +202,7 @@ pub struct Preferences {
     pub git_executable: String,
     pub external_diff_tool: ExternalTool,
     pub external_merge_tool: ExternalTool,
+    pub external_edit_tool: ExternalTool,
     pub follow_system_theme: bool,
     pub ui_font_family: crate::theme::typography::UiFontFamily,
     pub ui_font_size: Option<u8>,
@@ -252,6 +261,7 @@ impl Default for Preferences {
             git_executable: String::new(),
             external_diff_tool: ExternalTool::default_diff(),
             external_merge_tool: ExternalTool::default_merge(),
+            external_edit_tool: ExternalTool::default_edit(),
             follow_system_theme: true,
             ui_font_family: {
                 #[cfg(target_os = "windows")]
@@ -422,6 +432,10 @@ mod tests {
                 command: "/usr/bin/kdiff3".into(),
                 arguments: "${baseFile} ${leftFile} ${rightFile} -o ${mergedFile}".into(),
             },
+            external_edit_tool: ExternalTool {
+                command: "/usr/bin/code".into(),
+                arguments: "--reuse-window \"${filePath}\"".into(),
+            },
             show_commit_token_usage: false,
             show_unchanged_files: true,
             show_assume_unchanged_files: true,
@@ -432,8 +446,10 @@ mod tests {
         };
         assert!(preferences.external_diff_tool.is_configured());
         assert!(preferences.external_merge_tool.is_configured());
+        assert!(preferences.external_edit_tool.is_configured());
         assert!(!Preferences::default().external_diff_tool.is_configured());
         assert!(!Preferences::default().external_merge_tool.is_configured());
+        assert!(!Preferences::default().external_edit_tool.is_configured());
         assert!(Preferences::default().show_repository_path);
         assert!(!Preferences::default().allow_modifying_pushed_commits);
         let json = serde_json::to_string(&preferences).unwrap();

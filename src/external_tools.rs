@@ -223,6 +223,34 @@ pub fn launch_merge(
     Ok(MergeWatch { receiver, worker })
 }
 
+pub fn launch_edit(root: Option<&Path>, path: &Path, tool: &ExternalTool) -> Result<(), String> {
+    if !tool.is_configured() {
+        return Err("External edit tool is not configured. Configure it in Preferences.".into());
+    }
+    let canonical = path
+        .canonicalize()
+        .map_err(|error| format!("Cannot edit file: {error}"))?;
+    if !canonical.is_file() {
+        return Err("The working-tree path is not a file".into());
+    }
+    let args = expand_arguments(
+        &tool.arguments,
+        ExternalTool::DEFAULT_EDIT_ARGUMENTS,
+        &[("${filePath}", canonical.as_path())],
+    )?;
+    let working_dir = root
+        .filter(|dir| dir.is_dir())
+        .or_else(|| canonical.parent().filter(|dir| dir.is_dir()))
+        .unwrap_or_else(|| Path::new("."));
+    let _child = spawn_tool(
+        tool.command.trim(),
+        &args,
+        working_dir,
+        "external edit tool",
+    )?;
+    Ok(())
+}
+
 struct MergeFiles {
     base: PathBuf,
     left: PathBuf,

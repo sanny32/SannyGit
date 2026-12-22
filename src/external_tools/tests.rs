@@ -327,3 +327,31 @@ fn external_tools_prepare_diff_variants_and_launch_validation() {
     )
     .is_err());
 }
+
+#[test]
+fn launch_edit_expands_file_path_and_validates_inputs() {
+    let dir = create_temp_dir().unwrap();
+    let file = dir.join("note.txt");
+    fs::write(&file, "hello\n").unwrap();
+
+    let unconfigured = ExternalTool::default_edit();
+    assert!(launch_edit(Some(&dir), &file, &unconfigured).is_err());
+
+    let missing_file = dir.join("missing.txt");
+    let configured = ExternalTool {
+        command: "nonexistent-edit-tool-xyz-12345".into(),
+        arguments: ExternalTool::DEFAULT_EDIT_ARGUMENTS.into(),
+    };
+    assert!(launch_edit(Some(&dir), &missing_file, &configured).is_err());
+    assert!(launch_edit(Some(&dir), &dir, &configured).is_err());
+
+    let expanded = expand_arguments(
+        "--wait \"${filePath}\"",
+        ExternalTool::DEFAULT_EDIT_ARGUMENTS,
+        &[("${filePath}", file.as_path())],
+    )
+    .unwrap();
+    assert_eq!(expanded, vec!["--wait", &file.to_string_lossy()]);
+
+    let _ = fs::remove_dir_all(&dir);
+}
