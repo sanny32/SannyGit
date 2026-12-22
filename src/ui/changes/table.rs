@@ -184,6 +184,7 @@ pub(super) fn show(
                                 .iter()
                                 .map(|&index| app.workspace.changes[index].path.clone())
                                 .collect();
+                            app.diff_closed = false;
                             app.workspace.selection.active = files.first().copied().unwrap_or(usize::MAX);
                             app.workspace.selection.anchor = app
                                 .workspace.changes
@@ -353,6 +354,22 @@ pub(super) fn show(
                     ui.add_space(controls::TABLE_CELL_PADDING);
                     row_rect = row_rect.union(ui.max_rect());
                     status_badge(ui, change.kind, palette);
+                    if let Some((_, lfs)) = app.manager.lfs_availability.as_ref() {
+                        if lfs.locked_paths.contains(&change.path) {
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new("LFS Locked")
+                                    .small()
+                                    .strong()
+                                    .color(palette.warning),
+                            )
+                            .help_text(crate::i18n::tr_msg("Locked in Git LFS"));
+                        } else if lfs.is_tracked(&change.path) {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new("LFS").small().color(palette.accent))
+                                .help_text(crate::i18n::tr_msg("Tracked by Git LFS"));
+                        }
+                    }
                     if let Some(&flags) = app.workspace.index_files.get(&change.path) {
                         let prefs = &app.settings.preferences;
                         if prefs.shows_index_entry(flags) {

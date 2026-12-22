@@ -422,6 +422,7 @@ impl SannyGitApp {
         self.invalidate_view_reads();
         self.tracking.invalidate();
         self.workspace.selection.active = usize::MAX;
+        self.diff_closed = false;
         self.workspace.selection.paths.clear();
         self.workspace.selection.anchor = None;
         self.branches.current_branch.clear();
@@ -443,6 +444,8 @@ impl SannyGitApp {
         self.workspace.merging = false;
         self.workspace.sequencing = git::Sequencing::None;
         self.workspace.bisect = None;
+        self.rebase_progress = None;
+        self.history_search.clear();
         self.workspace.bisect_message = None;
         self.workspace.error = None;
         self.workspace.status = "Ready".into();

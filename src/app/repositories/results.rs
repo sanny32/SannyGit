@@ -248,6 +248,11 @@ impl SannyGitApp {
                                     .iter()
                                     .map(|lock| lock.path.clone())
                                     .collect(),
+                                tracked_patterns: overview
+                                    .tracked_patterns
+                                    .iter()
+                                    .map(|rule| rule.pattern.clone())
+                                    .collect(),
                             },
                         ));
                         self.manager.lfs_availability_checked = Some(Instant::now());

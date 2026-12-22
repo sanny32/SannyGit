@@ -150,9 +150,13 @@ impl SannyGitApp {
         if index.is_none() {
             self.tasks.explicit_diff_pending = false;
         }
-        self.workspace.selection.active = index
-            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
-            .unwrap_or(usize::MAX);
+        self.workspace.selection.active = if self.diff_closed {
+            usize::MAX
+        } else {
+            index
+                .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
+                .unwrap_or(usize::MAX)
+        };
         self.retain_change_selection();
         if index.is_some()
             && previous_diff
@@ -321,16 +325,20 @@ impl SannyGitApp {
         self.workspace
             .changes
             .retain(|change| change.kind != crate::models::ChangeKind::Ignored);
-        self.workspace.selection.active = selected
-            .as_ref()
-            .and_then(|path| {
-                self.workspace
-                    .changes
-                    .iter()
-                    .position(|change| &change.path == path)
-            })
-            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
-            .unwrap_or(usize::MAX);
+        self.workspace.selection.active = if self.diff_closed {
+            usize::MAX
+        } else {
+            selected
+                .as_ref()
+                .and_then(|path| {
+                    self.workspace
+                        .changes
+                        .iter()
+                        .position(|change| &change.path == path)
+                })
+                .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
+                .unwrap_or(usize::MAX)
+        };
         self.retain_change_selection();
         if self
             .workspace

@@ -122,6 +122,9 @@ pub struct SannyGitApp {
     pub(crate) settings: state::SettingsState,
     pub(crate) repository_list: state::RepositoryListState,
     pub(crate) ai_assistant: ai_assistant::AiAssistantState,
+    pub(crate) rebase_progress: Option<crate::rebase::RebaseProgress>,
+    pub(crate) history_search: history::HistorySearchState,
+    pub(crate) diff_closed: bool,
     /// Commit-message generation stays on [`TasksState::generation_worker`] so
     /// it does not take the mutation worker or cancel diff and history reads.
     tasks: state::TasksState,
@@ -303,6 +306,9 @@ impl SannyGitApp {
             settings: state::SettingsState::new(theme),
             repository_list: state::RepositoryListState::new(),
             ai_assistant: ai_assistant::AiAssistantState::default(),
+            rebase_progress: None,
+            history_search: history::HistorySearchState::default(),
+            diff_closed: false,
             tasks: state::TasksState::default(),
         };
         crate::i18n::activate(app.settings.preferences.language);

@@ -68,6 +68,7 @@ fn skipped_push_and_sync_preserve_errors_for_modal_reporting() {
                                     merging: false,
                                     merge_message: None,
                                     bisect: None,
+                                    rebase_progress: None,
                                 })
                             },
                         },
@@ -294,6 +295,7 @@ fn operation_outcomes_remain_distinct_from_refresh_and_cancellation() {
                             merging: false,
                             merge_message: None,
                             bisect: None,
+                            rebase_progress: None,
                         })
                     };
                     deliver(

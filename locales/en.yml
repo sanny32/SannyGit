@@ -494,6 +494,16 @@ Enter a commit message to reword: Enter a commit message to reword
 Select a commit first: Select a commit first
 Select a file with a loaded diff first: Select a file with a loaded diff first
 There is no diff content to explain: There is no diff content to explain
+Squash merge in progress: Squash merge in progress
+Abort the current squash merge: Abort the current squash merge
+Locked in Git LFS: Locked in Git LFS
+Tracked by Git LFS: Tracked by Git LFS
+Search commits…: Search commits…
+Search Git: Search Git
+Search the full Git commit history (beyond loaded commits): Search the full Git commit history (beyond loaded commits)
+Searching full Git history…: Searching full Git history…
+'Full Git history: %{count} matches': 'Full Git history: %{count} matches'
+Back to graph: Back to graph
 Applies to Git network commands (fetch, pull, push, clone). Leave empty to inherit or skip.: Applies to Git network commands (fetch, pull, push, clone). Leave empty to inherit or skip.
 Edit the repository settings: Edit the repository settings
 Editing lines…: Editing lines…

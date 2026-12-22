@@ -147,6 +147,7 @@ impl SannyGitApp {
 
     pub fn select_change(&mut self, index: usize, toggle: bool, extend: bool, visible: &[usize]) {
         self.clear_submodule_file_selection();
+        self.diff_closed = false;
         let previous = self.workspace.selection.active;
         self.workspace
             .selection
@@ -156,6 +157,16 @@ impl SannyGitApp {
             self.workspace.clear_diff_selection();
             self.tasks.explicit_diff_pending = true;
         }
+    }
+
+    pub(crate) fn close_diff_view(&mut self) {
+        self.diff_closed = true;
+        self.workspace.selection.active = usize::MAX;
+        self.workspace.loaded_diff = None;
+        self.workspace.diff_preview = None;
+        self.workspace.clear_diff_selection();
+        self.tasks.diff_refresh_pending = false;
+        self.tasks.explicit_diff_pending = false;
     }
 
     pub(super) fn retain_change_selection(&mut self) {

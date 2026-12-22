@@ -244,6 +244,7 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
                 cli_installed: true,
                 repo_configured: true,
                 locked_paths: HashSet::new(),
+                tracked_patterns: Vec::new(),
             }),
             snapshot: None,
         });
@@ -310,6 +311,7 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
             cli_installed: true,
             repo_configured: true,
             locked_paths: HashSet::from(["assets/locked.png".into()]),
+            tracked_patterns: Vec::new(),
         },
     ));
     app.workspace.changes = vec![

@@ -2,6 +2,7 @@
 mod parse;
 mod query;
 mod relations;
+mod search;
 
 #[cfg(test)]
 pub use self::parse::patch;
@@ -13,6 +14,7 @@ use self::query::first_with_limits;
 pub(crate) use self::query::ref_identity;
 use self::query::{first_with_limits as run_first_with_limits, read_to};
 pub use self::relations::resolve_commit;
+pub use self::search::search_commits;
 use crate::git::{self, is_object_id as valid_hash, GitContext};
 use crate::models::{Commit, CommitRelation, History};
 use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};

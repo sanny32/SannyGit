@@ -106,9 +106,16 @@ impl SannyGitApp {
         } else {
             None
         };
-        self.workspace.selection.active = retained_selection
-            .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
-            .unwrap_or(usize::MAX);
+        if !same_repository {
+            self.diff_closed = false;
+        }
+        self.workspace.selection.active = if same_repository && self.diff_closed {
+            usize::MAX
+        } else {
+            retained_selection
+                .or_else(|| (!self.workspace.changes.is_empty()).then_some(0))
+                .unwrap_or(usize::MAX)
+        };
         if let (Some(index), Some(diff)) = (retained_selection, retained_diff) {
             self.workspace.loaded_diff = Some(index);
             self.workspace.changes[index].diff = diff;
@@ -142,6 +149,7 @@ impl SannyGitApp {
         }
         self.workspace.sequencing = snapshot.sequencing;
         self.workspace.bisect = snapshot.bisect;
+        self.rebase_progress = snapshot.rebase_progress.map(|progress| *progress);
         if self.workspace.bisect.is_none() || !same_repository {
             self.workspace.bisect_message = None;
         }

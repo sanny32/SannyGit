@@ -224,12 +224,20 @@ pub(super) fn merge_banner(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     icons::paint(ui, Icon::Warning, palette.warning, 16.0);
-                    ui.add(
-                        eframe::egui::Label::new(crate::i18n::tr_msg(
-                            app.workspace.sequencing.banner(),
-                        ))
-                        .truncate(),
-                    );
+                    let (banner_text, banner_tooltip) =
+                        if app.workspace.sequencing == crate::git::Sequencing::Rebase {
+                            if let Some(progress) = &app.rebase_progress {
+                                (progress.banner_label(), Some(progress.tooltip()))
+                            } else {
+                                (crate::i18n::tr_msg(app.workspace.sequencing.banner()), None)
+                            }
+                        } else {
+                            (crate::i18n::tr_msg(app.workspace.sequencing.banner()), None)
+                        };
+                    let label = ui.add(eframe::egui::Label::new(banner_text).truncate());
+                    if let Some(tip) = banner_tooltip.filter(|tip| !tip.is_empty()) {
+                        label.help_text(tip);
+                    }
                 });
             });
         });

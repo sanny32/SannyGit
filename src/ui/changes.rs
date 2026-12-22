@@ -119,6 +119,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             .map(|&i| app.workspace.changes[i].path.clone())
             .collect();
         if !visible.contains(&app.workspace.selection.active) {
+            app.diff_closed = false;
             app.workspace.selection.active = visible.first().copied().unwrap_or(usize::MAX);
             set_scope(app, ChangesScope::All);
         }

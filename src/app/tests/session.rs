@@ -266,6 +266,7 @@ fn repository_error_retains_view_and_refresh_preserves_selection() {
         merging: false,
         merge_message: None,
         bisect: None,
+        rebase_progress: None,
     };
     deliver(&mut app, WorkerResult::Repository(Ok(snapshot)));
     assert_eq!(

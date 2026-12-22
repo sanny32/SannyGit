@@ -334,6 +334,7 @@ fn lfs_menu_actions_follow_smartgit_enablement_rules() {
             cli_installed: true,
             repo_configured: false,
             locked_paths: HashSet::new(),
+            tracked_patterns: Vec::new(),
         },
     ));
     assert!(app.menu_action_enabled(MenuAction::LfsInstall));
@@ -349,6 +350,7 @@ fn lfs_menu_actions_follow_smartgit_enablement_rules() {
             cli_installed: true,
             repo_configured: true,
             locked_paths: HashSet::new(),
+            tracked_patterns: Vec::new(),
         },
     ));
     assert!(app.menu_action_enabled(MenuAction::LfsInstall));
@@ -364,6 +366,7 @@ fn lfs_menu_actions_follow_smartgit_enablement_rules() {
             cli_installed: true,
             repo_configured: true,
             locked_paths: HashSet::from(["assets/hero.psd".into()]),
+            tracked_patterns: Vec::new(),
         },
     ));
     assert!(!app.menu_action_enabled(MenuAction::LfsLock));

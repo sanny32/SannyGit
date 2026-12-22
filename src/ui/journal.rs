@@ -4,6 +4,7 @@ mod commit_files;
 mod details;
 pub(crate) mod dialogs;
 mod menu;
+mod search_results;
 mod view_menu;
 
 #[cfg(test)]
@@ -76,12 +77,33 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             !app.workspace.history.commits.is_empty(),
             crate::ui::controls::singleline(&mut app.workspace.history.journal_filter)
                 .min_size(Vec2::ZERO)
-                .hint_text(crate::i18n::tr_msg("Search loaded commits…"))
+                .hint_text(crate::i18n::tr_msg("Search commits…"))
                 .desired_width(search_width)
                 .margin(Vec2::new(5.0, 2.0)),
         );
         ui.spacing_mut().interact_size.y = search.rect.height();
         ui.spacing_mut().button_padding.y = 2.0;
+        let filter_non_empty = !app.workspace.history.journal_filter.trim().is_empty();
+        if !filter_non_empty && app.history_search.active_query.is_some() {
+            app.clear_history_search();
+        }
+        if filter_non_empty {
+            let enter_pressed = search.lost_focus()
+                && ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
+            if enter_pressed
+                || ui
+                    .add_enabled(
+                        !app.history_search.loading,
+                        Button::new(crate::i18n::tr_msg("Search Git")),
+                    )
+                    .help_text(crate::i18n::tr_msg(
+                        "Search the full Git commit history (beyond loaded commits)",
+                    ))
+                    .clicked()
+            {
+                app.search_full_history();
+            }
+        }
         dialogs::scope_controls(ui, app, search.rect.height());
         if ui
             .add_enabled(
@@ -179,6 +201,13 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         app.take_history_scroll()
     };
     if app.workspace.history.commits.is_empty() {
+        return;
+    }
+    if app
+        .history_search
+        .matches_filter(&app.workspace.history.journal_filter)
+    {
+        search_results::show(ui, app, palette);
         return;
     }
     let filter = app.workspace.history.journal_filter.trim().to_lowercase();

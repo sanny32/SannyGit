@@ -1,17 +1,13 @@
 //! Destructive file operations on reviewed working copies and index entries.
+mod fs_state;
+
 use crate::git::GitContext;
 use crate::{
     git,
     models::{ChangeFile, ChangeKind},
 };
-use std::{
-    collections::BTreeSet,
-    io::Read,
-    path::{Component, Path, PathBuf},
-    time::SystemTime,
-};
-
-const SNAPSHOT_LIMIT: u64 = 2 * 1024 * 1024;
+pub(crate) use fs_state::{file_state, safe_path, Contents, FileState};
+use std::{collections::BTreeSet, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -41,22 +37,6 @@ impl Action {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Contents {
-    Missing,
-    File(Vec<u8>),
-    Link(PathBuf),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct FileState {
-    pub(crate) contents: Contents,
-    modified: Option<SystemTime>,
-    readonly: bool,
-    #[cfg(unix)]
-    identity: (u64, u64, u32),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prepared {
     pub path: String,
     pub action: Action,
@@ -65,106 +45,6 @@ pub struct Prepared {
     status: Vec<u8>,
     file: FileState,
     merging: bool,
-}
-
-fn normal_directory(metadata: &std::fs::Metadata) -> bool {
-    if !metadata.is_dir() || metadata.file_type().is_symlink() {
-        return false;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        // Also reject directory junctions and other reparse points, which are
-        // not necessarily classified as symbolic links by FileType.
-        const REPARSE_POINT: u32 = 0x400;
-        if metadata.file_attributes() & REPARSE_POINT != 0 {
-            return false;
-        }
-    }
-    true
-}
-
-pub(crate) fn safe_path(root: &Path, name: &str) -> Result<PathBuf, String> {
-    if name.is_empty()
-        || name.contains('\0')
-        || Path::new(name)
-            .components()
-            .any(|component| !matches!(component, Component::Normal(_)))
-    {
-        return Err("Select one repository-relative file path.".into());
-    }
-    let path = root.join(name);
-    let mut parent = root.to_path_buf();
-    let components: Vec<_> = Path::new(name).components().collect();
-    for component in components.iter().take(components.len().saturating_sub(1)) {
-        parent.push(component);
-        match parent.symlink_metadata() {
-            Ok(metadata) if normal_directory(&metadata) => {}
-            Ok(_) => {
-                return Err(
-                    "A parent path is not a normal directory. Resolve it outside SannyGit.".into(),
-                )
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(format!(
-                    "Cannot inspect the file's parent directory: {error}"
-                ))
-            }
-        }
-    }
-    Ok(path)
-}
-
-pub(crate) fn file_state(path: &Path) -> Result<FileState, String> {
-    let metadata = match path.symlink_metadata() {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(FileState {
-                contents: Contents::Missing,
-                modified: None,
-                readonly: false,
-                #[cfg(unix)]
-                identity: (0, 0, 0),
-            })
-        }
-        Err(error) => return Err(format!("Cannot inspect selected file: {error}")),
-    };
-    let contents = if metadata.file_type().is_symlink() {
-        Contents::Link(
-            std::fs::read_link(path)
-                .map_err(|error| format!("Cannot read symbolic link: {error}"))?,
-        )
-    } else if metadata.is_file() {
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .map_err(|error| format!("Cannot open selected file: {error}"))?
-            .take(SNAPSHOT_LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| format!("Cannot read selected file: {error}"))?;
-        if bytes.len() as u64 > SNAPSHOT_LIMIT {
-            return Err(
-                "Selected file exceeds the 2 MiB discard review limit. Handle it outside SannyGit."
-                    .into(),
-            );
-        }
-        Contents::File(bytes)
-    } else {
-        return Err(
-            "Discard supports one regular file or symbolic link, not directories or submodules."
-                .into(),
-        );
-    };
-    Ok(FileState {
-        contents,
-        modified: metadata.modified().ok(),
-        readonly: metadata.permissions().readonly(),
-        #[cfg(unix)]
-        identity: {
-            use std::os::unix::fs::MetadataExt;
-            (metadata.dev(), metadata.ino(), metadata.mode())
-        },
-    })
 }
 
 pub(crate) fn index_entry(git: &GitContext, root: &Path, path: &str) -> Result<Vec<u8>, String> {
@@ -186,6 +66,9 @@ pub(crate) fn index_entry(git: &GitContext, root: &Path, path: &str) -> Result<V
             || !matches!(fields[2], b"0" | b"1" | b"2" | b"3")
         {
             return Err("Select one file, not a directory.".into());
+        }
+        if fields[0] == b"160000" {
+            return Err("Use Remote → Submodule → Reset… to discard submodule changes.".into());
         }
         if !matches!(fields[0], b"100644" | b"100755" | b"120000") {
             return Err(
@@ -404,21 +287,27 @@ fn execute_reviewed(
             .map_err(|error| format!("File restoration did not complete: {error}. Inspect the refreshed file before retrying."))?;
         }
         Action::DeleteUntracked => {
-            #[cfg(windows)]
-            let result = {
-                use std::os::windows::fs::FileTypeExt;
-                let metadata = target
-                    .symlink_metadata()
-                    .map_err(|error| format!("Cannot inspect file before deletion: {error}"))?;
-                if metadata.file_type().is_symlink_dir() {
-                    std::fs::remove_dir(&target)
-                } else {
+            let result = if matches!(expected.file.contents, Contents::Directory { .. }) {
+                std::fs::remove_dir_all(&target)
+            } else {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::FileTypeExt;
+                    let metadata = target
+                        .symlink_metadata()
+                        .map_err(|error| format!("Cannot inspect file before deletion: {error}"))?;
+                    if metadata.file_type().is_symlink_dir() {
+                        std::fs::remove_dir(&target)
+                    } else {
+                        std::fs::remove_file(&target)
+                    }
+                }
+                #[cfg(not(windows))]
+                {
                     std::fs::remove_file(&target)
                 }
             };
-            #[cfg(not(windows))]
-            let result = std::fs::remove_file(&target);
-            result.map_err(|error| format!("Could not delete the selected file: {error}"))?;
+            result.map_err(|error| format!("Could not delete the selected path: {error}"))?;
         }
     }
     if index_entry(git, root, &expected.path)? != expected.index {

@@ -20,6 +20,11 @@ pub fn abort(git: &GitContext, root: &Path) -> Result<(), String> {
     let args = match git::OperationState::read(&directory)?.sequencing {
         git::Sequencing::Rebase => return crate::rebase::abort(git, root),
         git::Sequencing::Merge => ["merge", "--abort"],
+        git::Sequencing::SquashMerge => {
+            git::run(git, root, &["reset", "--merge"])?;
+            let _ = std::fs::remove_file(directory.join("SQUASH_MSG"));
+            return Ok(());
+        }
         git::Sequencing::CherryPick => ["cherry-pick", "--abort"],
         git::Sequencing::Revert => ["revert", "--abort"],
         git::Sequencing::Sequencer => return Err("Could not identify the in-progress Git sequence. Finish it outside SannyGit before retrying.".into()),
@@ -88,7 +93,9 @@ pub fn execute(
             Ok(_) => Ok(false),
             Err(error) => {
                 let (changes, sequencing) = git::load_changes_and_sequencing(git, root)?;
-                if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge) {
+                if git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::SquashMerge)
+                    || git::stopped_on_conflicts(sequencing, &changes, git::Sequencing::Merge)
+                {
                     Ok(true)
                 } else {
                     Err(error)

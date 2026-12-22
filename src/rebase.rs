@@ -5,6 +5,95 @@ use crate::git;
 use crate::git::GitContext;
 use std::path::Path;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RebaseProgress {
+    pub branch: String,
+    pub onto: String,
+    pub step: Option<usize>,
+    pub total: Option<usize>,
+    pub stopped_commit: Option<String>,
+    pub stopped_subject: Option<String>,
+}
+
+impl RebaseProgress {
+    pub fn banner_label(&self) -> String {
+        let mut out = crate::i18n::tr_msg("Rebase in progress");
+        if !self.branch.is_empty() {
+            out.push_str(": ");
+            out.push_str(&self.branch);
+        }
+        if let (Some(step), Some(total)) = (self.step, self.total) {
+            out.push_str(&format!(" ({step}/{total})"));
+        }
+        if let Some(subject) = self
+            .stopped_subject
+            .as_deref()
+            .filter(|text| !text.is_empty())
+        {
+            out.push_str(" — ");
+            out.push_str(subject);
+        }
+        out
+    }
+
+    pub fn tooltip(&self) -> String {
+        let mut lines = Vec::new();
+        if !self.branch.is_empty() {
+            lines.push(format!("Branch: {}", self.branch));
+        }
+        if !self.onto.is_empty() {
+            let short = &self.onto[..self.onto.len().min(7)];
+            lines.push(format!("Onto: {short}"));
+        }
+        if let (Some(step), Some(total)) = (self.step, self.total) {
+            lines.push(format!("Step: {step} of {total}"));
+        }
+        if let Some(commit) = self.stopped_commit.as_deref() {
+            let short = &commit[..commit.len().min(7)];
+            lines.push(format!("Stopped at: {short}"));
+        }
+        if let Some(subject) = self.stopped_subject.as_deref() {
+            lines.push(format!("Commit: {subject}"));
+        }
+        lines.join("\n")
+    }
+}
+
+pub fn detect_progress(git_dir: &Path) -> Option<RebaseProgress> {
+    let dir = ["rebase-merge", "rebase-apply"]
+        .into_iter()
+        .map(|name| git_dir.join(name))
+        .find(|path| path.is_dir())?;
+    let read_trimmed = |name: &str| -> Option<String> {
+        let text = std::fs::read_to_string(dir.join(name)).ok()?;
+        let trimmed = text.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    };
+    let branch = read_trimmed("head-name")
+        .map(|name| name.strip_prefix("refs/heads/").unwrap_or(&name).to_owned())
+        .unwrap_or_default();
+    let onto = read_trimmed("onto").unwrap_or_default();
+    let step = read_trimmed("msgnum")
+        .or_else(|| read_trimmed("next"))
+        .and_then(|value| value.parse::<usize>().ok());
+    let total = read_trimmed("end")
+        .or_else(|| read_trimmed("last"))
+        .and_then(|value| value.parse::<usize>().ok());
+    let stopped_commit = read_trimmed("stopped-sha");
+    let stopped_subject = read_trimmed("message")
+        .or_else(|| read_trimmed("msg-clean"))
+        .and_then(|text| text.lines().next().map(|line| line.trim().to_owned()))
+        .filter(|line| !line.is_empty());
+    Some(RebaseProgress {
+        branch,
+        onto,
+        step,
+        total,
+        stopped_commit,
+        stopped_subject,
+    })
+}
+
 pub fn execute(
     git: &GitContext,
     root: &Path,

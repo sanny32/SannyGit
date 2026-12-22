@@ -1,5 +1,6 @@
 mod loader;
 mod reveal;
+mod search;
 use super::{SannyGitApp, WorkerResult};
 #[cfg(test)]
 use crate::app::operation::OperationKind;
@@ -9,6 +10,7 @@ use crate::{
     models::{Commit, DiffPreview, HistoryEdge},
 };
 pub use reveal::{GraphDropDialog, GraphDropTarget, RevealCommitDialog};
+pub(crate) use search::HistorySearchState;
 use std::sync::{atomic::AtomicBool, Arc};
 
 #[derive(Default)]

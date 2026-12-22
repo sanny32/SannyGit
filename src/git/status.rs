@@ -6,6 +6,7 @@ pub enum Sequencing {
     #[default]
     None,
     Merge,
+    SquashMerge,
     CherryPick,
     Revert,
     Rebase,
@@ -17,6 +18,7 @@ impl Sequencing {
         match self {
             Self::None => "",
             Self::Merge => "Merge in progress",
+            Self::SquashMerge => "Squash merge in progress",
             Self::CherryPick => "Cherry-pick in progress",
             Self::Revert => "Revert in progress",
             Self::Rebase => "Rebase in progress",
@@ -28,6 +30,7 @@ impl Sequencing {
         match self {
             Self::None => "Abort the current operation",
             Self::Merge => "Abort the current merge",
+            Self::SquashMerge => "Abort the current squash merge",
             Self::CherryPick => "Abort the current cherry-pick",
             Self::Revert => "Abort the current revert",
             Self::Rebase => "Abort the current rebase",
@@ -50,6 +53,7 @@ pub struct Snapshot {
     pub merging: bool,
     pub merge_message: Option<String>,
     pub bisect: Option<crate::bisect::BisectState>,
+    pub rebase_progress: Option<Box<crate::rebase::RebaseProgress>>,
 }
 
 /// Resolve markers through Git so linked worktrees use their own operation state.
@@ -202,6 +206,11 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
         None
     };
     let bisect = crate::bisect::detect(&directory, &head)?;
+    let rebase_progress = if sequencing == Sequencing::Rebase {
+        crate::rebase::detect_progress(&directory).map(Box::new)
+    } else {
+        None
+    };
     Ok(Snapshot {
         repository: Repository {
             name: path
@@ -217,6 +226,7 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
         merging,
         merge_message,
         bisect,
+        rebase_progress,
     })
 }
 
@@ -240,6 +250,7 @@ impl OperationState {
                 .map_err(|error| format!("Could not check unfinished Git operations: {error}"))
         };
         let merge = exists("MERGE_HEAD")?;
+        let squash_merge = exists("SQUASH_MSG")?;
         let cherry_pick = exists("CHERRY_PICK_HEAD")?;
         let revert = exists("REVERT_HEAD")?;
         let rebase = exists("rebase-merge")? | exists("rebase-apply")?;
@@ -254,13 +265,18 @@ impl OperationState {
             Self::read_sequence(directory)?
         } else if merge {
             Sequencing::Merge
+        } else if squash_merge {
+            Sequencing::SquashMerge
         } else {
             Sequencing::None
         };
         let allows_resolution = !rebase
             && matches!(
                 sequencing,
-                Sequencing::Merge | Sequencing::CherryPick | Sequencing::Revert
+                Sequencing::Merge
+                    | Sequencing::SquashMerge
+                    | Sequencing::CherryPick
+                    | Sequencing::Revert
             );
         Ok(Self {
             sequencing,
@@ -326,7 +342,13 @@ pub(crate) fn preflight_apply_commit(
 fn read_merge_message(directory: &Path) -> Result<Option<String>, String> {
     let file = match std::fs::File::open(directory.join("MERGE_MSG")) {
         Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            match std::fs::File::open(directory.join("SQUASH_MSG")) {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(error) => return Err(format!("Could not open the squash message: {error}")),
+            }
+        }
         Err(error) => return Err(format!("Could not open the merge message: {error}")),
     };
     let mut raw = Vec::new();

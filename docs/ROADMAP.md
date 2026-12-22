@@ -396,9 +396,9 @@ These ship in this SmartGit build and do not belong on the Working Tree roadmap:
 
 ## Current limits
 
-- History search covers loaded commits only, with a 10,000 commit cap.
-- Discard/Remove/Delete reviews at most 2 MiB per file; directories and submodule gitlinks are refused outside an active merge.
-- Cherry-pick, revert, and rebase can be aborted, continued, or skipped from the Changes banner; the text conflict solver applies during merge, cherry-pick, revert, and `Sequencing::Rebase`. **Step** supports a merge-backend rebase with a queued commit. Rebase sessions started externally with `--apply` can still use Continue, Skip, and Abort.
+- History graph loads 500 commits per page (10,000-commit graph cap), while **Search Git** searches the full repository history via `git log`.
+- Discard/Remove/Delete verifies files of any size via streaming SHA-256 and supports untracked directories; submodules are handled via `Remote → Submodule → Reset…`.
+- Cherry-pick, revert, squash merge, and rebase can be aborted, continued, or skipped from the Changes banner (with active rebase branch/step/commit details); the text conflict solver applies during merge, squash merge, cherry-pick, revert, and `Sequencing::Rebase`. **Step** supports a merge-backend rebase with a queued commit. Rebase sessions started externally with `--apply` can still use Continue, Skip, and Abort.
 - Ordinary push uses `--no-force`; rewriting remote history requires an explicit reviewed `--force-with-lease` push.
 - Tags without a message are lightweight unless signed; annotated tags require a message. Explicit signing (`-s` / `-u`) is available in Add Tag without enabling `tag.gpgSign` implicitly.
 - Supported interface languages are English and Russian.

@@ -440,6 +440,7 @@ pub(crate) fn apply_file_action(
     action: FileAction,
     visible: &[usize],
 ) {
+    app.diff_closed = false;
     app.workspace.selection.active = index;
     match action {
         FileAction::ShowChanges => app.show_change(index, visible, ctx),

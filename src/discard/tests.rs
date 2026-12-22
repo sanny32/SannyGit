@@ -266,11 +266,10 @@ fn review_rejects_post_review_changes_markers_unsafe_paths_and_large_files() {
             .contains("Finish"));
         std::fs::remove_file(repo.0.join(".git").join(marker)).unwrap();
     }
-    std::fs::write(repo.0.join("large"), vec![0; SNAPSHOT_LIMIT as usize + 1]).unwrap();
-    assert!(prepare(&SYSTEM_GIT, &repo.0, "large")
-        .unwrap_err()
-        .contains("2 MiB"));
-    assert!(repo.0.join("large").exists());
+    std::fs::write(repo.0.join("large"), vec![0u8; 3 * 1024 * 1024]).unwrap();
+    let large_prepared = prepare(&SYSTEM_GIT, &repo.0, "large").unwrap();
+    execute(&SYSTEM_GIT, &repo.0, &large_prepared).unwrap();
+    assert!(!repo.0.join("large").exists());
     assert_eq!(
         std::fs::read(repo.0.join("file")).unwrap(),
         b"keep modified\n"

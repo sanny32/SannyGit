@@ -92,7 +92,9 @@ pub(crate) fn read(
         Ok(_) => match file_state(&target)?.contents {
             Contents::File(bytes) => preview(bytes),
             Contents::Missing => Version::Missing,
-            Contents::Link(_) => Version::Unsupported,
+            Contents::Link(_) | Contents::LargeFile { .. } | Contents::Directory { .. } => {
+                Version::Unsupported
+            }
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Version::Missing,
         Err(error) => return Err(error.to_string()),

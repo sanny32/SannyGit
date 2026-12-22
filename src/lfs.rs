@@ -60,6 +60,54 @@ pub struct LfsAvailability {
     pub repo_configured: bool,
     /// Paths currently known to be locked locally (`git lfs locks --local`).
     pub locked_paths: HashSet<String>,
+    /// Patterns tracked by Git LFS in root `.gitattributes` (e.g. `*.psd`).
+    pub tracked_patterns: Vec<String>,
+}
+
+impl LfsAvailability {
+    pub fn is_tracked(&self, path: &str) -> bool {
+        if self.locked_paths.contains(path) {
+            return true;
+        }
+        let file_name = path.rsplit('/').next().unwrap_or(path);
+        self.tracked_patterns.iter().any(|pattern| {
+            let pat = pattern.trim();
+            if pat.is_empty() {
+                false
+            } else if pat.contains('/') {
+                glob_match(pat, path)
+            } else {
+                glob_match(pat, file_name) || glob_match(pat, path)
+            }
+        })
+    }
+}
+
+fn glob_match(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    let (mut pi, mut ti) = (0, 0);
+    let (mut star_p, mut star_t) = (None, 0);
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star_p = Some(pi);
+            star_t = ti;
+            pi += 1;
+        } else if let Some(sp) = star_p {
+            pi = sp + 1;
+            star_t += 1;
+            ti = star_t;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -103,10 +151,15 @@ pub fn availability(git: &GitContext, root: &Path) -> Result<LfsAvailability, St
     } else {
         HashSet::new()
     };
+    let tracked_patterns = read_root_gitattributes(root)
+        .into_iter()
+        .map(|rule| rule.pattern)
+        .collect();
     Ok(LfsAvailability {
         cli_installed,
         repo_configured,
         locked_paths,
+        tracked_patterns,
     })
 }
 

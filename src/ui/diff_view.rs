@@ -102,7 +102,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         explain_diff_reason,
     );
     if header_action.close {
-        app.workspace.selection.active = usize::MAX;
+        app.close_diff_view();
         return;
     }
     if header_action.external_diff {
