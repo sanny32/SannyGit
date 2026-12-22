@@ -1,10 +1,14 @@
 use super::{
     change_style,
     geometry::{draft_scroll_offset, pane_scroll_height, result_row, PaneViewport},
+    overlays::{
+        collect_and_interact_inner_changes, collect_draft_overlays, collect_find_shapes,
+        paint_whitespace, row_has_find_match, row_has_inner_changes,
+    },
     pane_change, text_position, PaneEvent,
 };
 use crate::{
-    app::conflict::{Dialog, Layout, PaneCaret},
+    app::conflict::{Dialog, FindState, Layout, PaneCaret},
     conflict::Comparison,
     theme::Palette,
     ui::conflict::{navigation::selected_range, working_tree_menu},
@@ -109,6 +113,8 @@ pub(super) fn pane(
                         ui,
                         palette,
                         dialog.layout,
+                        dialog.show_whitespace,
+                        &dialog.find,
                         comparison,
                         &output,
                         background,
@@ -251,6 +257,7 @@ pub(super) fn pane(
                                 );
                                 if let Some(line) = line {
                                     let text = &source[line.span.clone()];
+                                    let highlight_slot = ui.painter().add(egui::Shape::Noop);
                                     let response = ui.add(
                                         egui::Label::new(RichText::new(text).monospace())
                                             .extend()
@@ -264,40 +271,106 @@ pub(super) fn pane(
                                     let active_caret = dialog.pane_caret.filter(|caret| {
                                         caret.column == column && caret.row == index
                                     });
-                                    if row_click.is_some() || active_caret.is_some() {
+                                    let needs_ws =
+                                        dialog.show_whitespace && text.contains([' ', '\t']);
+                                    let needs_find =
+                                        row_has_find_match(&dialog.find, index, column);
+                                    let needs_inner = row_has_inner_changes(
+                                        comparison,
+                                        dialog.layout,
+                                        index,
+                                        column,
+                                    );
+                                    if row_click.is_some()
+                                        || active_caret.is_some()
+                                        || needs_ws
+                                        || needs_find
+                                        || needs_inner
+                                    {
+                                        let font = egui::TextStyle::Monospace.resolve(ui.style());
                                         let galley = ui.painter().layout_no_wrap(
                                             text.to_owned(),
-                                            egui::TextStyle::Monospace.resolve(ui.style()),
+                                            font.clone(),
                                             palette.text,
                                         );
-                                        let character = if let Some(pointer) = row_click {
-                                            let cursor = galley.cursor_from_pos(egui::vec2(
-                                                pointer.x - response.rect.left(),
-                                                galley.size().y / 2.0,
-                                            ));
-                                            let character = usize::from(cursor.index);
-                                            event.caret = Some(PaneCaret {
+                                        let mut bg_shapes = Vec::new();
+                                        let row_y = position.y..position.y + row_height;
+                                        if needs_inner {
+                                            if let Some(edit) = collect_and_interact_inner_changes(
+                                                ui,
+                                                &mut bg_shapes,
+                                                palette,
+                                                dialog,
+                                                comparison,
+                                                index,
                                                 column,
-                                                row: index,
-                                                character,
-                                            });
-                                            event.cursor_position =
-                                                Some((line.number, character + 1));
-                                            character
-                                        } else {
-                                            active_caret.map_or(0, |caret| caret.character)
-                                        };
-                                        let caret = galley
-                                            .pos_from_cursor(egui::text::CCursor::new(character))
-                                            .translate(response.rect.min.to_vec2());
-                                        ui.painter().rect_filled(
-                                            egui::Rect::from_min_size(
-                                                egui::pos2(caret.left(), position.y + 2.0),
-                                                egui::vec2(1.5, row_height - 4.0),
-                                            ),
-                                            0.0,
-                                            palette.text,
-                                        );
+                                                &galley,
+                                                response.rect.min,
+                                                row_y.clone(),
+                                                &response,
+                                            ) {
+                                                event.inner_edit = Some(edit);
+                                            }
+                                        }
+                                        if needs_find {
+                                            collect_find_shapes(
+                                                &mut bg_shapes,
+                                                palette,
+                                                &dialog.find,
+                                                index,
+                                                column,
+                                                &galley,
+                                                response.rect.min,
+                                                row_y,
+                                            );
+                                        }
+                                        if !bg_shapes.is_empty() {
+                                            ui.painter()
+                                                .set(highlight_slot, egui::Shape::Vec(bg_shapes));
+                                        }
+                                        if needs_ws {
+                                            paint_whitespace(
+                                                ui.painter(),
+                                                palette,
+                                                &font,
+                                                text,
+                                                &galley,
+                                                response.rect.min,
+                                                position.y + row_height / 2.0,
+                                            );
+                                        }
+                                        if row_click.is_some() || active_caret.is_some() {
+                                            let character = if let Some(pointer) = row_click {
+                                                let cursor = galley.cursor_from_pos(egui::vec2(
+                                                    pointer.x - response.rect.left(),
+                                                    galley.size().y / 2.0,
+                                                ));
+                                                let character = usize::from(cursor.index);
+                                                event.caret = Some(PaneCaret {
+                                                    column,
+                                                    row: index,
+                                                    character,
+                                                });
+                                                event.cursor_position =
+                                                    Some((line.number, character + 1));
+                                                character
+                                            } else {
+                                                active_caret.map_or(0, |caret| caret.character)
+                                            };
+                                            let caret = galley
+                                                .pos_from_cursor(egui::text::CCursor::new(
+                                                    character,
+                                                ))
+                                                .translate(response.rect.min.to_vec2());
+                                            ui.painter().rect_filled(
+                                                egui::Rect::from_min_size(
+                                                    egui::pos2(caret.left(), position.y + 2.0),
+                                                    egui::vec2(1.5, row_height - 4.0),
+                                                ),
+                                                0.0,
+                                                palette.text,
+                                            );
+                                        }
                                     }
                                 }
                             },
@@ -318,10 +391,13 @@ pub(super) fn pane(
     event
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_draft_changes(
     ui: &Ui,
     palette: Palette,
     layout: Layout,
+    show_whitespace: bool,
+    find: &FindState,
     comparison: &Comparison,
     editor: &egui::text_edit::TextEditOutput,
     background: egui::layers::ShapeIdx,
@@ -397,5 +473,16 @@ fn paint_draft_changes(
             }
         }
     }
+    collect_draft_overlays(
+        ui,
+        &mut shapes,
+        palette,
+        layout,
+        show_whitespace,
+        find,
+        comparison,
+        editor,
+        first,
+    );
     ui.painter().set(background, egui::Shape::Vec(shapes));
 }

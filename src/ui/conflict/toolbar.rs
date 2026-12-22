@@ -20,7 +20,6 @@ pub(super) struct ToolbarStyle {
 #[derive(Default)]
 pub(super) struct ToolbarAction {
     pub(super) save: bool,
-    pub(super) external_merge: bool,
     pub(super) ai_solve: bool,
 }
 
@@ -30,14 +29,13 @@ pub(super) fn toolbar(
     palette: Palette,
     busy: bool,
     repository_active: bool,
-    external_merge_configured: bool,
     ai_solver_blocker: Option<&str>,
 ) -> ToolbarAction {
-    const BUTTONS: f32 = 16.0;
+    const BUTTONS: f32 = 15.0;
     const GAP: f32 = 2.0;
     const DIVIDER: f32 = 6.0;
     // Three dividers, the spacing within both groups and the gap before the right group.
-    let space = 3.0 * DIVIDER + 18.0 * GAP + 4.0;
+    let space = 3.0 * DIVIDER + 17.0 * GAP + 4.0;
     let available = ((ui.available_width() - space) / BUTTONS).floor().max(38.0);
     let font = egui::TextStyle::Body.resolve(ui.style());
     const CAPTION_PADDING: f32 = 4.0;
@@ -56,7 +54,6 @@ pub(super) fn toolbar(
         };
         let full = caption_width(&[
             "Base Changes",
-            "External Merge",
             "Take Left, Right",
             "Take Right, Left",
             "AI Solver",
@@ -66,7 +63,7 @@ pub(super) fn toolbar(
         ]);
         (
             full,
-            caption_width(&["External", "L + Merge", "Merge + R", "L + Base", "Base + R"]),
+            caption_width(&["L + Merge", "Merge + R", "L + Base", "Base + R"]),
         )
     });
     let full_width = full_text + CAPTION_PADDING;
@@ -106,34 +103,6 @@ pub(super) fn toolbar(
                         "Switch back to this file's repository to save and stage it."
                     }))
                     .clicked();
-                    let external_merge_enabled =
-                        !busy && repository_active && !dialog.dirty() && external_merge_configured;
-                    let external_merge_disabled_help = if !external_merge_configured {
-                        "Configure an external merge tool in Preferences."
-                    } else if dialog.dirty() {
-                        "Save or discard Conflict Solver edits before opening an external merge tool."
-                    } else if !repository_active {
-                        "Switch back to this file's repository to open an external merge tool."
-                    } else {
-                        "Wait for the current operation to finish."
-                    };
-                    let external_merge = tool(
-                        ui,
-                        style,
-                        ToolIcon::ExternalMerge,
-                        if style.compact {
-                            "External"
-                        } else {
-                            "External Merge"
-                        },
-                        external_merge_enabled,
-                        false,
-                    )
-                    .on_hover_text(crate::i18n::tr_msg(
-                        "Open this conflict in the configured external merge tool.",
-                    ))
-                    .on_disabled_hover_text(crate::i18n::tr_msg(external_merge_disabled_help))
-                    .clicked();
                     ui.add(egui::Separator::default().spacing(DIVIDER));
                     change_navigation(ui, dialog, style, busy);
                     ui.add(egui::Separator::default().spacing(DIVIDER));
@@ -155,11 +124,7 @@ pub(super) fn toolbar(
                     .clicked();
                     ui.add(egui::Separator::default().spacing(DIVIDER));
                     layout_controls(ui, dialog, style, busy);
-                    ToolbarAction {
-                        save,
-                        external_merge,
-                        ai_solve,
-                    }
+                    ToolbarAction { save, ai_solve }
                 })
                 .inner
             })
@@ -363,6 +328,7 @@ fn layout_controls(ui: &mut Ui, dialog: &mut Dialog, style: ToolbarStyle, busy: 
         {
             dialog.layout = layout;
             dialog.scroll_y[1] = dialog.scroll_y[0];
+            dialog.refresh_find_matches();
         }
     }
 }

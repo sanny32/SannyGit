@@ -12,13 +12,74 @@ use crate::{
     ui::controls::dialog_style::{self, DialogResponse},
 };
 use eframe::egui::{self, Button, Margin, RichText, Ui};
-pub(super) fn resolution_controls(
-    ui: &mut Ui,
-    dialog: &mut Dialog,
-    style: ToolbarStyle,
-    busy: bool,
-) {
-    let enabled = !busy && !dialog.show_base;
+pub(super) fn can_take(dialog: &Dialog, side: usize, both: bool) -> bool {
+    if dialog.show_base {
+        return false;
+    }
+    let target = take_target(dialog);
+    target.conflict.is_some()
+        || target.recovered.is_some()
+        || (!both && target.block_available[side])
+}
+
+pub(super) fn apply_take(dialog: &mut Dialog, side: usize, both: bool) {
+    if dialog.show_base {
+        return;
+    }
+    let draft = dialog.draft.as_deref();
+    let comparison = dialog
+        .draft_comparison
+        .as_ref()
+        .or(dialog.comparison.as_ref());
+    let target = take_target(dialog);
+    if let Some(draft) = draft {
+        let edit = if let Some(index) = target.conflict {
+            dialog
+                .review
+                .as_ref()
+                .and_then(|review| review.draft_conflict_edit(draft, index, side, both))
+        } else if let Some((index, span)) = target.recovered {
+            dialog
+                .review
+                .as_ref()
+                .and_then(|review| review.conflict_sides(index))
+                .map(|sides| BlockEdit {
+                    original: span,
+                    replacement: crate::conflict::take_sides(sides, side, both),
+                    side,
+                })
+        } else {
+            selected_block(dialog, comparison, target.row, side)
+                .and_then(|(run, span)| comparison?.block_edit(run, side, draft, span))
+        };
+        if let Some(edit) = edit {
+            dialog.apply_draft_block(edit);
+        }
+    } else if let Some(index) = target.conflict {
+        dialog.take_conflict_sides(index, side, both);
+    } else if let Some((run, span)) = selected_block(dialog, comparison, target.row, side) {
+        if let (Some(comparison), Some(original)) = (
+            &dialog.comparison,
+            dialog
+                .review
+                .as_ref()
+                .and_then(|review| review.text.as_deref()),
+        ) {
+            if let Some(edit) = comparison.block_edit(run, side, original, span) {
+                dialog.apply_block(edit);
+            }
+        }
+    }
+}
+
+struct TakeTarget {
+    row: Option<usize>,
+    conflict: Option<usize>,
+    recovered: Option<(usize, std::ops::Range<usize>)>,
+    block_available: [bool; 2],
+}
+
+fn take_target(dialog: &Dialog) -> TakeTarget {
     let draft = dialog.draft.as_deref();
     let comparison = dialog
         .draft_comparison
@@ -50,35 +111,59 @@ pub(super) fn resolution_controls(
             .find_map(|(index, span)| {
                 let span = span.as_ref()?;
                 (span.contains(&offset) || (span.is_empty() && span.start == offset))
-                    .then_some((index, span))
+                    .then_some((index, span.clone()))
             })
     });
-    let selected_block = |side: usize| {
-        if matches!(
-            (dialog.layout, side),
-            (Layout::OursResult, 1) | (Layout::ResultTheirs, 0)
-        ) {
-            return None;
-        }
-        let row = row?;
-        let comparison = comparison?;
-        let connectors = &comparison.connectors[side];
-        let index = connectors.partition_point(|run| run.rows.end <= row);
-        let run = connectors
-            .get(index)
-            .filter(|run| run.rows.contains(&row))
-            .or_else(|| {
-                let previous = connectors.get(index.checked_sub(1)?)?;
-                let boundaries = &comparison.result_row_boundaries;
-                (draft.is_some()
-                    && previous.change == LineChange::Removed
-                    && boundaries[previous.rows.start] == boundaries[row])
-                    .then_some(previous)
-            })?;
-        let target = comparison.block_target(run)?;
-        (draft.is_some() || dialog.can_edit_block(&target)).then_some((run, target))
-    };
-    let available = [selected_block(0).is_some(), selected_block(1).is_some()];
+    let block_available = [
+        selected_block(dialog, comparison, row, 0).is_some(),
+        selected_block(dialog, comparison, row, 1).is_some(),
+    ];
+    TakeTarget {
+        row,
+        conflict,
+        recovered,
+        block_available,
+    }
+}
+
+fn selected_block<'a>(
+    dialog: &Dialog,
+    comparison: Option<&'a crate::conflict::Comparison>,
+    row: Option<usize>,
+    side: usize,
+) -> Option<(&'a crate::conflict::Connector, std::ops::Range<usize>)> {
+    if matches!(
+        (dialog.layout, side),
+        (Layout::OursResult, 1) | (Layout::ResultTheirs, 0)
+    ) {
+        return None;
+    }
+    let row = row?;
+    let comparison = comparison?;
+    let connectors = &comparison.connectors[side];
+    let index = connectors.partition_point(|run| run.rows.end <= row);
+    let run = connectors
+        .get(index)
+        .filter(|run| run.rows.contains(&row))
+        .or_else(|| {
+            let previous = connectors.get(index.checked_sub(1)?)?;
+            let boundaries = &comparison.result_row_boundaries;
+            (dialog.draft.is_some()
+                && previous.change == LineChange::Removed
+                && boundaries[previous.rows.start] == boundaries[row])
+                .then_some(previous)
+        })?;
+    let target = comparison.block_target(run)?;
+    (dialog.draft.is_some() || dialog.can_edit_block(&target)).then_some((run, target))
+}
+
+pub(super) fn resolution_controls(
+    ui: &mut Ui,
+    dialog: &mut Dialog,
+    style: ToolbarStyle,
+    busy: bool,
+) {
+    let enabled = !busy && !dialog.show_base;
     let mut choice = None;
     for (side, both, icon, label, short, tooltip) in [
         (
@@ -126,13 +211,12 @@ pub(super) fn resolution_controls(
             "Take both sides for this conflict, Right first.",
         ),
     ] {
-        let can_take = conflict.is_some() || recovered.is_some() || (!both && available[side]);
         if tool(
             ui,
             style,
             icon,
             if style.compact { short } else { label },
-            enabled && can_take,
+            enabled && can_take(dialog, side, both),
             false,
         )
         .on_hover_text(crate::i18n::tr_msg(tooltip))
@@ -142,44 +226,7 @@ pub(super) fn resolution_controls(
         }
     }
     if let Some((side, both)) = choice {
-        if let Some(draft) = draft {
-            let edit = if let Some(index) = conflict {
-                dialog
-                    .review
-                    .as_ref()
-                    .and_then(|review| review.draft_conflict_edit(draft, index, side, both))
-            } else if let Some((index, span)) = recovered {
-                dialog
-                    .review
-                    .as_ref()
-                    .and_then(|review| review.conflict_sides(index))
-                    .map(|sides| BlockEdit {
-                        original: span.clone(),
-                        replacement: crate::conflict::take_sides(sides, side, both),
-                        side,
-                    })
-            } else {
-                selected_block(side)
-                    .and_then(|(run, target)| comparison?.block_edit(run, side, draft, target))
-            };
-            if let Some(edit) = edit {
-                dialog.apply_draft_block(edit);
-            }
-        } else if let Some(index) = conflict {
-            dialog.take_conflict_sides(index, side, both);
-        } else if let Some((run, target)) = selected_block(side) {
-            if let (Some(comparison), Some(original)) = (
-                &dialog.comparison,
-                dialog
-                    .review
-                    .as_ref()
-                    .and_then(|review| review.text.as_deref()),
-            ) {
-                if let Some(edit) = comparison.block_edit(run, side, original, target) {
-                    dialog.apply_block(edit);
-                }
-            }
-        }
+        apply_take(dialog, side, both);
     }
 }
 pub(super) fn confirm_action(ctx: &egui::Context, app: &mut SannyGitApp) {

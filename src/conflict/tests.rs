@@ -718,3 +718,139 @@ fn solver_controls_fit_in_both_themes() {
         }
     }
 }
+
+#[test]
+fn whitespace_modes_normalize_and_align_lines() {
+    let ours = "  alpha   beta  \ngamma delta\n";
+    let theirs = " alpha beta\ngamma   delta\n";
+    let result = " alpha beta\ngammadelta\n";
+
+    let exact = Comparison::new_with_whitespace(
+        result,
+        &[],
+        &[],
+        [Some(ours), Some(theirs)],
+        &[],
+        WhitespaceMode::Exact,
+    );
+    assert_eq!(exact.rows[0].changes[0], Some(LineChange::Replaced));
+    assert_eq!(exact.rows[0].changes[1], None);
+    assert_eq!(
+        exact.between_sides(&exact.rows[0]),
+        Some(LineChange::Replaced)
+    );
+    assert_eq!(exact.rows[1].changes[0], Some(LineChange::Replaced));
+
+    let ignore_change = Comparison::new_with_whitespace(
+        result,
+        &[],
+        &[],
+        [Some(ours), Some(theirs)],
+        &[],
+        WhitespaceMode::IgnoreChange,
+    );
+    assert_eq!(ignore_change.rows[0].changes[0], None);
+    assert_eq!(ignore_change.between_sides(&ignore_change.rows[0]), None);
+    assert_eq!(ignore_change.rows[1].changes[0], Some(LineChange::Replaced));
+
+    let ignore_all = Comparison::new_with_whitespace(
+        result,
+        &[],
+        &[],
+        [Some(ours), Some(theirs)],
+        &[],
+        WhitespaceMode::IgnoreAll,
+    );
+    assert_eq!(ignore_all.rows[0].changes[0], None);
+    assert_eq!(ignore_all.rows[1].changes[0], None);
+    assert_eq!(ignore_all.rows[1].changes[1], None);
+    assert_eq!(ignore_all.between_sides(&ignore_all.rows[1]), None);
+}
+
+#[test]
+fn inner_line_changes_and_apply_preserve_other_parts_of_line() {
+    use crate::app::conflict::Dialog;
+    use std::sync::Arc;
+
+    let repo = fixture(Some("start\ntheirs\nend\n"));
+    let working = "let alpha = 10; let beta = 20;\nstart\nmanual\nend\n";
+    let ours = "let alpha = 1; let beta = 2;\nstart\nours\nend\n";
+    repo.write("file", working);
+    let mut review = prepare(&SYSTEM_GIT, &repo.0, "file", Action::Edit).unwrap();
+    review.versions[1] = Some(ours.to_owned());
+
+    let mut dialog = Dialog::new(repo.0.clone(), "file".into(), Action::Edit);
+    dialog.set_review(Arc::new(review));
+
+    let comparison = dialog.comparison.as_ref().unwrap();
+    let changes = comparison.inner_line_changes(0, 0);
+    assert_eq!(changes.len(), 2);
+    assert_eq!(&comparison.sources[0][changes[0].side_bytes.clone()], "");
+    assert_eq!(&comparison.result[changes[0].result_bytes.clone()], "0");
+    assert_eq!(&comparison.result[changes[1].result_bytes.clone()], "0");
+
+    // Apply only the first inner-line change (10 -> 1).
+    let first_edit = comparison.inner_line_edit(0, 0, &changes[0]).unwrap();
+    dialog.apply_inner_line(first_edit);
+    assert!(
+        dialog.draft.is_none(),
+        "first non-overlapping edit stays in block mode"
+    );
+    let after_first = dialog.comparison.as_ref().unwrap();
+    assert!(after_first
+        .result
+        .starts_with("let alpha = 1; let beta = 20;\n"));
+
+    // Apply the second inner-line change on the same line (20 -> 2).
+    let remaining = after_first.inner_line_changes(0, 0);
+    assert_eq!(remaining.len(), 1);
+    let second_edit = after_first.inner_line_edit(0, 0, &remaining[0]).unwrap();
+    dialog.apply_inner_line(second_edit);
+    let final_text = dialog
+        .draft
+        .as_deref()
+        .unwrap_or_else(|| &dialog.comparison.as_ref().unwrap().result);
+    assert!(final_text.starts_with("let alpha = 1; let beta = 2;\n"));
+
+    // Whitespace-only inner-line changes are filtered when IgnoreChange is active.
+    let ws_changes =
+        inner_line_changes("foo   bar baz", "foo bar qux", WhitespaceMode::IgnoreChange);
+    assert_eq!(ws_changes.len(), 1);
+    assert_eq!(&"foo   bar baz"[ws_changes[0].side_bytes.clone()], "baz");
+    assert_eq!(&"foo bar qux"[ws_changes[0].result_bytes.clone()], "qux");
+}
+
+#[test]
+fn find_matches_across_panes_case_sensitivity_and_stepping() {
+    use crate::app::conflict::{Dialog, Layout};
+    use std::sync::Arc;
+
+    let repo = fixture(Some("Alpha\nBeta\nalpha\n"));
+    repo.write("file", "Alpha\nmanual\nend\n");
+    let review = prepare(&SYSTEM_GIT, &repo.0, "file", Action::Edit).unwrap();
+    let mut dialog = Dialog::new(repo.0.clone(), "file".into(), Action::Edit);
+    dialog.layout = Layout::ThreeWay;
+    dialog.set_review(Arc::new(review));
+
+    dialog.open_find();
+    dialog.find.query = "alpha".into();
+    dialog.refresh_find_matches();
+    // Matches: row 0 Working Tree ("Alpha"), row 0 Theirs ("Alpha"), row 2 Theirs ("alpha").
+    assert!(dialog.find.matches.len() >= 3);
+    assert_eq!(dialog.find.active, Some(0));
+
+    dialog.step_find_match(true);
+    assert_eq!(dialog.find.active, Some(1));
+    dialog.step_find_match(false);
+    assert_eq!(dialog.find.active, Some(0));
+    dialog.step_find_match(false);
+    assert_eq!(dialog.find.active, Some(dialog.find.matches.len() - 1));
+
+    // Case-sensitive narrows to lowercase "alpha" only.
+    dialog.find.case_sensitive = true;
+    dialog.find.active = None;
+    dialog.refresh_find_matches();
+    assert_eq!(dialog.find.matches.len(), 1);
+    assert_eq!(dialog.find.active, Some(0));
+    assert_eq!(dialog.find.matches[0].column, 1);
+}

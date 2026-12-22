@@ -7,12 +7,16 @@ use std::{ops::Range, path::Path};
 mod ai;
 mod apply;
 mod compare;
+mod inner_line;
 mod parse;
 
 pub use ai::{apply_resolutions, build_request, AiMode, AiRequest, AiResolution};
 pub use apply::apply;
 use compare::project_conflicts;
 pub use compare::take_sides;
+#[cfg(test)]
+pub use inner_line::inner_line_changes;
+pub use inner_line::{InnerLineEdit, WhitespaceMode};
 #[cfg(test)]
 use parse::combine;
 use parse::parse;
@@ -79,6 +83,7 @@ pub struct Comparison {
     pub result: String,
     pub connectors: [Vec<Connector>; 3],
     pub applied_rows: Vec<Range<usize>>,
+    pub whitespace: WhitespaceMode,
     original_context: Vec<(Range<usize>, usize)>,
 }
 

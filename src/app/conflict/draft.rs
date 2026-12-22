@@ -194,15 +194,18 @@ impl Dialog {
         }
     }
 
-    fn rebuild_draft_comparison(&mut self) {
+    pub(super) fn rebuild_draft_comparison(&mut self) {
         self.draft_selection = None;
         if let (Some(review), Some(comparison), Some(draft)) =
             (&self.review, &self.comparison, &self.draft)
         {
             self.draft_ready = review.can_stage(draft);
-            self.draft_comparison = Some(
-                review.compare_draft(draft, comparison.sources.each_ref().map(String::as_str)),
-            );
+            self.draft_comparison = Some(review.compare_draft_with_whitespace(
+                draft,
+                comparison.sources.each_ref().map(String::as_str),
+                self.whitespace,
+            ));
         }
+        self.refresh_find_matches();
     }
 }

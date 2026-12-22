@@ -8,13 +8,58 @@ pub(super) fn change_view(layout: Layout) -> usize {
     }
 }
 
-pub(super) fn change_navigation(ui: &mut Ui, dialog: &mut Dialog, style: ToolbarStyle, busy: bool) {
+pub(super) fn can_step_change(dialog: &Dialog, forward: bool) -> bool {
+    let idx = usize::from(forward);
+    if let Some(comparison) = &dialog.draft_comparison {
+        let ranges = &comparison.change_ranges[change_view(dialog.layout)];
+        draft_targets(dialog, comparison, ranges)[idx].is_some()
+    } else {
+        change_targets(dialog)[idx].is_some()
+    }
+}
+
+pub(super) fn step_change(dialog: &mut Dialog, forward: bool) {
+    let idx = usize::from(forward);
     if let Some(comparison) = &dialog.draft_comparison {
         let ranges = comparison.change_ranges[change_view(dialog.layout)].clone();
-        draft_navigation(ui, dialog, style, busy, &ranges, false);
+        if let Some(index) = draft_targets(dialog, comparison, &ranges)[idx] {
+            apply_draft_target(dialog, &ranges[index]);
+        }
         return;
     }
-    let (previous, next) = if let Some(comparison) = &dialog.comparison {
+    if let Some(row) = change_targets(dialog)[idx] {
+        apply_change_row(dialog, row);
+    }
+}
+
+pub(super) fn can_step_conflict(dialog: &Dialog, row_height: f32, forward: bool) -> bool {
+    let idx = usize::from(forward);
+    if let Some(comparison) = &dialog.draft_comparison {
+        let ranges = draft_conflict_ranges(dialog, comparison);
+        draft_targets(dialog, comparison, &ranges)[idx].is_some()
+    } else {
+        !dialog.show_base && conflict_targets(dialog, row_height)[idx].is_some()
+    }
+}
+
+pub(super) fn step_conflict(dialog: &mut Dialog, row_height: f32, forward: bool) {
+    let idx = usize::from(forward);
+    if let Some(comparison) = &dialog.draft_comparison {
+        let ranges = draft_conflict_ranges(dialog, comparison);
+        if let Some(index) = draft_targets(dialog, comparison, &ranges)[idx] {
+            apply_draft_target(dialog, &ranges[index]);
+        }
+        return;
+    }
+    if !dialog.show_base {
+        if let Some(index) = conflict_targets(dialog, row_height)[idx] {
+            dialog.go_to_conflict(index);
+        }
+    }
+}
+
+fn change_targets(dialog: &Dialog) -> [Option<usize>; 2] {
+    if let Some(comparison) = &dialog.comparison {
         let anchor = selected_range(dialog, comparison)
             .map(|range| range.start)
             .or(dialog.change_row);
@@ -30,63 +75,44 @@ pub(super) fn change_navigation(ui: &mut Ui, dialog: &mut Dialog, style: Toolbar
                 ranges.partition_point(|range| range.start <= anchor)
             }))
             .map(|range| range.start);
-        (previous, next)
+        [previous, next]
     } else {
-        (None, None)
-    };
-    let labels = if style.compact {
-        ["Prev.", "Next"]
-    } else {
-        ["Prev. Change", "Next Change"]
-    };
-    if let Some(row) = navigation_buttons(
-        ui,
-        style,
-        [previous, next],
-        labels,
-        ["Previous change", "Next change"],
-        !busy && dialog.draft.is_none(),
-        false,
-    ) {
-        dialog.change_row = Some(row);
-        dialog.conflict_navigation_row = Some(row);
-        dialog.jump_to_row = Some(row);
-        if let Some(conflict) = dialog
-            .comparison
-            .as_ref()
-            .and_then(|comparison| comparison.rows.get(row))
-            .and_then(|row| row.conflict)
-        {
-            dialog.selected = Some(conflict);
-        }
+        [None, None]
     }
 }
 
-pub(super) fn conflict_navigation(
-    ui: &mut Ui,
-    dialog: &mut Dialog,
-    style: ToolbarStyle,
-    busy: bool,
-) {
-    if let Some(comparison) = &dialog.draft_comparison {
-        let mut ranges = comparison.conflict_rows.clone();
-        if ranges.is_empty() {
-            ranges.extend(dialog.draft_recovered_spans.iter().flatten().map(|span| {
-                let mut rows = comparison.rows_for_result_span(span);
-                if rows.is_empty() && !comparison.rows.is_empty() {
-                    rows.start = rows.start.min(comparison.rows.len() - 1);
-                    rows.end = rows.start + 1;
-                }
-                rows
-            }));
-        }
-        draft_navigation(ui, dialog, style, busy, &ranges, true);
-        return;
+fn apply_change_row(dialog: &mut Dialog, row: usize) {
+    dialog.change_row = Some(row);
+    dialog.conflict_navigation_row = Some(row);
+    dialog.jump_to_row = Some(row);
+    if let Some(conflict) = dialog
+        .comparison
+        .as_ref()
+        .and_then(|comparison| comparison.rows.get(row))
+        .and_then(|row| row.conflict)
+    {
+        dialog.selected = Some(conflict);
     }
-    let enabled = !busy && dialog.draft.is_none() && !dialog.show_base;
-    let row_height = ui.text_style_height(&egui::TextStyle::Monospace) + 4.0;
+}
+
+fn draft_conflict_ranges(dialog: &Dialog, comparison: &Comparison) -> Vec<std::ops::Range<usize>> {
+    let mut ranges = comparison.conflict_rows.clone();
+    if ranges.is_empty() {
+        ranges.extend(dialog.draft_recovered_spans.iter().flatten().map(|span| {
+            let mut rows = comparison.rows_for_result_span(span);
+            if rows.is_empty() && !comparison.rows.is_empty() {
+                rows.start = rows.start.min(comparison.rows.len() - 1);
+                rows.end = rows.start + 1;
+            }
+            rows
+        }));
+    }
+    ranges
+}
+
+fn conflict_targets(dialog: &Dialog, row_height: f32) -> [Option<usize>; 2] {
     let viewport_row = (dialog.scroll_y[0] / row_height) as usize;
-    let targets = dialog.comparison.as_ref().map_or([None; 2], |comparison| {
+    dialog.comparison.as_ref().map_or([None; 2], |comparison| {
         let row = dialog.conflict_navigation_row.unwrap_or(viewport_row);
         let has_unresolved = dialog.edits.iter().any(Option::is_none);
         let eligible =
@@ -111,7 +137,80 @@ pub(super) fn conflict_navigation(
                     (after && eligible(index)).then_some(index)
                 }),
         ]
-    });
+    })
+}
+
+fn draft_targets(
+    dialog: &Dialog,
+    comparison: &Comparison,
+    ranges: &[std::ops::Range<usize>],
+) -> [Option<usize>; 2] {
+    let anchor = dialog
+        .draft_selection
+        .as_ref()
+        .map(|range| range.start)
+        .or_else(|| draft_caret_row(dialog, comparison));
+    [
+        anchor.and_then(|row| {
+            ranges
+                .iter()
+                .rposition(|range| !range.is_empty() && range.end <= row)
+        }),
+        ranges
+            .iter()
+            .position(|range| !range.is_empty() && anchor.is_none_or(|row| range.start > row)),
+    ]
+}
+
+fn apply_draft_target(dialog: &mut Dialog, range: &std::ops::Range<usize>) {
+    let Some(comparison) = &dialog.draft_comparison else {
+        return;
+    };
+    let offset = comparison.result_offset_at(range.start);
+    dialog.manual_edit_start = Some(comparison.result[..offset].chars().count());
+    dialog.jump_to_row = Some(range.start);
+    dialog.draft_selection = Some(range.clone());
+}
+
+pub(super) fn change_navigation(ui: &mut Ui, dialog: &mut Dialog, style: ToolbarStyle, busy: bool) {
+    if let Some(comparison) = &dialog.draft_comparison {
+        let ranges = comparison.change_ranges[change_view(dialog.layout)].clone();
+        draft_navigation(ui, dialog, style, busy, &ranges, false);
+        return;
+    }
+    let targets = change_targets(dialog);
+    let labels = if style.compact {
+        ["Prev.", "Next"]
+    } else {
+        ["Prev. Change", "Next Change"]
+    };
+    if let Some(row) = navigation_buttons(
+        ui,
+        style,
+        targets,
+        labels,
+        ["Previous change", "Next change"],
+        !busy && dialog.draft.is_none(),
+        false,
+    ) {
+        apply_change_row(dialog, row);
+    }
+}
+
+pub(super) fn conflict_navigation(
+    ui: &mut Ui,
+    dialog: &mut Dialog,
+    style: ToolbarStyle,
+    busy: bool,
+) {
+    if let Some(comparison) = &dialog.draft_comparison {
+        let ranges = draft_conflict_ranges(dialog, comparison);
+        draft_navigation(ui, dialog, style, busy, &ranges, true);
+        return;
+    }
+    let enabled = !busy && dialog.draft.is_none() && !dialog.show_base;
+    let row_height = ui.text_style_height(&egui::TextStyle::Monospace) + 4.0;
+    let targets = conflict_targets(dialog, row_height);
     let labels = if style.compact {
         ["Prev.", "Next"]
     } else {
@@ -151,21 +250,7 @@ fn draft_navigation(
     let Some(comparison) = &dialog.draft_comparison else {
         return;
     };
-    let anchor = dialog
-        .draft_selection
-        .as_ref()
-        .map(|range| range.start)
-        .or_else(|| draft_caret_row(dialog, comparison));
-    let targets = [
-        anchor.and_then(|row| {
-            ranges
-                .iter()
-                .rposition(|range| !range.is_empty() && range.end <= row)
-        }),
-        ranges
-            .iter()
-            .position(|range| !range.is_empty() && anchor.is_none_or(|row| range.start > row)),
-    ];
+    let targets = draft_targets(dialog, comparison, ranges);
     let labels = if style.compact {
         ["Prev.", "Next"]
     } else if conflict {
@@ -179,11 +264,7 @@ fn draft_navigation(
         ["Previous change", "Next change"]
     };
     if let Some(index) = navigation_buttons(ui, style, targets, labels, tips, !busy, conflict) {
-        let range = ranges[index].clone();
-        let offset = comparison.result_offset_at(range.start);
-        dialog.manual_edit_start = Some(comparison.result[..offset].chars().count());
-        dialog.jump_to_row = Some(range.start);
-        dialog.draft_selection = Some(range);
+        apply_draft_target(dialog, &ranges[index]);
     }
 }
 

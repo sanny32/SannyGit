@@ -1,5 +1,7 @@
 mod comparison;
+mod find;
 mod icons;
+mod menu;
 mod navigation;
 mod resolution;
 #[cfg(test)]
@@ -24,9 +26,7 @@ use crate::{
     theme::Palette,
     window_size::{self, WindowKind},
 };
-use eframe::egui::{
-    self, CentralPanel, Frame, Id, Key, Margin, Modifiers, Panel, Ui, ViewportCommand,
-};
+use eframe::egui::{self, CentralPanel, Frame, Id, Margin, Panel, Ui, ViewportCommand};
 
 const MIN_SIZE: egui::Vec2 = egui::Vec2::new(850.0, 500.0);
 
@@ -176,22 +176,36 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
             .to_str()
             .is_some_and(|dialog_root| crate::repository::same_path(dialog_root, root))
     });
-    let ready = dialog.ready();
     let blocked = dialog.confirm_close
         || app.workspace.error.is_some()
         || !app.workspace.error_dialogs.pending.is_empty();
     let mut save = false;
     let mut external_merge = false;
+    let mut close_requested = false;
     let mut ai_solve = false;
     let mut cancel_ai = false;
     let mut discard = false;
 
-    if !busy && !blocked && !egui::Popup::is_any_open(ui.ctx()) {
-        let shortcut = egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
-        save =
-            repository_active && ready && ui.input_mut(|input| input.consume_shortcut(&shortcut));
+    if let Some(dialog) = &mut app.dialogs.conflict_dialog {
+        let shortcut_action = menu::handle_shortcuts(ui, dialog, busy, blocked, repository_active);
+        save |= shortcut_action.save;
+        external_merge |= shortcut_action.external_merge;
+        close_requested |= shortcut_action.close;
     }
     ui.add_enabled_ui(!blocked, |ui| {
+        if let Some(dialog) = &mut app.dialogs.conflict_dialog {
+            let menu_action = menu::menu_bar(
+                ui,
+                dialog,
+                palette,
+                busy,
+                repository_active,
+                external_merge_configured,
+            );
+            save |= menu_action.save;
+            external_merge |= menu_action.external_merge;
+            close_requested |= menu_action.close;
+        }
         Panel::top("conflict.toolbar")
             .frame(super::comparison_style::toolbar(palette))
             .show(ui, |ui| {
@@ -204,13 +218,14 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
                     palette,
                     busy,
                     repository_active,
-                    external_merge_configured,
                     ai_solver_blocker,
                 );
                 save |= action.save;
-                external_merge |= action.external_merge;
                 ai_solve |= action.ai_solve;
             });
+        if let Some(dialog) = &mut app.dialogs.conflict_dialog {
+            find::find_bar(ui, dialog, palette);
+        }
         cancel_ai = status_bar(ui, app, palette, busy);
         CentralPanel::default()
             .frame(
@@ -257,6 +272,8 @@ fn workspace(ui: &mut Ui, app: &mut SannyGitApp) {
 
     if discard {
         close(ui.ctx(), app);
+    } else if close_requested {
+        request_close(ui.ctx(), app);
     } else if cancel_ai {
         app.cancel_conflict_ai_solver();
     } else if external_merge {

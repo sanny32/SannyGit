@@ -267,3 +267,108 @@ fn cancel_stays_beside_the_message_while_the_provider_icon_stays_at_the_right() 
         );
     }
 }
+
+#[test]
+fn find_bar_shortcuts_and_whitespace_markers_render_in_both_themes() {
+    use crate::conflict::prepare;
+    use crate::test_support::{TempRepo, SYSTEM_GIT};
+    use std::sync::Arc;
+
+    let repo = TempRepo::new();
+    repo.write("file.txt", "hello base\tneedle\nsecond needle\n");
+    repo.git(&["add", "file.txt"]);
+    repo.git(&["commit", "-m", "base"]);
+    repo.git(&["checkout", "-b", "incoming"]);
+    repo.write("file.txt", "hello theirs\tneedle\nsecond needle\n");
+    repo.git(&["add", "file.txt"]);
+    repo.git(&["commit", "-m", "incoming"]);
+    repo.git(&["checkout", "main"]);
+    repo.write("file.txt", "hello ours\tneedle\nsecond needle\n");
+    repo.git(&["add", "file.txt"]);
+    repo.git(&["commit", "-m", "ours"]);
+    assert!(crate::git::run(&SYSTEM_GIT, &repo.0, &["merge", "incoming"]).is_err());
+    let review = Arc::new(prepare(&SYSTEM_GIT, &repo.0, "file.txt", Action::Edit).unwrap());
+
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let context = context_for(theme);
+        let size = Vec2::new(1100.0, 700.0);
+        let mut app = solver_app(theme);
+        let dialog = app.dialogs.conflict_dialog.as_mut().unwrap();
+        dialog.set_review(Arc::clone(&review));
+        dialog.show_whitespace = true;
+
+        // Open Find bar with Ctrl+F.
+        let _ = render(&context, &mut app, size, vec![]);
+        let _ = render(
+            &context,
+            &mut app,
+            size,
+            vec![Event::Key {
+                key: egui::Key::F,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::COMMAND,
+            }],
+        );
+        {
+            let dialog = app.dialogs.conflict_dialog.as_mut().unwrap();
+            assert!(dialog.find.open, "{theme:?}: Ctrl+F should open Find bar");
+            dialog.find.query = "needle".into();
+            dialog.refresh_find_matches();
+        }
+        let output = render(&context, &mut app, size, vec![]);
+        for menu_title in ["File", "Edit", "View", "Go To"] {
+            assert!(
+                !text_rects(&output.shapes, menu_title).is_empty(),
+                "{theme:?}: Conflict Solver menu '{menu_title}' missing"
+            );
+        }
+        let find_label = text_rects(&output.shapes, "Find:")
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("{theme:?}: Find bar label missing"));
+        let query_text = text_rects(&output.shapes, "needle")
+            .into_iter()
+            .find(|rect| (rect.center().y - find_label.center().y).abs() < 4.0)
+            .unwrap_or_else(|| {
+                panic!(
+                    "{theme:?}: Find input text is not vertically aligned with Find: ({find_label:?})"
+                )
+            });
+        let case_label = text_rects(&output.shapes, "Aa")
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("{theme:?}: Match case button missing"));
+        assert!(
+            (query_text.center().y - case_label.center().y).abs() < 2.0,
+            "{theme:?}: Find input text {query_text:?} and Aa {case_label:?} are misaligned"
+        );
+        assert!(
+            !text_rects(&output.shapes, "·").is_empty(),
+            "{theme:?}: space whitespace marker missing"
+        );
+        assert!(
+            !text_rects(&output.shapes, "→").is_empty(),
+            "{theme:?}: tab whitespace marker missing"
+        );
+
+        // Close Find bar with Escape.
+        let _ = render(
+            &context,
+            &mut app,
+            size,
+            vec![Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        assert!(
+            !app.dialogs.conflict_dialog.as_ref().unwrap().find.open,
+            "{theme:?}: Escape should close Find bar"
+        );
+    }
+}

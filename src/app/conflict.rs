@@ -1,14 +1,16 @@
 mod ai;
 mod draft;
+mod tools;
 use super::{SannyGitApp, WorkerResult};
 use crate::app::operation::OperationKind;
 use crate::{
-    conflict::{self, Action, BlockEdit, Comparison, Review},
+    conflict::{self, Action, BlockEdit, Comparison, Review, WhitespaceMode},
     git,
     models::ChangeKind,
 };
 pub(super) use ai::AiSolveMessage;
 use std::{ops::Range, path::PathBuf, sync::Arc};
+pub use tools::FindState;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Layout {
@@ -54,6 +56,9 @@ pub struct Dialog {
     pub manual_cursor: Option<(usize, usize)>,
     pub comparison: Option<Comparison>,
     pub layout: Layout,
+    pub whitespace: WhitespaceMode,
+    pub show_whitespace: bool,
+    pub find: FindState,
     pub show_base: bool,
     alternate_comparison: Option<Comparison>,
     alternate_scroll: [f32; 2],
@@ -105,6 +110,9 @@ impl Dialog {
             manual_cursor: None,
             comparison: None,
             layout: Layout::default(),
+            whitespace: WhitespaceMode::default(),
+            show_whitespace: false,
+            find: FindState::default(),
             show_base: false,
             alternate_comparison: None,
             alternate_scroll: [0.0; 2],
@@ -162,14 +170,33 @@ impl Dialog {
                 // The side ranges for these blocks refer to the merge snapshot.
                 sources = sources.map(|source| source.or(Some(text)));
             }
-            self.comparison = Some(Comparison::new(
+            self.comparison = Some(Comparison::new_with_whitespace(
                 text,
                 review.blocks(),
                 &self.edits,
                 sources,
                 &self.block_edits,
+                self.whitespace,
             ));
         }
+        self.refresh_find_matches();
+    }
+
+    pub(super) fn rebuild_base_comparison(&mut self) {
+        let Some(review) = &self.review else {
+            return;
+        };
+        let Some(base) = review.versions[0].as_deref() else {
+            return;
+        };
+        self.comparison = Some(Comparison::new_with_whitespace(
+            base,
+            &[],
+            &[],
+            git_sides(review),
+            &[],
+            self.whitespace,
+        ));
     }
 
     pub fn toggle_base(&mut self) {
@@ -183,8 +210,14 @@ impl Dialog {
             let Some(base) = review.versions[0].as_deref() else {
                 return;
             };
-            self.alternate_comparison =
-                Some(Comparison::new(base, &[], &[], git_sides(review), &[]));
+            self.alternate_comparison = Some(Comparison::new_with_whitespace(
+                base,
+                &[],
+                &[],
+                git_sides(review),
+                &[],
+                self.whitespace,
+            ));
         }
         std::mem::swap(&mut self.comparison, &mut self.alternate_comparison);
         std::mem::swap(&mut self.scroll_y, &mut self.alternate_scroll);
@@ -195,6 +228,7 @@ impl Dialog {
         self.change_row = None;
         self.conflict_navigation_row = None;
         self.jump_to_row = None;
+        self.refresh_find_matches();
     }
 
     pub fn take_conflict(&mut self, index: usize, side: usize) {

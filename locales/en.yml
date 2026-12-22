@@ -391,6 +391,37 @@ Download remote branches and tags without changing your working tree.: Download 
 Drag the graph column separator to show more lanes.: Drag the graph column separator to show more lanes.
 Drop: Drop
 Edit Working Tree: Edit Working Tree
+Edit: Edit
+View: View
+Go To: Go To
+Save: Save
+Open Base File Changes: Open Base File Changes
+Find…: Find…
+Find Next: Find Next
+Find Previous: Find Previous
+Take Left Block: Take Left Block
+Take Right Block: Take Right Block
+Take Left, then Right Block: Take Left, then Right Block
+Take Right, then Left Block: Take Right, then Left Block
+Left and Merge: Left and Merge
+Merge and Right: Merge and Right
+Left and Right Above Merge: Left and Right Above Merge
+Ignore No Whitespace for Line Comparison: Ignore No Whitespace for Line Comparison
+Ignore Whitespace Changes for Line Comparison: Ignore Whitespace Changes for Line Comparison
+Ignore All Whitespaces for Line Comparison: Ignore All Whitespaces for Line Comparison
+Show Whitespace: Show Whitespace
+Previous Change: Previous Change
+Previous Conflict: Previous Conflict
+Next Conflict: Next Conflict
+'Find:': 'Find:'
+Find in Conflict Solver…: Find in Conflict Solver…
+Match case: Match case
+Previous match (Shift+F3): Previous match (Shift+F3)
+Next match (F3): Next match (F3)
+No matches: No matches
+Close Find (Esc): Close Find (Esc)
+Apply Inner-Line Change from Ours: Apply Inner-Line Change from Ours
+Apply Inner-Line Change from Theirs: Apply Inner-Line Change from Theirs
 Edit the repository settings: Edit the repository settings
 Editing lines…: Editing lines…
 Editing fragment…: Editing fragment…

@@ -1,6 +1,14 @@
 use crate::conflict::*;
 
 impl Comparison {
+    pub fn original_span(&self, span: &Range<usize>) -> Option<Range<usize>> {
+        let (context, offset) = self
+            .original_context
+            .iter()
+            .find(|(context, _)| context.start <= span.start && span.end <= context.end)?;
+        Some(offset + span.start - context.start..offset + span.end - context.start)
+    }
+
     pub fn block_target(&self, run: &Connector) -> Option<Range<usize>> {
         if run.conflict.is_some() {
             return None;
@@ -10,11 +18,7 @@ impl Comparison {
         let end = rows.last()?.lines[2]
             .as_ref()
             .map_or(start, |line| line_end(&self.result, line));
-        let (context, offset) = self
-            .original_context
-            .iter()
-            .find(|(context, _)| context.start <= start && end <= context.end)?;
-        Some(offset + start - context.start..offset + end - context.start)
+        self.original_span(&(start..end))
     }
 
     pub fn block_edit(
@@ -61,8 +65,10 @@ impl Comparison {
 
     pub fn between_sides(&self, row: &CompareRow) -> Option<LineChange> {
         match (&row.lines[0], &row.lines[1]) {
-            (Some(left), Some(right)) => (self.sources[0][left.span.clone()]
-                != self.sources[1][right.span.clone()])
+            (Some(left), Some(right)) => (!self.whitespace.lines_equal(
+                &self.sources[0][left.span.clone()],
+                &self.sources[1][right.span.clone()],
+            ))
             .then_some(LineChange::Replaced),
             (Some(_), None) => Some(LineChange::Removed),
             (None, Some(_)) => Some(LineChange::Added),

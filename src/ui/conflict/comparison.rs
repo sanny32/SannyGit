@@ -1,5 +1,6 @@
 mod connectors;
 mod geometry;
+mod overlays;
 mod pane;
 
 #[cfg(test)]
@@ -12,7 +13,7 @@ use self::{
 use super::{navigation::selected_range, start_editing_on_input, working_tree_caret_id};
 use crate::{
     app::conflict::{Dialog, Layout, PaneCaret},
-    conflict::{CompareRow, Comparison, LineChange},
+    conflict::{CompareRow, Comparison, InnerLineEdit, LineChange},
     theme::Palette,
 };
 use eframe::egui::{self, Ui};
@@ -66,8 +67,10 @@ pub(super) fn documents(ui: &mut Ui, dialog: &mut Dialog, palette: Palette) {
                 ))
             })
     });
-    if jump.is_some() {
-        dialog.pane_caret = navigated_position.map(|(caret, _)| caret);
+    if let Some(jump_row) = jump {
+        if !dialog.pane_caret.is_some_and(|caret| caret.row == jump_row) {
+            dialog.pane_caret = navigated_position.map(|(caret, _)| caret);
+        }
     }
     let below = columns == [0, 1];
     let top_height = if below { (height - 8.0) / 2.0 } else { height };
@@ -206,7 +209,10 @@ pub(super) fn documents(ui: &mut Ui, dialog: &mut Dialog, palette: Palette) {
             ui.ctx().request_repaint();
         }
     }
-    if event.draft_changed {
+    if let Some(edit) = event.inner_edit {
+        dialog.apply_inner_line(edit);
+        ui.ctx().request_repaint();
+    } else if event.draft_changed {
         dialog.draft_text_changed();
         ui.ctx().request_repaint();
     }
@@ -239,6 +245,7 @@ struct PaneEvent {
     cursor_position: Option<(usize, usize)>,
     viewport: Option<PaneViewport>,
     draft_changed: bool,
+    inner_edit: Option<InnerLineEdit>,
 }
 
 fn pane_change(
@@ -274,6 +281,7 @@ impl PaneEvent {
         self.caret = other.caret.or(self.caret);
         self.cursor_position = other.cursor_position.or(self.cursor_position);
         self.draft_changed |= other.draft_changed;
+        self.inner_edit = other.inner_edit.or_else(|| self.inner_edit.take());
     }
 }
 

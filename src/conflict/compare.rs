@@ -30,14 +30,20 @@ impl Review {
             && parse(text, self.marker_size).is_ok_and(|conflicts| conflicts.is_empty())
     }
 
-    pub fn compare_draft(&self, text: &str, sources: [&str; 2]) -> Comparison {
+    pub fn compare_draft_with_whitespace(
+        &self,
+        text: &str,
+        sources: [&str; 2],
+        whitespace: WhitespaceMode,
+    ) -> Comparison {
         let conflicts = parse(text, self.marker_size).unwrap_or_default();
-        Comparison::new(
+        Comparison::new_with_whitespace(
             text,
             &conflicts,
             &vec![None; conflicts.len()],
             sources.map(Some),
             &[],
+            whitespace,
         )
     }
 
@@ -131,12 +137,31 @@ impl Comparison {
         boundary(span.start)..boundary(span.end)
     }
 
+    #[cfg(test)]
     pub fn new(
         text: &str,
         conflicts: &[Conflict],
         edits: &[Option<String>],
         versions: [Option<&str>; 2],
         block_edits: &[BlockEdit],
+    ) -> Self {
+        Self::new_with_whitespace(
+            text,
+            conflicts,
+            edits,
+            versions,
+            block_edits,
+            WhitespaceMode::Exact,
+        )
+    }
+
+    pub fn new_with_whitespace(
+        text: &str,
+        conflicts: &[Conflict],
+        edits: &[Option<String>],
+        versions: [Option<&str>; 2],
+        block_edits: &[BlockEdit],
+        whitespace: WhitespaceMode,
     ) -> Self {
         let sources = std::array::from_fn(|side| {
             versions[side].map(str::to_owned).unwrap_or_else(|| {
@@ -226,15 +251,17 @@ impl Comparison {
             }
         }
 
-        let result_text: Vec<_> = included
+        let result_normalized: Vec<_> = included
             .iter()
-            .map(|&index| &result[result_lines[index].span.clone()])
+            .map(|&index| whitespace.normalize(&result[result_lines[index].span.clone()]))
             .collect();
+        let result_text: Vec<&str> = result_normalized.iter().map(|s| s.as_ref()).collect();
         let alignments: [SideAlignment; 2] = std::array::from_fn(|side| {
-            let source: Vec<_> = source_lines[side]
+            let source_normalized: Vec<_> = source_lines[side]
                 .iter()
-                .map(|line| &sources[side][line.span.clone()])
+                .map(|line| whitespace.normalize(&sources[side][line.span.clone()]))
                 .collect();
+            let source: Vec<&str> = source_normalized.iter().map(|s| s.as_ref()).collect();
             SideAlignment::new(&source, &result_text)
         });
         let mut source_lines =
@@ -362,6 +389,7 @@ impl Comparison {
             result,
             connectors: Default::default(),
             applied_rows,
+            whitespace,
             original_context,
         };
         comparison.connectors = std::array::from_fn(|pair| {

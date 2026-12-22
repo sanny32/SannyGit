@@ -5,7 +5,6 @@ use eframe::egui::{self, Ui};
 pub(super) enum ToolIcon {
     Base,
     Save,
-    ExternalMerge,
     AiSolver,
     Navigate { previous: bool, conflict: bool },
     Take { first: usize, both: bool },
@@ -108,26 +107,6 @@ fn paint_tool_icon(
                     point(0.72, 0.91),
                 ],
                 stroke,
-            ));
-        }
-        ToolIcon::ExternalMerge => {
-            let outline = if enabled { palette.text } else { color };
-            let arrow = if enabled { palette.accent } else { color };
-            let stroke = egui::Stroke::new(1.65, outline);
-            painter.add(egui::Shape::line(
-                vec![
-                    point(0.50, 0.16),
-                    point(0.14, 0.16),
-                    point(0.14, 0.86),
-                    point(0.84, 0.86),
-                    point(0.84, 0.50),
-                ],
-                stroke,
-            ));
-            painter.line_segment([point(0.46, 0.54), point(0.86, 0.14)], (1.8, arrow));
-            painter.add(egui::Shape::line(
-                vec![point(0.60, 0.14), point(0.86, 0.14), point(0.86, 0.40)],
-                (1.8, arrow),
             ));
         }
         ToolIcon::AiSolver => {
