@@ -560,6 +560,11 @@ fn tools_menu_matches_smartgit_structure_and_enables_actions_by_context() {
             ),
             (
                 false,
+                "tools.open_in_vscode",
+                Some(MenuAction::OpenInVsCode),
+            ),
+            (
+                false,
                 REVEAL_LABEL_KEY,
                 Some(MenuAction::RevealInFileManager),
             ),

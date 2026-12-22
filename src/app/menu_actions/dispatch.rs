@@ -38,6 +38,7 @@ impl SannyGitApp {
             MenuAction::AddGroup => self.manager.dialog = Some(RepositoryDialog::Group),
             MenuAction::Clone => self.open_clone_wizard(context),
             MenuAction::SearchRepositories => self.manager.dialog = Some(RepositoryDialog::Search),
+            MenuAction::SelectObsoleteRepositories => self.open_obsolete_repositories(),
             MenuAction::CloseRepository => self.close_repository(false),
             MenuAction::AddWorktree => {
                 self.run_repository_job(RepositoryJob::PrepareAddWorktree);
@@ -257,8 +258,13 @@ impl SannyGitApp {
                 self.run_review(action, host);
             }
             MenuAction::Refresh => self.refresh(),
+            MenuAction::ClearOutput => crate::git::output_log::clear(),
             MenuAction::ShowToolbar => {
                 self.settings.preferences.show_toolbar = !self.settings.preferences.show_toolbar;
+            }
+            MenuAction::ShowOutputPanel => {
+                self.settings.preferences.show_output_panel =
+                    !self.settings.preferences.show_output_panel;
             }
             MenuAction::SeparateWorkingTreeAndIndex => {
                 let split = &mut self.settings.preferences.separate_working_tree_and_index;
@@ -391,6 +397,7 @@ impl SannyGitApp {
             MenuAction::OpenInFileManager => self.open_selected_in_file_manager(),
             MenuAction::RevealInFileManager => self.reveal_selected_in_file_manager(),
             MenuAction::OpenInTerminal => self.open_selected_in_terminal(),
+            MenuAction::OpenInVsCode => self.open_selected_in_vscode(),
             MenuAction::OpenInGitShell => self.open_selected_in_git_shell(),
             MenuAction::ToolsEdit => self.edit_selected_tool_file(),
             MenuAction::SetExecutableFlag => self.set_selected_executable_flag(true),

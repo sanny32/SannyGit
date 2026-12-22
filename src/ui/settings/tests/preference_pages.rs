@@ -308,6 +308,7 @@ fn clicking_tree_labels_and_row_backgrounds_selects_the_page() {
                 (SettingsPage::General, "User Interface"),
                 (SettingsPage::Appearance, "Appearance"),
                 (SettingsPage::Git, "Git"),
+                (SettingsPage::Proxy, "Proxy"),
                 (SettingsPage::Remote, "Remote"),
                 (SettingsPage::ExternalTools, "External Tools"),
                 (SettingsPage::DateTime, "Date & Time"),

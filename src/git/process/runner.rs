@@ -1,4 +1,4 @@
-use super::{push_needs_pull, CommandMode};
+use super::{apply_proxy, push_needs_pull, CommandMode};
 use crate::git::*;
 #[expect(
     clippy::too_many_arguments,
@@ -57,6 +57,7 @@ pub(super) fn execute_command(
     if let CommandMode::AlternateIndex(index) = mode {
         command.env("GIT_INDEX_FILE", index);
     }
+    apply_proxy(&mut command, git.proxy());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

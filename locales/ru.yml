@@ -448,6 +448,27 @@ Compare in Journal: 'Сравнить в журнале'
 Stop Comparing in Journal: 'Убрать сравнение в журнале'
 Filter Journal by Ref: 'Фильтровать журнал по ссылке'
 Reveal in Journal: 'Показать в журнале'
+Open in VS Code: 'Открыть в VS Code'
+Obsolete Repositories: 'Устаревшие репозитории'
+Repositories whose folders or .git directories no longer exist on disk.: 'Репозитории, чьи каталоги или папки .git больше не существуют на диске.'
+No obsolete repositories were found.: 'Устаревших репозиториев не найдено.'
+Remove Selected (%{count}): 'Удалить выбранные (%{count})'
+output_panel.title: 'Вывод'
+'%{count} commands': 'Команд: %{count}'
+Hide Output panel: 'Скрыть панель вывода'
+Clear Output: 'Очистить вывод'
+Clear recorded Git command output: 'Очистить журнал выполненных команд Git'
+Copy Git command output to clipboard: 'Копировать вывод команд Git в буфер обмена'
+No Git commands recorded yet.: 'Команды Git ещё не выполнялись.'
+Proxy: 'Прокси'
+Network Proxy: 'Сетевой прокси'
+Use system proxy settings: 'Использовать системные настройки прокси'
+No proxy (direct connection): 'Без прокси (прямое подключение)'
+Manual proxy configuration: 'Ручная настройка прокси'
+'HTTP proxy:': 'HTTP-прокси:'
+'HTTPS proxy:': 'HTTPS-прокси:'
+'No proxy for:': 'Без прокси для:'
+Applies to Git network commands (fetch, pull, push, clone). Leave empty to inherit or skip.: 'Применяется к сетевым командам Git (fetch, pull, push, clone). Оставьте пустым, чтобы пропустить.'
 Edit the repository settings: 'Изменить настройки репозитория'
 Editing lines…: 'Редактирование строк…'
 Editing fragment…: 'Обработка фрагмента…'
@@ -1113,6 +1134,7 @@ branch:
 edit:
   copy_id: Копировать ID
   copy_message: Копировать сообщение
+  clear_output: Очистить вывод
   copy_name: Копировать имя
   copy_path: Копировать путь
   copy_relative_path: Копировать относительный путь
@@ -1256,6 +1278,7 @@ repository:
   prune_worktrees: Очистить устаревшие рабочие копии…
   remove_worktree: Удалить рабочую копию…
   search: Поиск репозиториев…
+  select_obsolete: Выбрать устаревшие репозитории…
   settings: Настройки…
   submodules: Субмодули…
 select a commit: 'выберите коммит'
@@ -1375,6 +1398,7 @@ tools:
   open_in_linux: Открыть в файловом менеджере
   open_in_macos: Открыть в Finder
   open_in_terminal: Открыть в терминале
+  open_in_vscode: Открыть в VS Code
   open_in_windows: Открыть в Проводнике
   patch_files: Файлы патчей
   reveal: Показать в файловом менеджере
@@ -1421,6 +1445,7 @@ view:
   show_skip_worktree: 'Показать файлы «Skip Worktree»'
   show_submodule_files: Показать файлы из подмодулей
   show_toolbar: Показать панель инструментов
+  show_output: Показать панель вывода
   show_unchanged: Показать неизменённые файлы
   show_unversioned: Показать неотслеживаемые файлы
 window:

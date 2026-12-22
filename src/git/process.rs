@@ -307,6 +307,13 @@ pub(super) fn execute(
     let op_context = git.operation.clone().or_else(logging::current_operation);
     match &result {
         Ok(output) => {
+            output_log::record(
+                repo_text.as_ref(),
+                &format!("git {argv}"),
+                output_log::OutputOutcome::Ok,
+                milliseconds,
+                "",
+            );
             let mut event = logging::Event::new(Level::Debug, logging::Category::Git, "git.exec")
                 .repo(repo_text.as_ref())
                 .duration_ms(milliseconds)
@@ -322,6 +329,13 @@ pub(super) fn execute(
             logging::emit(event);
         }
         Err(error) => {
+            output_log::record(
+                repo_text.as_ref(),
+                &format!("git {argv}"),
+                output_log::OutputOutcome::Error,
+                milliseconds,
+                &error.to_string(),
+            );
             let level = match error.kind {
                 FailureKind::Start
                 | FailureKind::TimedOut
@@ -354,6 +368,45 @@ pub(super) fn execute(
         }
     }
     result
+}
+
+pub(super) fn apply_proxy(command: &mut Command, proxy: &crate::preferences::ProxySettings) {
+    use crate::preferences::ProxyMode;
+    match proxy.mode {
+        ProxyMode::System => {}
+        ProxyMode::None => {
+            for key in [
+                "HTTP_PROXY",
+                "http_proxy",
+                "HTTPS_PROXY",
+                "https_proxy",
+                "ALL_PROXY",
+                "all_proxy",
+            ] {
+                command.env_remove(key);
+            }
+            command.env("GIT_CONFIG_COUNT", "1");
+            command.env("GIT_CONFIG_KEY_0", "http.proxy");
+            command.env("GIT_CONFIG_VALUE_0", "");
+        }
+        ProxyMode::Manual => {
+            let http = proxy.http_proxy.trim();
+            if !http.is_empty() {
+                command.env("HTTP_PROXY", http);
+                command.env("http_proxy", http);
+            }
+            let https = proxy.https_proxy.trim();
+            if !https.is_empty() {
+                command.env("HTTPS_PROXY", https);
+                command.env("https_proxy", https);
+            }
+            let no_proxy = proxy.no_proxy.trim();
+            if !no_proxy.is_empty() {
+                command.env("NO_PROXY", no_proxy);
+                command.env("no_proxy", no_proxy);
+            }
+        }
+    }
 }
 
 pub(super) fn command_error(operation: &str) -> String {

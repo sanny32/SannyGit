@@ -3,6 +3,36 @@ use crate::app::SannyGitApp;
 use crate::lfs;
 
 impl SannyGitApp {
+    pub fn open_obsolete_repositories(&mut self) {
+        if self.busy() {
+            return;
+        }
+        let entries: Vec<(String, String, bool)> = self
+            .repository_list
+            .repositories
+            .iter()
+            .filter(|repo| crate::repository::is_obsolete(std::path::Path::new(&repo.path)))
+            .map(|repo| (repo.name.clone(), repo.path.clone(), true))
+            .collect();
+        self.manager.obsolete_entries = entries;
+        self.manager.dialog = Some(Dialog::Obsolete);
+    }
+
+    pub fn remove_selected_obsolete_repositories(&mut self) {
+        let to_remove: Vec<String> = self
+            .manager
+            .obsolete_entries
+            .iter()
+            .filter(|(_, _, selected)| *selected)
+            .map(|(_, path, _)| path.clone())
+            .collect();
+        self.manager.dialog = None;
+        self.manager.obsolete_entries.clear();
+        for path in to_remove {
+            self.remove_listed_repository(&path);
+        }
+    }
+
     pub fn open_lfs_install_dialog(&mut self) {
         if self.lfs_install_blocker().is_some() {
             return;

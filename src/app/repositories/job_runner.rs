@@ -40,6 +40,9 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
         Job::OpenInTerminal(path) => {
             ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
         }
+        Job::OpenInVsCode(path) => {
+            ResultMessage::Editor(repository::open_in_vscode(&PathBuf::from(path)))
+        }
         Job::OpenInGitShell(path) => {
             ResultMessage::Editor(repository::open_in_git_shell(git, &PathBuf::from(path)))
         }

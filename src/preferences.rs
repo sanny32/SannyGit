@@ -128,6 +128,65 @@ impl ExternalTool {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProxyMode {
+    #[default]
+    System,
+    None,
+    Manual,
+}
+
+impl ProxyMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::System => "Use system proxy settings",
+            Self::None => "No proxy (direct connection)",
+            Self::Manual => "Manual proxy configuration",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProxySettings {
+    pub mode: ProxyMode,
+    pub http_proxy: String,
+    pub https_proxy: String,
+    pub no_proxy: String,
+}
+
+impl ProxySettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.mode != ProxyMode::Manual {
+            return Ok(());
+        }
+        for (label, value) in [
+            ("HTTP proxy", self.http_proxy.trim()),
+            ("HTTPS proxy", self.https_proxy.trim()),
+        ] {
+            if value.is_empty() {
+                continue;
+            }
+            if value.chars().any(char::is_control) {
+                return Err(format!("{label} URL contains invalid control characters."));
+            }
+            let valid_scheme = value.starts_with("http://")
+                || value.starts_with("https://")
+                || value.starts_with("socks5://")
+                || value.starts_with("socks5h://");
+            if !valid_scheme {
+                return Err(format!(
+                    "{label} URL must start with http://, https://, socks5://, or socks5h://."
+                ));
+            }
+        }
+        if self.no_proxy.chars().any(char::is_control) {
+            return Err("No-proxy list contains invalid control characters.".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -151,6 +210,8 @@ pub struct Preferences {
     pub skip_sync_confirmation: bool,
     pub log_level: crate::logging::Level,
     pub show_toolbar: bool,
+    pub show_output_panel: bool,
+    pub proxy: ProxySettings,
     pub changes_group_directories: bool,
     pub separate_working_tree_and_index: bool,
     pub changes_scope: ChangesScope,
@@ -216,6 +277,8 @@ impl Default for Preferences {
             skip_sync_confirmation: false,
             log_level: crate::logging::Level::default(),
             show_toolbar: true,
+            show_output_panel: false,
+            proxy: ProxySettings::default(),
             changes_group_directories: false,
             separate_working_tree_and_index: false,
             changes_scope: ChangesScope::All,

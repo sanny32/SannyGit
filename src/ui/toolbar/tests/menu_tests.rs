@@ -23,6 +23,7 @@ fn edit_menu_contains_only_supported_commands() {
             MenuAction::CopyRelativePath,
             MenuAction::CopyMessage,
             MenuAction::CopyId,
+            MenuAction::ClearOutput,
             MenuAction::Preferences,
         ]
     );
@@ -58,6 +59,7 @@ fn view_menu_matches_smartgit_structure_and_toggles_toolbar() {
             MenuAction::NextChange,
             MenuAction::Refresh,
             MenuAction::ShowToolbar,
+            MenuAction::ShowOutputPanel,
             MenuAction::SeparateWorkingTreeAndIndex,
             MenuAction::ShowSubdirectoryFiles,
             MenuAction::ShowUnchangedFiles,

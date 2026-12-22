@@ -30,6 +30,7 @@ pub use desktop::edit_config;
 pub use desktop::edit_file;
 #[cfg(test)]
 use desktop::flag_with_path;
+pub use desktop::is_obsolete;
 #[cfg(test)]
 use desktop::linux_terminal_commands;
 #[cfg(test)]
@@ -38,6 +39,7 @@ pub use desktop::new_repository_window;
 pub use desktop::new_window;
 pub use desktop::open_file;
 pub use desktop::open_in_terminal;
+pub use desktop::open_in_vscode;
 pub use desktop::reveal;
 pub use desktop::reveal_file;
 #[cfg(test)]

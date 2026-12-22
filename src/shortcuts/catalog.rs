@@ -165,6 +165,11 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu_key("repository.clone", REPO, Clone, CTRL_SHIFT, O),
         menu("repository.add_group", REPO, AddGroup),
         menu("repository.search", REPO, SearchRepositories),
+        menu(
+            "repository.select_obsolete",
+            REPO,
+            SelectObsoleteRepositories,
+        ),
         menu_key(
             "repository.close_repository",
             REPO,
@@ -220,10 +225,12 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         ),
         menu("edit.copy_message", EDIT, CopyMessage),
         menu("edit.copy_id", EDIT, CopyId),
+        menu("edit.clear_output", EDIT, ClearOutput),
         menu_key("edit.preferences", EDIT, Preferences, EDIT_PRIMARY, Comma),
         menu("tools.open_file", TOOLS, ToolsOpenFile),
         menu("tools.open_in_file_manager", TOOLS, OpenInFileManager),
         menu("tools.open_in_terminal", TOOLS, OpenInTerminal),
+        menu("tools.open_in_vscode", TOOLS, OpenInVsCode),
         menu("tools.reveal", TOOLS, RevealInFileManager),
         menu("tools.edit", TOOLS, ToolsEdit),
         menu("tools.open_in_git_shell", TOOLS, OpenInGitShell),
@@ -247,6 +254,7 @@ pub fn catalog() -> &'static [ShortcutCommand] {
         menu_key("view.next_change", VIEW, NextChange, NONE, F6),
         menu_key("view.refresh", VIEW, Refresh, NONE, F5),
         menu("view.show_toolbar", VIEW, ShowToolbar),
+        menu("view.show_output", VIEW, ShowOutputPanel),
         menu_key(
             "view.files_from_subdirectories",
             VIEW,

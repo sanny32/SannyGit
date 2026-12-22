@@ -62,6 +62,7 @@ pub(super) enum RepositoryAction {
     NewWindow,
     Reveal,
     OpenInTerminal,
+    OpenInVsCode,
     CopyPath,
     Remove,
     Commit,
@@ -100,6 +101,8 @@ pub(super) fn repository_menu_entries(
             vec![
                 item(reveal, idle, RepositoryAction::Reveal),
                 item("Open in Terminal", idle, RepositoryAction::OpenInTerminal)
+                    .help("Wait for the current operation to finish"),
+                item("Open in VS Code", idle, RepositoryAction::OpenInVsCode)
                     .help("Wait for the current operation to finish"),
             ],
         ),

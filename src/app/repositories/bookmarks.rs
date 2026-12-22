@@ -347,11 +347,15 @@ impl SannyGitApp {
             return;
         };
         self.manager.dialog = None;
+        self.remove_listed_repository(&path);
+    }
+
+    pub(super) fn remove_listed_repository(&mut self, path: &str) {
         let Some(index) = self
             .repository_list
             .repositories
             .iter()
-            .position(|r| repository::same_path(&r.path, &path))
+            .position(|r| repository::same_path(&r.path, path))
         else {
             return;
         };
@@ -363,22 +367,22 @@ impl SannyGitApp {
             self.repository_list.selected_repository -= 1;
         }
         self.repository_list.repositories.remove(index);
-        self.clear_status_degraded(&path);
-        self.assign_group(&path, None);
+        self.clear_status_degraded(path);
+        self.assign_group(path, None);
         self.manager
             .preferences
             .favorites
-            .retain(|favorite| !repository::same_path(favorite, &path));
-        self.manager.preferences.names.remove(&path);
-        self.workspace.commit.commit_drafts.remove(&path);
-        self.manager.hosting.remove(&path);
-        self.manager.hosting_checked.remove(&path);
-        self.manager.repository_branches.remove(&path);
-        self.manager.repository_branch_generation.remove(&path);
-        self.manager.repository_branches_checked.remove(&path);
-        self.manager.preferences.branches.remove(&path);
-        self.manager.preferences.icons.remove(&path);
-        if self.manager.highlighted_repository.as_deref() == Some(&path) {
+            .retain(|favorite| !repository::same_path(favorite, path));
+        self.manager.preferences.names.remove(path);
+        self.workspace.commit.commit_drafts.remove(path);
+        self.manager.hosting.remove(path);
+        self.manager.hosting_checked.remove(path);
+        self.manager.repository_branches.remove(path);
+        self.manager.repository_branch_generation.remove(path);
+        self.manager.repository_branches_checked.remove(path);
+        self.manager.preferences.branches.remove(path);
+        self.manager.preferences.icons.remove(path);
+        if self.manager.highlighted_repository.as_deref() == Some(path) {
             self.manager.highlighted_repository = None;
         }
         self.workspace.status = "Repository removed from the list".into();

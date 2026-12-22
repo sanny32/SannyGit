@@ -412,6 +412,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             RepositoryAction::OpenInTerminal => {
                 app.run_repository_job(RepositoryJob::OpenInTerminal(path))
             }
+            RepositoryAction::OpenInVsCode => {
+                app.run_repository_job(RepositoryJob::OpenInVsCode(path))
+            }
             RepositoryAction::CopyPath => ui.ctx().copy_text(path),
             RepositoryAction::Remove => app.request_remove_repository(path),
             RepositoryAction::Commit => ui.ctx().memory_mut(|memory| {

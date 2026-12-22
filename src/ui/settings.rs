@@ -5,6 +5,7 @@ mod ai_usage;
 mod general;
 mod navigation;
 mod pages;
+mod proxy;
 mod shortcuts;
 mod typography;
 

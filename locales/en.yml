@@ -448,6 +448,27 @@ Compare in Journal: Compare in Journal
 Stop Comparing in Journal: Stop Comparing in Journal
 Filter Journal by Ref: Filter Journal by Ref
 Reveal in Journal: Reveal in Journal
+Open in VS Code: Open in VS Code
+Obsolete Repositories: Obsolete Repositories
+Repositories whose folders or .git directories no longer exist on disk.: Repositories whose folders or .git directories no longer exist on disk.
+No obsolete repositories were found.: No obsolete repositories were found.
+Remove Selected (%{count}): Remove Selected (%{count})
+output_panel.title: Output
+'%{count} commands': '%{count} commands'
+Hide Output panel: Hide Output panel
+Clear Output: Clear Output
+Clear recorded Git command output: Clear recorded Git command output
+Copy Git command output to clipboard: Copy Git command output to clipboard
+No Git commands recorded yet.: No Git commands recorded yet.
+Proxy: Proxy
+Network Proxy: Network Proxy
+Use system proxy settings: Use system proxy settings
+No proxy (direct connection): No proxy (direct connection)
+Manual proxy configuration: Manual proxy configuration
+'HTTP proxy:': 'HTTP proxy:'
+'HTTPS proxy:': 'HTTPS proxy:'
+'No proxy for:': 'No proxy for:'
+Applies to Git network commands (fetch, pull, push, clone). Leave empty to inherit or skip.: Applies to Git network commands (fetch, pull, push, clone). Leave empty to inherit or skip.
 Edit the repository settings: Edit the repository settings
 Editing lines…: Editing lines…
 Editing fragment…: Editing fragment…
@@ -1113,6 +1134,7 @@ branch:
 edit:
   copy_id: Copy ID
   copy_message: Copy Message
+  clear_output: Clear Output
   copy_name: Copy Name
   copy_path: Copy Path
   copy_relative_path: Copy Relative Path
@@ -1256,6 +1278,7 @@ repository:
   prune_worktrees: Prune Obsolete Worktrees…
   remove_worktree: Remove Worktree…
   search: Search for Repositories…
+  select_obsolete: Select Obsolete Repositories…
   settings: Settings…
   submodules: Submodules…
 select a commit: select a commit
@@ -1375,6 +1398,7 @@ tools:
   open_in_linux: Open in File Manager
   open_in_macos: Open in Finder
   open_in_terminal: Open in Terminal
+  open_in_vscode: Open in VS Code
   open_in_windows: Open in Explorer
   patch_files: Patch files
   reveal: Reveal in File Manager
@@ -1421,6 +1445,7 @@ view:
   show_skip_worktree: "Show 'Skip Worktree' Files"
   show_submodule_files: Show Files From Submodules
   show_toolbar: Show Toolbar
+  show_output: Show Output Panel
   show_unchanged: Show Unchanged Files
   show_unversioned: Show Unversioned Files
 window:

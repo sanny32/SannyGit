@@ -31,6 +31,7 @@ impl SannyGitApp {
             | MenuAction::AddGroup
             | MenuAction::Clone
             | MenuAction::SearchRepositories
+            | MenuAction::SelectObsoleteRepositories
             | MenuAction::EditUserConfig => !self.busy(),
             MenuAction::CloseRepository
             | MenuAction::AddWorktree
@@ -108,6 +109,7 @@ impl SannyGitApp {
             }
             MenuAction::Open
             | MenuAction::ShowToolbar
+            | MenuAction::ShowOutputPanel
             | MenuAction::Preferences
             | MenuAction::MaximizeWindow
             | MenuAction::MinimizeWindow
@@ -180,7 +182,8 @@ impl SannyGitApp {
             MenuAction::QueryOpen | MenuAction::ToolsOpenFile => self.can_query_open(),
             MenuAction::OpenInFileManager => self.can_open_in_file_manager(),
             MenuAction::RevealInFileManager => self.can_reveal_in_file_manager(),
-            MenuAction::OpenInTerminal => self.can_open_in_terminal(),
+            MenuAction::ClearOutput => !crate::git::output_log::is_empty(),
+            MenuAction::OpenInTerminal | MenuAction::OpenInVsCode => self.can_open_in_terminal(),
             MenuAction::OpenInGitShell => self.can_open_in_git_shell(),
             MenuAction::ToolsEdit => self.can_tools_edit(),
             MenuAction::SetExecutableFlag | MenuAction::UnsetExecutableFlag => {
@@ -280,6 +283,7 @@ impl SannyGitApp {
         use crate::menu::MenuAction;
         match action {
             MenuAction::ShowToolbar => Some(self.settings.preferences.show_toolbar),
+            MenuAction::ShowOutputPanel => Some(self.settings.preferences.show_output_panel),
             MenuAction::ShowSubmoduleFiles => Some(self.settings.preferences.show_submodule_files),
             MenuAction::ShowSubdirectoryFiles => {
                 Some(self.settings.preferences.show_subdirectory_files)

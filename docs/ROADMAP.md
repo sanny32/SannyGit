@@ -113,8 +113,8 @@ Status means the SannyGit command, not a partial visual similarity.
 | Add or Create, Clone, Search, Close, Settings, Edit Git Config | Present |
 | Add / Remove / Prune Worktree | Present. Local branches checked out in another worktree are marked, and checkout offers to open that worktree |
 | Mark as Favorite, Rename | Present. Persisted in repository preferences, with a collapsible Favorites section at the top of Repositories |
-| Open in Terminal, Open in VS Code | Partial. Open in Terminal, Open in Git-Shell, Open in File Manager/Finder/Explorer, Reveal, Open File, and Edit (OS default) are present; there is no dedicated VS Code command |
-| Select Obsolete Repositories | Absent |
+| Open in Terminal, Open in VS Code | Present. `Tools → Open in Terminal`, `Tools → Open in VS Code`, and the Repositories `Open` submenu launch both directly alongside Git-Shell, File Manager, Reveal, Open File, and Edit |
+| Select Obsolete Repositories | Present (`Repository → Select Obsolete Repositories…` scans listed repositories for missing folders or `.git` entries and removes selected entries from the list) |
 | Group rename, delete, and reorder | Present. Groups can be renamed, deleted, moved up/down via menus, and reordered by dragging group headers |
 
 ### Edit and View
@@ -124,7 +124,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Filter Files | Present (`Edit → Filter Files`) |
 | Select Committable Files, Select Directory, Select Repository Root | Present |
 | Copy Name, Copy Path, Copy Relative Path, Copy Message, Copy ID | Present |
-| Clear Output | Absent. The placeholder was removed from the Edit menu |
+| Clear Output | Present (`Edit → Clear Output` and the live Output panel header clear the recorded Git command log; `View → Show Output Panel` toggles the live Output panel) |
 | Previous Change, Next Change, Refresh, Show Toolbar, Enter Full Screen | Present |
 | Changes visibility filters (Subdirectories, Unversioned, Ignored, Only Staged, Rename Source vs Separate WT/Index, Unchanged, Assume Unchanged, Skip Worktree, Submodule Files) | Partial. Subdirectories, Unversioned, Ignored, Only Staged, Rename Source, Unchanged, Assume Unchanged, and Skip Worktree are available. Separate Working Tree and Index shows the Unstaged table above the Staged table, with a resizable divider and independent scrolling. Partially staged files appear in both. Show Files From Submodules includes changes in initialized submodules, including nested submodules, with diff previews and Index checkboxes that stage and unstage in the owning submodule |
 
@@ -200,7 +200,7 @@ Status means the SannyGit command, not a partial visual similarity.
 | Check for updates / in-app upgrade | Present (`Help → Check for Updates…`, About button, opt-in daily background check, release notes, SHA-256 verification, per-platform installer hand-off) |
 | AI commit message and AI conflict resolution | Present for ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server, with per-model and per-repository token usage statistics |
 | AI reword, explain commit, explain diff, stash description | Absent |
-| Garbage collection, live output log panel, proxy, spellcheck | Partial. Manual garbage collection, a diagnostic output dialog, and a structured application log are available. The live output panel (`Clear Output`), proxy, and spellcheck are pending. |
+| Garbage collection, live output log panel, proxy, spellcheck | Partial. Manual garbage collection, a diagnostic output dialog, a live **Output** log panel (`View → Show Output Panel`, `Edit → Clear Output`), structured application logging, and **Proxy** settings (`Preferences → Git → Proxy`) are available. Spellcheck is pending. |
 
 ### Submodule, subtree, LFS, bisect, review
 

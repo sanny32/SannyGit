@@ -38,6 +38,7 @@ pub(crate) mod index_files;
 pub(crate) mod investigate;
 pub(crate) mod line_endings;
 pub(crate) mod notes;
+pub(crate) mod output_log;
 mod process;
 mod staging;
 mod status;
@@ -145,6 +146,7 @@ pub(crate) struct GitContext {
     executable: String,
     cancel: Option<Arc<AtomicBool>>,
     operation: Option<logging::OperationContext>,
+    proxy: crate::preferences::ProxySettings,
 }
 
 impl GitContext {
@@ -152,12 +154,22 @@ impl GitContext {
         Self {
             cancel: None,
             operation: None,
+            proxy: crate::preferences::ProxySettings::default(),
             executable: if executable.is_empty() {
                 "git".into()
             } else {
                 executable
             },
         }
+    }
+
+    pub(crate) fn with_proxy(mut self, proxy: crate::preferences::ProxySettings) -> Self {
+        self.proxy = proxy;
+        self
+    }
+
+    pub(crate) fn proxy(&self) -> &crate::preferences::ProxySettings {
+        &self.proxy
     }
 
     pub(crate) fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {

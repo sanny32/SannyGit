@@ -6,6 +6,7 @@ use crate::logging::{self, Category, Event, Level, Outcome};
 pub(crate) enum SettingsError {
     Credential(String),
     Logging(String),
+    Proxy(String),
 }
 
 impl SannyGitApp {
@@ -74,6 +75,12 @@ impl SannyGitApp {
                 );
             }
         } else {
+            self.settings
+                .settings_window
+                .preferences
+                .proxy
+                .validate()
+                .map_err(SettingsError::Proxy)?;
             self.settings
                 .settings_window
                 .llm
@@ -161,6 +168,19 @@ impl SannyGitApp {
                         .detail(&error),
                 );
                 self.settings.settings_window.page = SettingsPage::Logging;
+                self.workspace.error = Some(error);
+                return;
+            }
+            SettingsError::Proxy(error) => {
+                logging::emit(
+                    Event::new(Level::Error, Category::Ui, "settings.apply_failed")
+                        .repo_opt(self.current_repo_path())
+                        .branch_opt(self.current_branch_name())
+                        .outcome(Outcome::Err)
+                        .field("kind", "proxy")
+                        .detail(&error),
+                );
+                self.settings.settings_window.page = SettingsPage::Proxy;
                 self.workspace.error = Some(error);
                 return;
             }

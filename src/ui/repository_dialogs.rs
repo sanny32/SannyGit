@@ -76,6 +76,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         search_dialog(ui.ctx(), app);
         return;
     }
+    if app.manager.dialog == Some(Dialog::Obsolete) {
+        obsolete_dialog(ui.ctx(), app);
+        return;
+    }
     let Some(dialog) = app.manager.dialog else {
         return;
     };
@@ -86,6 +90,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         Dialog::RenameRepository => "Rename Repository",
         Dialog::Clone => "Clone Repository",
         Dialog::Search => "Search for Repositories",
+        Dialog::Obsolete => "Obsolete Repositories",
         Dialog::Worktrees => "Worktrees",
         Dialog::AddWorktree => "Add Worktree",
         Dialog::Prune => "Prune Obsolete Worktrees",
@@ -127,8 +132,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 Dialog::Group => {
                     ui.label(crate::i18n::tr_msg("Group name")); ui.add(crate::ui::controls::singleline(&mut app.manager.group_name).desired_width(f32::INFINITY));
                 }
-                Dialog::Clone => {},
-                Dialog::Search => {},
+                Dialog::Clone | Dialog::Search | Dialog::Obsolete => {}
                 Dialog::Worktrees => {
                     let active = app.repository_list.repositories.get(app.repository_list.selected_repository).map(|r| r.path.as_str());
                     ScrollArea::vertical().id_salt("repository.worktrees").max_height(180.0).show(ui, |ui| {
@@ -216,6 +220,80 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     }
     if let Some(job) = job {
         app.run_repository_job(job);
+    }
+}
+
+fn obsolete_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
+    use super::controls::dialog_style;
+    use eframe::egui::{Margin, RichText};
+    let palette = app.palette();
+    let mut remove = false;
+    let mut close = false;
+    dialog_style::modal(ctx, palette, "repositories.obsolete").show(ctx, |ui| {
+        ui.set_width(500.0);
+        dialog_style::setup(ui);
+        dialog_style::header(
+            ui,
+            palette,
+            "Obsolete Repositories",
+            "Repositories whose folders or .git directories no longer exist on disk.",
+        );
+        dialog_style::section(ui, palette.panel, Margin::same(10), |ui| {
+            if app.manager.obsolete_entries.is_empty() {
+                ui.label(
+                    RichText::new(crate::i18n::tr_msg("No obsolete repositories were found."))
+                        .color(palette.muted),
+                );
+            } else {
+                ScrollArea::vertical()
+                    .id_salt("repositories.obsolete.scroll")
+                    .max_height(240.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (name, path, selected) in &mut app.manager.obsolete_entries {
+                            ui.horizontal(|ui| {
+                                ui.checkbox(selected, name.as_str());
+                                ui.label(RichText::new(path.as_str()).small().color(palette.muted));
+                            });
+                        }
+                    });
+            }
+        });
+        let selected_count = app
+            .manager
+            .obsolete_entries
+            .iter()
+            .filter(|(_, _, selected)| *selected)
+            .count();
+        dialog_style::footer(ui, palette, |ui| {
+            if !app.manager.obsolete_entries.is_empty() {
+                let label = crate::i18n::tr_args(
+                    "Remove Selected (%{count})",
+                    &[("count", &selected_count.to_string())],
+                );
+                if ui
+                    .add_enabled(
+                        selected_count > 0 && !app.busy(),
+                        dialog_style::primary(&label, palette),
+                    )
+                    .clicked()
+                {
+                    remove = true;
+                }
+            }
+            if ui
+                .add(Button::new(crate::i18n::tr_msg("Close")))
+                .dialog_cancel()
+            {
+                close = true;
+            }
+        });
+    });
+    if remove {
+        app.remove_selected_obsolete_repositories();
+    } else if close {
+        app.manager.dialog = None;
+        app.manager.obsolete_entries.clear();
     }
 }
 

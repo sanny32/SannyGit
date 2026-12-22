@@ -15,6 +15,7 @@ pub enum SettingsPage {
     Logging,
     Git,
     Remote,
+    Proxy,
     ExternalTools,
     Llm,
     CommitMessages,

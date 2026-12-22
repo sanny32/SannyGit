@@ -374,6 +374,12 @@ impl SannyGitApp {
         }
     }
 
+    pub fn open_selected_in_vscode(&mut self) {
+        if let Some(dir) = self.tools_terminal_directory() {
+            self.run_repository_job(super::RepositoryJob::OpenInVsCode(dir));
+        }
+    }
+
     pub fn tools_edit_file_path(&self) -> Option<PathBuf> {
         if self.busy() {
             return None;

@@ -38,6 +38,7 @@ pub(crate) use journal::{focus_history, handle_journal_shortcut};
 mod lfs_dialogs;
 mod merge;
 mod notes;
+mod output_panel;
 mod panel_header;
 mod push_up_to;
 mod ref_management;
@@ -229,6 +230,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     updates::show(ui.ctx(), app);
     tool_output::show(ui.ctx(), app);
     status_bar::show(ui, app);
+    output_panel::show(ui, app);
 
     // Outer margins are transparent. Paint the complete workspace first so
     // resize gutters never expose the native window's clear color.

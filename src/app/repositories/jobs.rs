@@ -108,6 +108,7 @@ impl SannyGitApp {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
             Job::OpenInTerminal(_) => "Opening terminal…",
+            Job::OpenInVsCode(_) => "Opening VS Code…",
             Job::OpenInGitShell(_) => "Opening Git-Shell…",
             Job::OpenFile(_) => "Opening file…",
             Job::EditFile(_) => "Opening file in editor…",
@@ -250,6 +251,7 @@ impl SannyGitApp {
                     | Job::NewRepositoryWindow(_)
                     | Job::Reveal(_)
                     | Job::OpenInTerminal(_)
+                    | Job::OpenInVsCode(_)
                     | Job::OpenInGitShell(_)
                     | Job::OpenFile(_)
                     | Job::RevealFile(_)
@@ -276,6 +278,7 @@ impl SannyGitApp {
             Job::NewWindow | Job::NewRepositoryWindow(_) => "Opening new window…",
             Job::Reveal(_) => "Opening repository folder…",
             Job::OpenInTerminal(_) => "Opening terminal…",
+            Job::OpenInVsCode(_) => "Opening VS Code…",
             Job::OpenInGitShell(_) => "Opening Git-Shell…",
             Job::OpenFile(_) => "Opening file…",
             Job::RevealFile(_) => "Opening containing folder…",
@@ -301,6 +304,9 @@ impl SannyGitApp {
                 }
                 Job::OpenInTerminal(path) => {
                     ResultMessage::Editor(repository::open_in_terminal(&PathBuf::from(path)))
+                }
+                Job::OpenInVsCode(path) => {
+                    ResultMessage::Editor(repository::open_in_vscode(&PathBuf::from(path)))
                 }
                 Job::OpenInGitShell(path) => {
                     ResultMessage::Editor(repository::open_in_git_shell(git, &PathBuf::from(path)))

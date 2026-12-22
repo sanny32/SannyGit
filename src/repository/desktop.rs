@@ -368,3 +368,86 @@ fn spawn_window(path: Option<&Path>) -> Result<(), String> {
     });
     Ok(())
 }
+
+pub fn is_obsolete(path: &Path) -> bool {
+    !path.is_dir() || !path.join(".git").exists()
+}
+
+pub fn open_in_vscode(path: &Path) -> Result<(), String> {
+    let path = path
+        .canonicalize()
+        .map_err(|error| format!("Cannot open repository in VS Code: {error}"))?;
+    if !path.is_dir() {
+        return Err("Repository folder does not exist".into());
+    }
+    #[cfg(target_os = "windows")]
+    let target = strip_windows_verbatim(&path);
+    #[cfg(not(target_os = "windows"))]
+    let target = path;
+    let candidates = vscode_candidates(&target);
+    let mut last_error = None;
+    for (program, args) in candidates {
+        let mut command = Command::new(&program);
+        command
+            .args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        match command.spawn() {
+            Ok(mut child) => {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(error) => last_error = Some(error.to_string()),
+        }
+    }
+    Err(format!(
+        "Cannot open Visual Studio Code. Make sure 'code' is installed and available in PATH.{}",
+        last_error.map(|e| format!(" ({e})")).unwrap_or_default()
+    ))
+}
+
+fn vscode_candidates(target: &Path) -> Vec<(std::ffi::OsString, Vec<std::ffi::OsString>)> {
+    let arg = target.as_os_str().to_os_string();
+    #[cfg(target_os = "windows")]
+    {
+        let mut list = vec![
+            ("code.cmd".into(), vec![arg.clone()]),
+            ("code".into(), vec![arg.clone()]),
+        ];
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let bin = PathBuf::from(local).join(r"Programs\Microsoft VS Code\bin\code.cmd");
+            if bin.is_file() {
+                list.push((bin.into_os_string(), vec![arg.clone()]));
+            }
+        }
+        if let Some(pf) = std::env::var_os("ProgramFiles") {
+            let bin = PathBuf::from(pf).join(r"Microsoft VS Code\bin\code.cmd");
+            if bin.is_file() {
+                list.push((bin.into_os_string(), vec![arg]));
+            }
+        }
+        list
+    }
+    #[cfg(target_os = "macos")]
+    {
+        vec![
+            ("code".into(), vec![arg.clone()]),
+            (
+                "open".into(),
+                vec!["-a".into(), "Visual Studio Code".into(), arg],
+            ),
+        ]
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        vec![("code".into(), vec![arg])]
+    }
+}
