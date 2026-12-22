@@ -107,17 +107,33 @@ fn review_board_renders_all_states_and_styles() {
         app.dialogs.review_board = Some(board);
         run_frame(&ctx, &mut app);
 
-        // 4. Populated PRs with no selection.
+        // 4. Populated PRs with no selection (including open, draft, merged, closed).
         let mut board = make_board();
         board.pending_list = false;
         board.target = Some(sample_target(Provider::GitHub));
         board.pulls = vec![
-            sample_pr(10, false, "open", "Summary of PR 10"),
-            sample_pr(11, true, "closed", ""),
+            sample_pr(
+                10,
+                false,
+                "open",
+                "## Summary\n\nFixes `i=0` export with **strict** checks.\n\n- Case A\n- Case B\n\n```\nctest -R exporter\n```\n\n> Note: regression covered.",
+            ),
+            sample_pr(11, true, "open", ""),
+            sample_pr(12, false, "merged", "Already merged."),
+            sample_pr(13, false, "closed", "Closed without merge."),
         ];
         board.selected = None;
         app.dialogs.review_board = Some(board);
         run_frame(&ctx, &mut app);
+
+        // 4b. Non-matching search filter renders empty-filter hint.
+        if let Some(board) = app.dialogs.review_board.as_mut() {
+            board.filter_query = "no-such-pr-xyz".into();
+        }
+        run_frame(&ctx, &mut app);
+        if let Some(board) = app.dialogs.review_board.as_mut() {
+            board.filter_query.clear();
+        }
 
         // 5. Selected PR with loading comments and no token.
         if let Some(board) = app.dialogs.review_board.as_mut() {
@@ -271,6 +287,31 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
         assert!(author.pos.x + author.galley.size().x <= branch.pos.x + 0.5);
         assert!(branch.pos.x + branch.galley.size().x <= list_title.pos.x + 0.5);
 
+        // 1b. Toolbar repo link stays right-aligned near the right edge.
+        let repo_link = find_all("sanny32/SannyGit")
+            .into_iter()
+            .next()
+            .expect("toolbar repo link");
+        assert!(
+            repo_link.pos.x > size.x - 220.0,
+            "Toolbar repo link drifted left: x={} (width={})",
+            repo_link.pos.x,
+            size.x
+        );
+
+        // 1c. Updated column header stays right-aligned near the right edge.
+        let updated_header_label = i18n::tr_key("review.col_updated");
+        let updated_header = find_all(&updated_header_label)
+            .into_iter()
+            .next()
+            .expect("Updated column header");
+        assert!(
+            updated_header.pos.x > size.x - 140.0,
+            "Updated header drifted left: x={} (width={})",
+            updated_header.pos.x,
+            size.x
+        );
+
         // 2. Detail header title stays single-line to the left of the action controls.
         let detail_title = find_all(long_title)
             .into_iter()
@@ -288,7 +329,7 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
         );
         assert!(open_browser.pos.x + open_browser.galley.size().x <= size.x);
 
-        // 3. Post Comment button stays fully inside the viewport at the bottom.
+        // 3. Post Comment button stays fully inside the viewport at the bottom and compact.
         let post_label = i18n::tr_key("review.post_comment");
         let post_button = find_all(&post_label)
             .into_iter()
@@ -297,6 +338,12 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
         assert!(
             post_button.pos.x + post_button.galley.size().x <= size.x,
             "Post Comment button clipped at right edge ({language:?})"
+        );
+        assert!(
+            size.y - post_button.pos.y <= 36.0,
+            "Comment composer is too tall when empty: post_button.y={} (height={})",
+            post_button.pos.y,
+            size.y
         );
 
         // 4. PR body sits strictly between detail header and comment composer.
@@ -308,4 +355,32 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
         assert!(body.pos.y + body.galley.size().y < post_button.pos.y);
     }
     crate::i18n::activate_english();
+}
+
+#[test]
+fn review_board_filters_and_formats_timestamps() {
+    let mut board = make_board();
+    board.pulls = vec![
+        sample_pr(18, false, "merged", "## Summary\nBody"),
+        sample_pr(15, true, "open", ""),
+        sample_pr(14, false, "closed", ""),
+    ];
+    assert_eq!(panels::filtered_indices(&board), vec![0, 1, 2]);
+
+    board.filter_query = "#18".into();
+    assert_eq!(panels::filtered_indices(&board), vec![0]);
+
+    board.filter_query = "feature/15".into();
+    assert_eq!(panels::filtered_indices(&board), vec![1]);
+
+    board.filter_query = "nonexistent".into();
+    assert!(panels::filtered_indices(&board).is_empty());
+
+    let (short, full) = markdown::format_timestamp("2026-12-16T10:00:00Z");
+    assert!(!short.is_empty());
+    assert!(full.is_some());
+
+    let (fallback, none_full) = markdown::format_timestamp("not-a-timestamp");
+    assert_eq!(fallback, "not-a-timestamp");
+    assert!(none_full.is_none());
 }

@@ -1,149 +1,147 @@
-use super::{filter_label, merge_method_label, BoardAction, ROW_HEIGHT};
+use super::{badges, markdown, BoardAction, ROW_HEIGHT};
 use crate::{
     app::{review_board::ReviewBoardWindow, SannyGitApp},
     i18n,
-    review::{MergeMethod, PrStateFilter},
+    review::PullRequest,
     theme::Palette,
-    ui::controls::icons::Icon,
+    ui::controls::{self, tooltips::TooltipResponse},
 };
 use eframe::egui::{
-    self, Align, CentralPanel, ComboBox, Frame, Label, Layout, Margin, Panel, RichText, ScrollArea,
-    Sense, Sides, TextStyle, Ui,
+    self, Align, Frame, Label, Layout, Margin, Panel, RichText, ScrollArea, Sense, Stroke,
+    TextStyle, Ui,
 };
 
-const COL_NUMBER_WIDTH: f32 = 56.0;
-const COL_AUTHOR_WIDTH: f32 = 120.0;
-const COL_BRANCH_WIDTH: f32 = 200.0;
+const COL_NUMBER_WIDTH: f32 = 58.0;
+const COL_STATUS_WIDTH: f32 = 88.0;
+const COL_AUTHOR_WIDTH: f32 = 116.0;
+const COL_UPDATED_WIDTH: f32 = 86.0;
 const COL_SPACING: f32 = 8.0;
+const FILTER_BAR_HEIGHT: f32 = 34.0;
+const HEADER_ROW_HEIGHT: f32 = 24.0;
 
-pub(super) fn toolbar(
+struct ColumnLayout {
+    number: f32,
+    status: f32,
+    author: f32,
+    branches: f32,
+    title: f32,
+    updated: f32,
+}
+
+impl ColumnLayout {
+    fn compute(available_width: f32) -> Self {
+        let fixed = COL_NUMBER_WIDTH
+            + COL_STATUS_WIDTH
+            + COL_AUTHOR_WIDTH
+            + COL_UPDATED_WIDTH
+            + COL_SPACING * 5.0;
+        let remaining = (available_width - fixed).max(160.0);
+        let branches = (remaining * 0.34).clamp(160.0, 280.0);
+        let title = (remaining - branches).max(80.0);
+        Self {
+            number: COL_NUMBER_WIDTH,
+            status: COL_STATUS_WIDTH,
+            author: COL_AUTHOR_WIDTH,
+            branches,
+            title,
+            updated: COL_UPDATED_WIDTH,
+        }
+    }
+
+    fn rects(&self, inner: egui::Rect) -> [egui::Rect; 6] {
+        let widths = [
+            self.number,
+            self.status,
+            self.author,
+            self.branches,
+            self.title,
+            self.updated,
+        ];
+        let mut x = inner.left();
+        let mut out = [egui::Rect::NOTHING; 6];
+        for (i, w) in widths.into_iter().enumerate() {
+            let right = if i == 5 {
+                inner.right()
+            } else {
+                (x + w).min(inner.right())
+            };
+            out[i] = egui::Rect::from_min_max(
+                egui::pos2(x, inner.top()),
+                egui::pos2(right.max(x), inner.bottom()),
+            );
+            x += w + COL_SPACING;
+        }
+        out
+    }
+}
+
+pub(super) fn filtered_indices(board: &ReviewBoardWindow) -> Vec<usize> {
+    let query = board.filter_query.trim().to_ascii_lowercase();
+    if query.is_empty() {
+        return (0..board.pulls.len()).collect();
+    }
+    board
+        .pulls
+        .iter()
+        .enumerate()
+        .filter(|(_, pr)| matches_filter(pr, &query))
+        .map(|(idx, _)| idx)
+        .collect()
+}
+
+fn matches_filter(pr: &PullRequest, query: &str) -> bool {
+    let num = format!("#{}", pr.number);
+    num.contains(query)
+        || pr.title.to_ascii_lowercase().contains(query)
+        || pr.author.to_ascii_lowercase().contains(query)
+        || pr.head_branch.to_ascii_lowercase().contains(query)
+        || pr.base_branch.to_ascii_lowercase().contains(query)
+}
+
+pub(super) fn pr_list(
     ui: &mut Ui,
     app: &mut SannyGitApp,
     palette: Palette,
     action: &mut BoardAction,
 ) {
-    let modern = app.settings.interface_style == crate::theme::InterfaceStyle::Modern;
-    let toolbar_height = if modern { 68.0 } else { 56.0 };
-
-    Panel::top("review_board.toolbar")
-        .exact_size(toolbar_height)
-        .frame(
-            Frame::new()
-                .fill(palette.header)
-                .inner_margin(Margin::symmetric(8, 4)),
-        )
+    Panel::top("review_board.list")
+        .resizable(true)
+        .default_size(220.0)
+        .size_range(140.0..=400.0)
+        .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
             let Some(board) = app.dialogs.review_board.as_mut() else {
                 return;
             };
-            ui.horizontal_centered(|ui| {
-                if modern {
-                    crate::ui::toolbar::brand(ui, palette);
-                    ui.add_space(12.0);
-                }
-                let font_size = TextStyle::Body.resolve(ui.style()).size;
-                let cap = |key| i18n::tr_key(key).trim_end_matches('…').to_owned();
-                let tool_btn =
-                    |ui: &mut Ui, icon: Icon, caption: String, enabled: bool, selected: bool| {
-                        let w = crate::ui::toolbar::action_button_width(ui, &caption, font_size);
-                        crate::ui::toolbar::toolbar_button(
-                            ui,
-                            (&caption, font_size, Some(caption.clone())),
-                            enabled,
-                            palette,
-                            w,
-                            selected,
-                            |ui, rect, color| {
-                                crate::ui::controls::icons::image(icon, color, rect.width())
-                                    .paint_at(ui, rect);
-                            },
-                        )
-                        .clicked()
-                    };
-                if tool_btn(
-                    ui,
-                    Icon::Fetch,
-                    cap("review.refresh"),
-                    !board.loading_list(),
-                    false,
-                ) {
-                    *action = BoardAction::Reload;
-                }
-                if tool_btn(ui, Icon::GitPullRequest, cap("review.create"), true, false) {
-                    *action = BoardAction::CreatePr;
-                }
-                if tool_btn(ui, Icon::Settings, cap("review.configure"), true, false) {
-                    *action = BoardAction::Configure;
-                }
-                ui.add_space(6.0);
-                ui.separator();
-                ui.add_space(6.0);
-                for (state, icon) in [
-                    (PrStateFilter::Open, Icon::GitPullRequest),
-                    (PrStateFilter::Closed, Icon::GitPullRequestClosed),
-                    (PrStateFilter::All, Icon::List),
-                ] {
-                    if tool_btn(ui, icon, filter_label(state), true, board.filter == state)
-                        && board.filter != state
-                    {
-                        board.filter = state;
-                        *action = BoardAction::Reload;
-                    }
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if let Some(target) = &board.target {
-                        ui.add(
-                            Label::new(
-                                RichText::new(format!("{}/{}", target.owner, target.repo))
-                                    .color(palette.muted),
-                            )
-                            .truncate()
-                            .show_tooltip_when_elided(true),
-                        );
-                        ui.add(
-                            Label::new(
-                                RichText::new(target.provider_name())
-                                    .strong()
-                                    .color(palette.accent),
-                            )
-                            .truncate()
-                            .show_tooltip_when_elided(true),
-                        );
-                    }
-                    if let Some(status) = &board.status_message {
-                        ui.add(
-                            Label::new(RichText::new(status).color(palette.muted))
-                                .truncate()
-                                .show_tooltip_when_elided(true),
-                        );
-                    }
-                });
-            });
-        });
-}
+            let visible = filtered_indices(board);
+            filter_bar(ui, board, palette);
 
-pub(super) fn pr_list(ui: &mut Ui, app: &SannyGitApp, palette: Palette, action: &mut BoardAction) {
-    Panel::top("review_board.list")
-        .resizable(true)
-        .default_size(200.0)
-        .size_range(120.0..=380.0)
-        .frame(
-            Frame::new()
-                .fill(palette.panel)
-                .stroke((1.0, palette.border))
-                .inner_margin(Margin::ZERO),
-        )
-        .show(ui, |ui| {
-            let Some(board) = app.dialogs.review_board.as_ref() else {
-                return;
-            };
             if board.loading_list() && board.pulls.is_empty() {
-                ui.centered_and_justified(|ui| {
-                    ui.label(
-                        RichText::new(i18n::tr_key("review.loading_prs")).color(palette.muted),
-                    );
-                });
+                let avail = ui.available_rect_before_wrap();
+                let text = i18n::tr_key("review.loading_prs");
+                let font = TextStyle::Body.resolve(ui.style());
+                let galley = ui
+                    .painter()
+                    .layout_no_wrap(text.clone(), font, palette.muted);
+                let spinner_size = 15.0;
+                let gap = 8.0;
+                let total_w = spinner_size + gap + galley.size().x;
+                let row_h = galley.size().y.max(spinner_size);
+                let centered =
+                    egui::Rect::from_center_size(avail.center(), egui::vec2(total_w, row_h));
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(centered)
+                        .layout(Layout::left_to_right(Align::Center)),
+                );
+                child.spacing_mut().item_spacing.x = gap;
+                child.add(
+                    egui::Spinner::new()
+                        .size(spinner_size)
+                        .color(palette.accent),
+                );
+                child.label(RichText::new(text).color(palette.muted));
+                paint_bottom_border(ui, palette);
                 return;
             }
             if let Some(target) = &board.target {
@@ -159,6 +157,7 @@ pub(super) fn pr_list(ui: &mut Ui, app: &SannyGitApp, palette: Palette, action: 
                             *action = BoardAction::OpenUrl(target.web_url());
                         }
                     });
+                    paint_bottom_border(ui, palette);
                     return;
                 }
             }
@@ -166,277 +165,248 @@ pub(super) fn pr_list(ui: &mut Ui, app: &SannyGitApp, palette: Palette, action: 
                 ui.centered_and_justified(|ui| {
                     ui.label(RichText::new(i18n::tr_key("review.no_prs")).color(palette.muted));
                 });
+                paint_bottom_border(ui, palette);
                 return;
             }
+
+            let inner_width = (ui.available_width() - 16.0).max(160.0);
+            let cols = ColumnLayout::compute(inner_width);
+            table_header_row(ui, &cols, palette);
+
+            if visible.is_empty() {
+                ui.centered_and_justified(|ui| {
+                    ui.label(
+                        RichText::new(i18n::tr_key("review.no_matching_prs")).color(palette.muted),
+                    );
+                });
+                paint_bottom_border(ui, palette);
+                return;
+            }
+
             let mono = TextStyle::Monospace.resolve(ui.style());
             ScrollArea::vertical()
                 .id_salt("review_board.prs.scroll")
                 .auto_shrink([false, false])
-                .show_rows(ui, ROW_HEIGHT, board.pulls.len(), |ui, range| {
+                .show_rows(ui, ROW_HEIGHT, visible.len(), |ui, range| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    for idx in range {
-                        pr_list_row(ui, board, idx, &mono, palette, action);
+                    for (row_pos, &pr_idx) in visible[range.clone()].iter().enumerate() {
+                        let visual_idx = range.start + row_pos;
+                        pr_list_row(ui, board, pr_idx, visual_idx, &cols, &mono, palette, action);
                     }
                 });
+            paint_bottom_border(ui, palette);
         });
 }
 
+fn filter_bar(ui: &mut Ui, board: &mut ReviewBoardWindow, palette: Palette) {
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), FILTER_BAR_HEIGHT),
+        Sense::hover(),
+    );
+    ui.painter().rect_filled(rect, 0.0, palette.header);
+    let inner = rect.shrink2(egui::vec2(10.0, 0.0));
+    let mut bar = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(inner)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    bar.spacing_mut().item_spacing.x = 6.0;
+
+    bar.label(
+        RichText::new(i18n::tr_key("review.board_title"))
+            .small()
+            .strong()
+            .color(palette.muted),
+    );
+
+    bar.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        if !board.filter_query.is_empty()
+            && ui
+                .add(egui::Button::new(RichText::new("×").color(palette.muted)).frame(false))
+                .clicked()
+        {
+            board.filter_query.clear();
+        }
+        let search_width = ui.available_width().clamp(140.0, 280.0);
+        ui.add(
+            controls::singleline(&mut board.filter_query)
+                .id_salt("review_board.filter_input")
+                .desired_width(search_width)
+                .hint_text(i18n::tr_key("review.search_placeholder")),
+        );
+    });
+
+    ui.painter().hline(
+        rect.left()..=rect.right(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, palette.border),
+    );
+}
+
+fn table_header_row(ui: &mut Ui, cols: &ColumnLayout, palette: Palette) {
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), HEADER_ROW_HEIGHT),
+        Sense::hover(),
+    );
+    ui.painter().rect_filled(rect, 0.0, palette.header);
+    let inner = rect.shrink2(egui::vec2(8.0, 0.0));
+    let cell_rects = cols.rects(inner);
+    let headers = [
+        ("review.col_number", false),
+        ("review.col_status", false),
+        ("review.col_author", false),
+        ("review.col_branches", false),
+        ("review.col_title", false),
+        ("review.col_updated", true),
+    ];
+
+    for (i, (key, align_right)) in headers.into_iter().enumerate() {
+        let cell_rect = cell_rects[i];
+        place_cell(ui, cell_rect, align_right, |ui| {
+            ui.add(
+                Label::new(
+                    RichText::new(i18n::tr_key(key))
+                        .small()
+                        .strong()
+                        .color(palette.muted),
+                )
+                .truncate()
+                .selectable(false),
+            );
+        });
+        if i + 1 < headers.len() {
+            controls::table_header_divider(
+                ui,
+                cell_rect.right() + COL_SPACING * 0.5,
+                rect,
+                palette,
+            );
+        }
+    }
+
+    ui.painter().hline(
+        rect.left()..=rect.right(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, palette.border),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
 fn pr_list_row(
     ui: &mut Ui,
     board: &ReviewBoardWindow,
-    idx: usize,
+    pr_idx: usize,
+    visual_idx: usize,
+    cols: &ColumnLayout,
     mono: &egui::FontId,
     palette: Palette,
     action: &mut BoardAction,
 ) {
-    let pr = &board.pulls[idx];
-    let selected = board.selected == Some(idx);
+    let pr = &board.pulls[pr_idx];
+    let selected = board.selected == Some(pr_idx);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
     let bg = if selected {
         palette.selection
     } else if response.hovered() {
         palette.hover
-    } else if idx % 2 == 1 {
+    } else if visual_idx % 2 == 1 {
         palette.panel_alt
     } else {
         palette.panel
     };
     ui.painter().rect_filled(rect, 0.0, bg);
-    let inner_rect = rect.shrink2(egui::vec2(8.0, 0.0));
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(inner_rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    child.spacing_mut().item_spacing.x = COL_SPACING;
+    if selected {
+        let bar = egui::Rect::from_min_max(rect.min, egui::pos2(rect.min.x + 2.5, rect.max.y));
+        ui.painter().rect_filled(bar, 0.0, palette.accent);
+    }
+
+    let inner = rect.shrink2(egui::vec2(8.0, 0.0));
+    let cell_rects = cols.rects(inner);
+
     list_cell(
-        &mut child,
-        COL_NUMBER_WIDTH,
+        ui,
+        cell_rects[0],
         RichText::new(format!("#{}", pr.number))
             .font(mono.clone())
             .color(palette.accent),
+        false,
+        None,
     );
+    place_cell(ui, cell_rects[1], false, |ui| {
+        badges::state_badge(ui, pr, palette);
+    });
     list_cell(
-        &mut child,
-        COL_AUTHOR_WIDTH,
+        ui,
+        cell_rects[2],
         RichText::new(&pr.author).color(palette.muted),
+        false,
+        None,
     );
     list_cell(
-        &mut child,
-        COL_BRANCH_WIDTH,
+        ui,
+        cell_rects[3],
         RichText::new(format!("{} → {}", pr.head_branch, pr.base_branch)).color(palette.muted),
+        false,
+        None,
     );
-    let title_width = child.available_width().max(0.0);
-    let label = if pr.draft {
-        format!("[Draft] {}", pr.title)
-    } else {
-        pr.title.clone()
-    };
     list_cell(
-        &mut child,
-        title_width,
-        RichText::new(label).color(palette.text),
+        ui,
+        cell_rects[4],
+        RichText::new(&pr.title).color(palette.text),
+        false,
+        None,
+    );
+    let (updated_short, updated_full) = markdown::format_timestamp(&pr.updated_at);
+    list_cell(
+        ui,
+        cell_rects[5],
+        RichText::new(updated_short).small().color(palette.muted),
+        true,
+        updated_full,
     );
     if response.clicked() {
-        *action = BoardAction::Select(idx);
+        *action = BoardAction::Select(pr_idx);
     }
 }
 
-fn list_cell(ui: &mut Ui, width: f32, text: RichText) {
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, ROW_HEIGHT),
-        Layout::left_to_right(Align::Center),
-        |ui| {
-            ui.set_max_width(width);
-            ui.add(
-                Label::new(text)
-                    .truncate()
-                    .show_tooltip_when_elided(true)
-                    .selectable(false),
-            );
-        },
-    );
+fn place_cell(ui: &mut Ui, rect: egui::Rect, align_right: bool, contents: impl FnOnce(&mut Ui)) {
+    let layout = if align_right {
+        Layout::right_to_left(Align::Center)
+    } else {
+        Layout::left_to_right(Align::Center)
+    };
+    let mut cell = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+    cell.set_clip_rect(rect.intersect(ui.clip_rect()));
+    contents(&mut cell);
 }
 
-pub(super) fn pr_details(
+fn list_cell(
     ui: &mut Ui,
-    app: &mut SannyGitApp,
-    palette: Palette,
-    action: &mut BoardAction,
+    rect: egui::Rect,
+    text: RichText,
+    align_right: bool,
+    tooltip: Option<String>,
 ) {
-    CentralPanel::default()
-        .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
-        .show(ui, |ui| {
-            let Some(board) = app.dialogs.review_board.as_mut() else {
-                return;
-            };
-            let Some(pr) = board.selected.and_then(|idx| board.pulls.get(idx)).cloned() else {
-                ui.centered_and_justified(|ui| {
-                    ui.label(
-                        RichText::new(i18n::tr_key("review.select_pr_hint")).color(palette.muted),
-                    );
-                });
-                return;
-            };
+    place_cell(ui, rect, align_right, |ui| {
+        let resp = ui.add(
+            Label::new(text)
+                .truncate()
+                .show_tooltip_when_elided(true)
+                .selectable(false),
+        );
+        if let Some(tip) = tooltip {
+            resp.help_text(tip);
+        }
+    });
+}
 
-            Panel::top("review_board.detail_header")
-                .frame(
-                    Frame::new()
-                        .fill(palette.header)
-                        .stroke((1.0, palette.border))
-                        .inner_margin(Margin::symmetric(10, 6)),
-                )
-                .show(ui, |ui| {
-                    Sides::new().shrink_left().show(
-                        ui,
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            ui.label(
-                                RichText::new(format!("#{}", pr.number))
-                                    .monospace()
-                                    .strong()
-                                    .color(palette.accent),
-                            );
-                            ui.add(
-                                Label::new(RichText::new(&pr.title).strong().color(palette.text))
-                                    .truncate()
-                                    .show_tooltip_when_elided(true),
-                            );
-                        },
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            if ui.button(i18n::tr_key("review.open_browser")).clicked() {
-                                *action = BoardAction::OpenUrl(pr.html_url.clone());
-                            }
-                            let can_merge = board.has_token
-                                && !board.running_action()
-                                && pr.state != "closed"
-                                && pr.state != "merged";
-                            if ui
-                                .add_enabled(
-                                    can_merge,
-                                    crate::ui::controls::dialog_style::primary(
-                                        "review.merge_pr",
-                                        palette,
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                *action = BoardAction::Merge;
-                            }
-                            ComboBox::from_id_salt("review_board.merge_method")
-                                .selected_text(merge_method_label(board.merge_method))
-                                .show_ui(ui, |ui| {
-                                    for m in [
-                                        MergeMethod::Merge,
-                                        MergeMethod::Squash,
-                                        MergeMethod::Rebase,
-                                    ] {
-                                        ui.selectable_value(
-                                            &mut board.merge_method,
-                                            m,
-                                            merge_method_label(m),
-                                        );
-                                    }
-                                });
-                        },
-                    );
-                });
-
-            Panel::bottom("review_board.comment_composer")
-                .frame(
-                    Frame::new()
-                        .fill(palette.header)
-                        .stroke((1.0, palette.border))
-                        .inner_margin(Margin::symmetric(10, 6)),
-                )
-                .show(ui, |ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        let enabled = board.has_token && !board.running_action();
-                        if ui
-                            .add_enabled(
-                                enabled && !board.comment_draft.trim().is_empty(),
-                                egui::Button::new(i18n::tr_key("review.post_comment")),
-                            )
-                            .clicked()
-                        {
-                            *action = BoardAction::PostComment;
-                        }
-                        ui.add_enabled(
-                            enabled,
-                            crate::ui::controls::singleline(&mut board.comment_draft)
-                                .id_salt("review_board.comment_input")
-                                .desired_width(ui.available_width().max(80.0))
-                                .hint_text(i18n::tr_key(if board.has_token {
-                                    "review.comment_placeholder"
-                                } else {
-                                    "review.token_required"
-                                })),
-                        );
-                    });
-                });
-
-            CentralPanel::default()
-                .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
-                .show(ui, |ui| {
-                    ScrollArea::vertical()
-                        .id_salt("review_board.body_and_comments")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            Frame::new().inner_margin(Margin::same(10)).show(ui, |ui| {
-                                ui.set_min_width(ui.available_width());
-                                ui.spacing_mut().item_spacing.y = 8.0;
-                                if !pr.body.trim().is_empty() {
-                                    ui.add(
-                                        Label::new(RichText::new(&pr.body).color(palette.text))
-                                            .wrap(),
-                                    );
-                                    ui.separator();
-                                }
-                                if board.loading_comments() {
-                                    ui.label(
-                                        RichText::new(i18n::tr_key("review.loading_comments"))
-                                            .color(palette.muted),
-                                    );
-                                } else if board.comments.is_empty() {
-                                    ui.label(
-                                        RichText::new(i18n::tr_key("review.no_comments"))
-                                            .color(palette.muted),
-                                    );
-                                } else {
-                                    for comment in &board.comments {
-                                        Frame::new()
-                                            .fill(palette.panel_alt)
-                                            .stroke((1.0, palette.border))
-                                            .corner_radius(4)
-                                            .inner_margin(Margin::same(8))
-                                            .show(ui, |ui| {
-                                                ui.set_min_width(ui.available_width());
-                                                ui.horizontal_wrapped(|ui| {
-                                                    ui.label(
-                                                        RichText::new(&comment.author)
-                                                            .strong()
-                                                            .color(palette.text),
-                                                    );
-                                                    ui.label(
-                                                        RichText::new(&comment.created_at)
-                                                            .color(palette.muted),
-                                                    );
-                                                });
-                                                ui.add(
-                                                    Label::new(
-                                                        RichText::new(&comment.body)
-                                                            .color(palette.text),
-                                                    )
-                                                    .wrap(),
-                                                );
-                                            });
-                                    }
-                                }
-                            });
-                        });
-                });
-        });
+fn paint_bottom_border(ui: &Ui, palette: Palette) {
+    let rect = ui.max_rect();
+    ui.painter().hline(
+        rect.left()..=rect.right(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, palette.border),
+    );
 }

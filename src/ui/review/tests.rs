@@ -22,10 +22,13 @@ fn configuration_fits_both_themes_and_masks_the_token() {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            for (offset, value) in ["", token].into_iter().enumerate() {
+            for (offset, (has_token, value)) in [(false, ""), (true, ""), (true, token)]
+                .into_iter()
+                .enumerate()
+            {
                 app.dialogs.review = Some(crate::app::review::Configuration {
                     target: Some(target.clone()),
-                    has_token: true,
+                    has_token,
                     token: value.into(),
                     host: crate::app::review::ReviewDialogHost::Main,
                 });
@@ -64,10 +67,12 @@ fn configuration_fits_both_themes_and_masks_the_token() {
                 let url = text_rect("https://github.com/Owner/project");
                 let remotes = text_rect(&tr_key("review.manage_remotes"));
                 let save = text_rect(&tr_key("review.save_token"));
-                let remove = text_rect(&tr_key("review.remove_token"));
                 assert!(url.right() < remotes.left(), "{url:?} {remotes:?}");
                 assert!(remotes.bottom() < save.top(), "{remotes:?} {save:?}");
-                assert!(remove.right() < save.left(), "{remove:?} {save:?}");
+                if has_token {
+                    let remove = text_rect(&tr_key("review.remove_token"));
+                    assert!(remove.right() < save.left(), "{remove:?} {save:?}");
+                }
                 // Include space for the button padding as well as the footer inset.
                 assert!(dialog.right() - save.right() >= 26.0, "{dialog:?} {save:?}");
                 assert!(
@@ -78,12 +83,14 @@ fn configuration_fits_both_themes_and_masks_the_token() {
                     .read_response(egui::Id::unique("review.token"))
                     .unwrap()
                     .rect;
-                let input_text = if value.is_empty() {
-                    tr_key("review.token")
-                } else {
+                let input_text = if !value.is_empty() {
                     egui::epaint::text::PASSWORD_REPLACEMENT_CHAR
                         .to_string()
                         .repeat(value.len())
+                } else if has_token {
+                    saved_token_mask()
+                } else {
+                    tr_key("review.token")
                 };
                 let input = texts
                     .iter()

@@ -1,4 +1,8 @@
+mod badges;
+mod details;
+mod markdown;
 mod panels;
+mod toolbar;
 
 use crate::{
     app::SannyGitApp,
@@ -7,9 +11,9 @@ use crate::{
     review::{MergeMethod, PrStateFilter, Target},
     window_size::{self, WindowKind},
 };
-use eframe::egui::{self, Id, Ui, ViewportCommand};
+use eframe::egui::{self, Id, Key, Modifiers, Ui, ViewportCommand};
 
-const ROW_HEIGHT: f32 = 24.0;
+const ROW_HEIGHT: f32 = 26.0;
 const DEFAULT_SIZE: egui::Vec2 = egui::Vec2::new(1200.0, 800.0);
 const MIN_SIZE: egui::Vec2 = egui::Vec2::new(1100.0, 700.0);
 
@@ -155,9 +159,10 @@ fn contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     let mut action = BoardAction::None;
 
-    panels::toolbar(ui, app, palette, &mut action);
+    handle_keyboard(ui, app, &mut action);
+    toolbar::show(ui, app, palette, &mut action);
     panels::pr_list(ui, app, palette, &mut action);
-    panels::pr_details(ui, app, palette, &mut action);
+    details::pr_details(ui, app, palette, &mut action);
 
     match action {
         BoardAction::None => {}
@@ -174,6 +179,49 @@ fn contents(ui: &mut Ui, app: &mut SannyGitApp) {
         }
         BoardAction::PostComment => app.review_board_post_comment(ui.ctx()),
         BoardAction::Merge => app.review_board_merge(ui.ctx()),
+    }
+}
+
+fn handle_keyboard(ui: &mut Ui, app: &SannyGitApp, action: &mut BoardAction) {
+    let Some(board) = app.dialogs.review_board.as_ref() else {
+        return;
+    };
+    if ui.ctx().egui_wants_keyboard_input() {
+        return;
+    }
+    let reload = !board.loading_list()
+        && ui.input_mut(|i| {
+            i.consume_key(Modifiers::NONE, Key::F5) || i.consume_key(Modifiers::COMMAND, Key::R)
+        });
+    if reload {
+        *action = BoardAction::Reload;
+        return;
+    }
+    let visible = panels::filtered_indices(board);
+    if visible.is_empty() {
+        return;
+    }
+    let step = ui.input_mut(|i| {
+        if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
+            Some(1isize)
+        } else if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
+            Some(-1isize)
+        } else {
+            None
+        }
+    });
+    if let Some(delta) = step {
+        let current_pos = board
+            .selected
+            .and_then(|sel| visible.iter().position(|&idx| idx == sel));
+        let next_pos = match current_pos {
+            Some(pos) => (pos as isize + delta).clamp(0, visible.len() as isize - 1) as usize,
+            None => 0,
+        };
+        let target = visible[next_pos];
+        if board.selected != Some(target) {
+            *action = BoardAction::Select(target);
+        }
     }
 }
 

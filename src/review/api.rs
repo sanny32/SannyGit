@@ -295,6 +295,8 @@ struct GhPull {
     number: u64,
     title: String,
     state: String,
+    #[serde(default)]
+    merged_at: Option<String>,
     user: Option<GhUser>,
     head: GhRef,
     base: GhRef,
@@ -307,10 +309,15 @@ struct GhPull {
 
 impl From<GhPull> for PullRequest {
     fn from(pr: GhPull) -> Self {
+        let state = if pr.merged_at.is_some() {
+            "merged".into()
+        } else {
+            pr.state
+        };
         Self {
             number: pr.number,
             title: pr.title,
-            state: pr.state,
+            state,
             author: pr.user.map_or_else(|| "unknown".into(), |u| u.login),
             head_branch: pr.head.ref_name,
             base_branch: pr.base.ref_name,

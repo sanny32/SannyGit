@@ -6,6 +6,8 @@ use crate::{
     i18n::tr_key,
 };
 
+const SAVED_TOKEN_MASK_LEN: usize = 16;
+
 #[derive(Clone, Copy)]
 enum Choice {
     Save,
@@ -87,11 +89,16 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     } else {
                         "review.token_optional"
                     }));
+                    let hint = if form.has_token {
+                        saved_token_mask()
+                    } else {
+                        tr_key("review.token")
+                    };
                     ui.add(
                         singleline(&mut form.token)
                             .id(egui::Id::unique("review.token"))
                             .password(true)
-                            .hint_text(tr_key("review.token"))
+                            .hint_text(hint)
                             .desired_width(f32::INFINITY),
                     );
                     ui.add(Label::new(tr_key("review.token_permissions")).wrap());
@@ -134,6 +141,12 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         Some(Choice::Close) => app.dialogs.review = None,
         None => {}
     }
+}
+
+fn saved_token_mask() -> String {
+    egui::epaint::text::PASSWORD_REPLACEMENT_CHAR
+        .to_string()
+        .repeat(SAVED_TOKEN_MASK_LEN)
 }
 
 #[cfg(test)]
