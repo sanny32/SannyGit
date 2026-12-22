@@ -14,6 +14,7 @@ pub(crate) enum CommitAction {
     AddTag(String),
     UseMessage(String),
     EditMessage(String),
+    ExplainCommit(String),
     EditAuthor(String),
     EditNote(String),
     Modify(String),
@@ -93,6 +94,7 @@ impl SannyGitApp {
             CommitAction::AddBranch(hash) => self.open_branch_at_commit(hash),
             CommitAction::AddTag(hash) => self.open_tag_dialog(Some(hash)),
             CommitAction::EditMessage(hash) => self.open_edit_commit_message(ctx, &hash),
+            CommitAction::ExplainCommit(hash) => self.start_ai_explain_commit(ctx, hash),
             CommitAction::EditAuthor(hash) => self.open_edit_commit_author(ctx, &hash),
             CommitAction::EditNote(hash) => self.open_commit_note(ctx, &hash),
             CommitAction::Modify(hash) => {

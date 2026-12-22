@@ -59,10 +59,10 @@ impl SannyGitApp {
         if !dialog.has_resolvable_conflict() {
             return Some("No unresolved conflicts remain.");
         }
-        self.conflict_ai_provider_blocker(&repository.path)
+        self.ai_provider_blocker(&repository.path)
     }
 
-    fn conflict_ai_provider_blocker(&self, repository_path: &str) -> Option<&'static str> {
+    pub(crate) fn ai_provider_blocker(&self, repository_path: &str) -> Option<&'static str> {
         let mut config = self.effective_generation_config(repository_path);
         if let Some((subscription, provider)) = self.applied_ai_connection() {
             config.chatgpt_subscription = subscription;

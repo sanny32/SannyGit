@@ -248,6 +248,7 @@ pub(super) fn details(ui: &mut Ui, app: &mut SannyGitApp) {
         }
         app.with_history_window(|app| history_contents(ui, app));
         crate::ui::edit_message::show(ui.ctx(), app);
+        crate::ui::ai_explain::show(ui.ctx(), app);
         crate::ui::edit_author::show(ui.ctx(), app);
         crate::ui::notes::show(ui.ctx(), app);
         crate::ui::interactive_rebase::show(ui.ctx(), app);

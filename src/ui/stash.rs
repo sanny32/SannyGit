@@ -4,7 +4,7 @@ use super::controls::{
     file_table::{self, Columns},
     tooltips::TooltipResponse,
 };
-use crate::app::{stash::Action, SannyGitApp};
+use crate::app::{ai_assistant::AssistantKind, stash::Action, SannyGitApp};
 use eframe::egui::{self, Align, Button, Layout, RichText, ScrollArea, TextEdit};
 
 mod entry_table;
@@ -13,6 +13,8 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let allowed = app.stash_allowed();
     let busy = app.busy();
     let palette = app.palette();
+    let generating_desc = app.ai_assistant.is_running(AssistantKind::StashDescription);
+    let desc_blocker = app.ai_stash_description_blocker();
     let Some(dialog) = app.dialogs.stash_dialog.as_mut() else {
         return;
     };
@@ -20,6 +22,8 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let mut load_files = false;
     let mut action = None;
     let mut reload = false;
+    let mut generate_desc = false;
+    let mut cancel_desc = false;
     let managing = dialog.managing;
     let modal_id = if managing {
         "stash.manage.dialog"
@@ -36,7 +40,42 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                         (dialog.paths[index].as_str(), None)
                     });
                 }
-                ui.label(crate::i18n::tr_msg("Message:"));
+                ui.horizontal(|ui| {
+                    ui.label(crate::i18n::tr_msg("Message:"));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if generating_desc {
+                            if ui
+                                .add(Button::new(crate::i18n::tr_msg("Cancel")))
+                                .help_text(crate::i18n::tr_msg("Cancel AI stash description"))
+                                .clicked()
+                            {
+                                cancel_desc = true;
+                            }
+                            ui.spinner();
+                        } else {
+                            let button = ui.add_enabled(
+                                !busy && desc_blocker.is_none(),
+                                Button::image_and_text(
+                                    super::controls::icons::image(
+                                        super::controls::icons::Icon::Sparkles,
+                                        palette.text,
+                                        14.0,
+                                    ),
+                                    crate::i18n::tr_msg("AI Description"),
+                                )
+                                .gap(4.0),
+                            );
+                            let response = if let Some(reason) = desc_blocker {
+                                button.disabled_help_text(crate::i18n::tr_msg(reason))
+                            } else {
+                                button.help_text(crate::i18n::tr_msg(
+                                    "Generate a concise stash description using AI",
+                                ))
+                            };
+                            generate_desc = response.clicked();
+                        }
+                    });
+                });
                 message_editor(ui, &mut dialog.message, !busy);
                 ui.add_enabled(
                     !busy,
@@ -170,7 +209,14 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
         });
     });
     if close {
+        if generating_desc {
+            app.cancel_ai_assistant();
+        }
         app.dialogs.stash_dialog = None;
+    } else if cancel_desc {
+        app.cancel_ai_assistant();
+    } else if generate_desc {
+        app.start_ai_stash_description();
     }
     if reload {
         app.reload_stashes();

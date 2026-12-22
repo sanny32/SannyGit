@@ -363,7 +363,7 @@ Review supports GitHub, GitLab, Bitbucket, and Azure DevOps remotes. `Review →
 
 `Window → Standard Window` provides a streamlined SmartGit-style view with **Favorite Branches**, **My History** (filtered by repository Git author), a feature workflow toolbar (**Start Feature…**, **Integrate Main**, Pull, Push, Pull Requests), and compact Local Changes with quick Commit.
 
-AI commit-message generation and AI Conflict Solver already ship and use the configured AI provider (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server); AI explain/reword remains optional future work.
+AI commit-message generation, AI Conflict Solver, AI Reword (in Edit Commit Message), AI Explain Commit (in Journal/History), AI Explain Diff (in Diff header), and AI Stash Description (in Save Stash) all ship and use the configured AI provider (ChatGPT/Copilot browser sign-in, OpenAI-compatible API, or local server).
 
 ### 8. Application updates — **complete**
 

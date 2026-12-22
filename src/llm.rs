@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+mod assistant;
 mod client;
 mod config;
 mod conflict;
@@ -14,6 +15,10 @@ mod prompt;
 mod tag_suggestion;
 mod usage;
 
+pub use assistant::{
+    explain_commit, explain_diff, generate_stash_description, reword_commit_message,
+    AssistantResult,
+};
 #[cfg(test)]
 use client::api_error;
 use client::chat_completions_endpoint;

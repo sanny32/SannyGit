@@ -45,6 +45,7 @@ impl SannyGitApp {
         self.poll_worker();
         self.poll_conflict_ai();
         self.poll_tag_suggestion();
+        self.poll_ai_assistant();
         self.refresh_visible_subscription_session(ui.ctx());
         self.poll_refs();
         self.poll_tag_message(ui.ctx());

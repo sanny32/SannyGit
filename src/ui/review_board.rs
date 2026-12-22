@@ -1,6 +1,6 @@
 mod badges;
 mod details;
-mod markdown;
+pub(crate) mod markdown;
 mod panels;
 mod toolbar;
 

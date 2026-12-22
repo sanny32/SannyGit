@@ -195,6 +195,7 @@ pub(super) struct FileHeaderAction {
     pub(super) close: bool,
     pub(super) external_diff: bool,
     pub(super) external_merge: bool,
+    pub(super) explain_diff: bool,
 }
 
 fn header_tool_button(
@@ -238,6 +239,7 @@ pub(super) fn file_header(
     palette: crate::theme::Palette,
     external_diff_reason: Option<Option<&str>>,
     external_merge_reason: Option<Option<&str>>,
+    explain_diff_reason: Option<Option<&str>>,
 ) -> FileHeaderAction {
     let mut action = FileHeaderAction::default();
     crate::ui::panel_header(ui, crate::ui::WORKSPACE_HEADER_HEIGHT, palette, |ui| {
@@ -263,6 +265,15 @@ pub(super) fn file_header(
                         "External Diff",
                         "Compare this file using the configured external diff tool",
                         diff_reason,
+                    );
+                }
+                if let Some(explain_reason) = explain_diff_reason {
+                    action.explain_diff = header_tool_button(
+                        ui,
+                        Icon::Sparkles,
+                        "AI Explain",
+                        "Explain this diff using AI",
+                        explain_reason,
                     );
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

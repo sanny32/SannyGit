@@ -2,6 +2,7 @@ use self::controls::dialog_style::DialogResponse;
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use controls::popup_menu::Entry as PopupMenuEntry;
 mod about;
+pub(crate) mod ai_explain;
 mod ai_status;
 mod bisect;
 mod blame;
@@ -229,6 +230,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     about::show(ui.ctx(), app);
     updates::show(ui.ctx(), app);
     tool_output::show(ui.ctx(), app);
+    ai_explain::show(ui.ctx(), app);
     status_bar::show(ui, app);
     output_panel::show(ui, app);
 

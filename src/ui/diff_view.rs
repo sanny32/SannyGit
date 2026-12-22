@@ -92,12 +92,14 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         .then(|| (!has_repository || app.blocks_reads()).then_some(wait_reason));
     let external_merge_reason = (conflicted && preferences.external_merge_tool.is_configured())
         .then(|| (!has_repository || app.busy()).then_some(wait_reason));
+    let explain_diff_reason = Some(app.ai_explain_diff_blocker());
     let header_action = file_header(
         ui,
         &path,
         palette,
         external_diff_reason,
         external_merge_reason,
+        explain_diff_reason,
     );
     if header_action.close {
         app.workspace.selection.active = usize::MAX;
@@ -107,6 +109,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         app.open_external_diff(index);
     } else if header_action.external_merge {
         app.open_external_merge(path.clone());
+    } else if header_action.explain_diff {
+        app.start_ai_explain_diff(ui.ctx(), path.clone());
     }
     if conflicted {
         conflict_bar(ui, app, index);
@@ -130,7 +134,7 @@ fn show_submodule_file(ui: &mut Ui, app: &mut SannyGitApp) {
         return;
     };
     let path = entry.display_path.clone();
-    if file_header(ui, &path, palette, None, None).close {
+    if file_header(ui, &path, palette, None, None, None).close {
         app.clear_submodule_file_selection();
         return;
     }

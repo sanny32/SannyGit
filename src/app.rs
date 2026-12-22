@@ -1,3 +1,4 @@
+pub(crate) mod ai_assistant;
 mod bisect;
 pub(crate) mod blame;
 mod branches;
@@ -120,6 +121,7 @@ pub struct SannyGitApp {
     pub(crate) dialogs: state::DialogsState,
     pub(crate) settings: state::SettingsState,
     pub(crate) repository_list: state::RepositoryListState,
+    pub(crate) ai_assistant: ai_assistant::AiAssistantState,
     /// Commit-message generation stays on [`TasksState::generation_worker`] so
     /// it does not take the mutation worker or cancel diff and history reads.
     tasks: state::TasksState,
@@ -300,6 +302,7 @@ impl SannyGitApp {
             dialogs: state::DialogsState::new(),
             settings: state::SettingsState::new(theme),
             repository_list: state::RepositoryListState::new(),
+            ai_assistant: ai_assistant::AiAssistantState::default(),
             tasks: state::TasksState::default(),
         };
         crate::i18n::activate(app.settings.preferences.language);

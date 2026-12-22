@@ -175,6 +175,7 @@ fn journal_menu_order_and_enablement_follow_commit_and_workspace_state() {
             "Split…",
             "Squash…",
             "Edit Message…",
+            "AI Explain Commit…",
             "Edit Author…",
             "Git Note…",
             "Rebase Interactive From…",

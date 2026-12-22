@@ -25,7 +25,7 @@ pub(super) fn format_timestamp(raw: &str) -> (String, Option<String>) {
 
 /// Lightweight Markdown renderer for PR descriptions and review comments.
 /// Handles headings, fenced code blocks, bullet lists, blockquotes, bold, and inline code.
-pub(super) fn render_markdown(ui: &mut Ui, source: &str, palette: Palette) {
+pub(crate) fn render_markdown(ui: &mut Ui, source: &str, palette: Palette) {
     let body_size = TextStyle::Body.resolve(ui.style()).size;
     let mono_size = TextStyle::Monospace.resolve(ui.style()).size;
     let lines: Vec<&str> = source.lines().collect();

@@ -226,7 +226,7 @@ fn file_tab_border_stays_inside_header() {
         theme.apply(&ctx);
         for _ in 0..3 {
             let mut output = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
-                file_header(ui, "app.rs", theme.palette(), None, None);
+                file_header(ui, "app.rs", theme.palette(), None, None, None);
                 super::super::header(ui, 26.0, theme.palette(), |ui| {
                     ui.label(crate::i18n::tr_msg("src/app.rs"));
                 });

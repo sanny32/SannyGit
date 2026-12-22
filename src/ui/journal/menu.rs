@@ -121,6 +121,13 @@ pub(super) fn commit_menu(
             rewrite_help,
         ),
         item(
+            "AI Explain Commit…",
+            app.ai_explain_commit_blocker(hash).is_none(),
+            CommitAction::ExplainCommit(hash.clone()),
+            app.ai_explain_commit_blocker(hash)
+                .unwrap_or("Explain this commit using AI"),
+        ),
+        item(
             "Edit Author…",
             app.can_edit_commit_author(hash),
             CommitAction::EditAuthor(hash.clone()),
