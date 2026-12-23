@@ -13,7 +13,7 @@ use crate::{
 mod api;
 mod credential;
 
-pub(crate) use credential::{load_token, update_token};
+pub(crate) use credential::{load_token, token_source, update_token, TokenSource};
 
 pub(crate) const UNSUPPORTED: &str = "review.unsupported";
 

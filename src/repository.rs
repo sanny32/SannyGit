@@ -74,6 +74,7 @@ pub use git_config::add_safe_directory;
 #[cfg(test)]
 use git_config::add_safe_directory_in;
 pub use git_config::config_path;
+pub use git_config::disable_ssl_verify;
 pub use git_config::save_settings;
 pub use git_config::settings;
 pub use git_config::system_encoding_name;

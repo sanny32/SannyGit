@@ -4,6 +4,7 @@ use super::controls::{dialog_style, singleline, tooltips::TooltipResponse};
 use crate::{
     app::{review::ReviewDialogHost, SannyGitApp},
     i18n::tr_key,
+    review::TokenSource,
 };
 
 const SAVED_TOKEN_MASK_LEN: usize = 16;
@@ -84,12 +85,15 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     },
                 );
                 if form.target.is_some() {
-                    ui.label(tr_key(if form.has_token {
-                        "review.token_saved"
-                    } else {
-                        "review.token_optional"
-                    }));
-                    let hint = if form.has_token {
+                    ui.add(
+                        Label::new(tr_key(match form.token_source {
+                            TokenSource::Repository => "review.token_saved",
+                            TokenSource::HostingProvider => "review.token_from_provider",
+                            TokenSource::None => "review.token_optional",
+                        }))
+                        .wrap(),
+                    );
+                    let hint = if form.token_source == TokenSource::Repository {
                         saved_token_mask()
                     } else {
                         tr_key("review.token")
@@ -118,7 +122,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 if ui.add(dialog_style::button("Close")).clicked() {
                     choice = Some(Choice::Close);
                 }
-                if form.has_token
+                if form.token_source == TokenSource::Repository
                     && ui
                         .add(dialog_style::button("review.remove_token"))
                         .clicked()

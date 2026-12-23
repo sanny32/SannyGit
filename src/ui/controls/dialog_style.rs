@@ -535,6 +535,16 @@ pub fn footer<R>(ui: &mut Ui, palette: Palette, buttons: impl FnOnce(&mut Ui) ->
     DialogFooter::new(palette).show(ui, buttons)
 }
 
+/// Shared bottom dialog footer with left-aligned auxiliary action(s) and right-aligned buttons.
+pub fn footer_with_left<R>(
+    ui: &mut Ui,
+    palette: Palette,
+    left: impl FnOnce(&mut Ui),
+    right: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    DialogFooter::new(palette).show_with_left(ui, left, right)
+}
+
 pub fn header(ui: &mut Ui, palette: Palette, title: &str, description: &str) -> egui::Rect {
     DialogHeader::new(palette, title, description).show(ui)
 }

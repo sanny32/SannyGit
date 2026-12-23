@@ -128,7 +128,7 @@ impl SannyGitApp {
             Job::ExternalDiff(_) => "Opening external diff tool…",
             Job::ExternalMerge(_) => "Opening external merge tool…",
             Job::AddOrCreate { .. } => "Opening repository…",
-            Job::InspectClone(_) => "Inspecting repository…",
+            Job::InspectClone { .. } => "Inspecting repository…",
             Job::Clone { .. } => "Cloning repository…",
             Job::Search { .. } => "Searching repositories…",
             Job::ListWorktrees | Job::PrepareAddWorktree => "Loading worktrees…",
@@ -176,7 +176,7 @@ impl SannyGitApp {
         self.manager.clone_progress = clone_progress.clone();
         self.manager.cancel = matches!(
             job,
-            Job::InspectClone(_)
+            Job::InspectClone { .. }
                 | Job::Clone { .. }
                 | Job::Search { .. }
                 | Job::VerifyDatabase

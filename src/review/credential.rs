@@ -3,6 +3,14 @@ use crate::clone_source::Provider;
 
 const SERVICE: &str = "SannyGit GitHub Review";
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum TokenSource {
+    #[default]
+    None,
+    Repository,
+    HostingProvider,
+}
+
 fn account(target: &Target) -> String {
     match target.provider {
         Provider::GitHub => format!("{}/{}", target.owner, target.repo).to_ascii_lowercase(),
@@ -24,6 +32,21 @@ fn account(target: &Target) -> String {
         }
         Provider::Url => format!("{}/{}", target.owner, target.repo).to_ascii_lowercase(),
     }
+}
+
+pub(crate) fn token_source(target: &Target) -> Result<TokenSource, String> {
+    if crate::secret_store::read(SERVICE, &account(target))
+        .map_err(|_| "review.token_read_error".to_owned())?
+        .is_some()
+    {
+        return Ok(TokenSource::Repository);
+    }
+    if let Some(server_id) = target.server_id.as_deref() {
+        if crate::hosting::load_server_token(server_id)?.is_some() {
+            return Ok(TokenSource::HostingProvider);
+        }
+    }
+    Ok(TokenSource::None)
 }
 
 pub(crate) fn load_token(target: &Target) -> Result<Option<String>, String> {

@@ -80,8 +80,11 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
             group,
             result: repository::add_or_create(git, &path),
         },
-        Job::InspectClone(source) => {
-            let result = repository::clone_branches(git, &source, &cancel);
+        Job::InspectClone {
+            source,
+            disable_ssl_verify,
+        } => {
+            let result = repository::clone_branches(git, &source, disable_ssl_verify, &cancel);
             ResultMessage::CloneBranches { source, result }
         }
         Job::Clone {

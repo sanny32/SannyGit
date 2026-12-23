@@ -36,7 +36,7 @@ pub struct HostingServerTokenDraft {
 pub struct HostingServerDialog {
     pub editing_index: Option<usize>,
     pub server: crate::hosting::HostingServer,
-    pub is_existing: bool,
+    pub has_saved_token: bool,
     pub token: HostingServerTokenDraft,
 }
 

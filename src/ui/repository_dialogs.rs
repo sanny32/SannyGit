@@ -47,7 +47,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         return;
     }
     if app.manager.dialog == Some(Dialog::Clone) {
-        if !app.clone_retry_waiting_for_error() {
+        if app.manager.clone_ssl_prompt.is_some() {
+            super::clone_dialog::show_ssl_prompt(ui.ctx(), app);
+        } else if !app.clone_retry_waiting_for_error() {
             super::clone_dialog::show(ui.ctx(), app);
         }
         return;

@@ -28,22 +28,40 @@ impl SannyGitApp {
                 self.manager.worktree_branches = branches;
                 self.manager.dialog = Some(Dialog::AddWorktree);
             }),
-            ResultMessage::CloneBranches { source, result } => result.map(|branches| {
-                if self.manager.dialog == Some(Dialog::Clone) && self.manager.clone_source == source
-                {
-                    self.manager.clone_options.branch =
-                        branches.first().cloned().unwrap_or_default();
-                    self.manager.clone_branches = branches;
-                    self.manager.clone_name = source
-                        .trim_end_matches('/')
-                        .rsplit(['/', ':'])
-                        .next()
-                        .unwrap_or("repository")
-                        .trim_end_matches(".git")
-                        .into();
-                    self.manager.clone_step = 1;
+            ResultMessage::CloneBranches { source, result } => match result {
+                Ok(branches) => {
+                    if self.manager.dialog == Some(Dialog::Clone)
+                        && self.manager.clone_source == source
+                    {
+                        self.manager.clone_options.branch =
+                            branches.first().cloned().unwrap_or_default();
+                        self.manager.clone_branches = branches;
+                        self.manager.clone_name = source
+                            .trim_end_matches('/')
+                            .rsplit(['/', ':'])
+                            .next()
+                            .unwrap_or("repository")
+                            .trim_end_matches(".git")
+                            .into();
+                        self.manager.clone_step = 1;
+                    }
+                    Ok(())
                 }
-            }),
+                Err(error)
+                    if self.manager.dialog == Some(Dialog::Clone)
+                        && self.manager.clone_source == source
+                        && !self.manager.clone_options.disable_ssl_verify
+                        && crate::app::clone_wizard::is_ssl_certificate_error(&error) =>
+                {
+                    self.manager.clone_ssl_prompt = Some(super::CloneSslPrompt {
+                        step: 0,
+                        source,
+                        error,
+                    });
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            },
             ResultMessage::Window(result) | ResultMessage::Editor(result) => result,
             ResultMessage::ToolOutput {
                 title_key,
@@ -101,17 +119,35 @@ impl SannyGitApp {
                 parent,
                 group,
                 result,
-            } => {
-                if self.manager.dialog == Some(Dialog::Clone) {
-                    self.manager.clone_retry_error = result.as_ref().err().cloned();
-                }
-                result.map(|snapshot| {
+            } => match result {
+                Ok(snapshot) => {
+                    self.manager.clone_retry_error = None;
                     if self.remember_clone_parent(&parent) {
                         self.manager.clone_parent = parent;
                     }
                     self.finish_open_snapshot(snapshot, group);
-                })
-            }
+                    Ok(())
+                }
+                Err(error)
+                    if self.manager.dialog == Some(Dialog::Clone)
+                        && !self.manager.clone_options.disable_ssl_verify
+                        && crate::app::clone_wizard::is_ssl_certificate_error(&error) =>
+                {
+                    self.manager.clone_retry_error = None;
+                    self.manager.clone_ssl_prompt = Some(super::CloneSslPrompt {
+                        step: 2,
+                        source: self.manager.clone_source.clone(),
+                        error,
+                    });
+                    Ok(())
+                }
+                Err(error) => {
+                    if self.manager.dialog == Some(Dialog::Clone) {
+                        self.manager.clone_retry_error = Some(error.clone());
+                    }
+                    Err(error)
+                }
+            },
             ResultMessage::Search(result) => result.map(|result| {
                 self.manager.search_summary = format!(
                     "{} found; {} skipped{}",

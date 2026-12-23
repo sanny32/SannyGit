@@ -90,6 +90,13 @@ pub enum GitFlowDialogKind {
     Finish(FlowKind),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CloneSslPrompt {
+    pub step: usize,
+    pub source: String,
+    pub error: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
     Group,
@@ -144,6 +151,7 @@ pub struct RepositoryManager {
     pub clone_name: String,
     pub(crate) clone_group: Option<String>,
     pub(crate) clone_retry_error: Option<String>,
+    pub(crate) clone_ssl_prompt: Option<CloneSslPrompt>,
     pub group_name: String,
     pub group_rename_from: Option<String>,
     pub bookmark_name: String,
@@ -239,6 +247,7 @@ impl Default for RepositoryManager {
             clone_name: String::new(),
             clone_group: None,
             clone_retry_error: None,
+            clone_ssl_prompt: None,
             group_name: String::new(),
             group_rename_from: None,
             bookmark_name: String::new(),
@@ -325,7 +334,10 @@ pub enum Job {
         path: String,
         group: Option<String>,
     },
-    InspectClone(String),
+    InspectClone {
+        source: String,
+        disable_ssl_verify: bool,
+    },
     Clone {
         source: String,
         parent: String,

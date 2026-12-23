@@ -10,10 +10,15 @@ use crate::{
     ui::controls::{
         dialog_style,
         icons::{self, Icon},
-        selectable_row,
+        table_header_divider, TABLE_HEADER_HEIGHT,
     },
 };
-use eframe::egui::{Frame, Margin, RichText, ScrollArea, Ui};
+use eframe::egui::{
+    self, Align, Frame, Label, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder,
+};
+
+const ROW_HEIGHT: f32 = 26.0;
+const COL_SPACING: f32 = 8.0;
 
 pub(super) fn provider_icon(provider: HostingProviderKind) -> Icon {
     match provider {
@@ -68,7 +73,7 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                     window.hosting_dialog = Some(HostingServerDialog {
                         editing_index: None,
                         server: HostingServer::new(id, HostingProviderKind::GitHub),
-                        is_existing: false,
+                        has_saved_token: false,
                         token: HostingServerTokenDraft::default(),
                     });
                 }
@@ -107,11 +112,17 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                 .fill(palette.panel)
                 .stroke((1.0, palette.border))
                 .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.set_min_height(180.0);
+                    let total_width = ui.available_width();
+                    ui.set_width(total_width);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+
+                    let cols = hosting_column_widths((total_width - 16.0).max(200.0));
+                    hosting_table_header(ui, &cols, palette);
+
                     ScrollArea::vertical()
                         .id_salt("preferences.hosting.list")
-                        .max_height(260.0)
+                        .min_scrolled_height(156.0)
+                        .max_height(240.0)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             if servers.is_empty() {
@@ -130,35 +141,14 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for (index, server) in servers.iter().enumerate() {
                                 let selected = window.hosting_selected == Some(index);
-                                let label = if server.name.trim().is_empty() {
-                                    crate::i18n::tr_msg("Unnamed server")
-                                } else {
-                                    server.name.clone()
-                                };
-                                let host = server
-                                    .host()
-                                    .unwrap_or_else(|| server.base_url.trim().to_owned());
-                                let response = selectable_row(ui, selected, 24.0, |ui| {
-                                    ui.add_space(8.0);
-                                    icons::paint(
-                                        ui,
-                                        provider_icon(server.provider),
-                                        palette.text,
-                                        15.0,
-                                    );
-                                    ui.add_space(6.0);
-                                    ui.label(&label);
-                                    ui.add_space(6.0);
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "{} — {}",
-                                            server.provider.label(),
-                                            host
-                                        ))
-                                        .small()
-                                        .color(palette.muted),
-                                    );
-                                });
+                                let response = hosting_table_row(
+                                    ui,
+                                    server,
+                                    index,
+                                    selected,
+                                    &cols,
+                                    palette,
+                                );
                                 if response.clicked() {
                                     window.hosting_selected = Some(index);
                                 }
@@ -173,6 +163,11 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
             if let Some(index) = open_edit {
                 if let Some(server) = servers.get(index).cloned() {
                     let is_existing = existing_ids.iter().any(|id| id == &server.id);
+                    let has_saved_token = is_existing
+                        && crate::hosting::load_server_token(&server.id)
+                            .ok()
+                            .flatten()
+                            .is_some();
                     let token = window
                         .hosting_tokens
                         .get(&server.id)
@@ -182,7 +177,7 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                     window.hosting_dialog = Some(HostingServerDialog {
                         editing_index: Some(index),
                         server,
-                        is_existing,
+                        has_saved_token,
                         token,
                     });
                 }
@@ -197,4 +192,153 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
         .small()
         .color(palette.muted),
     );
+}
+
+fn hosting_column_widths(inner_width: f32) -> [f32; 4] {
+    let usable = (inner_width - COL_SPACING * 3.0).max(160.0);
+    let provider = (usable * 0.24).clamp(110.0, 150.0);
+    let name = (usable * 0.22).clamp(80.0, 150.0);
+    let username = (usable * 0.20).clamp(70.0, 130.0);
+    let url = (usable - provider - name - username).max(90.0);
+    [provider, name, url, username]
+}
+
+fn column_rects(inner: egui::Rect, widths: &[f32; 4]) -> [egui::Rect; 4] {
+    let mut x = inner.left();
+    let mut out = [egui::Rect::NOTHING; 4];
+    for (i, &w) in widths.iter().enumerate() {
+        let right = if i == 3 {
+            inner.right()
+        } else {
+            (x + w).min(inner.right())
+        };
+        out[i] = egui::Rect::from_min_max(
+            egui::pos2(x, inner.top()),
+            egui::pos2(right.max(x), inner.bottom()),
+        );
+        x += w + COL_SPACING;
+    }
+    out
+}
+
+fn hosting_table_header(ui: &mut Ui, widths: &[f32; 4], palette: Palette) {
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), TABLE_HEADER_HEIGHT),
+        Sense::hover(),
+    );
+    ui.painter().rect_filled(rect, 0.0, palette.header);
+    let inner = rect.shrink2(egui::vec2(8.0, 0.0));
+    let rects = column_rects(inner, widths);
+    let labels = ["Provider:", "Name:", "Server URL:", "Username:"];
+    for (i, key) in labels.into_iter().enumerate() {
+        let caption = crate::i18n::tr_msg(key).trim_end_matches(':').to_owned();
+        place_cell(ui, rects[i], |ui| {
+            ui.add(
+                Label::new(RichText::new(caption).small().strong().color(palette.muted))
+                    .truncate()
+                    .selectable(false),
+            );
+        });
+        if i + 1 < labels.len() {
+            table_header_divider(ui, rects[i].right() + COL_SPACING * 0.5, rect, palette);
+        }
+    }
+    ui.painter().hline(
+        rect.left()..=rect.right(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, palette.border),
+    );
+}
+
+fn hosting_table_row(
+    ui: &mut Ui,
+    server: &HostingServer,
+    index: usize,
+    selected: bool,
+    widths: &[f32; 4],
+    palette: Palette,
+) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
+    let bg = if selected {
+        palette.selection
+    } else if response.hovered() {
+        palette.hover
+    } else if index % 2 == 1 {
+        palette.panel_alt
+    } else {
+        palette.panel
+    };
+    ui.painter().rect_filled(rect, 0.0, bg);
+
+    let inner = rect.shrink2(egui::vec2(8.0, 0.0));
+    let rects = column_rects(inner, widths);
+
+    // Provider (icon + label)
+    place_cell(ui, rects[0], |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        icons::paint(ui, provider_icon(server.provider), palette.text, 14.0);
+        ui.add(
+            Label::new(RichText::new(server.provider.label()).color(palette.text))
+                .truncate()
+                .show_tooltip_when_elided(true)
+                .selectable(false),
+        );
+    });
+
+    // Name
+    let name = if server.name.trim().is_empty() {
+        crate::i18n::tr_msg("Unnamed server")
+    } else {
+        server.name.clone()
+    };
+    place_cell(ui, rects[1], |ui| {
+        ui.add(
+            Label::new(RichText::new(name).color(palette.text))
+                .truncate()
+                .show_tooltip_when_elided(true)
+                .selectable(false),
+        );
+    });
+
+    // Server URL
+    let url = server
+        .host()
+        .unwrap_or_else(|| server.base_url.trim().to_owned());
+    place_cell(ui, rects[2], |ui| {
+        ui.add(
+            Label::new(RichText::new(url).color(palette.muted))
+                .truncate()
+                .show_tooltip_when_elided(true)
+                .selectable(false),
+        );
+    });
+
+    // Username
+    let user_trimmed = server.username.trim();
+    let (user_text, user_color) = if user_trimmed.is_empty() {
+        ("—", palette.muted)
+    } else {
+        (user_trimmed, palette.text)
+    };
+    place_cell(ui, rects[3], |ui| {
+        ui.add(
+            Label::new(RichText::new(user_text).color(user_color))
+                .truncate()
+                .show_tooltip_when_elided(true)
+                .selectable(false),
+        );
+    });
+
+    response
+}
+
+fn place_cell(ui: &mut Ui, rect: egui::Rect, contents: impl FnOnce(&mut Ui)) {
+    let mut cell = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    cell.set_clip_rect(rect.intersect(ui.clip_rect()));
+    contents(&mut cell);
 }

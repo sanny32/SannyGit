@@ -234,6 +234,11 @@ pub fn add_safe_directory(git: &GitContext, directory: &str) -> Result<(), Strin
     add_safe_directory_in(git, &["--global"], directory)
 }
 
+pub fn disable_ssl_verify(git: &GitContext, root: &Path) -> Result<(), String> {
+    git::run(git, root, &["config", "--local", "http.sslVerify", "false"])?;
+    Ok(())
+}
+
 pub(super) fn add_safe_directory_in(
     git: &GitContext,
     scope: &[&str],

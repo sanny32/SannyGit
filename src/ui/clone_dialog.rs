@@ -221,6 +221,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                     .clicked()
                 {
                     app.manager.clone_form.provider = provider;
+                    app.manager.clone_options.disable_ssl_verify = false;
                     app.workspace.error = None;
                 }
             }
@@ -238,6 +239,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                     )
                     .changed()
                 {
+                    app.manager.clone_options.disable_ssl_verify = false;
                     app.workspace.error = None;
                 }
             }
@@ -259,6 +261,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                 .changed()
             };
             if changed {
+                app.manager.clone_options.disable_ssl_verify = false;
                 app.workspace.error = None;
             }
             show_progress(ui, app);
@@ -371,6 +374,81 @@ fn directory_page(ui: &mut Ui, app: &mut SannyGitApp) {
             }
         });
     show_progress(ui, app);
+}
+
+pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
+    let Some(prompt) = app.manager.clone_ssl_prompt.clone() else {
+        return;
+    };
+    let palette = app.palette();
+    let mut confirm = false;
+    let mut cancel = false;
+    super::controls::dialog_style::DialogScaffold::new("clone.ssl_verify", 500.0)
+        .header(
+            "Untrusted SSL Certificate",
+            "Git could not verify the server's SSL certificate.",
+            Icon::Warning,
+        )
+        .show(ctx, palette, |ui| {
+            super::controls::dialog_style::section(
+                ui,
+                palette.header,
+                egui::Margin::same(16),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.label(crate::i18n::tr_msg(
+                        "Disable SSL certificate verification (http.sslVerify = false) for cloning and in the cloned repository's local Git config? Continue only if you trust this self-hosted server.",
+                    ));
+                    if !prompt.source.is_empty() {
+                        ui.add(
+                            egui::Label::new(RichText::new(&prompt.source).strong())
+                                .truncate()
+                                .show_tooltip_when_elided(false),
+                        )
+                        .help_text(&prompt.source);
+                    }
+                    let summary = ssl_error_summary(&prompt.error);
+                    if !summary.is_empty() {
+                        ui.add(
+                            egui::Label::new(RichText::new(summary).color(palette.muted))
+                                .truncate()
+                                .show_tooltip_when_elided(false),
+                        )
+                        .help_text(&prompt.error);
+                    }
+                },
+            );
+            super::controls::dialog_style::footer(ui, palette, |ui| {
+                if ui
+                    .add(super::controls::dialog_style::primary(
+                        "Disable SSL Verification & Retry",
+                        palette,
+                    ))
+                    .dialog_accept()
+                {
+                    confirm = true;
+                }
+                if ui
+                    .add(super::controls::dialog_style::button("Cancel"))
+                    .dialog_cancel()
+                {
+                    cancel = true;
+                }
+            });
+        });
+    if confirm {
+        app.confirm_clone_ssl_disable();
+    } else if cancel {
+        app.dismiss_clone_ssl_prompt();
+    }
+}
+
+fn ssl_error_summary(error: &str) -> &str {
+    error
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && crate::app::clone_wizard::is_ssl_certificate_error(line))
+        .unwrap_or_else(|| error.lines().next().unwrap_or("").trim())
 }
 
 #[cfg(test)]

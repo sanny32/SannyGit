@@ -548,6 +548,14 @@ Fetch More…: Fetch More…
 Fetch Only: Fetch Only
 'Fetch URL:': 'Fetch URL:'
 Fetch all Heads and Tags: Fetch all Heads and Tags
+Untrusted SSL Certificate: Untrusted SSL Certificate
+Git could not verify the server's SSL certificate.: Git could not verify the server's SSL certificate.
+Disable SSL certificate verification (http.sslVerify = false) for cloning and in the cloned repository's local Git config? Continue only if you trust this self-hosted server.: Disable SSL certificate verification (http.sslVerify = false) for cloning and in the cloned repository's local Git config? Continue only if you trust this self-hosted server.
+Disable SSL Verification & Retry: Disable SSL Verification & Retry
+Disable SSL Verification: Disable SSL Verification
+Disabling SSL verification…: Disabling SSL verification…
+Sets http.sslVerify = false in this repository's local Git config.: Sets http.sslVerify = false in this repository's local Git config.
+If you trust this self-hosted server, you can disable SSL certificate verification (http.sslVerify = false) in this repository's local Git config and retry the operation.: If you trust this self-hosted server, you can disable SSL certificate verification (http.sslVerify = false) in this repository's local Git config and retry the operation.
 Fetch inactive repositories in the background every 120 seconds: Fetch inactive repositories in the background every 120 seconds
 Fetch remote branches and refresh the repository: Fetch remote branches and refresh the repository
 Fetch the upstream repository every 60 seconds: Fetch the upstream repository every 60 seconds
@@ -1398,6 +1406,7 @@ review:
   select_branch: 'Check out a branch with commits and wait for the repository to finish loading.'
   token: 'GitHub token'
   token_saved: 'A GitHub token is saved for this repository.'
+  token_from_provider: 'Using token from the configured hosting provider. Enter a token below only to override it for this repository.'
   token_optional: 'Public repositories can sync without a token.'
   token_permissions: 'For private repositories, use a token with read access to Pull requests and Actions.'
   save_token: 'Save Token'

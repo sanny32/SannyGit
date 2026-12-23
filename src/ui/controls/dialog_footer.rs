@@ -29,6 +29,44 @@ impl DialogFooter {
     }
 
     pub fn show<R>(self, ui: &mut Ui, buttons: impl FnOnce(&mut Ui) -> R) -> R {
+        self.render(ui, |ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), 28.0),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                    buttons(ui)
+                },
+            )
+            .inner
+        })
+    }
+
+    pub fn show_with_left<R>(
+        self,
+        ui: &mut Ui,
+        left: impl FnOnce(&mut Ui),
+        right: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        self.render(ui, |ui| {
+            egui::Sides::new()
+                .height(28.0)
+                .show(
+                    ui,
+                    |ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                        left(ui);
+                    },
+                    |ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                        right(ui)
+                    },
+                )
+                .1
+        })
+    }
+
+    fn render<R>(self, ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
         let width = ui.available_width();
         let response = Frame::new()
             .fill(self.fill)
@@ -41,15 +79,7 @@ impl DialogFooter {
             .inner_margin(self.margin)
             .show(ui, |ui| {
                 ui.set_width((width - self.margin.sum().x).max(0.0));
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), 28.0),
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                        buttons(ui)
-                    },
-                )
-                .inner
+                content(ui)
             });
         if let Some(border) = self.border {
             let rect = response.response.rect;

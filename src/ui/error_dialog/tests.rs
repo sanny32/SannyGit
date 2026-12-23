@@ -259,3 +259,75 @@ fn empty_git_details_omit_the_copy_button() {
     assert!(text("OK"));
     assert!(!text("Copy details"));
 }
+
+#[test]
+fn ssl_certificate_error_offers_trust_action_for_added_repository() {
+    let repo = crate::test_support::TempRepo::new();
+    let repo_path = repo.0.to_string_lossy().into_owned();
+    let error = CommandError::exited(
+        "fetch",
+        Some(128),
+        b"fatal: unable to access 'https://git.local/app/repo.git/': SSL certificate problem: self-signed certificate\n",
+    )
+    .to_string();
+
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.workspace.error = Some(error.clone());
+
+    let render = |app: &mut SannyGitApp| {
+        let mut output = FullOutput::default();
+        for _ in 0..3 {
+            output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                    ..Default::default()
+                },
+                |ui| show(ui, app),
+            );
+            output.textures_delta.clear();
+        }
+        output
+    };
+    let has_text = |output: &FullOutput, label: &str| {
+        output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(painted) if painted.galley.job.text == label)
+        })
+    };
+
+    // Without an open repository, fall back to standard OK.
+    let without_repo = render(&mut app);
+    assert!(!has_text(&without_repo, "Disable SSL Verification"));
+    assert!(has_text(&without_repo, "OK"));
+
+    // With an added/selected repository, offer Disable SSL Verification + Cancel.
+    app.repository_list.repositories = vec![crate::models::Repository {
+        name: "repo".into(),
+        path: repo_path.clone(),
+    }];
+    app.repository_list.selected_repository = 0;
+    let with_repo = render(&mut app);
+    assert!(has_text(&with_repo, "Disable SSL Verification"));
+    assert!(has_text(&with_repo, "Cancel"));
+    assert!(has_text(&with_repo, "Copy details"));
+
+    // Confirming persists http.sslVerify = false in the repository's local Git config.
+    app.disable_repository_ssl_verify();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while app.busy() && std::time::Instant::now() < deadline {
+        app.poll_worker_for_test();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!app.busy());
+    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
+    assert_eq!(
+        crate::git::run(
+            &crate::test_support::SYSTEM_GIT,
+            &repo.0,
+            &["config", "--local", "--get", "http.sslVerify"],
+        )
+        .unwrap(),
+        b"false\n"
+    );
+}

@@ -65,6 +65,8 @@ pub use branches::{RemoteCheckoutDialog, RenameBranchDialog, WorktreeCheckoutDia
 pub use llm_models::ModelCatalog;
 pub(crate) use llm_models::STORAGE_KEY as LLM_MODELS_STORAGE_KEY;
 pub use remotes::RemoteDialog;
+#[cfg(test)]
+pub(crate) use repositories::CloneSslPrompt;
 pub use repositories::{
     Dialog as RepositoryDialog, GitFlowDialogKind, Job as RepositoryJob, LfsDialogKind,
     LfsTrackMode, RepositoryManager, SubmoduleForm, SubtreeDialogKind, SubtreeForm,
@@ -432,6 +434,27 @@ impl SannyGitApp {
         let started = self.start_worker(move |git| {
             let result = crate::repository::add_safe_directory(git, &directory)
                 .and_then(|()| git::load(git, &PathBuf::from(&directory)));
+            WorkerResult::Repository(result)
+        });
+        self.finish_operation_launch(launch, started);
+    }
+
+    pub(crate) fn can_disable_repository_ssl_verify(&self) -> bool {
+        self.current_repo_path().is_some() && self.manager.dialog != Some(RepositoryDialog::Clone)
+    }
+
+    pub fn disable_repository_ssl_verify(&mut self) {
+        if self.busy() {
+            return;
+        }
+        let Some(root) = self.current_repo_path().map(PathBuf::from) else {
+            return;
+        };
+        self.dismiss_error();
+        let launch = self.mark_operation("Disabling SSL verification…", false);
+        let started = self.start_worker(move |git| {
+            let result = crate::repository::disable_ssl_verify(git, &root)
+                .and_then(|()| git::load(git, &root));
             WorkerResult::Repository(result)
         });
         self.finish_operation_launch(launch, started);

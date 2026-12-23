@@ -5,12 +5,16 @@ use crate::{
     ui::{
         controls::{
             dialog_style::{self, DialogResponse},
-            icons, singleline,
+            icons::{self, Icon},
+            singleline,
+            tooltips::TooltipResponse,
         },
         settings::form_label,
     },
 };
-use eframe::egui::{self, Button, Margin, RichText, Vec2};
+use eframe::egui::{self, Button, CursorIcon, Margin, RichText, Sense, Stroke, Vec2};
+
+const SAVED_TOKEN_MASK_LEN: usize = 16;
 
 #[derive(Clone, Copy)]
 enum DialogChoice {
@@ -27,6 +31,7 @@ pub(in crate::ui::settings) fn show_dialog(ctx: &egui::Context, app: &mut SannyG
     let has_error = app.has_error_dialog();
     let testing_id = app.settings.settings_window.hosting_testing_id.clone();
     let test_ok = app.settings.settings_window.hosting_test_ok.clone();
+    let blocked = has_error || test_ok.is_some();
     let Some(dialog) = app.settings.settings_window.hosting_dialog.as_mut() else {
         return;
     };
@@ -41,13 +46,13 @@ pub(in crate::ui::settings) fn show_dialog(ctx: &egui::Context, app: &mut SannyG
         "Add"
     };
     let server_id = dialog.server.id.clone();
-    let is_existing = dialog.is_existing;
+    let has_saved_token = dialog.has_saved_token;
 
     let response = dialog_style::DialogScaffold::new("preferences.hosting.dialog", 500.0).show(
         ctx,
         palette,
         |ui| {
-            if has_error {
+            if blocked {
                 ui.disable();
             }
             dialog_style::header(
@@ -165,8 +170,10 @@ pub(in crate::ui::settings) fn show_dialog(ctx: &egui::Context, app: &mut SannyG
                         ui.end_row();
 
                         form_label(ui, &crate::i18n::tr_msg("API Token:"));
-                        let hint = if is_existing && !dialog.token.clear {
-                            crate::i18n::tr_msg("Leave empty to keep saved token")
+                        let shows_saved_mask = has_saved_token && !dialog.token.clear;
+                        let can_clear = !dialog.token.input.is_empty() || shows_saved_mask;
+                        let hint = if shows_saved_mask {
+                            saved_token_mask()
                         } else {
                             crate::i18n::tr_msg(dialog.server.provider.token_hint())
                         };
@@ -175,17 +182,85 @@ pub(in crate::ui::settings) fn show_dialog(ctx: &egui::Context, app: &mut SannyG
                                 .id(egui::Id::unique(("preferences.hosting.token", &server_id)))
                                 .password(true)
                                 .hint_text(hint)
+                                .margin(Margin {
+                                    left: 6,
+                                    right: if can_clear { 26 } else { 6 },
+                                    top: 4,
+                                    bottom: 4,
+                                })
                                 .desired_width(field_width),
                         );
                         if token_resp.changed() {
                             dialog.token.dirty = true;
                             dialog.token.clear = false;
                         }
+                        if can_clear {
+                            let btn_size = Vec2::splat(20.0);
+                            let btn_rect = egui::Rect::from_center_size(
+                                egui::pos2(
+                                    token_resp.rect.right() - 13.0,
+                                    token_resp.rect.center().y,
+                                ),
+                                btn_size,
+                            );
+                            let clear_resp = ui
+                                .interact(
+                                    btn_rect,
+                                    egui::Id::unique(("preferences.hosting.token.clear", &server_id)),
+                                    Sense::click(),
+                                )
+                                .on_hover_cursor(CursorIcon::Default)
+                                .help_text(crate::i18n::tr_msg("Clear Token"));
+                            let center = btn_rect.center();
+                            if clear_resp.hovered() {
+                                ui.painter().circle_filled(center, 8.5, palette.hover);
+                            }
+                            let color = if clear_resp.hovered() {
+                                palette.text
+                            } else {
+                                palette.muted
+                            };
+                            let d = 3.5;
+                            let stroke = Stroke::new(1.5, color);
+                            ui.painter().line_segment(
+                                [
+                                    egui::pos2(center.x - d, center.y - d),
+                                    egui::pos2(center.x + d, center.y + d),
+                                ],
+                                stroke,
+                            );
+                            ui.painter().line_segment(
+                                [
+                                    egui::pos2(center.x - d, center.y + d),
+                                    egui::pos2(center.x + d, center.y - d),
+                                ],
+                                stroke,
+                            );
+                            if clear_resp.clicked() {
+                                dialog.token.input.clear();
+                                dialog.token.dirty = true;
+                                dialog.token.clear = has_saved_token;
+                            }
+                        }
                         ui.end_row();
                     });
 
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                ui.add_space(6.0);
+                ui.allocate_ui(Vec2::new(ui.available_width(), 0.0), |ui| {
+                    ui.label(
+                        RichText::new(crate::i18n::tr_msg(
+                            "Tokens are stored in the system credential store, never in plain text settings.",
+                        ))
+                        .small()
+                        .color(palette.muted),
+                    );
+                });
+            });
+            let mut test_clicked = false;
+            dialog_style::footer_with_left(
+                ui,
+                palette,
+                |ui| {
                     let testing = testing_id.is_some();
                     let test_label = if testing_id.as_deref() == Some(&server_id) {
                         "Testing..."
@@ -212,70 +287,37 @@ pub(in crate::ui::settings) fn show_dialog(ctx: &egui::Context, app: &mut SannyG
                         Button::new((crate::i18n::tr_msg(test_label), egui::Atom::grow()))
                             .min_size(egui::vec2(test_btn_width, 28.0));
                     if ui.add_enabled(!testing, test_button).clicked() {
-                        choice = Some(DialogChoice::Test);
+                        test_clicked = true;
                     }
-                    if is_existing
-                        && ui
-                            .add_enabled(!dialog.token.clear, dialog_style::button("Clear Token"))
-                            .clicked()
+                },
+                |ui| {
+                    if ui
+                        .add(dialog_style::primary(primary_label, palette))
+                        .dialog_accept()
                     {
-                        dialog.token.input.clear();
-                        dialog.token.dirty = true;
-                        dialog.token.clear = true;
+                        choice = Some(DialogChoice::Save);
                     }
-                    if let Some((tested_id, user)) = &test_ok {
-                        if tested_id == &server_id {
-                            ui.add_space(6.0);
-                            ui.label(
-                                RichText::new(crate::i18n::tr_args(
-                                    "hosting.connected_as",
-                                    &[("user", user)],
-                                ))
-                                .small()
-                                .color(palette.accent),
-                            );
-                        }
-                    } else if dialog.token.clear {
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(crate::i18n::tr_msg(
-                                "Saved token will be removed when you click OK.",
-                            ))
-                            .small()
-                            .color(palette.muted),
-                        );
+                    if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
+                        choice = Some(DialogChoice::Cancel);
                     }
-                });
-
-                ui.add_space(6.0);
-                ui.allocate_ui(Vec2::new(ui.available_width(), 0.0), |ui| {
-                    ui.label(
-                        RichText::new(crate::i18n::tr_msg(
-                            "Tokens are stored in the system credential store, never in plain text settings.",
-                        ))
-                        .small()
-                        .color(palette.muted),
-                    );
-                });
-            });
-            dialog_style::footer(ui, palette, |ui| {
-                if ui
-                    .add(dialog_style::primary(primary_label, palette))
-                    .dialog_accept()
-                {
-                    choice = Some(DialogChoice::Save);
-                }
-                if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
-                    choice = Some(DialogChoice::Cancel);
-                }
-            });
+                },
+            );
+            if test_clicked {
+                choice = Some(DialogChoice::Test);
+            }
             choice
         },
     );
 
     let choice = response.inner.or_else(|| {
-        (!has_error && dialog_style::dismissed(&response)).then_some(DialogChoice::Cancel)
+        (!blocked && dialog_style::dismissed(&response)).then_some(DialogChoice::Cancel)
     });
+
+    if let Some((_, user)) = test_ok {
+        if show_test_result_dialog(ctx, palette, &user) {
+            app.settings.settings_window.hosting_test_ok = None;
+        }
+    }
 
     match choice {
         Some(DialogChoice::Cancel) => {
@@ -325,4 +367,41 @@ pub(in crate::ui::settings) fn show_dialog(ctx: &egui::Context, app: &mut SannyG
         }
         None => {}
     }
+}
+
+fn saved_token_mask() -> String {
+    egui::epaint::text::PASSWORD_REPLACEMENT_CHAR
+        .to_string()
+        .repeat(SAVED_TOKEN_MASK_LEN)
+}
+
+fn show_test_result_dialog(
+    ctx: &egui::Context,
+    palette: crate::theme::Palette,
+    user: &str,
+) -> bool {
+    let response = dialog_style::DialogScaffold::new("preferences.hosting.test_result", 380.0)
+        .above_dialogs()
+        .show(ctx, palette, |ui| {
+            dialog_style::header_with_icon(
+                ui,
+                palette,
+                "Information",
+                "Test Connection",
+                Icon::Info,
+            );
+            dialog_style::section(ui, palette.header, Margin::symmetric(18, 12), |ui| {
+                ui.label(
+                    RichText::new(crate::i18n::tr_args(
+                        "hosting.connected_as",
+                        &[("user", user)],
+                    ))
+                    .color(palette.text),
+                );
+            });
+            dialog_style::footer(ui, palette, |ui| {
+                ui.add(dialog_style::primary("OK", palette)).dialog_close()
+            })
+        });
+    response.inner || dialog_style::dismissed(&response)
 }

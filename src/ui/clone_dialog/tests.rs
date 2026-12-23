@@ -585,3 +585,45 @@ fn status_bar_renders_live_clone_progress_with_stable_cancel_geometry() {
         }
     }
 }
+
+#[test]
+fn clone_ssl_prompt_dialog_renders_and_dismisses_in_both_themes() {
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = test_context();
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.manager.dialog = Some(RepositoryDialog::Clone);
+        app.manager.clone_ssl_prompt = Some(crate::app::CloneSslPrompt {
+            step: 0,
+            source: "https://git.internal.corp/team/repo.git".into(),
+            error: "Git ls-remote failed.\n\nGit diagnostic:\nfatal: unable to access 'https://git.internal.corp/team/repo.git/': SSL certificate problem: self-signed certificate".into(),
+        });
+        let mut output = egui::FullOutput::default();
+        for _ in 0..2 {
+            output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1100.0, 700.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| crate::ui::repository_dialogs::show(ui, &mut app),
+            );
+            output.textures_delta.clear();
+        }
+        assert!(output
+            .shapes
+            .iter()
+            .any(|s| shape_contains_text(&s.shape, "Untrusted SSL Certificate")));
+        assert!(output
+            .shapes
+            .iter()
+            .any(|s| shape_contains_text(&s.shape, "Disable SSL Verification & Retry")));
+        assert!(output
+            .shapes
+            .iter()
+            .any(|s| shape_contains_text(&s.shape, "Cancel")));
+        assert!(!app.busy());
+    }
+}

@@ -12,10 +12,43 @@ impl SannyGitApp {
         self.manager.clone_step = 0;
         self.manager.clone_group = None;
         self.manager.clone_retry_error = None;
+        self.manager.clone_ssl_prompt = None;
+        self.manager.clone_options.disable_ssl_verify = false;
         self.prefill_clone_parent();
         self.manager.dialog = Some(super::RepositoryDialog::Clone);
         self.manager.clone_clipboard_checked = false;
         ctx.request_repaint();
+    }
+
+    pub(crate) fn confirm_clone_ssl_disable(&mut self) {
+        let Some(prompt) = self.manager.clone_ssl_prompt.take() else {
+            return;
+        };
+        self.manager.clone_options.disable_ssl_verify = true;
+        self.manager.clone_retry_error = None;
+        let job = if prompt.step == 0 {
+            RepositoryJob::InspectClone {
+                source: prompt.source,
+                disable_ssl_verify: true,
+            }
+        } else {
+            let parent = self.manager.clone_parent.trim().to_owned();
+            RepositoryJob::Clone {
+                source: self.manager.clone_source.clone(),
+                destination: crate::repository::expand_path(&parent)
+                    .join(&self.manager.clone_name)
+                    .display()
+                    .to_string(),
+                parent,
+                group: self.manager.clone_group.clone(),
+                options: self.manager.clone_options.clone(),
+            }
+        };
+        self.run_repository_job(job);
+    }
+
+    pub(crate) fn dismiss_clone_ssl_prompt(&mut self) {
+        self.manager.clone_ssl_prompt = None;
     }
 
     pub(crate) fn clone_retry_waiting_for_error(&self) -> bool {
@@ -121,6 +154,7 @@ impl SannyGitApp {
                     self.cancel_repository_job();
                 } else {
                     self.manager.dialog = None;
+                    self.manager.clone_ssl_prompt = None;
                     self.manager.clone_clipboard_checked = false;
                 }
             }
@@ -132,7 +166,10 @@ impl SannyGitApp {
                     0 => match self.manager.clone_form.resolve() {
                         Ok(source) => {
                             self.manager.clone_source = source.clone();
-                            RepositoryJob::InspectClone(source)
+                            RepositoryJob::InspectClone {
+                                source,
+                                disable_ssl_verify: self.manager.clone_options.disable_ssl_verify,
+                            }
                         }
                         Err(error) => {
                             self.workspace.error = Some(error);
@@ -162,6 +199,10 @@ impl SannyGitApp {
             CloneWizardAction::Back | CloneWizardAction::Continue => {}
         }
     }
+}
+
+pub(crate) fn is_ssl_certificate_error(error: &str) -> bool {
+    crate::git::diagnostics::recovery::is_ssl_certificate_error(error)
 }
 
 #[cfg(test)]
@@ -271,11 +312,13 @@ mod tests {
         assert_eq!(app.manager.clone_parent, path_a);
 
         // Editing parent on step 2 and pressing Go Back keeps the edited parent in-session.
+        app.manager.clone_options.disable_ssl_verify = true;
         app.manager.clone_step = 2;
         app.manager.clone_parent = path_b.clone();
         app.apply_clone_wizard_action(CloneWizardAction::Back);
         assert_eq!(app.manager.clone_step, 1);
         assert_eq!(app.manager.clone_parent, path_b);
+        assert!(app.manager.clone_options.disable_ssl_verify);
         app.apply_clone_wizard_action(CloneWizardAction::Continue);
         assert_eq!(app.manager.clone_step, 2);
         assert_eq!(app.manager.clone_parent, path_b);
@@ -288,9 +331,10 @@ mod tests {
         });
         assert_eq!(app.settings.preferences.clone_parent_directory, path_a);
 
-        // Closing and reopening restores the last persisted valid parent.
+        // Closing and reopening restores the last persisted valid parent and resets SSL verify.
         app.open_clone_wizard(&ctx);
         assert_eq!(app.manager.clone_parent, path_a);
+        assert!(!app.manager.clone_options.disable_ssl_verify);
 
         // Applying Settings preserves the remembered clone parent directory.
         app.open_settings();
@@ -338,5 +382,69 @@ mod tests {
         app.cancel_repository_job();
         assert!(app.manager.clone_progress.is_none());
         assert_eq!(app.status_bar_message(), "Cancelling operation…");
+    }
+
+    #[test]
+    fn ssl_certificate_error_detection_and_prompt_flow() {
+        assert!(is_ssl_certificate_error(
+            "fatal: unable to access 'https://git.corp/a/b.git/': SSL certificate problem: self-signed certificate"
+        ));
+        assert!(is_ssl_certificate_error(
+            "fatal: unable to access 'https://git.corp/a/b.git/': schannel: SEC_E_UNTRUSTED_ROOT (0x80090325)"
+        ));
+        assert!(is_ssl_certificate_error(
+            "server certificate verification failed. CAfile: none"
+        ));
+        assert!(!is_ssl_certificate_error(
+            "fatal: Authentication failed for 'https://git.corp/a/b.git/'"
+        ));
+        assert!(!is_ssl_certificate_error(
+            "The destination folder is not empty. Choose an empty folder."
+        ));
+
+        let ctx = eframe::egui::Context::default();
+        let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        app.open_clone_wizard(&ctx);
+        app.manager.clone_source = "https://git.corp/team/repo.git".into();
+
+        // SSL failure on InspectClone opens the prompt instead of the generic error dialog.
+        let ssl_error = "Git ls-remote failed.\n\nGit diagnostic:\nfatal: unable to access 'https://git.corp/team/repo.git/': SSL certificate problem: unable to get local issuer certificate";
+        app.apply_repository_result(crate::app::repositories::ResultMessage::CloneBranches {
+            source: app.manager.clone_source.clone(),
+            result: Err(ssl_error.into()),
+        });
+        assert!(app.workspace.error.is_none());
+        assert_eq!(
+            app.manager.clone_ssl_prompt.as_ref().map(|p| p.step),
+            Some(0)
+        );
+
+        // Dismissing keeps SSL verification enabled.
+        app.dismiss_clone_ssl_prompt();
+        assert!(app.manager.clone_ssl_prompt.is_none());
+        assert!(!app.manager.clone_options.disable_ssl_verify);
+
+        // SSL failure on Clone step also opens the prompt (step 2).
+        app.manager.clone_step = 2;
+        app.apply_repository_result(crate::app::repositories::ResultMessage::Cloned {
+            parent: app.manager.clone_parent.clone(),
+            group: None,
+            result: Err(ssl_error.into()),
+        });
+        assert!(app.workspace.error.is_none());
+        assert_eq!(
+            app.manager.clone_ssl_prompt.as_ref().map(|p| p.step),
+            Some(2)
+        );
+
+        // If disable_ssl_verify is already true, an error falls through to the normal error dialog.
+        app.manager.clone_ssl_prompt = None;
+        app.manager.clone_options.disable_ssl_verify = true;
+        app.apply_repository_result(crate::app::repositories::ResultMessage::CloneBranches {
+            source: app.manager.clone_source.clone(),
+            result: Err(ssl_error.into()),
+        });
+        assert!(app.manager.clone_ssl_prompt.is_none());
+        assert_eq!(app.workspace.error.as_deref(), Some(ssl_error));
     }
 }

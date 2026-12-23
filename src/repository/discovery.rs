@@ -187,6 +187,7 @@ pub struct CloneOptions {
     pub include_submodules: bool,
     pub fetch_all: bool,
     pub branch: String,
+    pub disable_ssl_verify: bool,
 }
 
 impl Default for CloneOptions {
@@ -195,6 +196,7 @@ impl Default for CloneOptions {
             include_submodules: true,
             fetch_all: true,
             branch: String::new(),
+            disable_ssl_verify: false,
         }
     }
 }
@@ -202,24 +204,24 @@ impl Default for CloneOptions {
 pub fn clone_branches(
     git: &GitContext,
     source: &str,
+    disable_ssl_verify: bool,
     cancel: &AtomicBool,
 ) -> Result<Vec<String>, String> {
     let source = clone_source(source)?;
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
-    let output = git::run_controlled(
-        git,
-        &root,
-        &[
-            "ls-remote",
-            "--symref",
-            "--",
-            &source,
-            "HEAD",
-            "refs/heads/*",
-        ],
-        Duration::from_secs(120),
-        Some(cancel),
-    )?;
+    let mut args = Vec::with_capacity(8);
+    if disable_ssl_verify {
+        args.extend(["-c", "http.sslVerify=false"]);
+    }
+    args.extend([
+        "ls-remote",
+        "--symref",
+        "--",
+        &source,
+        "HEAD",
+        "refs/heads/*",
+    ]);
+    let output = git::run_controlled(git, &root, &args, Duration::from_secs(120), Some(cancel))?;
     parse_clone_branches(std::str::from_utf8(&output).map_err(|_| "Non-UTF-8 remote branches")?)
 }
 
@@ -337,7 +339,12 @@ pub fn clone_with_options_and_progress(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.to_string()),
     }
-    let mut args = vec![
+    let mut args = Vec::new();
+    if options.disable_ssl_verify {
+        // Apply to this clone (including recursive submodules) and persist in local config.
+        args.extend(["-c", "http.sslVerify=false"]);
+    }
+    args.extend([
         "clone",
         "--progress",
         if options.include_submodules {
@@ -345,7 +352,10 @@ pub fn clone_with_options_and_progress(
         } else {
             "--no-recurse-submodules"
         },
-    ];
+    ]);
+    if options.disable_ssl_verify {
+        args.extend(["--config", "http.sslVerify=false"]);
+    }
     if !options.fetch_all {
         args.extend(["--single-branch", "--no-tags"]);
     }

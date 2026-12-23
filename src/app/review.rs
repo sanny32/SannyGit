@@ -17,7 +17,7 @@ pub(crate) enum ReviewDialogHost {
 
 pub(crate) struct Configuration {
     pub(crate) target: Option<Target>,
-    pub(crate) has_token: bool,
+    pub(crate) token_source: review::TokenSource,
     pub(crate) token: String,
     pub(crate) host: ReviewDialogHost,
 }
@@ -99,15 +99,14 @@ impl SannyGitApp {
                         Err(error) if error == review::UNSUPPORTED => None,
                         Err(error) => return Err(error),
                     };
-                    let has_token = target
+                    let token_source = target
                         .as_ref()
-                        .map(review::load_token)
+                        .map(review::token_source)
                         .transpose()?
-                        .flatten()
-                        .is_some();
+                        .unwrap_or_default();
                     return Ok(Outcome::Configure(Configuration {
                         target,
-                        has_token,
+                        token_source,
                         token: String::new(),
                         host,
                     }));
@@ -144,7 +143,7 @@ impl SannyGitApp {
         let draft = Configuration {
             token: form.token.clone(),
             target: form.target.clone(),
-            has_token: form.has_token,
+            token_source: form.token_source,
             host: form.host,
         };
         self.workspace.status = "review.saving".into();
@@ -207,7 +206,7 @@ mod tests {
     fn form(host: ReviewDialogHost) -> Configuration {
         Configuration {
             target: None,
-            has_token: false,
+            token_source: review::TokenSource::None,
             token: String::new(),
             host,
         }

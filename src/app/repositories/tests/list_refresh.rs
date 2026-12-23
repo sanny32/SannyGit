@@ -356,7 +356,10 @@ fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     assert_eq!(app.manager.clone_group, None);
     *app.manager.clone_form.input() = repo.0.to_string_lossy().into_owned();
     app.manager.clone_source = app.manager.clone_form.resolve().unwrap();
-    app.run_repository_job(Job::InspectClone(app.manager.clone_source.clone()));
+    app.run_repository_job(Job::InspectClone {
+        source: app.manager.clone_source.clone(),
+        disable_ssl_verify: false,
+    });
     finish_restore(&mut app);
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
     assert_eq!(app.manager.clone_step, 1);

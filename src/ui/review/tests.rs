@@ -22,13 +22,18 @@ fn configuration_fits_both_themes_and_masks_the_token() {
             egui_extras::install_image_loaders(&ctx);
             theme.apply(&ctx);
             let mut app = SannyGitApp::with_theme(theme);
-            for (offset, (has_token, value)) in [(false, ""), (true, ""), (true, token)]
-                .into_iter()
-                .enumerate()
+            for (offset, (token_source, value)) in [
+                (TokenSource::None, ""),
+                (TokenSource::HostingProvider, ""),
+                (TokenSource::Repository, ""),
+                (TokenSource::Repository, token),
+            ]
+            .into_iter()
+            .enumerate()
             {
                 app.dialogs.review = Some(crate::app::review::Configuration {
                     target: Some(target.clone()),
-                    has_token,
+                    token_source,
                     token: value.into(),
                     host: crate::app::review::ReviewDialogHost::Main,
                 });
@@ -69,9 +74,16 @@ fn configuration_fits_both_themes_and_masks_the_token() {
                 let save = text_rect(&tr_key("review.save_token"));
                 assert!(url.right() < remotes.left(), "{url:?} {remotes:?}");
                 assert!(remotes.bottom() < save.top(), "{remotes:?} {save:?}");
-                if has_token {
+                if token_source == TokenSource::Repository {
                     let remove = text_rect(&tr_key("review.remove_token"));
                     assert!(remove.right() < save.left(), "{remove:?} {save:?}");
+                } else {
+                    assert!(
+                        !texts
+                            .iter()
+                            .any(|t| t.galley.job.text == tr_key("review.remove_token")),
+                        "Remove Token must not be shown for {token_source:?}"
+                    );
                 }
                 // Include space for the button padding as well as the footer inset.
                 assert!(dialog.right() - save.right() >= 26.0, "{dialog:?} {save:?}");
@@ -87,7 +99,7 @@ fn configuration_fits_both_themes_and_masks_the_token() {
                     egui::epaint::text::PASSWORD_REPLACEMENT_CHAR
                         .to_string()
                         .repeat(value.len())
-                } else if has_token {
+                } else if token_source == TokenSource::Repository {
                     saved_token_mask()
                 } else {
                     tr_key("review.token")
@@ -119,7 +131,7 @@ fn unsupported_state_aligns_message_with_manage_remotes_button() {
         let mut app = SannyGitApp::with_theme(theme);
         app.dialogs.review = Some(crate::app::review::Configuration {
             target: None,
-            has_token: false,
+            token_source: TokenSource::None,
             token: String::new(),
             host: crate::app::review::ReviewDialogHost::Main,
         });
@@ -175,7 +187,7 @@ fn pull_request_configure_is_not_painted_on_the_main_window() {
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.dialogs.review = Some(crate::app::review::Configuration {
         target: None,
-        has_token: false,
+        token_source: TokenSource::None,
         token: String::new(),
         host: crate::app::review::ReviewDialogHost::ReviewBoard,
     });
