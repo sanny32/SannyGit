@@ -93,14 +93,8 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for (index, server) in servers.iter().enumerate() {
                                 let selected = window.hosting_selected == Some(index);
-                                let response = hosting_table_row(
-                                    ui,
-                                    server,
-                                    index,
-                                    selected,
-                                    &cols,
-                                    palette,
-                                );
+                                let response =
+                                    hosting_table_row(ui, server, index, selected, &cols, palette);
                                 if response.clicked() {
                                     window.hosting_selected = Some(index);
                                 }
