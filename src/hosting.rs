@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::clone_source::Provider;
 
+pub mod probe;
+
 const SECRET_SERVICE: &str = "SannyGit Hosting Server";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

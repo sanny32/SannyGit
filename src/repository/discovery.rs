@@ -16,12 +16,52 @@ pub fn hosting_provider(
     hosting_provider_with_servers(git, root, &[])
 }
 
+/// Offline repository hosting detection (configured servers, public hosts, and GitLab hostname heuristic).
+#[cfg(test)]
 pub fn hosting_provider_with_servers(
     git: &GitContext,
     root: &Path,
     servers: &[crate::hosting::HostingServer],
 ) -> Result<Option<crate::clone_source::Provider>, String> {
-    Ok(hosting_remote_with_servers(git, root, servers)?.map(|(provider, _)| provider))
+    for url in primary_remote_urls(git, root)? {
+        if let Some(provider) = crate::hosting::probe::detect_offline(&url, servers) {
+            return Ok(Some(provider));
+        }
+    }
+    Ok(None)
+}
+
+pub struct HostingDetection {
+    pub provider: Option<crate::clone_source::Provider>,
+    pub probed_hosts: Vec<(String, crate::hosting::probe::ProbeCacheEntry)>,
+}
+
+/// Combined repository hosting detection for icons and recognition:
+/// configured servers -> public providers -> offline GitLab hostname heuristic -> cached HTTP probe.
+pub fn detect_hosting_with_probe(
+    git: &GitContext,
+    root: &Path,
+    servers: &[crate::hosting::HostingServer],
+    probe_cache: &std::collections::HashMap<String, crate::hosting::probe::ProbeCacheEntry>,
+) -> Result<HostingDetection, String> {
+    let mut probed_hosts = Vec::new();
+    for url in primary_remote_urls(git, root)? {
+        let (provider, entry) =
+            crate::hosting::probe::detect_with_probe(&url, servers, probe_cache);
+        if let Some(entry) = entry {
+            probed_hosts.push(entry);
+        }
+        if provider.is_some() {
+            return Ok(HostingDetection {
+                provider,
+                probed_hosts,
+            });
+        }
+    }
+    Ok(HostingDetection {
+        provider: None,
+        probed_hosts,
+    })
 }
 
 pub(crate) fn hosting_remote_with_servers(
@@ -29,25 +69,33 @@ pub(crate) fn hosting_remote_with_servers(
     root: &Path,
     servers: &[crate::hosting::HostingServer],
 ) -> Result<Option<(crate::clone_source::Provider, String)>, String> {
+    for url in primary_remote_urls(git, root)? {
+        if let Some(provider) =
+            crate::clone_source::Provider::from_remote_url_with_servers(&url, servers)
+        {
+            return Ok(Some((provider, url)));
+        }
+    }
+    Ok(None)
+}
+
+fn primary_remote_urls(git: &GitContext, root: &Path) -> Result<Vec<String>, String> {
     let names = git::text(git::run(git, root, &["remote"])?)?;
     let mut names: Vec<_> = names.lines().collect();
     names.sort_unstable();
     if names.contains(&"origin") {
         names = vec!["origin"];
     }
+    let mut urls = Vec::with_capacity(names.len());
     for name in names {
         if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
             return Err("Unsupported remote name".into());
         }
         // get-url also applies Git's insteadOf aliases without exposing URLs to the UI.
         let url = git::text(git::run(git, root, &["remote", "get-url", "--", name])?)?;
-        if let Some(provider) =
-            crate::clone_source::Provider::from_remote_url_with_servers(url.trim(), servers)
-        {
-            return Ok(Some((provider, url.trim().to_owned())));
-        }
+        urls.push(url.trim().to_owned());
     }
-    Ok(None)
+    Ok(urls)
 }
 
 pub(super) fn new_destination(path: &Path) -> Result<PathBuf, String> {

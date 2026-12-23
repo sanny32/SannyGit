@@ -34,6 +34,7 @@ pub(crate) type CloneProgressSlot = Arc<Mutex<Option<repository::CloneProgress>>
 struct HostingUpdate {
     path: String,
     provider: Result<Option<crate::clone_source::Provider>, String>,
+    probed_hosts: Vec<(String, crate::hosting::probe::ProbeCacheEntry)>,
 }
 
 struct BranchRead {
@@ -125,6 +126,7 @@ pub struct RepositoryManager {
     pub subtree_availability: Option<(String, bool)>,
     pub hosting: HashMap<String, crate::clone_source::Provider>,
     hosting_checked: HashMap<String, Instant>,
+    hosting_probe_cache: HashMap<String, (crate::hosting::probe::ProbeCacheEntry, Instant)>,
     hosting_receiver: Option<TaskHandle<HostingUpdate>>,
     /// Last known checked-out branch for each listed repository.
     pub repository_branches: HashMap<String, String>,
@@ -219,6 +221,7 @@ impl Default for RepositoryManager {
             subtree_availability: None,
             hosting: HashMap::new(),
             hosting_checked: HashMap::new(),
+            hosting_probe_cache: HashMap::new(),
             hosting_receiver: None,
             repository_branches: HashMap::new(),
             repository_branch_generation: HashMap::new(),

@@ -66,6 +66,16 @@ fn hosting_uses_origin_resolves_aliases_and_handles_removed_remotes() {
         super::hosting_provider(&SYSTEM_GIT, &repo.0).unwrap(),
         Some(Provider::Bitbucket)
     );
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "git@gitlab.company.local:group/repo.git",
+    ]);
+    assert_eq!(
+        super::hosting_provider(&SYSTEM_GIT, &repo.0).unwrap(),
+        Some(Provider::GitLabSelfHosted)
+    );
     repo.git(&["remote", "set-url", "origin", "/local/repository"]);
     assert_eq!(super::hosting_provider(&SYSTEM_GIT, &repo.0).unwrap(), None);
     repo.git(&["remote", "remove", "origin"]);

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use super::{BranchRead, HostingUpdate, REPOSITORY_BRANCH_REFRESH};
@@ -5,10 +6,13 @@ use crate::app::tasks::TaskHandle;
 use crate::app::SannyGitApp;
 use crate::{git, repository};
 
+const UNREACHABLE_PROBE_RETRY: Duration = Duration::from_secs(600);
+
 impl SannyGitApp {
     pub(in crate::app) fn invalidate_all_repository_hosting(&mut self) {
         self.manager.hosting_receiver = None;
         self.manager.hosting_checked.clear();
+        self.manager.hosting_probe_cache.clear();
     }
 
     pub(in crate::app) fn invalidate_repository_hosting(&mut self) {
@@ -26,6 +30,12 @@ impl SannyGitApp {
         if let Some(receiver) = &self.manager.hosting_receiver {
             match receiver.poll_next() {
                 Some(Ok(update)) => {
+                    let now = Instant::now();
+                    for (host_key, result) in update.probed_hosts {
+                        self.manager
+                            .hosting_probe_cache
+                            .insert(host_key, (result, now));
+                    }
                     if self
                         .repository_list
                         .repositories
@@ -36,9 +46,7 @@ impl SannyGitApp {
                         if let Ok(provider) = update.provider {
                             self.apply_repository_icon(&update.path, provider);
                         }
-                        self.manager
-                            .hosting_checked
-                            .insert(update.path, Instant::now());
+                        self.manager.hosting_checked.insert(update.path, now);
                     }
                     self.manager.hosting_receiver = None;
                 }
@@ -64,6 +72,18 @@ impl SannyGitApp {
             .insert(path.clone(), Instant::now());
         let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
         let servers = self.settings.preferences.hosting_servers.clone();
+        let probe_cache: HashMap<String, crate::hosting::probe::ProbeCacheEntry> = self
+            .manager
+            .hosting_probe_cache
+            .iter()
+            .filter(|(_, (entry, checked))| match entry {
+                crate::hosting::probe::ProbeCacheEntry::Definitive(_) => true,
+                crate::hosting::probe::ProbeCacheEntry::Unreachable => {
+                    checked.elapsed() < UNREACHABLE_PROBE_RETRY
+                }
+            })
+            .map(|(key, (entry, _))| (key.clone(), *entry))
+            .collect();
         if let Ok(receiver) = TaskHandle::spawn_channel(
             "sannygit-hosting",
             None,
@@ -72,12 +92,20 @@ impl SannyGitApp {
             move |sender, task_cancel| {
                 let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
-                let provider = repository::hosting_provider_with_servers(
+                let (provider, probed_hosts) = match repository::detect_hosting_with_probe(
                     git,
                     std::path::Path::new(&path),
                     &servers,
-                );
-                let _ = sender.send(HostingUpdate { path, provider });
+                    &probe_cache,
+                ) {
+                    Ok(detection) => (Ok(detection.provider), detection.probed_hosts),
+                    Err(error) => (Err(error), Vec::new()),
+                };
+                let _ = sender.send(HostingUpdate {
+                    path,
+                    provider,
+                    probed_hosts,
+                });
                 context.request_repaint();
             },
         ) {

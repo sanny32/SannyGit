@@ -58,10 +58,10 @@ use discovery::clone_source;
 #[cfg(test)]
 pub use discovery::clone_with_options;
 pub use discovery::clone_with_options_and_progress;
+pub use discovery::detect_hosting_with_probe;
 pub use discovery::expand_path;
 #[cfg(test)]
 pub use discovery::hosting_provider;
-pub use discovery::hosting_provider_with_servers;
 pub(crate) use discovery::hosting_remote_with_servers;
 pub use discovery::init;
 use discovery::new_destination;

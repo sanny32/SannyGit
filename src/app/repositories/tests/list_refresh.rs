@@ -92,6 +92,7 @@ fn hosting_updates_inactive_repositories_and_retains_icons_on_errors() {
             .send(HostingUpdate {
                 path: path.clone(),
                 provider,
+                probed_hosts: Vec::new(),
             })
             .unwrap();
         app.manager.hosting_receiver = Some(receiver.into());
