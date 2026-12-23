@@ -5,7 +5,7 @@ Coverage: **every menu catalog entry** from [`src/menu/items.rs`](../../src/menu
 ## Environment setup
 
 1. Install or build the target SannyGit build.
-2. Create the playground: [`tests/manual-playground/setup.sh`](../../tests/manual-playground/setup.sh) (macOS/Linux) or [`tests/manual-playground/setup.ps1`](../../tests/manual-playground/setup.ps1) (Windows) → open `~/SannyGit-playground/working`.
+2. Create the playground: [`manual-playground/setup.sh`](../manual-playground/setup.sh) (macOS/Linux) or [`manual-playground/setup.ps1`](../manual-playground/setup.ps1) (Windows) → open `~/SannyGit-playground/working`.
 3. Record OS, app version, UI language (English/Russian), theme (Light/Dark, Classic/Modern), and window size (minimum 1100×700).
 4. **macOS:** menus in the system menu bar; **Windows/Linux:** in-window menu bar.
 
@@ -18,10 +18,10 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - Automated keyboard checks cover toolbar buttons, the commit panel, the Changes
   list, the Settings Git page, Clone, repository-row activation, shared modal
   focus, and editable dropdowns. These tests feed key events directly into egui.
-  The release checklist still requires a manual pass through the complete
-  toolbar/sidebar sequence and individual repository dialogs under the native
-  window backend.
-- Panel context menus (changes, branches & stashes, journal/history), toolbar, and branch shortcut actions are covered at a high level in [`docs/RELEASE_CHECKLIST.md`](../RELEASE_CHECKLIST.md); extend this folder using the same template when adding cases.
+  A manual pass through the complete toolbar/sidebar sequence and individual
+  repository dialogs under the native window backend is still separate from
+  these scenarios.
+- Panel context menus (changes, branches & stashes, journal/history), toolbar, and branch shortcut actions do not have their own scenario files yet. Extend this folder using the same template when adding cases.
 - **Review** commands are implemented for GitHub.com remotes; non-GitHub remotes disable **Create Pull Request…** and **Sync** with an explanatory tooltip.
 - The 36 entries marked *(stub)* are intentionally disabled SmartGit-parity placeholders showing “Not implemented yet”.
 

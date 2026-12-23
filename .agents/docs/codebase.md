@@ -68,9 +68,9 @@ Read the linked rules before non-trivial edits:
 
 ## Dependencies and logging
 
-- `Cargo.toml` may patch `eframe` and `winit` from git. See `docs/BACKLOG.md`
-  before upgrading those crates; validate patch removal only when the task
-  explicitly covers it.
+- `Cargo.toml` may patch `eframe` and `winit` from git. Remove a patch only
+  when the task explicitly covers it and the official release includes the fix
+  (https://github.com/sanny32/SannyGit/issues/2).
 - Emit structured events through `logging::emit(logging::Event::new(...))` with
   stable `Category` (`app`, `ui`, `job`, `git`, `persistence`, `llm`), event
   names, and `Outcome`. Correlate multi-thread work with

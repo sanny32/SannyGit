@@ -10,8 +10,8 @@ egui_extras 0.37; import egui through `eframe::egui`.
 Preserve Git CLI operations and configured OpenAI-compatible/local message
 generation with system credential storage. Commit/Amend default to all changes;
 Staged only preserves unstaged changes and controls message generation.
-README covers setup and major capabilities; BACKLOG lists open polish/UX work.
-ROADMAP does not authorize additional implementation. Ignored local requirements
+README covers setup and major capabilities. Open polish lives in GitHub
+issues. Ignored local requirements
 `SannyGit-Project.txt` and `reference-1.png` / `reference-2.png` may be absent.
 
 ## Read on demand
@@ -75,11 +75,11 @@ project dependency versions beat older skill examples.
   setup, build and run instructions, major capabilities, and significant
   limitations. Do not document minor behavior changes, routine fixes, or
   implementation details there; README is not a changelog.
-- When a task implements or fully resolves an item in `docs/BACKLOG.md`, remove
-  that entry from the backlog in the same change set. Do not leave completed
-  items marked “Not started” or add a done history inside the backlog file; the
-  backlog lists only open work. Add new backlog items there when the user asks
-  or when follow-up polish is explicitly deferred.
+- Do not keep a local backlog. Open polish belongs in GitHub issues. When a
+  task implements or fully resolves an issue, close that issue only if the user
+  asks. These SmartGit areas are not SannyGit goals: DeepGit, license servers,
+  a private update server, Jira commit templates, Gerrit push, heap dumps, a
+  debug menu, spellcheck, and a built-in text editor.
 - Do not change `.gitignore` rules or the `Cargo.lock` tracking policy without
   a task-related reason. Do not add `target/` or other build artifacts.
 
