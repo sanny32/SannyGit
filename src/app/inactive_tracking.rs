@@ -394,8 +394,7 @@ mod tests {
         let mut app = crate::app::SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
         let path = app.current_repo_path().unwrap().to_owned();
-        app.inactive_tracking
-            .remember(&path, sample_status(0, 4));
+        app.inactive_tracking.remember(&path, sample_status(0, 4));
         app.tracking.status = Some(sample_status(0, 0));
         app.tracking.checked = true;
 
@@ -424,8 +423,7 @@ mod tests {
         let mut app = crate::app::SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
         app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
         let path = app.current_repo_path().unwrap().to_owned();
-        app.inactive_tracking
-            .remember(&path, sample_status(0, 4));
+        app.inactive_tracking.remember(&path, sample_status(0, 4));
         app.tracking.status = Some(sample_status(0, 4));
         app.tracking.refresh();
         assert!(app.tracking.recount_pending());
