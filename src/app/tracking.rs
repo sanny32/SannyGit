@@ -82,12 +82,15 @@ impl Monitor {
     pub(super) fn recount_pending(&self) -> bool {
         self.recount_pending
     }
-    /// The remote operation just finished and these counts were read from its result.
-    pub(super) fn accept_synced(&mut self, status: Status) {
+    /// Counts read at the end of a commit, push, or sync.
+    /// `mark_checked` is set only when the operation talked to the remote.
+    pub(super) fn accept_counts(&mut self, status: Status, mark_checked: bool) {
         self.status = Some(status);
         self.recount_pending = false;
-        self.checked = true;
-        self.error = None;
+        if mark_checked {
+            self.checked = true;
+            self.error = None;
+        }
     }
     /// Refresh the current branch without hiding its last known badge.
     pub fn refresh(&mut self) {

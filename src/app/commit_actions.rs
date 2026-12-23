@@ -277,17 +277,12 @@ impl SannyGitApp {
                 crate::git::commit(git, &root, &message, contents)
             };
             let committed = outcome.is_ok();
-            let snapshot = crate::git::load(git, &root);
-            super::WorkerResult::Operation {
-                committed,
-                kind: if amend_head.is_some() {
-                    super::operation::OperationKind::CommitAmended
-                } else {
-                    super::operation::OperationKind::CommitCreated
-                },
-                outcome,
-                snapshot,
-            }
+            let kind = if amend_head.is_some() {
+                super::operation::OperationKind::CommitAmended
+            } else {
+                super::operation::OperationKind::CommitCreated
+            };
+            super::worker::counted_operation(git, &root, committed, kind, outcome, false)
         });
         self.finish_operation_launch(launch, started);
     }

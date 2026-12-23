@@ -403,17 +403,7 @@ fn remote_operation_result(
     kind: crate::app::operation::OperationKind,
     outcome: Result<(), String>,
 ) -> WorkerResult {
-    let snapshot = crate::git::load(git, root);
-    let upstream = outcome
-        .is_ok()
-        .then(|| crate::tracking::read_counts(git, root).ok())
-        .flatten();
-    WorkerResult::RemoteOperation {
-        kind,
-        outcome,
-        snapshot,
-        upstream,
-    }
+    crate::app::worker::counted_operation(git, root, false, kind, outcome, true)
 }
 
 #[cfg(test)]

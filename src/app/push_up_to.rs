@@ -167,11 +167,16 @@ impl SannyGitApp {
         let root = launch.root.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         self.manager.cancel = Some(cancel.clone());
-        let started = self.start_background_operation(move |git| WorkerResult::Operation {
-            committed: false,
-            kind: OperationKind::CommitsPushed,
-            outcome: remotes::push_up_to(git, &root, &preview, force_with_lease, &cancel),
-            snapshot: crate::git::load(git, &root),
+        let started = self.start_background_operation(move |git| {
+            let outcome = remotes::push_up_to(git, &root, &preview, force_with_lease, &cancel);
+            super::worker::counted_operation(
+                git,
+                &root,
+                false,
+                OperationKind::CommitsPushed,
+                outcome,
+                true,
+            )
         });
         if started {
             self.dialogs.push_up_to = None;

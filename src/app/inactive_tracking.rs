@@ -229,8 +229,8 @@ impl SannyGitApp {
 
     /// Write upstream counts into the open repository and the background cache
     /// before the next frame, instead of waiting for a later reread.
-    pub(super) fn install_synced_upstream(&mut self, status: Status) {
-        self.tracking.accept_synced(status.clone());
+    pub(super) fn install_upstream_counts(&mut self, status: Status, mark_checked: bool) {
+        self.tracking.accept_counts(status.clone(), mark_checked);
         let Some(path) = self.current_repo_path().map(str::to_owned) else {
             return;
         };
@@ -430,7 +430,7 @@ mod tests {
         app.tracking.refresh();
         assert!(app.tracking.recount_pending());
 
-        app.install_synced_upstream(sample_status(0, 0));
+        app.install_upstream_counts(sample_status(0, 0), true);
 
         assert!(!app.tracking.recount_pending());
         assert_eq!(app.tracking.badge(), "✓");

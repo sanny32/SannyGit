@@ -119,13 +119,16 @@ pub(super) enum WorkerResult {
         outcome: Result<(), String>,
         snapshot: Result<crate::git::Snapshot, String>,
     },
-    /// Fetch, pull, push, or sync. `upstream` is the counts read after the
-    /// operation, so the repository list can update in the same result.
-    RemoteOperation {
+    /// An operation that changes ahead/behind. `upstream` is read before this
+    /// result is applied, so the repository list updates in the same turn.
+    CountedOperation {
+        committed: bool,
         kind: OperationKind,
         outcome: Result<(), String>,
         snapshot: Result<crate::git::Snapshot, String>,
         upstream: Option<crate::tracking::Status>,
+        /// The operation talked to the remote, so the counts are confirmed.
+        mark_checked: bool,
     },
     EditMessageChecked(Box<super::edit_message::Dialog>, Result<(), String>),
     EditAuthorPrepared(
@@ -162,6 +165,29 @@ pub(super) enum WorkerResult {
         index: usize,
         result: Result<(String, crate::models::DiffPreview), String>,
     },
+}
+
+pub(super) fn counted_operation(
+    git: &crate::git::GitContext,
+    root: &std::path::Path,
+    committed: bool,
+    kind: OperationKind,
+    outcome: Result<(), String>,
+    mark_checked: bool,
+) -> WorkerResult {
+    let snapshot = crate::git::load(git, root);
+    let upstream = outcome
+        .is_ok()
+        .then(|| crate::tracking::read_counts(git, root).ok())
+        .flatten();
+    WorkerResult::CountedOperation {
+        committed,
+        kind,
+        outcome,
+        snapshot,
+        upstream,
+        mark_checked,
+    }
 }
 
 impl SannyGitApp {
@@ -421,17 +447,19 @@ impl SannyGitApp {
                 outcome,
                 snapshot,
             } => self.apply_operation_result(committed, kind, outcome, snapshot, duration_ms),
-            WorkerResult::RemoteOperation {
+            WorkerResult::CountedOperation {
+                committed,
                 kind,
                 outcome,
                 snapshot,
                 upstream,
+                mark_checked,
             } => {
-                let synced = outcome.is_ok();
-                self.apply_operation_result(false, kind, outcome, snapshot, duration_ms);
-                if synced {
+                let succeeded = outcome.is_ok();
+                self.apply_operation_result(committed, kind, outcome, snapshot, duration_ms);
+                if succeeded {
                     if let Some(status) = upstream {
-                        self.install_synced_upstream(status);
+                        self.install_upstream_counts(status, mark_checked);
                     }
                 }
             }

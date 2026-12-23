@@ -176,11 +176,26 @@ impl SannyGitApp {
                     OperationKind::TagPushed,
                 ),
             };
-            WorkerResult::Operation {
-                committed: false,
-                kind: success,
-                outcome,
-                snapshot: git::load(git, &root),
+            let pushes = matches!(
+                success,
+                OperationKind::RemoteBranchPushed | OperationKind::LocalBranchPushed
+            );
+            if pushes {
+                super::super::worker::counted_operation(
+                    git,
+                    &root,
+                    false,
+                    success,
+                    outcome,
+                    true,
+                )
+            } else {
+                WorkerResult::Operation {
+                    committed: false,
+                    kind: success,
+                    outcome,
+                    snapshot: git::load(git, &root),
+                }
             }
         }) {
             self.ref_worker_failed();
