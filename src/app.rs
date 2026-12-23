@@ -70,7 +70,8 @@ pub use repositories::{
     LfsTrackMode, RepositoryManager, SubmoduleForm, SubtreeDialogKind, SubtreeForm,
 };
 pub use settings_window::{
-    AiConnectionStatus, LlmSettings, SettingsPage, SettingsWindow, ShortcutConflict,
+    AiConnectionStatus, HostingServerDialog, HostingServerTokenDraft, LlmSettings, SettingsPage,
+    SettingsWindow, ShortcutConflict,
 };
 pub(crate) use state::Action;
 

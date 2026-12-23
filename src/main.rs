@@ -14,6 +14,7 @@ mod external_tools;
 mod git;
 mod gitflow;
 mod history;
+mod hosting;
 mod hunk;
 mod i18n;
 mod lfs;

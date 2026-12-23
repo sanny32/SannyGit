@@ -60,6 +60,7 @@ impl SannyGitApp {
         self.poll_blame(ui.ctx());
         self.poll_investigate(ui.ctx());
         self.poll_review_board(ui.ctx());
+        self.poll_hosting_connection_test();
         self.poll_standard_window();
         self.maybe_start_auto_update_check(ui.ctx());
         self.poll_updates(ui.ctx());

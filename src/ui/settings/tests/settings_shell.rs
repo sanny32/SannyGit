@@ -474,6 +474,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::Logging, "Log level:"),
             (SettingsPage::Git, "Path to Git executable:"),
             (SettingsPage::Remote, "Automatic fetch"),
+            (SettingsPage::Hosting, "Configured Servers"),
             (SettingsPage::ExternalTools, "External diff tool"),
             (SettingsPage::Llm, "Endpoint:"),
             (SettingsPage::CommitMessages, "Generation instructions:"),

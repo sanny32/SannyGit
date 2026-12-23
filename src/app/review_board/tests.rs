@@ -109,6 +109,9 @@ fn open_select_reload_and_close_review_board_state_transitions() {
             provider: Provider::GitHub,
             owner: "org".into(),
             repo: "repo".into(),
+            base_url: None,
+            server_id: None,
+            username: None,
         });
         board.selected = None;
     }
@@ -133,7 +136,7 @@ fn open_select_reload_and_close_review_board_state_transitions() {
         "remote",
         "add",
         "origin",
-        "https://bitbucket.org/team/project.git",
+        "https://dev.azure.com/org/team/_git/project.git",
     ]);
     app.workspace.error = None;
     app.review_board_reload();
@@ -151,7 +154,7 @@ fn open_select_reload_and_close_review_board_state_transitions() {
         .target
         .as_ref()
         .unwrap();
-    assert_eq!(target.provider, Provider::Bitbucket);
+    assert_eq!(target.provider, Provider::Azure);
     assert!(!target.supports_integrated_api());
 
     // Poll action_worker (comment_posted, pr_merged, review.* error, plain error),
@@ -160,6 +163,9 @@ fn open_select_reload_and_close_review_board_state_transitions() {
         provider: Provider::GitHub,
         owner: "org".into(),
         repo: "repo".into(),
+        base_url: None,
+        server_id: None,
+        username: None,
     };
     let wait_poll = |app: &mut SannyGitApp| {
         let deadline = Instant::now() + Duration::from_secs(5);

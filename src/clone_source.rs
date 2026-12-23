@@ -9,6 +9,8 @@ pub enum Provider {
     BitbucketServer,
     GitLab,
     GitLabSelfHosted,
+    Codeberg,
+    Gitea,
     Azure,
     AzureServer,
 }
@@ -33,13 +35,26 @@ impl Provider {
             "github.com" | "ssh.github.com" => Some(Self::GitHub),
             "gitlab.com" | "altssh.gitlab.com" => Some(Self::GitLab),
             "bitbucket.org" | "altssh.bitbucket.org" => Some(Self::Bitbucket),
+            "codeberg.org" => Some(Self::Codeberg),
             "dev.azure.com" | "ssh.dev.azure.com" => Some(Self::Azure),
             _ if host.ends_with(".visualstudio.com") => Some(Self::Azure),
             _ => None,
         }
     }
 
-    pub const ALL: [Self; 9] = [
+    pub fn from_remote_url_with_servers(
+        remote: &str,
+        servers: &[crate::hosting::HostingServer],
+    ) -> Option<Self> {
+        if let Some(host) = crate::hosting::extract_remote_host(remote) {
+            if let Some(server) = crate::hosting::find_server_for_host(servers, &host) {
+                return Some(server.to_clone_provider());
+            }
+        }
+        Self::from_remote_url(remote)
+    }
+
+    pub const ALL: [Self; 11] = [
         Self::Url,
         Self::GitHub,
         Self::GitHubEnterprise,
@@ -47,6 +62,8 @@ impl Provider {
         Self::BitbucketServer,
         Self::GitLab,
         Self::GitLabSelfHosted,
+        Self::Codeberg,
+        Self::Gitea,
         Self::Azure,
         Self::AzureServer,
     ];
@@ -60,6 +77,8 @@ impl Provider {
             Self::BitbucketServer => "Bitbucket Server",
             Self::GitLab => "GitLab",
             Self::GitLabSelfHosted => "GitLab (Self Hosted)",
+            Self::Codeberg => "Codeberg",
+            Self::Gitea => "Gitea / Forgejo",
             Self::Azure => "Azure DevOps",
             Self::AzureServer => "Azure DevOps Server",
         }
@@ -71,6 +90,7 @@ impl Provider {
             Self::GitHubEnterprise
                 | Self::BitbucketServer
                 | Self::GitLabSelfHosted
+                | Self::Gitea
                 | Self::AzureServer
         )
     }
@@ -78,7 +98,9 @@ impl Provider {
     pub fn hint(self) -> &'static str {
         match self {
             Self::Url => "https://server/path/repository.git or a local path",
-            Self::GitHub | Self::GitHubEnterprise => "owner/repository",
+            Self::GitHub | Self::GitHubEnterprise | Self::Codeberg | Self::Gitea => {
+                "owner/repository"
+            }
             Self::Bitbucket => "workspace/repository",
             Self::BitbucketServer => "project/repository",
             Self::GitLab | Self::GitLabSelfHosted => "group/subgroup/repository",
@@ -182,6 +204,7 @@ impl Form {
             Provider::GitHub => "https://github.com".to_owned(),
             Provider::Bitbucket => "https://bitbucket.org".to_owned(),
             Provider::GitLab => "https://gitlab.com".to_owned(),
+            Provider::Codeberg => "https://codeberg.org".to_owned(),
             Provider::Azure => "https://dev.azure.com".to_owned(),
             _ => {
                 let server = self

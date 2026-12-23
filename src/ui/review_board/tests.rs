@@ -27,6 +27,9 @@ fn sample_target(provider: Provider) -> Target {
         provider,
         owner: "sanny32".into(),
         repo: "SannyGit".into(),
+        base_url: None,
+        server_id: None,
+        username: None,
     }
 }
 

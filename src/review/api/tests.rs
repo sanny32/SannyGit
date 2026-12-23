@@ -37,6 +37,9 @@ fn review_api_status_codes_project_id_and_payload_conversions() {
         provider: Provider::GitLab,
         owner: "my-group/sub".into(),
         repo: "my-repo".into(),
+        base_url: None,
+        server_id: None,
+        username: None,
     };
     assert_eq!(gitlab_project_id(&gl_target), "my-group%2Fsub%2Fmy-repo");
     assert!(http_client().is_ok());
@@ -96,4 +99,50 @@ fn review_api_status_codes_project_id_and_payload_conversions() {
     let _summary: GitLabMrSummary = serde_json::from_str("{}").unwrap();
     let pipe: GitLabPipeline = serde_json::from_str(r#"{"status":"success"}"#).unwrap();
     assert_eq!(pipe.status, "success");
+
+    let gitea_pull: providers::GiteaPull = serde_json::from_str(
+        r#"{
+            "number": 12,
+            "title": "Codeberg PR",
+            "state": "closed",
+            "merged": true,
+            "user": {"login": "carol"},
+            "head": {"ref": "feat/cb"},
+            "base": {"ref": "main"},
+            "draft": false,
+            "body": "Body",
+            "html_url": "https://codeberg.org/org/repo/pulls/12",
+            "updated_at": "2026-12-20T00:00:00Z"
+        }"#,
+    )
+    .unwrap();
+    let pr = PullRequest::from(gitea_pull);
+    assert_eq!(pr.number, 12);
+    assert_eq!(pr.state, "merged");
+    assert_eq!(pr.author, "carol");
+
+    let bb_pull: providers::BbPull = serde_json::from_str(
+        r#"{
+            "id": 9,
+            "title": "Bitbucket PR",
+            "state": "OPEN",
+            "author": {"nickname": "dave", "display_name": "Dave"},
+            "source": {"branch": {"name": "feat/bb"}},
+            "destination": {"branch": {"name": "main"}},
+            "draft": false,
+            "description": "BB desc",
+            "links": {"html": {"href": "https://bitbucket.org/org/repo/pull-requests/9"}},
+            "updated_on": "2026-12-20T00:00:00Z"
+        }"#,
+    )
+    .unwrap();
+    let pr = PullRequest::from(bb_pull);
+    assert_eq!(pr.number, 9);
+    assert_eq!(pr.state, "open");
+    assert_eq!(pr.author, "dave");
+    assert_eq!(pr.head_branch, "feat/bb");
+    assert_eq!(
+        pr.html_url,
+        "https://bitbucket.org/org/repo/pull-requests/9"
+    );
 }

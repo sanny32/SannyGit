@@ -22,6 +22,7 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     ui.style_mut().wrap_mode = Some(TextWrapMode::Wrap);
     match app.settings.settings_window.page {
         SettingsPage::General => general_page(ui, app, palette),
+        SettingsPage::Hosting => super::hosting::hosting_page(ui, app, palette),
         SettingsPage::Proxy => super::proxy::proxy_page(ui, app, palette),
         SettingsPage::Appearance => {
             const COMBO_WIDTH: f32 = 300.0;

@@ -3,6 +3,7 @@ mod ai_forms;
 mod ai_generation;
 mod ai_usage;
 mod general;
+mod hosting;
 mod navigation;
 mod pages;
 mod proxy;
@@ -180,6 +181,7 @@ fn settings_viewport(
 
 fn escape_pressed(ctx: &egui::Context, app: &SannyGitApp) -> bool {
     app.workspace.error_dialogs.pending.is_empty()
+        && app.settings.settings_window.hosting_dialog.is_none()
         && !Popup::is_any_open(ctx)
         && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape))
 }
@@ -287,7 +289,7 @@ fn settings_page_panel(
 pub(crate) fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     dialog_style::prepare_keyboard(ui);
-    if app.has_error_dialog() {
+    if app.has_error_dialog() || app.settings.settings_window.hosting_dialog.is_some() {
         ui.disable();
     }
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
@@ -300,6 +302,7 @@ pub(crate) fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
         false,
         |ui| page(ui, app, palette),
     );
+    hosting::show_dialog(ui.ctx(), app);
     super::show_errors(ui, app);
 }
 

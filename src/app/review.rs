@@ -2,7 +2,6 @@ use std::path::PathBuf;
 
 use super::{SannyGitApp, WorkerResult};
 use crate::{
-    clone_source::Provider,
     i18n,
     menu::MenuAction,
     review::{self, Target},
@@ -57,8 +56,7 @@ impl SannyGitApp {
         if action == MenuAction::ReviewPullRequests {
             return None;
         }
-        if action == MenuAction::ReviewSync
-            && !matches!(provider, Provider::GitHub | Provider::GitLab)
+        if action == MenuAction::ReviewSync && !review::provider_supports_integrated_api(*provider)
         {
             return Some("review.api_browser_only");
         }
@@ -91,9 +89,10 @@ impl SannyGitApp {
             _ => "review.opening",
         }
         .into();
+        let servers = self.settings.preferences.hosting_servers.clone();
         self.start_background_operation(move |git| {
             WorkerResult::Review((|| {
-                let target = Target::discover(git, &root);
+                let target = Target::discover_with_servers(git, &root, &servers);
                 if action == MenuAction::ReviewConfigure {
                     let target = match target {
                         Ok(target) => Some(target),
@@ -203,7 +202,7 @@ impl SannyGitApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{menu::MenuAction, theme::ThemeChoice};
+    use crate::{clone_source::Provider, menu::MenuAction, theme::ThemeChoice};
 
     fn form(host: ReviewDialogHost) -> Configuration {
         Configuration {
@@ -279,9 +278,7 @@ mod tests {
             Some(review::UNSUPPORTED)
         );
 
-        app.manager
-            .hosting
-            .insert(root.clone(), Provider::Bitbucket);
+        app.manager.hosting.insert(root.clone(), Provider::Azure);
         assert_eq!(app.review_blocker(MenuAction::ReviewPullRequests), None);
         assert_eq!(
             app.review_blocker(MenuAction::ReviewSync),
@@ -327,6 +324,9 @@ mod tests {
             provider: Provider::GitHub,
             owner: "org".into(),
             repo: "repo".into(),
+            base_url: None,
+            server_id: None,
+            username: None,
         });
         app.save_review_token(false);
         assert!(!app.busy());

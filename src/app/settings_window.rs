@@ -15,6 +15,7 @@ pub enum SettingsPage {
     Logging,
     Git,
     Remote,
+    Hosting,
     Proxy,
     ExternalTools,
     Llm,
@@ -22,6 +23,21 @@ pub enum SettingsPage {
     CommitContext,
     AiUsage,
     KeyboardShortcuts,
+}
+
+#[derive(Clone, Default)]
+pub struct HostingServerTokenDraft {
+    pub input: String,
+    pub dirty: bool,
+    pub clear: bool,
+}
+
+#[derive(Clone)]
+pub struct HostingServerDialog {
+    pub editing_index: Option<usize>,
+    pub server: crate::hosting::HostingServer,
+    pub is_existing: bool,
+    pub token: HostingServerTokenDraft,
 }
 
 #[derive(Clone, Default)]
@@ -116,6 +132,12 @@ pub struct SettingsWindow {
     pub shortcut_assign_text: String,
     pub shortcut_pending: Option<eframe::egui::KeyboardShortcut>,
     pub shortcut_conflict: Option<ShortcutConflict>,
+    pub hosting_selected: Option<usize>,
+    pub hosting_dialog: Option<HostingServerDialog>,
+    pub hosting_tokens: BTreeMap<String, HostingServerTokenDraft>,
+    pub hosting_testing_id: Option<String>,
+    pub hosting_test_ok: Option<(String, String)>,
+    pub(super) hosting_test_reader: Option<TaskHandle<(String, Result<String, String>)>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,6 +183,12 @@ impl SettingsWindow {
             shortcut_assign_text: String::new(),
             shortcut_pending: None,
             shortcut_conflict: None,
+            hosting_selected: None,
+            hosting_dialog: None,
+            hosting_tokens: BTreeMap::new(),
+            hosting_testing_id: None,
+            hosting_test_ok: None,
+            hosting_test_reader: None,
         }
     }
 }
@@ -190,6 +218,13 @@ impl SannyGitApp {
         self.settings.settings_window.shortcut_assign_text.clear();
         self.settings.settings_window.shortcut_pending = None;
         self.settings.settings_window.shortcut_conflict = None;
+        self.settings.settings_window.hosting_selected =
+            (!self.settings.preferences.hosting_servers.is_empty()).then_some(0);
+        self.settings.settings_window.hosting_dialog = None;
+        self.settings.settings_window.hosting_tokens.clear();
+        self.settings.settings_window.hosting_testing_id = None;
+        self.settings.settings_window.hosting_test_ok = None;
+        self.settings.settings_window.hosting_test_reader = None;
         self.settings.settings_window.preferences = self.settings.preferences.clone();
         if self
             .settings
@@ -341,5 +376,79 @@ impl SannyGitApp {
         self.open_settings();
         self.settings.settings_window.page = SettingsPage::Llm;
         self.settings.settings_window.llm_repository = Some(path);
+    }
+
+    pub(crate) fn start_hosting_connection_test(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        server: crate::hosting::HostingServer,
+        draft: Option<HostingServerTokenDraft>,
+    ) {
+        let window = &mut self.settings.settings_window;
+        if window.hosting_test_reader.is_some() {
+            return;
+        }
+        if let Err(error) = server.normalized_base_url() {
+            self.workspace.error = Some(error);
+            return;
+        }
+        let server_id = server.id.clone();
+        window.hosting_testing_id = Some(server_id.clone());
+        window.hosting_test_ok = None;
+        match TaskHandle::spawn(
+            "sannygit-hosting-test",
+            Some(ctx.clone()),
+            None,
+            move |_| {
+                let token = match draft {
+                    Some(d) if d.dirty => {
+                        if d.clear {
+                            None
+                        } else {
+                            let trimmed = d.input.trim();
+                            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+                        }
+                    }
+                    _ => match crate::hosting::load_server_token(&server.id) {
+                        Ok(tok) => tok,
+                        Err(err) => return (server_id, Err(err)),
+                    },
+                };
+                let result = crate::hosting::test_connection(&server, token.as_deref());
+                (server_id, result)
+            },
+        ) {
+            Ok(handle) => {
+                self.settings.settings_window.hosting_test_reader = Some(handle);
+            }
+            Err(error) => {
+                self.settings.settings_window.hosting_testing_id = None;
+                self.workspace.error = Some(error.to_string());
+            }
+        }
+    }
+
+    pub(super) fn poll_hosting_connection_test(&mut self) {
+        let Some(res) = TaskHandle::poll(&mut self.settings.settings_window.hosting_test_reader)
+        else {
+            return;
+        };
+        self.settings.settings_window.hosting_testing_id = None;
+        match res {
+            Ok((server_id, Ok(user))) => {
+                self.settings.settings_window.hosting_test_ok = Some((server_id, user));
+            }
+            Ok((_, Err(error))) => {
+                let message = if error.starts_with("hosting.") || error.starts_with("review.") {
+                    crate::i18n::tr_key(&error)
+                } else {
+                    error
+                };
+                self.workspace.error = Some(message);
+            }
+            Err(error) => {
+                self.workspace.error = Some(error);
+            }
+        }
     }
 }

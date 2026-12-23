@@ -24,7 +24,7 @@ impl RepositoryIcon {
     pub fn from_provider(provider: crate::clone_source::Provider) -> Option<Self> {
         use crate::clone_source::Provider;
         match provider {
-            Provider::Url => None,
+            Provider::Url | Provider::Codeberg | Provider::Gitea => None,
             Provider::GitHub | Provider::GitHubEnterprise => Some(Self::GitHub),
             Provider::GitLab | Provider::GitLabSelfHosted => Some(Self::GitLab),
             Provider::Bitbucket | Provider::BitbucketServer => Some(Self::Bitbucket),

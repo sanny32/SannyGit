@@ -67,6 +67,8 @@ impl Icon {
             Provider::Url => Self::Repository,
             Provider::GitHub | Provider::GitHubEnterprise => Self::GitHub,
             Provider::GitLab | Provider::GitLabSelfHosted => Self::GitLab,
+            Provider::Codeberg => Self::Globe,
+            Provider::Gitea => Self::GitFork,
             Provider::Bitbucket | Provider::BitbucketServer => Self::Bitbucket,
             Provider::Azure | Provider::AzureServer => Self::AzureDevOps,
         }

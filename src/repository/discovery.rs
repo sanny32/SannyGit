@@ -8,16 +8,26 @@ pub struct SearchResult {
 }
 
 /// Reads local Git configuration only; never connects to the hosting service.
+#[cfg(test)]
 pub fn hosting_provider(
     git: &GitContext,
     root: &Path,
 ) -> Result<Option<crate::clone_source::Provider>, String> {
-    Ok(hosting_remote(git, root)?.map(|(provider, _)| provider))
+    hosting_provider_with_servers(git, root, &[])
 }
 
-pub(crate) fn hosting_remote(
+pub fn hosting_provider_with_servers(
     git: &GitContext,
     root: &Path,
+    servers: &[crate::hosting::HostingServer],
+) -> Result<Option<crate::clone_source::Provider>, String> {
+    Ok(hosting_remote_with_servers(git, root, servers)?.map(|(provider, _)| provider))
+}
+
+pub(crate) fn hosting_remote_with_servers(
+    git: &GitContext,
+    root: &Path,
+    servers: &[crate::hosting::HostingServer],
 ) -> Result<Option<(crate::clone_source::Provider, String)>, String> {
     let names = git::text(git::run(git, root, &["remote"])?)?;
     let mut names: Vec<_> = names.lines().collect();
@@ -31,7 +41,9 @@ pub(crate) fn hosting_remote(
         }
         // get-url also applies Git's insteadOf aliases without exposing URLs to the UI.
         let url = git::text(git::run(git, root, &["remote", "get-url", "--", name])?)?;
-        if let Some(provider) = crate::clone_source::Provider::from_remote_url(url.trim()) {
+        if let Some(provider) =
+            crate::clone_source::Provider::from_remote_url_with_servers(url.trim(), servers)
+        {
             return Ok(Some((provider, url.trim().to_owned())));
         }
     }

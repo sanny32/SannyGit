@@ -7,6 +7,7 @@ pub(crate) enum SettingsError {
     Credential(String),
     Logging(String),
     Proxy(String),
+    Hosting(String),
 }
 
 impl SannyGitApp {
@@ -81,6 +82,38 @@ impl SannyGitApp {
                 .proxy
                 .validate()
                 .map_err(SettingsError::Proxy)?;
+            crate::hosting::validate_servers(
+                &self.settings.settings_window.preferences.hosting_servers,
+            )
+            .map_err(SettingsError::Hosting)?;
+            for server in &mut self.settings.settings_window.preferences.hosting_servers {
+                server.name = server.name.trim().to_owned();
+                server.username = server.username.trim().to_owned();
+                if let Ok(normalized) = server.normalized_base_url() {
+                    server.base_url = normalized;
+                }
+            }
+            for server in &self.settings.settings_window.preferences.hosting_servers {
+                if let Some(draft) = self.settings.settings_window.hosting_tokens.get(&server.id) {
+                    if draft.dirty {
+                        let token = (!draft.clear).then_some(draft.input.as_str());
+                        crate::hosting::save_server_token(&server.id, token)
+                            .map_err(|err| SettingsError::Hosting(crate::i18n::tr_key(&err)))?;
+                    }
+                }
+            }
+            for previous in &self.settings.preferences.hosting_servers {
+                let still_present = self
+                    .settings
+                    .settings_window
+                    .preferences
+                    .hosting_servers
+                    .iter()
+                    .any(|server| server.id == previous.id);
+                if !still_present {
+                    let _ = crate::hosting::save_server_token(&previous.id, None);
+                }
+            }
             self.settings
                 .settings_window
                 .llm
@@ -108,7 +141,12 @@ impl SannyGitApp {
             let last_update_check_unix = self.settings.preferences.last_update_check_unix;
             let current_font_family = self.settings.preferences.ui_font_family;
             let previous_git = self.settings.preferences.git_executable.clone();
+            let hosting_changed = self.settings.preferences.hosting_servers
+                != self.settings.settings_window.preferences.hosting_servers;
             self.settings.preferences = self.settings.settings_window.preferences.clone();
+            if hosting_changed {
+                self.invalidate_all_repository_hosting();
+            }
             if self.settings.preferences.git_executable != previous_git {
                 self.recover_automatic_status();
             }
@@ -181,6 +219,19 @@ impl SannyGitApp {
                         .detail(&error),
                 );
                 self.settings.settings_window.page = SettingsPage::Proxy;
+                self.workspace.error = Some(error);
+                return;
+            }
+            SettingsError::Hosting(error) => {
+                logging::emit(
+                    Event::new(Level::Error, Category::Ui, "settings.apply_failed")
+                        .repo_opt(self.current_repo_path())
+                        .branch_opt(self.current_branch_name())
+                        .outcome(Outcome::Err)
+                        .field("kind", "hosting")
+                        .detail(&error),
+                );
+                self.settings.settings_window.page = SettingsPage::Hosting;
                 self.workspace.error = Some(error);
                 return;
             }

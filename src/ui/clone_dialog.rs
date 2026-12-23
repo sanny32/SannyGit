@@ -205,6 +205,8 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                     Provider::GitHub | Provider::GitHubEnterprise => Icon::GitHub,
                     Provider::Bitbucket | Provider::BitbucketServer => Icon::Bitbucket,
                     Provider::GitLab | Provider::GitLabSelfHosted => Icon::GitLab,
+                    Provider::Codeberg => Icon::Globe,
+                    Provider::Gitea => Icon::GitFork,
                     Provider::Azure | Provider::AzureServer => Icon::AzureDevOps,
                 };
                 let button = Button::new((

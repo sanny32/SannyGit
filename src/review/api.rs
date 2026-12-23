@@ -9,7 +9,11 @@ use super::{
 };
 use crate::clone_source::Provider;
 
-fn http_client() -> Result<reqwest::Client, String> {
+mod providers;
+
+pub(super) use providers::{sync_bitbucket, sync_gitea};
+
+pub(super) fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent("SannyGit")
         .timeout(Duration::from_secs(20))
@@ -29,7 +33,7 @@ pub(super) async fn sync_gitlab(
 ) -> Result<Summary, String> {
     let client = http_client()?;
     let project = gitlab_project_id(target);
-    let base = format!("https://gitlab.com/api/v4/projects/{project}");
+    let base = format!("{}/projects/{project}", target.api_base_url());
     let build = |suffix: &str, query: &[(&str, &str)]| -> Result<_, String> {
         let url = Url::parse_with_params(&format!("{base}/{suffix}"), query)
             .map_err(|_| "review.network_error")?;
@@ -73,7 +77,7 @@ pub(super) async fn list_pull_requests(
 ) -> Result<Vec<PullRequest>, String> {
     let client = http_client()?;
     match target.provider {
-        Provider::GitHub => {
+        Provider::GitHub | Provider::GitHubEnterprise => {
             let state = match filter {
                 PrStateFilter::Open => "open",
                 PrStateFilter::Closed => "closed",
@@ -81,8 +85,10 @@ pub(super) async fn list_pull_requests(
             };
             let url = Url::parse_with_params(
                 &format!(
-                    "https://api.github.com/repos/{}/{}/pulls",
-                    target.owner, target.repo
+                    "{}/repos/{}/{}/pulls",
+                    target.api_base_url(),
+                    target.owner,
+                    target.repo
                 ),
                 &[("state", state), ("per_page", "30")],
             )
@@ -96,7 +102,7 @@ pub(super) async fn list_pull_requests(
             let items: Vec<GhPull> = fetch(req).await?;
             Ok(items.into_iter().map(PullRequest::from).collect())
         }
-        Provider::GitLab => {
+        Provider::GitLab | Provider::GitLabSelfHosted => {
             let state = match filter {
                 PrStateFilter::Open => "opened",
                 PrStateFilter::Closed => "closed",
@@ -104,7 +110,10 @@ pub(super) async fn list_pull_requests(
             };
             let project = gitlab_project_id(target);
             let url = Url::parse_with_params(
-                &format!("https://gitlab.com/api/v4/projects/{project}/merge_requests"),
+                &format!(
+                    "{}/projects/{project}/merge_requests",
+                    target.api_base_url()
+                ),
                 &[("state", state), ("per_page", "30")],
             )
             .map_err(|_| "review.network_error")?;
@@ -114,6 +123,12 @@ pub(super) async fn list_pull_requests(
             }
             let items: Vec<GlMergeRequest> = fetch(req).await?;
             Ok(items.into_iter().map(PullRequest::from).collect())
+        }
+        Provider::Codeberg | Provider::Gitea => {
+            providers::list_gitea_pulls(&client, target, filter, token).await
+        }
+        Provider::Bitbucket => {
+            providers::list_bitbucket_pulls(&client, target, filter, token).await
         }
         _ => Err("review.api_browser_only".into()),
     }
@@ -126,10 +141,12 @@ pub(super) async fn fetch_comments(
 ) -> Result<Vec<ReviewComment>, String> {
     let client = http_client()?;
     match target.provider {
-        Provider::GitHub => {
+        Provider::GitHub | Provider::GitHubEnterprise => {
             let url = format!(
-                "https://api.github.com/repos/{}/{}/issues/{number}/comments?per_page=50",
-                target.owner, target.repo
+                "{}/repos/{}/{}/issues/{number}/comments?per_page=50",
+                target.api_base_url(),
+                target.owner,
+                target.repo
             );
             let mut req = client
                 .get(url)
@@ -147,10 +164,11 @@ pub(super) async fn fetch_comments(
                 })
                 .collect())
         }
-        Provider::GitLab => {
+        Provider::GitLab | Provider::GitLabSelfHosted => {
             let project = gitlab_project_id(target);
             let url = format!(
-                "https://gitlab.com/api/v4/projects/{project}/merge_requests/{number}/notes?per_page=50"
+                "{}/projects/{project}/merge_requests/{number}/notes?per_page=50",
+                target.api_base_url()
             );
             let mut req = client.get(url);
             if let Some(tok) = token {
@@ -167,6 +185,12 @@ pub(super) async fn fetch_comments(
                 })
                 .collect())
         }
+        Provider::Codeberg | Provider::Gitea => {
+            providers::fetch_gitea_comments(&client, target, number, token).await
+        }
+        Provider::Bitbucket => {
+            providers::fetch_bitbucket_comments(&client, target, number, token).await
+        }
         _ => Err("review.api_browser_only".into()),
     }
 }
@@ -179,10 +203,12 @@ pub(super) async fn post_comment(
 ) -> Result<(), String> {
     let client = http_client()?;
     let response = match target.provider {
-        Provider::GitHub => {
+        Provider::GitHub | Provider::GitHubEnterprise => {
             let url = format!(
-                "https://api.github.com/repos/{}/{}/issues/{number}/comments",
-                target.owner, target.repo
+                "{}/repos/{}/{}/issues/{number}/comments",
+                target.api_base_url(),
+                target.owner,
+                target.repo
             );
             client
                 .post(url)
@@ -193,10 +219,11 @@ pub(super) async fn post_comment(
                 .await
                 .map_err(|_| "review.network_error")?
         }
-        Provider::GitLab => {
+        Provider::GitLab | Provider::GitLabSelfHosted => {
             let project = gitlab_project_id(target);
             let url = format!(
-                "https://gitlab.com/api/v4/projects/{project}/merge_requests/{number}/notes"
+                "{}/projects/{project}/merge_requests/{number}/notes",
+                target.api_base_url()
             );
             client
                 .post(url)
@@ -205,6 +232,12 @@ pub(super) async fn post_comment(
                 .send()
                 .await
                 .map_err(|_| "review.network_error")?
+        }
+        Provider::Codeberg | Provider::Gitea => {
+            return providers::post_gitea_comment(&client, target, number, body, token).await;
+        }
+        Provider::Bitbucket => {
+            return providers::post_bitbucket_comment(&client, target, number, body, token).await;
         }
         _ => return Err("review.api_browser_only".into()),
     };
@@ -219,10 +252,12 @@ pub(super) async fn merge_pull_request(
 ) -> Result<(), String> {
     let client = http_client()?;
     let response = match target.provider {
-        Provider::GitHub => {
+        Provider::GitHub | Provider::GitHubEnterprise => {
             let url = format!(
-                "https://api.github.com/repos/{}/{}/pulls/{number}/merge",
-                target.owner, target.repo
+                "{}/repos/{}/{}/pulls/{number}/merge",
+                target.api_base_url(),
+                target.owner,
+                target.repo
             );
             let merge_method = match method {
                 MergeMethod::Merge => "merge",
@@ -238,10 +273,11 @@ pub(super) async fn merge_pull_request(
                 .await
                 .map_err(|_| "review.network_error")?
         }
-        Provider::GitLab => {
+        Provider::GitLab | Provider::GitLabSelfHosted => {
             let project = gitlab_project_id(target);
             let url = format!(
-                "https://gitlab.com/api/v4/projects/{project}/merge_requests/{number}/merge"
+                "{}/projects/{project}/merge_requests/{number}/merge",
+                target.api_base_url()
             );
             let squash = matches!(method, MergeMethod::Squash);
             client
@@ -252,12 +288,18 @@ pub(super) async fn merge_pull_request(
                 .await
                 .map_err(|_| "review.network_error")?
         }
+        Provider::Codeberg | Provider::Gitea => {
+            return providers::merge_gitea_pull(&client, target, number, method, token).await;
+        }
+        Provider::Bitbucket => {
+            return providers::merge_bitbucket_pull(&client, target, number, method, token).await;
+        }
         _ => return Err("review.api_browser_only".into()),
     };
     check_status(response.status())
 }
 
-fn check_status(status: reqwest::StatusCode) -> Result<(), String> {
+pub(super) fn check_status(status: reqwest::StatusCode) -> Result<(), String> {
     if status.is_success() {
         return Ok(());
     }

@@ -126,8 +126,13 @@ fn target_provider_names_urls_and_azure_remote_parsing() {
 
     for (provider, expected_name, api) in [
         (Provider::GitHub, "GitHub", true),
+        (Provider::GitHubEnterprise, "GitHub", true),
         (Provider::GitLab, "GitLab", true),
-        (Provider::Bitbucket, "Bitbucket", false),
+        (Provider::GitLabSelfHosted, "GitLab", true),
+        (Provider::Codeberg, "Codeberg", true),
+        (Provider::Gitea, "Gitea / Forgejo", true),
+        (Provider::Bitbucket, "Bitbucket", true),
+        (Provider::BitbucketServer, "Bitbucket", false),
         (Provider::Azure, "Azure DevOps", false),
         (Provider::Url, "Git", false),
     ] {
@@ -135,12 +140,60 @@ fn target_provider_names_urls_and_azure_remote_parsing() {
             provider,
             owner: "org".into(),
             repo: "repo".into(),
+            base_url: None,
+            server_id: None,
+            username: None,
         };
         assert_eq!(target.provider_name(), expected_name);
         assert_eq!(target.supports_integrated_api(), api);
         assert!(!target.web_url().is_empty());
         assert!(!target.compare_url("main").is_empty());
     }
+}
+
+#[test]
+fn parses_codeberg_nested_gitlab_and_configured_self_hosted_servers() {
+    let cb = Target::from_remote("https://codeberg.org/alice/demo.git").unwrap();
+    assert_eq!(cb.provider, Provider::Codeberg);
+    assert_eq!(cb.web_url(), "https://codeberg.org/alice/demo");
+    assert_eq!(cb.api_base_url(), "https://codeberg.org/api/v1");
+    assert!(cb.supports_integrated_api());
+
+    let nested_gl = Target::from_remote("https://gitlab.com/org/sub/team/app.git").unwrap();
+    assert_eq!(nested_gl.provider, Provider::GitLab);
+    assert_eq!(nested_gl.owner, "org/sub/team");
+    assert_eq!(nested_gl.repo, "app");
+
+    let servers = vec![
+        crate::hosting::HostingServer {
+            id: "s-gitea".into(),
+            name: "Self Gitea".into(),
+            provider: crate::hosting::HostingProviderKind::Gitea,
+            base_url: "https://git.corp.local".into(),
+            username: String::new(),
+        },
+        crate::hosting::HostingServer {
+            id: "s-gl".into(),
+            name: "Self GitLab".into(),
+            provider: crate::hosting::HostingProviderKind::GitLab,
+            base_url: "https://gitlab.corp.local".into(),
+            username: String::new(),
+        },
+    ];
+    let gitea = Target::from_remote_with_servers("git@git.corp.local:dev/tool.git", &servers)
+        .expect("self-hosted gitea matched");
+    assert_eq!(gitea.provider, Provider::Gitea);
+    assert_eq!(gitea.server_id.as_deref(), Some("s-gitea"));
+    assert_eq!(gitea.web_url(), "https://git.corp.local/dev/tool");
+    assert_eq!(gitea.api_base_url(), "https://git.corp.local/api/v1");
+
+    let self_gl =
+        Target::from_remote_with_servers("https://gitlab.corp.local/a/b/repo.git", &servers)
+            .expect("self-hosted gitlab matched");
+    assert_eq!(self_gl.provider, Provider::GitLabSelfHosted);
+    assert_eq!(self_gl.owner, "a/b");
+    assert_eq!(self_gl.repo, "repo");
+    assert_eq!(self_gl.api_base_url(), "https://gitlab.corp.local/api/v4");
 }
 
 #[test]
@@ -151,25 +204,33 @@ fn review_api_deserializers_status_codes_and_browser_only_errors() {
         .unwrap();
 
     // Browser-only providers return review.api_browser_only without network I/O.
-    let bb = Target {
-        provider: Provider::Bitbucket,
-        owner: "team".into(),
+    let azure = Target {
+        provider: Provider::Azure,
+        owner: "org/proj".into(),
         repo: "repo".into(),
+        base_url: None,
+        server_id: None,
+        username: None,
     };
     assert_eq!(
-        rt.block_on(api::list_pull_requests(&bb, PrStateFilter::Open, None)),
+        rt.block_on(api::list_pull_requests(&azure, PrStateFilter::Open, None)),
         Err("review.api_browser_only".into())
     );
     assert_eq!(
-        rt.block_on(api::fetch_comments(&bb, 1, None)),
+        rt.block_on(api::fetch_comments(&azure, 1, None)),
         Err("review.api_browser_only".into())
     );
     assert_eq!(
-        rt.block_on(api::post_comment(&bb, 1, "hi", "tok")),
+        rt.block_on(api::post_comment(&azure, 1, "hi", "tok")),
         Err("review.api_browser_only".into())
     );
     assert_eq!(
-        rt.block_on(api::merge_pull_request(&bb, 1, MergeMethod::Merge, "tok")),
+        rt.block_on(api::merge_pull_request(
+            &azure,
+            1,
+            MergeMethod::Merge,
+            "tok"
+        )),
         Err("review.api_browser_only".into())
     );
 

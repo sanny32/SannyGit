@@ -260,6 +260,12 @@ pub(super) fn navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                                     entry(
                                         ui,
                                         app,
+                                        SettingsPage::Hosting,
+                                        &crate::i18n::tr_msg("Hosting Providers"),
+                                    );
+                                    entry(
+                                        ui,
+                                        app,
                                         SettingsPage::Proxy,
                                         &crate::i18n::tr_msg("Proxy"),
                                     );
@@ -319,7 +325,7 @@ fn nav_icon(page: SettingsPage) -> Icon {
         SettingsPage::Llm => Icon::SparklesOutline,
         SettingsPage::DateTime => Icon::Info,
         SettingsPage::Logging => Icon::List,
-        SettingsPage::Remote | SettingsPage::Proxy => Icon::Globe,
+        SettingsPage::Remote | SettingsPage::Hosting | SettingsPage::Proxy => Icon::Globe,
         SettingsPage::ExternalTools => Icon::ExternalLink,
         SettingsPage::CommitMessages => Icon::TextFile,
         SettingsPage::CommitContext => Icon::Code,

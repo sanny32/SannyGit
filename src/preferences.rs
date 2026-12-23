@@ -252,6 +252,7 @@ pub struct Preferences {
     pub skipped_update_version: String,
     pub last_update_check_unix: i64,
     pub clone_parent_directory: String,
+    pub hosting_servers: Vec<crate::hosting::HostingServer>,
     pub shortcuts: crate::shortcuts::ShortcutBindings,
 }
 
@@ -321,6 +322,7 @@ impl Default for Preferences {
             skipped_update_version: String::new(),
             last_update_check_unix: 0,
             clone_parent_directory: String::new(),
+            hosting_servers: Vec::new(),
             shortcuts: ShortcutBindings::default(),
         }
     }

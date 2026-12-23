@@ -257,12 +257,17 @@ impl SannyGitApp {
             let root = board.root.clone();
             let filter = board.filter;
             let git = git::GitContext::new(self.settings.preferences.git_executable.clone());
+            let servers = self.settings.preferences.hosting_servers.clone();
             match TaskHandle::spawn(
                 "sannygit-review-list",
                 Some(ctx.clone()),
                 None,
                 move |cancel| {
-                    let target = Target::discover(&git.with_cancel(cancel), Path::new(&root))?;
+                    let target = Target::discover_with_servers(
+                        &git.with_cancel(cancel),
+                        Path::new(&root),
+                        &servers,
+                    )?;
                     if !target.supports_integrated_api() {
                         return Ok((target, Vec::new(), false));
                     }

@@ -10,14 +10,32 @@ fn account(target: &Target) -> String {
         Provider::Bitbucket => {
             format!("bitbucket:{}/{}", target.owner, target.repo).to_ascii_lowercase()
         }
+        Provider::Codeberg => {
+            format!("codeberg:{}/{}", target.owner, target.repo).to_ascii_lowercase()
+        }
         Provider::Azure => format!("azure:{}/{}", target.owner, target.repo).to_ascii_lowercase(),
-        _ => format!("{}/{}", target.owner, target.repo).to_ascii_lowercase(),
+        Provider::GitHubEnterprise
+        | Provider::GitLabSelfHosted
+        | Provider::BitbucketServer
+        | Provider::Gitea
+        | Provider::AzureServer => {
+            format!("{}:{}/{}", target.web_base_url(), target.owner, target.repo)
+                .to_ascii_lowercase()
+        }
+        Provider::Url => format!("{}/{}", target.owner, target.repo).to_ascii_lowercase(),
     }
 }
 
 pub(crate) fn load_token(target: &Target) -> Result<Option<String>, String> {
-    crate::secret_store::read(SERVICE, &account(target))
-        .map_err(|_| "review.token_read_error".into())
+    if let Some(token) = crate::secret_store::read(SERVICE, &account(target))
+        .map_err(|_| "review.token_read_error".to_owned())?
+    {
+        return Ok(Some(token));
+    }
+    if let Some(server_id) = target.server_id.as_deref() {
+        return crate::hosting::load_server_token(server_id);
+    }
+    Ok(None)
 }
 
 pub(crate) fn update_token(target: &Target, token: Option<&str>) -> Result<(), String> {

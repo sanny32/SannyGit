@@ -6,6 +6,11 @@ use crate::app::SannyGitApp;
 use crate::{git, repository};
 
 impl SannyGitApp {
+    pub(in crate::app) fn invalidate_all_repository_hosting(&mut self) {
+        self.manager.hosting_receiver = None;
+        self.manager.hosting_checked.clear();
+    }
+
     pub(in crate::app) fn invalidate_repository_hosting(&mut self) {
         self.manager.hosting_receiver = None;
         if let Some(repository) = self
@@ -58,6 +63,7 @@ impl SannyGitApp {
             .hosting_checked
             .insert(path.clone(), Instant::now());
         let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let servers = self.settings.preferences.hosting_servers.clone();
         if let Ok(receiver) = TaskHandle::spawn_channel(
             "sannygit-hosting",
             None,
@@ -66,7 +72,11 @@ impl SannyGitApp {
             move |sender, task_cancel| {
                 let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
-                let provider = repository::hosting_provider(git, std::path::Path::new(&path));
+                let provider = repository::hosting_provider_with_servers(
+                    git,
+                    std::path::Path::new(&path),
+                    &servers,
+                );
                 let _ = sender.send(HostingUpdate { path, provider });
                 context.request_repaint();
             },

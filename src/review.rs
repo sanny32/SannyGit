@@ -3,7 +3,12 @@ use std::{path::Path, time::Duration};
 use reqwest::Url;
 use serde::Deserialize;
 
-use crate::{clone_source::Provider, git::GitContext, repository};
+use crate::{
+    clone_source::Provider,
+    git::GitContext,
+    hosting::{self, HostingServer},
+    repository,
+};
 
 mod api;
 mod credential;
@@ -54,20 +59,42 @@ pub(crate) struct Target {
     pub(crate) provider: Provider,
     pub(crate) owner: String,
     pub(crate) repo: String,
+    pub(crate) base_url: Option<String>,
+    pub(crate) server_id: Option<String>,
+    pub(crate) username: Option<String>,
 }
 
 impl Target {
+    #[cfg(test)]
     pub(crate) fn discover(git: &GitContext, root: &Path) -> Result<Self, String> {
-        let (_, remote) = repository::hosting_remote(git, root)?.ok_or(UNSUPPORTED)?;
-        Self::from_remote(&remote).ok_or_else(|| UNSUPPORTED.into())
+        Self::discover_with_servers(git, root, &[])
     }
 
+    pub(crate) fn discover_with_servers(
+        git: &GitContext,
+        root: &Path,
+        servers: &[HostingServer],
+    ) -> Result<Self, String> {
+        let (_, remote) =
+            repository::hosting_remote_with_servers(git, root, servers)?.ok_or(UNSUPPORTED)?;
+        Self::from_remote_with_servers(&remote, servers).ok_or_else(|| UNSUPPORTED.into())
+    }
+
+    #[cfg(test)]
     pub(crate) fn from_remote(remote: &str) -> Option<Self> {
-        let provider = Provider::from_remote_url(remote)?;
-        if !matches!(
-            provider,
-            Provider::GitHub | Provider::GitLab | Provider::Bitbucket | Provider::Azure
-        ) {
+        Self::from_remote_with_servers(remote, &[])
+    }
+
+    pub(crate) fn from_remote_with_servers(
+        remote: &str,
+        servers: &[HostingServer],
+    ) -> Option<Self> {
+        let matched = hosting::extract_remote_host(remote)
+            .and_then(|host| hosting::find_server_for_host(servers, &host));
+        let provider = matched
+            .map(HostingServer::to_clone_provider)
+            .or_else(|| Provider::from_remote_url(remote))?;
+        if provider == Provider::Url {
             return None;
         }
         let path = if remote.contains("://") {
@@ -86,8 +113,13 @@ impl Target {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         };
+        let base_url = matched.and_then(|server| server.normalized_base_url().ok());
+        let server_id = matched.map(|server| server.id.clone());
+        let username = matched
+            .map(|server| server.username.trim().to_owned())
+            .filter(|user| !user.is_empty());
 
-        if provider == Provider::Azure {
+        if matches!(provider, Provider::Azure | Provider::AzureServer) {
             // dev.azure.com/{org}/{project}/_git/{repo}
             let parts: Vec<&str> = cleaned.split('/').collect();
             let git_pos = parts.iter().position(|&p| p == "_git")?;
@@ -101,18 +133,43 @@ impl Target {
                         provider,
                         owner,
                         repo: repo.into(),
+                        base_url,
+                        server_id,
+                        username,
                     });
                 }
             }
             return None;
         }
 
+        if matches!(provider, Provider::GitLab | Provider::GitLabSelfHosted) {
+            let (owner, repo) = cleaned.rsplit_once('/')?;
+            let repo = repo.strip_suffix(".git").unwrap_or(repo);
+            let owner_valid = !owner.is_empty() && owner.split('/').all(valid);
+            return (owner_valid && valid(repo)).then(|| Self {
+                provider,
+                owner: owner.into(),
+                repo: repo.into(),
+                base_url,
+                server_id,
+                username,
+            });
+        }
+
+        let cleaned = if provider == Provider::BitbucketServer {
+            cleaned.strip_prefix("scm/").unwrap_or(cleaned)
+        } else {
+            cleaned
+        };
         let (owner, repo) = cleaned.split_once('/')?;
         let repo = repo.strip_suffix(".git").unwrap_or(repo);
         (valid(owner) && valid(repo)).then(|| Self {
             provider,
             owner: owner.into(),
             repo: repo.into(),
+            base_url,
+            server_id,
+            username,
         })
     }
 
@@ -121,42 +178,79 @@ impl Target {
             Provider::GitHub | Provider::GitHubEnterprise => "GitHub",
             Provider::GitLab | Provider::GitLabSelfHosted => "GitLab",
             Provider::Bitbucket | Provider::BitbucketServer => "Bitbucket",
+            Provider::Codeberg => "Codeberg",
+            Provider::Gitea => "Gitea / Forgejo",
             Provider::Azure | Provider::AzureServer => "Azure DevOps",
             Provider::Url => "Git",
         }
     }
 
     pub(crate) fn supports_integrated_api(&self) -> bool {
-        matches!(self.provider, Provider::GitHub | Provider::GitLab)
+        provider_supports_integrated_api(self.provider)
+    }
+
+    pub(crate) fn web_base_url(&self) -> String {
+        if let Some(base) = self
+            .base_url
+            .as_deref()
+            .map(|url| url.trim().trim_end_matches('/'))
+            .filter(|url| !url.is_empty())
+        {
+            return base.to_owned();
+        }
+        match self.provider {
+            Provider::GitHub | Provider::GitHubEnterprise => "https://github.com".into(),
+            Provider::GitLab | Provider::GitLabSelfHosted => "https://gitlab.com".into(),
+            Provider::Bitbucket | Provider::BitbucketServer => "https://bitbucket.org".into(),
+            Provider::Codeberg | Provider::Gitea => "https://codeberg.org".into(),
+            Provider::Azure | Provider::AzureServer => "https://dev.azure.com".into(),
+            Provider::Url => "https://github.com".into(),
+        }
+    }
+
+    pub(crate) fn api_base_url(&self) -> String {
+        let base = self.web_base_url();
+        match self.provider {
+            Provider::GitHub => "https://api.github.com".into(),
+            Provider::GitHubEnterprise => format!("{base}/api/v3"),
+            Provider::GitLab | Provider::GitLabSelfHosted => format!("{base}/api/v4"),
+            Provider::Codeberg | Provider::Gitea => format!("{base}/api/v1"),
+            Provider::Bitbucket => "https://api.bitbucket.org/2.0".into(),
+            Provider::BitbucketServer => format!("{base}/rest/api/1.0"),
+            Provider::Azure | Provider::AzureServer | Provider::Url => base,
+        }
     }
 
     pub(crate) fn web_url(&self) -> String {
+        let base = self.web_base_url();
         match self.provider {
-            Provider::GitHub => format!("https://github.com/{}/{}", self.owner, self.repo),
-            Provider::GitLab => format!("https://gitlab.com/{}/{}", self.owner, self.repo),
-            Provider::Bitbucket => format!("https://bitbucket.org/{}/{}", self.owner, self.repo),
-            Provider::Azure => {
-                format!("https://dev.azure.com/{}/_git/{}", self.owner, self.repo)
+            Provider::Azure | Provider::AzureServer => {
+                format!("{base}/{}/_git/{}", self.owner, self.repo)
             }
-            _ => format!("https://github.com/{}/{}", self.owner, self.repo),
+            _ => format!("{base}/{}/{}", self.owner, self.repo),
         }
     }
 
     pub(crate) fn compare_url(&self, branch: &str) -> String {
         let encoded = url_encode_segment(branch);
         match self.provider {
-            Provider::GitHub => format!("{}/compare/{encoded}?expand=1", self.web_url()),
-            Provider::GitLab => format!(
+            Provider::GitHub | Provider::GitHubEnterprise => {
+                format!("{}/compare/{encoded}?expand=1", self.web_url())
+            }
+            Provider::GitLab | Provider::GitLabSelfHosted => format!(
                 "{}/-/merge_requests/new?merge_request[source_branch]={encoded}",
                 self.web_url()
             ),
-            Provider::Bitbucket => {
+            Provider::Codeberg | Provider::Gitea => {
+                format!("{}/compare/{encoded}", self.web_url())
+            }
+            Provider::Bitbucket | Provider::BitbucketServer => {
                 format!("{}/pull-requests/new?source={encoded}", self.web_url())
             }
-            Provider::Azure => {
+            Provider::Azure | Provider::AzureServer => {
                 format!("{}/pullrequestcreate?sourceRef={encoded}", self.web_url())
             }
-            _ => self.web_url(),
+            Provider::Url => self.web_url(),
         }
     }
 
@@ -175,8 +269,16 @@ impl Target {
             .build()
             .map_err(|_| "review.network_error")?;
         match self.provider {
-            Provider::GitHub => rt.block_on(self.fetch_github_summary(branch, token.as_deref())),
-            Provider::GitLab => rt.block_on(api::sync_gitlab(self, branch, token.as_deref())),
+            Provider::GitHub | Provider::GitHubEnterprise => {
+                rt.block_on(self.fetch_github_summary(branch, token.as_deref()))
+            }
+            Provider::GitLab | Provider::GitLabSelfHosted => {
+                rt.block_on(api::sync_gitlab(self, branch, token.as_deref()))
+            }
+            Provider::Codeberg | Provider::Gitea => {
+                rt.block_on(api::sync_gitea(self, branch, token.as_deref()))
+            }
+            Provider::Bitbucket => rt.block_on(api::sync_bitbucket(self, branch, token.as_deref())),
             _ => Err("review.api_browser_only".into()),
         }
     }
@@ -237,7 +339,7 @@ impl Target {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| "review.network_error")?;
-        let base = format!("https://api.github.com/repos/{}/{}", self.owner, self.repo);
+        let base = format!("{}/repos/{}/{}", self.api_base_url(), self.owner, self.repo);
         let request = |suffix: &str, query: &[(&str, &str)]| -> Result<_, String> {
             let url = Url::parse_with_params(&format!("{base}/{suffix}"), query)
                 .map_err(|_| "review.network_error")?;
@@ -268,6 +370,19 @@ impl Target {
             workflow: workflow_state(runs.workflow_runs.first()),
         })
     }
+}
+
+pub(crate) fn provider_supports_integrated_api(provider: Provider) -> bool {
+    matches!(
+        provider,
+        Provider::GitHub
+            | Provider::GitHubEnterprise
+            | Provider::GitLab
+            | Provider::GitLabSelfHosted
+            | Provider::Codeberg
+            | Provider::Gitea
+            | Provider::Bitbucket
+    )
 }
 
 pub(super) fn url_encode_segment(value: &str) -> String {
