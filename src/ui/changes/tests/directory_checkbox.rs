@@ -183,7 +183,7 @@ fn directory_checkbox_stages_and_unstages_folder_without_changing_selection() {
     let output = render(&mut app, vec![]);
     let src_checkbox = folder_checkbox_pos(&output, "src");
 
-    // Verify file checkboxes are indented to the right of directory checkboxes.
+    // Verify file checkboxes are indented to the right of directory checkboxes and unclipped.
     let mut checkboxes: Vec<(f32, f32)> = output
         .shapes
         .iter()
@@ -191,6 +191,17 @@ fn directory_checkbox_stages_and_unstages_folder_without_changing_selection() {
             Shape::Rect(rect)
                 if rect.rect.right() < 54.0 && rect.rect.size() == Vec2::splat(14.0) =>
             {
+                assert!(
+                    shape.clip_rect.contains_rect(rect.rect),
+                    "Checkbox {:?} clipped by {:?}",
+                    rect.rect,
+                    shape.clip_rect
+                );
+                assert!(
+                    rect.rect.right() <= 50.0,
+                    "Checkbox {:?} too close to Index column edge",
+                    rect.rect
+                );
                 Some((rect.rect.center().y, rect.rect.center().x))
             }
             _ => None,

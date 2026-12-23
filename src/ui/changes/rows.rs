@@ -9,15 +9,17 @@ pub(super) fn index_checkbox(
     checked: &mut bool,
     indeterminate: bool,
 ) -> Response {
+    let icon = ui.spacing().icon_width;
     let rect = Rect::from_center_size(
         eframe::egui::pos2(center_x, cell_rect.center().y),
-        Vec2::new(ui.spacing().icon_width + 2.0, cell_rect.height()),
+        Vec2::new(icon + 4.0, cell_rect.height()),
     );
     ui.scope_builder(
         UiBuilder::new()
             .max_rect(rect)
             .layout(Layout::centered_and_justified(Direction::LeftToRight)),
         |ui| {
+            ui.spacing_mut().interact_size = Vec2::new(icon, cell_rect.height());
             ui.spacing_mut().button_padding = Vec2::ZERO;
             ui.add_enabled(
                 enabled,
@@ -30,7 +32,7 @@ pub(super) fn index_checkbox(
 
 pub(super) fn file_checkbox_center_x(cell_rect: Rect, grouped: bool) -> f32 {
     if grouped {
-        (cell_rect.left() + 42.0).min((cell_rect.right() - 10.0).max(cell_rect.center().x))
+        (cell_rect.left() + 39.0).min((cell_rect.right() - 12.0).max(cell_rect.center().x))
     } else {
         cell_rect.center().x
     }
