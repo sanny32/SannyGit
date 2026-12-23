@@ -1375,7 +1375,7 @@ review:
   merge_conflict: 'Pull request cannot be merged cleanly in its current state.'
   title: 'Configure Review'
   description: 'Configure hosting access for review synchronization.'
-  unsupported: 'Review needs a supported hosting remote or a server configured in Preferences → Git → Hosting Providers.'
+  unsupported: 'No supported hosting remote found.'
   busy: 'Review is unavailable while a dialog or operation is active.'
   select_repository: 'Open a repository to use Review.'
   select_branch: 'Check out a branch with commits and wait for the repository to finish loading.'
