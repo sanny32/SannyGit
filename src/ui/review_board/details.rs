@@ -423,11 +423,20 @@ fn body_and_comments(
                                     ui.push_id(idx, |ui| {
                                         let (short_ts, full_ts) =
                                             markdown::format_timestamp(&comment.created_at);
-                                        let is_empty_verdict = comment.body.trim().is_empty()
-                                            && comment.file_context.is_none()
-                                            && comment.review_state.is_some();
+                                        let is_timeline_event =
+                                            match comment.review_state.as_deref() {
+                                                Some(
+                                                    "MERGED" | "CLOSED" | "REOPENED"
+                                                    | "FORCE_PUSHED",
+                                                ) => true,
+                                                Some("APPROVED" | "CHANGES_REQUESTED") => {
+                                                    comment.body.trim().is_empty()
+                                                        && comment.file_context.is_none()
+                                                }
+                                                _ => false,
+                                            };
 
-                                        if is_empty_verdict {
+                                        if is_timeline_event {
                                             let state =
                                                 comment.review_state.as_deref().unwrap_or("");
                                             let rect = timeline_event(
@@ -438,6 +447,7 @@ fn body_and_comments(
                                                         .author_avatar_url
                                                         .as_deref(),
                                                     review_state: state,
+                                                    detail: comment.body.trim(),
                                                     timestamp: full_ts
                                                         .as_deref()
                                                         .unwrap_or(&short_ts),

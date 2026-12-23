@@ -23,18 +23,23 @@ pub(super) async fn fetch_github_comments(
     let issue_url = format!("{base}/issues/{number}/comments?per_page=100");
     let reviews_url = format!("{base}/pulls/{number}/reviews?per_page=100");
     let diff_url = format!("{base}/pulls/{number}/comments?per_page=100");
+    let events_url = format!("{base}/issues/{number}/events?per_page=100");
 
-    let (issue_comments, reviews, diff_comments): (
+    let (issue_comments, reviews, diff_comments, events): (
         Vec<GhIssueComment>,
         Vec<GhReview>,
         Vec<GhPullComment>,
+        Vec<GhIssueEvent>,
     ) = tokio::try_join!(
         fetch_paginated_github(client, issue_url, token),
         fetch_paginated_github(client, reviews_url, token),
         fetch_paginated_github(client, diff_url, token),
+        fetch_paginated_github(client, events_url, token),
     )?;
 
-    let mut merged = Vec::with_capacity(issue_comments.len() + reviews.len() + diff_comments.len());
+    let mut merged = Vec::with_capacity(
+        issue_comments.len() + reviews.len() + diff_comments.len() + events.len(),
+    );
 
     for c in issue_comments {
         merged.push(from_issue_comment(c));
@@ -47,6 +52,7 @@ pub(super) async fn fetch_github_comments(
     for d in diff_comments {
         merged.push(from_pull_comment(d));
     }
+    merged.extend(from_issue_events(events));
 
     sort_comments_chronologically(&mut merged);
     Ok(merged)
@@ -216,4 +222,71 @@ pub(super) struct GhPullComment {
     pub(super) line: Option<u64>,
     #[serde(default)]
     pub(super) original_line: Option<u64>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct GhIssueEvent {
+    pub(super) event: String,
+    pub(super) actor: Option<GhUser>,
+    #[serde(default)]
+    pub(super) commit_id: Option<String>,
+    pub(super) created_at: String,
+}
+
+pub(super) fn from_issue_events(events: Vec<GhIssueEvent>) -> Vec<ReviewComment> {
+    let merged_timestamps: Vec<Option<i64>> = events
+        .iter()
+        .filter(|e| e.event.eq_ignore_ascii_case("merged"))
+        .map(|e| {
+            DateTime::parse_from_rfc3339(&e.created_at)
+                .ok()
+                .map(|dt| dt.timestamp())
+        })
+        .collect();
+
+    let mut out = Vec::new();
+    for e in events {
+        let state = match e.event.as_str() {
+            "merged" => "MERGED",
+            "closed" => {
+                // GitHub emits a `closed` event right alongside `merged`; skip the duplicate.
+                let ts = DateTime::parse_from_rfc3339(&e.created_at)
+                    .ok()
+                    .map(|dt| dt.timestamp());
+                let is_merge_close = e.commit_id.is_some()
+                    && merged_timestamps.iter().any(|m| match (m, ts) {
+                        (Some(mt), Some(ct)) => (mt - ct).abs() <= 2,
+                        _ => false,
+                    });
+                if is_merge_close {
+                    continue;
+                }
+                "CLOSED"
+            }
+            "reopened" => "REOPENED",
+            "head_ref_force_pushed" => "FORCE_PUSHED",
+            _ => continue,
+        };
+        let (author, author_avatar_url) = extract_user(e.actor);
+        let short_sha = if state == "MERGED" {
+            e.commit_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.chars().take(7).collect::<String>())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        out.push(ReviewComment {
+            author,
+            author_avatar_url,
+            author_association: None,
+            review_state: Some(state.to_owned()),
+            file_context: None,
+            body: short_sha,
+            created_at: e.created_at,
+        });
+    }
+    out
 }

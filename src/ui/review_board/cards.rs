@@ -1,7 +1,12 @@
 use super::badges;
 use crate::{
-    app::review_board::images::ReviewImageCache, i18n, theme::Palette,
-    ui::controls::tooltips::TooltipResponse,
+    app::review_board::images::ReviewImageCache,
+    i18n,
+    theme::Palette,
+    ui::controls::{
+        icons::{self, Icon},
+        tooltips::TooltipResponse,
+    },
 };
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Sense, Sides, Stroke, Ui,
@@ -148,6 +153,7 @@ pub(super) struct TimelineEvent<'a> {
     pub(super) author: &'a str,
     pub(super) avatar_url: Option<&'a str>,
     pub(super) review_state: &'a str,
+    pub(super) detail: &'a str,
     pub(super) timestamp: &'a str,
     pub(super) timestamp_tooltip: Option<&'a str>,
 }
@@ -164,16 +170,40 @@ pub(super) fn timeline_event(
 
     let badge_radius = 10.0;
     let badge_center = egui::pos2(rect.left() + TIMELINE_LINE_OFFSET_X, rect.center().y);
-    let (badge_fill, action_text, is_approved) = match event.review_state {
+    let (badge_fill, action_text, icon_fg) = match event.review_state {
         "APPROVED" => (
             palette.added_text,
             i18n::tr_key("review.event_approved"),
-            true,
+            Color32::WHITE,
         ),
-        _ => (
+        "CHANGES_REQUESTED" => (
             palette.removed_text,
             i18n::tr_key("review.event_changes_requested"),
-            false,
+            Color32::WHITE,
+        ),
+        "MERGED" => (
+            palette.accent,
+            if event.detail.is_empty() {
+                i18n::tr_key("review.event_merged")
+            } else {
+                i18n::tr_key("review.event_merged_commit")
+            },
+            palette.on_accent,
+        ),
+        "CLOSED" => (
+            palette.removed_text,
+            i18n::tr_key("review.event_closed"),
+            Color32::WHITE,
+        ),
+        "REOPENED" => (
+            palette.added_text,
+            i18n::tr_key("review.event_reopened"),
+            Color32::WHITE,
+        ),
+        _ => (
+            palette.header,
+            i18n::tr_key("review.event_force_pushed"),
+            palette.muted,
         ),
     };
     // Subtle halo matching the panel background so the timeline line breaks cleanly around the badge.
@@ -181,7 +211,11 @@ pub(super) fn timeline_event(
         .circle_filled(badge_center, badge_radius + 2.0, palette.panel);
     ui.painter()
         .circle_filled(badge_center, badge_radius, badge_fill);
-    paint_review_icon(ui.painter(), badge_center, is_approved);
+    if event.review_state == "FORCE_PUSHED" {
+        ui.painter()
+            .circle_stroke(badge_center, badge_radius, Stroke::new(1.0, palette.border));
+    }
+    paint_timeline_icon(ui, badge_center, event.review_state, icon_fg);
 
     let content_left = badge_center.x + badge_radius + 8.0;
     let content_rect = egui::Rect::from_min_max(egui::pos2(content_left, rect.top()), rect.max);
@@ -201,6 +235,15 @@ pub(super) fn timeline_event(
     );
     row.label(RichText::new(event.author).strong().color(palette.text));
     row.label(RichText::new(action_text).color(palette.muted));
+    if !event.detail.is_empty() {
+        row.label(
+            RichText::new(event.detail)
+                .monospace()
+                .small()
+                .strong()
+                .color(palette.text),
+        );
+    }
     let ts = row.label(RichText::new(event.timestamp).small().color(palette.muted));
     if let Some(tip) = event.timestamp_tooltip {
         ts.help_text(tip);
@@ -209,29 +252,38 @@ pub(super) fn timeline_event(
     rect
 }
 
-fn paint_review_icon(painter: &egui::Painter, center: egui::Pos2, approved: bool) {
-    let stroke = Stroke::new(1.8, Color32::WHITE);
-    if approved {
-        let p1 = egui::pos2(center.x - 4.0, center.y + 0.2);
-        let p2 = egui::pos2(center.x - 1.2, center.y + 3.0);
-        let p3 = egui::pos2(center.x + 4.2, center.y - 2.8);
-        painter.line_segment([p1, p2], stroke);
-        painter.line_segment([p2, p3], stroke);
-    } else {
-        let d = 3.2;
-        painter.line_segment(
-            [
-                egui::pos2(center.x - d, center.y - d),
-                egui::pos2(center.x + d, center.y + d),
-            ],
-            stroke,
-        );
-        painter.line_segment(
-            [
-                egui::pos2(center.x - d, center.y + d),
-                egui::pos2(center.x + d, center.y - d),
-            ],
-            stroke,
-        );
+fn paint_timeline_icon(ui: &Ui, center: egui::Pos2, state: &str, color: Color32) {
+    let icon_rect = egui::Rect::from_center_size(center, Vec2::splat(11.0));
+    match state {
+        "MERGED" => icons::image(Icon::GitMerge, color, 11.0).paint_at(ui, icon_rect),
+        "CLOSED" => icons::image(Icon::GitPullRequestClosed, color, 11.0).paint_at(ui, icon_rect),
+        "REOPENED" => icons::image(Icon::GitPullRequest, color, 11.0).paint_at(ui, icon_rect),
+        "FORCE_PUSHED" => icons::image(Icon::Push, color, 11.0).paint_at(ui, icon_rect),
+        "APPROVED" => {
+            let stroke = Stroke::new(1.8, color);
+            let p1 = egui::pos2(center.x - 4.0, center.y + 0.2);
+            let p2 = egui::pos2(center.x - 1.2, center.y + 3.0);
+            let p3 = egui::pos2(center.x + 4.2, center.y - 2.8);
+            ui.painter().line_segment([p1, p2], stroke);
+            ui.painter().line_segment([p2, p3], stroke);
+        }
+        _ => {
+            let stroke = Stroke::new(1.8, color);
+            let d = 3.2;
+            ui.painter().line_segment(
+                [
+                    egui::pos2(center.x - d, center.y - d),
+                    egui::pos2(center.x + d, center.y + d),
+                ],
+                stroke,
+            );
+            ui.painter().line_segment(
+                [
+                    egui::pos2(center.x - d, center.y + d),
+                    egui::pos2(center.x + d, center.y - d),
+                ],
+                stroke,
+            );
+        }
     }
 }

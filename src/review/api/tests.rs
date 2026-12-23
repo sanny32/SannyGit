@@ -255,4 +255,33 @@ fn review_api_extracts_avatars_and_author_associations() {
     github_comments::sort_comments_chronologically(&mut list);
     assert_eq!(list[0].created_at, "2026-07-07T10:00:00Z");
     assert_eq!(list[1].created_at, "2026-07-07T10:05:00Z");
+
+    // Issue lifecycle events: keep merged/closed/reopened/force-pushed, drop noisy & duplicate closed.
+    let raw_events: Vec<github_comments::GhIssueEvent> = serde_json::from_str(
+        r#"[
+            {"event":"head_ref_force_pushed","actor":{"login":"raspopov"},"created_at":"2026-07-08T10:00:00Z"},
+            {"event":"labeled","actor":{"login":"sanny32"},"created_at":"2026-07-08T11:00:00Z"},
+            {"event":"merged","actor":{"login":"sanny32"},"commit_id":"060b95e1234567890","created_at":"2026-07-13T08:21:00Z"},
+            {"event":"closed","actor":{"login":"sanny32"},"commit_id":"060b95e1234567890","created_at":"2026-07-13T08:21:00Z"},
+            {"event":"head_ref_deleted","actor":{"login":"raspopov"},"created_at":"2026-07-13T08:22:00Z"},
+            {"event":"reopened","actor":{"login":"sanny32"},"created_at":"2026-07-14T09:00:00Z"},
+            {"event":"closed","actor":{"login":"sanny32"},"created_at":"2026-07-15T09:00:00Z"}
+        ]"#,
+    )
+    .unwrap();
+    let parsed_events = github_comments::from_issue_events(raw_events);
+    let states: Vec<Option<&str>> = parsed_events
+        .iter()
+        .map(|e| e.review_state.as_deref())
+        .collect();
+    assert_eq!(
+        states,
+        vec![
+            Some("FORCE_PUSHED"),
+            Some("MERGED"),
+            Some("REOPENED"),
+            Some("CLOSED"),
+        ]
+    );
+    assert_eq!(parsed_events[1].body, "060b95e");
 }

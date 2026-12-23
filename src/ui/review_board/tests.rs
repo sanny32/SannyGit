@@ -187,6 +187,24 @@ fn review_board_renders_all_states_and_styles() {
                     body: String::new(),
                     created_at: "2026-12-16T11:10:00Z".into(),
                 },
+                ReviewComment {
+                    author: "alice".into(),
+                    author_avatar_url: None,
+                    author_association: None,
+                    review_state: Some("FORCE_PUSHED".into()),
+                    file_context: None,
+                    body: String::new(),
+                    created_at: "2026-12-16T11:12:00Z".into(),
+                },
+                ReviewComment {
+                    author: "bob".into(),
+                    author_avatar_url: None,
+                    author_association: None,
+                    review_state: Some("MERGED".into()),
+                    file_context: None,
+                    body: "060b95e".into(),
+                    created_at: "2026-12-16T11:15:00Z".into(),
+                },
             ];
         }
         run_frame(&ctx, &mut app);
