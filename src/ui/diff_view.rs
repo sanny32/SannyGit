@@ -20,6 +20,38 @@ use crate::{
 use eframe::egui::{Align, Layout, RichText, Ui, Vec2};
 use std::{collections::BTreeSet, ops::Range};
 
+pub(super) fn line_ending_badge(
+    ui: &mut Ui,
+    ending: crate::models::DiffLineEnding,
+    palette: crate::theme::Palette,
+) {
+    use crate::models::DiffLineEnding;
+    use eframe::egui::{FontId, Sense};
+
+    let fill = palette.muted.lerp_to_gamma(palette.text, 0.2);
+    let badge = |ui: &mut Ui, label, background| {
+        let text = ui.painter().layout_no_wrap(
+            crate::i18n::tr_msg(label),
+            FontId::monospace(10.0),
+            palette.panel,
+        );
+        let padding = Vec2::new(2.0, 0.0);
+        let (rect, _) = ui.allocate_exact_size(text.size() + padding * 2.0, Sense::hover());
+        ui.painter().rect_filled(rect, 2.0, background);
+        ui.painter().galley(rect.min + padding, text, palette.panel);
+    };
+    ui.add_space(2.0);
+    match ending {
+        DiffLineEnding::Lf => badge(ui, "LF", fill),
+        DiffLineEnding::CrLf => {
+            badge(ui, "CR", fill);
+            ui.add_space(1.0);
+            badge(ui, "LF", fill);
+        }
+        DiffLineEnding::None => badge(ui, "No EOL", palette.removed_text),
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Hash)]
 pub(super) enum Section {
     #[default]

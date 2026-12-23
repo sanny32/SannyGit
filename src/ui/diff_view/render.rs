@@ -425,20 +425,7 @@ fn show_line(
                     );
                 }
                 if let Some(ending) = ending {
-                    let label = match ending {
-                        DiffLineEnding::Lf => "LF",
-                        DiffLineEnding::CrLf => "CRLF",
-                        DiffLineEnding::None => "No EOL",
-                    };
-                    ui.add_space(8.0);
-                    ui.add(
-                        Label::new(
-                            RichText::new(crate::i18n::tr_msg(label))
-                                .monospace()
-                                .color(palette.muted),
-                        )
-                        .wrap_mode(TextWrapMode::Extend),
-                    );
+                    super::line_ending_badge(ui, ending, palette);
                 }
             });
         })

@@ -372,6 +372,7 @@ Draw branch and tag names before the commit message.: Draw branch and tag names 
 Show a colored initial in the Author column.: Show a colored initial in the Author column.
 No EOL: No EOL
 LF: LF
+CR: CR
 CRLF: CRLF
 fragment: fragment
 Discard the selected fragment in %{path}?: Discard the selected fragment in %{path}?

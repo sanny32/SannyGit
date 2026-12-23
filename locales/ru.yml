@@ -372,6 +372,7 @@ Draw branch and tag names before the commit message.: 'Показывать им
 Show a colored initial in the Author column.: 'Показывать цветную букву в столбце автора.'
 No EOL: 'Без EOL'
 LF: LF
+CR: CR
 CRLF: CRLF
 fragment: 'фрагмент'
 Discard the selected fragment in %{path}?: 'Отменить изменения выделенного фрагмента в %{path}?'

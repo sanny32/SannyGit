@@ -682,6 +682,8 @@ fn display_options_reduce_row_spacing_and_show_line_endings_in_both_layouts() {
     );
     for (side_by_side, theme) in [
         (false, crate::theme::ThemeChoice::Light),
+        (false, crate::theme::ThemeChoice::Dark),
+        (true, crate::theme::ThemeChoice::Light),
         (true, crate::theme::ThemeChoice::Dark),
     ] {
         let render = if side_by_side {
@@ -727,7 +729,13 @@ fn display_options_reduce_row_spacing_and_show_line_endings_in_both_layouts() {
         };
         let spacing = |output| top(output, "last").unwrap() - top(output, "first").unwrap();
         assert!(spacing(&compact) < spacing(&regular), "{side_by_side:?}");
-        for marker in ["LF", "CRLF", "No EOL"] {
+        let hidden = frame(DisplayOptions {
+            compact: true,
+            ..Default::default()
+        });
+        assert_eq!(spacing(&compact), spacing(&hidden));
+        assert!(top(&compact, "CRLF").is_none());
+        for marker in ["LF", "CR", "No EOL"] {
             assert!(top(&regular, marker).is_none());
             assert!(
                 top(&compact, marker).is_some(),
