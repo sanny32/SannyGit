@@ -356,12 +356,7 @@ impl SannyGitApp {
                     }
                 })
             };
-            WorkerResult::Operation {
-                committed: false,
-                kind: operation.into(),
-                outcome,
-                snapshot: crate::git::load(git, &root),
-            }
+            remote_operation_result(git, &root, operation.into(), outcome)
         }) {
             self.finish_operation_launch(launch, false);
             if self.remote_confirmation_hidden() {
@@ -394,13 +389,30 @@ impl SannyGitApp {
         };
         let root = launch.root.clone();
         self.manager.cancel = Some(cancel.clone());
-        let started = self.start_background_operation(move |git| WorkerResult::Operation {
-            committed: false,
-            kind: Operation::Fetch.into(),
-            outcome: remotes::fetch_all(git, &root, &cancel),
-            snapshot: crate::git::load(git, &root),
+        let started = self.start_background_operation(move |git| {
+            let outcome = remotes::fetch_all(git, &root, &cancel);
+            remote_operation_result(git, &root, Operation::Fetch.into(), outcome)
         });
         self.finish_operation_launch(launch, started);
+    }
+}
+
+fn remote_operation_result(
+    git: &crate::git::GitContext,
+    root: &std::path::Path,
+    kind: crate::app::operation::OperationKind,
+    outcome: Result<(), String>,
+) -> WorkerResult {
+    let snapshot = crate::git::load(git, root);
+    let upstream = outcome
+        .is_ok()
+        .then(|| crate::tracking::read_counts(git, root).ok())
+        .flatten();
+    WorkerResult::RemoteOperation {
+        kind,
+        outcome,
+        snapshot,
+        upstream,
     }
 }
 

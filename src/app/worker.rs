@@ -119,6 +119,14 @@ pub(super) enum WorkerResult {
         outcome: Result<(), String>,
         snapshot: Result<crate::git::Snapshot, String>,
     },
+    /// Fetch, pull, push, or sync. `upstream` is the counts read after the
+    /// operation, so the repository list can update in the same result.
+    RemoteOperation {
+        kind: OperationKind,
+        outcome: Result<(), String>,
+        snapshot: Result<crate::git::Snapshot, String>,
+        upstream: Option<crate::tracking::Status>,
+    },
     EditMessageChecked(Box<super::edit_message::Dialog>, Result<(), String>),
     EditAuthorPrepared(
         Box<super::edit_author::Dialog>,
@@ -413,6 +421,20 @@ impl SannyGitApp {
                 outcome,
                 snapshot,
             } => self.apply_operation_result(committed, kind, outcome, snapshot, duration_ms),
+            WorkerResult::RemoteOperation {
+                kind,
+                outcome,
+                snapshot,
+                upstream,
+            } => {
+                let synced = outcome.is_ok();
+                self.apply_operation_result(false, kind, outcome, snapshot, duration_ms);
+                if synced {
+                    if let Some(status) = upstream {
+                        self.install_synced_upstream(status);
+                    }
+                }
+            }
             WorkerResult::Diff { index, result } => self.apply_selected_diff(index, result),
         }
     }

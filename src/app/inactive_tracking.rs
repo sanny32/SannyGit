@@ -1,3 +1,4 @@
+use super::SannyGitApp;
 use crate::app::tasks::TaskHandle;
 use crate::{
     logging::{self, Level},
@@ -50,6 +51,32 @@ impl InactiveMonitor {
                 .find(|(stored, _)| crate::repository::same_path(stored, path))
                 .map(|(_, status)| status)
         })
+    }
+
+    fn drop_path(&mut self, path: &str) {
+        self.statuses
+            .retain(|stored, _| !crate::repository::same_path(stored, path));
+        self.last_checked
+            .retain(|stored, _| !crate::repository::same_path(stored, path));
+    }
+
+    /// Keep the counts last read while this repository was open.
+    pub fn remember(&mut self, path: &str, status: Status) {
+        self.drop_path(path);
+        self.statuses.insert(path.to_owned(), status);
+        self.last_checked.insert(path.to_owned(), Instant::now());
+    }
+
+    /// The open repository changed and the cached counts no longer match it.
+    pub fn mark_stale(&mut self, path: &str) {
+        self.drop_path(path);
+        if self
+            .in_flight
+            .as_deref()
+            .is_some_and(|in_flight| crate::repository::same_path(in_flight, path))
+        {
+            self.cancel();
+        }
     }
 
     pub fn update(
@@ -183,6 +210,37 @@ impl InactiveMonitor {
     }
 }
 
+impl SannyGitApp {
+    /// Copy the open repository's upstream counts into the background cache,
+    /// or drop that cache when a sync has not been reread yet.
+    pub(super) fn publish_inactive_repository_status(&mut self, path: &str) {
+        if self.tracking.recount_pending() {
+            self.inactive_tracking.mark_stale(path);
+            return;
+        }
+        let Some(status) = self.tracking.status.clone() else {
+            return;
+        };
+        if !status.branch.is_empty() {
+            self.remember_repository_branch(path, &status.branch);
+        }
+        self.inactive_tracking.remember(path, status);
+    }
+
+    /// Write upstream counts into the open repository and the background cache
+    /// before the next frame, instead of waiting for a later reread.
+    pub(super) fn install_synced_upstream(&mut self, status: Status) {
+        self.tracking.accept_synced(status.clone());
+        let Some(path) = self.current_repo_path().map(str::to_owned) else {
+            return;
+        };
+        if !status.branch.is_empty() {
+            self.remember_repository_branch(&path, &status.branch);
+        }
+        self.inactive_tracking.remember(&path, status);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,5 +368,76 @@ mod tests {
             .expect("inactive repository should have fetched status");
         assert_eq!((status.ahead, status.behind), (Some(0), Some(1)));
         assert_eq!(tracking::format_marks(&status.marks()), "↑0 ↓1");
+    }
+
+    #[test]
+    fn remember_replaces_cached_counts_and_mark_stale_drops_them() {
+        let mut monitor = InactiveMonitor::default();
+        monitor.remember("/repo-a", sample_status(0, 4));
+        assert_eq!(
+            tracking::format_marks(&monitor.status("/repo-a").unwrap().marks()),
+            "↑0 ↓4"
+        );
+        monitor.remember("/repo-a", sample_status(0, 0));
+        assert_eq!(
+            tracking::format_marks(&monitor.status("/repo-a").unwrap().marks()),
+            "✓"
+        );
+        monitor.mark_stale("/repo-a");
+        assert!(monitor.status("/repo-a").is_none());
+    }
+
+    #[test]
+    fn switching_repositories_keeps_settled_counts_and_drops_a_pending_recount() {
+        let first = TempRepo::new();
+        let second = TempRepo::new();
+        let mut app = crate::app::SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        let path = app.current_repo_path().unwrap().to_owned();
+        app.inactive_tracking
+            .remember(&path, sample_status(0, 4));
+        app.tracking.status = Some(sample_status(0, 0));
+        app.tracking.checked = true;
+
+        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+
+        let kept = app
+            .inactive_tracking
+            .status(&path)
+            .expect("settled counts should remain after switching away");
+        assert_eq!(tracking::format_marks(&kept.marks()), "✓");
+
+        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &first.0).unwrap());
+        app.tracking.status = Some(sample_status(0, 4));
+        app.tracking.refresh();
+        let path = app.current_repo_path().unwrap().to_owned();
+        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &second.0).unwrap());
+        assert!(
+            app.inactive_tracking.status(&path).is_none(),
+            "counts from before the sync recount must not stay on the inactive repository"
+        );
+    }
+
+    #[test]
+    fn synced_counts_replace_the_background_cache_before_switching() {
+        let repo = TempRepo::new();
+        let mut app = crate::app::SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+        app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+        let path = app.current_repo_path().unwrap().to_owned();
+        app.inactive_tracking
+            .remember(&path, sample_status(0, 4));
+        app.tracking.status = Some(sample_status(0, 4));
+        app.tracking.refresh();
+        assert!(app.tracking.recount_pending());
+
+        app.install_synced_upstream(sample_status(0, 0));
+
+        assert!(!app.tracking.recount_pending());
+        assert_eq!(app.tracking.badge(), "✓");
+        let cached = app
+            .inactive_tracking
+            .status(&path)
+            .expect("sync should write the background cache immediately");
+        assert_eq!(tracking::format_marks(&cached.marks()), "✓");
     }
 }

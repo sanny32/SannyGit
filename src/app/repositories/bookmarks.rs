@@ -406,12 +406,14 @@ impl SannyGitApp {
             self.manager.dialog = Some(Dialog::CloseRepository);
             return;
         }
-        if let Some(repository) = self
+        let closing = self
             .repository_list
             .repositories
             .get(self.repository_list.selected_repository)
-        {
-            self.workspace.commit.commit_drafts.remove(&repository.path);
+            .map(|repository| repository.path.clone());
+        if let Some(path) = closing {
+            self.publish_inactive_repository_status(&path);
+            self.workspace.commit.commit_drafts.remove(&path);
         }
         self.workspace.commit.amend = false;
         self.workspace.commit.amend_head = None;

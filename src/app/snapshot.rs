@@ -49,7 +49,14 @@ impl SannyGitApp {
             .is_some_and(|repository| {
                 crate::repository::same_path(&repository.path, &snapshot.repository.path)
             });
-        if same_repository && same_branch {
+        if !same_repository {
+            // The open repository's badge is about to be cleared. Keep its latest
+            // counts, unless a sync or checkout is still waiting for a reread.
+            if let Some(path) = self.current_repo_path().map(str::to_owned) {
+                self.publish_inactive_repository_status(&path);
+            }
+            self.tracking.detach_repository();
+        } else if same_branch {
             self.tracking.refresh();
         } else {
             self.tracking.branch_changed();

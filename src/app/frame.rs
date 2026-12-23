@@ -89,6 +89,13 @@ impl SannyGitApp {
             &self.settings.preferences.git_executable,
             ui.ctx(),
         );
+        if !self.tracking.recount_pending() {
+            if let Some(status) = self.tracking.status.clone() {
+                if let Some(path) = self.current_repo_path().map(str::to_owned) {
+                    self.inactive_tracking.remember(&path, status);
+                }
+            }
+        }
         let repository_paths: Vec<String> = self
             .repository_list
             .repositories

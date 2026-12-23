@@ -26,6 +26,9 @@ pub struct Monitor {
     next_fetch: Instant,
     fast_pending: bool,
     fast_worker: bool,
+    /// A refresh or branch change is waiting for a read that replaces `status`.
+    /// The visible badge may still show the previous counts until that read finishes.
+    recount_pending: bool,
 }
 impl Default for Monitor {
     fn default() -> Self {
@@ -43,6 +46,7 @@ impl Default for Monitor {
             next_fetch: Instant::now(),
             fast_pending: true,
             fast_worker: false,
+            recount_pending: false,
         }
     }
 }
@@ -67,15 +71,34 @@ impl Monitor {
         self.status = None;
         self.next_read = Instant::now();
         self.fast_pending = true;
+        self.recount_pending = false;
+    }
+    /// The open repository changed. Drop this monitor without treating the
+    /// repository being left as if its upstream counts were still being recounted.
+    pub fn detach_repository(&mut self) {
+        self.branch_changed();
+        self.recount_pending = false;
+    }
+    pub(super) fn recount_pending(&self) -> bool {
+        self.recount_pending
+    }
+    /// The remote operation just finished and these counts were read from its result.
+    pub(super) fn accept_synced(&mut self, status: Status) {
+        self.status = Some(status);
+        self.recount_pending = false;
+        self.checked = true;
+        self.error = None;
     }
     /// Refresh the current branch without hiding its last known badge.
     pub fn refresh(&mut self) {
         self.cancel();
         self.next_read = Instant::now();
         self.fast_pending = true;
+        self.recount_pending = true;
     }
     pub fn branch_changed(&mut self) {
         self.invalidate();
+        self.recount_pending = true;
         self.checked = false;
         self.error = None;
         self.next_fetch = Instant::now();
@@ -189,6 +212,7 @@ impl Monitor {
                             if status.upstream.is_none() {
                                 self.error = None;
                             }
+                            self.recount_pending = false;
                             self.status = Some(status);
                         }
                         Err(error) => {
@@ -318,6 +342,9 @@ mod tests {
         monitor.branch_changed();
         assert!(monitor.status.is_none());
         assert!(!monitor.checked);
+        assert!(monitor.recount_pending());
+        monitor.detach_repository();
+        assert!(!monitor.recount_pending());
     }
     #[test]
     fn cancellation_discards_late_results_and_root_switch_clears_status() {
