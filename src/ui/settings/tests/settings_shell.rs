@@ -368,9 +368,14 @@ fn settings_pages_share_shell_geometry_and_background() {
                         })
                         .expect("missing language label");
                     if let Some(expected) = language_left {
+                        let expected_left = if page == SettingsPage::CommitMessages {
+                            expected + 6.0
+                        } else {
+                            expected
+                        };
                         assert_eq!(
-                            left, expected,
-                            "language fields should share the same left edge"
+                            left, expected_left,
+                            "language fields should align with their page or group edge"
                         );
                     } else {
                         language_left = Some(left);

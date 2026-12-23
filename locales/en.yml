@@ -582,6 +582,8 @@ Generate commit message: Generate commit message
 Generate: Generate
 Generating commit message…: Generating commit message…
 'Generation instructions': 'Generation instructions'
+'Configure language, prompt instructions, and token display for AI-generated commit messages.': 'Configure language, prompt instructions, and token display for AI-generated commit messages.'
+'Override language and prompt instructions for AI-generated commit messages in this repository.': 'Override language and prompt instructions for AI-generated commit messages in this repository.'
 'Generation instructions:': 'Generation instructions:'
 Generation stops if the diff is larger. Each new file sends at most 64 KiB.: Generation stops if the diff is larger. Each new file sends at most 64 KiB.
 Git: Git

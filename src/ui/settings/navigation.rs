@@ -81,6 +81,14 @@ pub(super) fn repository_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palet
         SettingsPage::Llm => repository_ai_page(ui, app, palette, &path),
         SettingsPage::CommitMessages => {
             heading(ui, &crate::i18n::tr_msg("Commit messages"));
+            ui.label(
+                egui::RichText::new(crate::i18n::tr_msg(
+                    "Override language and prompt instructions for AI-generated commit messages in this repository.",
+                ))
+                .small()
+                .color(palette.muted),
+            );
+            ui.add_space(6.0);
             repository_llm_prompt_tab(ui, app, Some(&path), palette);
         }
         SettingsPage::CommitContext => {

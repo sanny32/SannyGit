@@ -18,7 +18,7 @@ pub(super) fn repository_llm_prompt_tab(
         let default_text = crate::llm::CommitMessageLanguage::from_instructions(&instructions)
             .unwrap_or_default()
             .instructions();
-        instructions_editor(ui, &mut instructions, &default_text);
+        instructions_editor(ui, &mut instructions, &default_text, 0.0);
         return;
     };
     let mut instructions = window
@@ -33,12 +33,6 @@ pub(super) fn repository_llm_prompt_tab(
                 .map(|draft| draft.config.instructions.clone())
         })
         .unwrap_or_else(|| global.clone());
-    commit_message_language_instructions_row(
-        ui,
-        palette,
-        "repository.commit_message.language",
-        &mut instructions,
-    );
     let reset_target = if instructions != global {
         global.clone()
     } else {
@@ -47,7 +41,13 @@ pub(super) fn repository_llm_prompt_tab(
             .instructions()
     };
     group(ui, palette, "Generation instructions", |ui| {
-        instructions_editor(ui, &mut instructions, &reset_target);
+        commit_message_language_instructions_row(
+            ui,
+            palette,
+            "repository.commit_message.language",
+            &mut instructions,
+        );
+        instructions_editor(ui, &mut instructions, &reset_target, 0.0);
     });
     if instructions == global {
         window.llm_instructions.remove(path);
@@ -214,20 +214,25 @@ pub(super) fn instructions_form(
     ui: &mut Ui,
     draft: &mut crate::app::LlmSettings,
     palette: Palette,
-    _fill_to_bottom: bool,
+    reserve_below: f32,
 ) {
-    commit_message_language_row(
-        ui,
-        palette,
-        "preferences.commit_message.language",
-        &mut draft.config,
-    );
-    let default_text = draft
-        .config
-        .selected_commit_message_language()
-        .instructions();
     group(ui, palette, "Generation instructions", |ui| {
-        instructions_editor(ui, &mut draft.config.instructions, &default_text);
+        commit_message_language_row(
+            ui,
+            palette,
+            "preferences.commit_message.language",
+            &mut draft.config,
+        );
+        let default_text = draft
+            .config
+            .selected_commit_message_language()
+            .instructions();
+        instructions_editor(
+            ui,
+            &mut draft.config.instructions,
+            &default_text,
+            reserve_below,
+        );
     });
 }
 
@@ -392,18 +397,25 @@ fn commit_message_language_instructions_row(
     });
 }
 
-fn instructions_editor(ui: &mut Ui, instructions: &mut String, default_text: &str) {
+fn instructions_editor(
+    ui: &mut Ui,
+    instructions: &mut String,
+    default_text: &str,
+    reserve_below: f32,
+) {
     const MAX_EDITOR_HEIGHT: f32 = 140.0;
-    let editor_height = (ui.available_height() - 40.0).clamp(80.0, MAX_EDITOR_HEIGHT);
+    let editor_height =
+        (ui.available_height() - 40.0 - reserve_below).clamp(42.0, MAX_EDITOR_HEIGHT);
     egui::ScrollArea::vertical()
         .id_salt(ui.next_auto_id())
+        .min_scrolled_height(editor_height)
         .max_height(editor_height)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let response = ui.add_sized(
                 [ui.available_width(), editor_height],
                 egui::TextEdit::multiline(instructions)
-                    .desired_rows(5)
+                    .desired_rows(2)
                     .margin(Margin::symmetric(6, 4)),
             );
             dialog_style::preserve_multiline_enter(&response);

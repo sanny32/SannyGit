@@ -582,6 +582,8 @@ Generate commit message: 'Сгенерировать сообщение комм
 Generate: 'Сгенерировать'
 Generating commit message…: 'Генерация сообщения коммита…'
 'Generation instructions': 'Инструкции генерации'
+'Configure language, prompt instructions, and token display for AI-generated commit messages.': 'Настройте язык, инструкции и отображение токенов для генерации сообщений коммитов с помощью ИИ.'
+'Override language and prompt instructions for AI-generated commit messages in this repository.': 'Переопределите язык и инструкции для генерации сообщений коммитов с помощью ИИ в этом репозитории.'
 'Generation instructions:': 'Инструкции генерации:'
 Generation stops if the diff is larger. Each new file sends at most 64 KiB.: 'Генерация прекращается при превышении размера различий. Для каждого нового файла отправляется не более 64 КиБ.'
 Git: Git

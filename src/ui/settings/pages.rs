@@ -334,15 +334,25 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         }
         SettingsPage::CommitMessages => {
             heading(ui, &crate::i18n::tr_msg("Commit messages"));
-            ui.checkbox(
-                &mut app.settings.settings_window.preferences.show_commit_token_usage,
-                crate::i18n::tr_msg("Show token counts after generation"),
-            )
-            .help_text(crate::i18n::tr_msg(
-                "On the commit message and in AI dialogs, show input and output tokens for the last generation and the total for this session.",
-            ));
+            ui.label(
+                RichText::new(crate::i18n::tr_msg(
+                    "Configure language, prompt instructions, and token display for AI-generated commit messages.",
+                ))
+                .small()
+                .color(palette.muted),
+            );
             ui.add_space(6.0);
-            instructions_form(ui, &mut app.settings.settings_window.llm, palette, true);
+            group(ui, palette, "Token usage", |ui| {
+                ui.checkbox(
+                    &mut app.settings.settings_window.preferences.show_commit_token_usage,
+                    crate::i18n::tr_msg("Show token counts after generation"),
+                )
+                .help_text(crate::i18n::tr_msg(
+                    "On the commit message and in AI dialogs, show input and output tokens for the last generation and the total for this session.",
+                ));
+            });
+            ui.add_space(8.0);
+            instructions_form(ui, &mut app.settings.settings_window.llm, palette, 0.0);
         }
         SettingsPage::KeyboardShortcuts => {
             keyboard_shortcuts_page(ui, app, palette);
