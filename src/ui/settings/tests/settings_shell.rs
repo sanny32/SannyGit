@@ -477,7 +477,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::Hosting, "Configured Servers"),
             (SettingsPage::ExternalTools, "External diff tool"),
             (SettingsPage::Llm, "Endpoint:"),
-            (SettingsPage::CommitMessages, "Generation instructions:"),
+            (SettingsPage::CommitMessages, "Generation instructions"),
             (SettingsPage::CommitContext, "Patch size:"),
             (SettingsPage::AiUsage, "Clear statistics"),
             (SettingsPage::KeyboardShortcuts, "Assign"),
@@ -534,7 +534,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 }
             }
             if page == SettingsPage::Llm {
-                assert!(!visible_text(&output.shapes, "Generation instructions:"));
+                assert!(!visible_text(&output.shapes, "Generation instructions"));
                 assert!(!visible_text(&output.shapes, "Sign in"));
                 assert!(!visible_text(&output.shapes, "Test connection"));
                 assert!(!visible_text(&output.shapes, "Manage usage"));
@@ -658,7 +658,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             }
             if page == SettingsPage::CommitContext {
                 assert!(!visible_text(&output.shapes, "Endpoint:"));
-                assert!(!visible_text(&output.shapes, "Generation instructions:"));
+                assert!(!visible_text(&output.shapes, "Generation instructions"));
                 for label in [
                     "Changes:",
                     "Same as commit panel",

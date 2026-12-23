@@ -581,6 +581,7 @@ Generate a commit message from staged contents only: 'Сгенерировать
 Generate commit message: 'Сгенерировать сообщение коммита'
 Generate: 'Сгенерировать'
 Generating commit message…: 'Генерация сообщения коммита…'
+'Generation instructions': 'Инструкции генерации'
 'Generation instructions:': 'Инструкции генерации:'
 Generation stops if the diff is larger. Each new file sends at most 64 KiB.: 'Генерация прекращается при превышении размера различий. Для каждого нового файла отправляется не более 64 КиБ.'
 Git: Git

@@ -319,7 +319,7 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             }
             click(&mut app, "Commit messages");
             output = render(&mut app, vec![]);
-            for label in ["Generation instructions:", "OK"] {
+            for label in ["Generation instructions", "OK"] {
                 assert!(
                     visible_text(&output.shapes, label),
                     "Missing {label} on commit messages page at {size:?} {theme:?}"

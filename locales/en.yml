@@ -581,6 +581,7 @@ Generate a commit message from staged contents only: Generate a commit message f
 Generate commit message: Generate commit message
 Generate: Generate
 Generating commit message…: Generating commit message…
+'Generation instructions': 'Generation instructions'
 'Generation instructions:': 'Generation instructions:'
 Generation stops if the diff is larger. Each new file sends at most 64 KiB.: Generation stops if the diff is larger. Each new file sends at most 64 KiB.
 Git: Git

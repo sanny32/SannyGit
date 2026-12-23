@@ -15,7 +15,10 @@ pub(super) fn repository_llm_prompt_tab(
     let global = window.llm.config.instructions.clone();
     let Some(path) = path else {
         let mut instructions = global;
-        instructions_editor(ui, &mut instructions, false);
+        let default_text = crate::llm::CommitMessageLanguage::from_instructions(&instructions)
+            .unwrap_or_default()
+            .instructions();
+        instructions_editor(ui, &mut instructions, &default_text);
         return;
     };
     let mut instructions = window
@@ -36,8 +39,16 @@ pub(super) fn repository_llm_prompt_tab(
         "repository.commit_message.language",
         &mut instructions,
     );
-    ui.label(crate::i18n::tr_msg("Generation instructions:"));
-    instructions_editor(ui, &mut instructions, true);
+    let reset_target = if instructions != global {
+        global.clone()
+    } else {
+        crate::llm::CommitMessageLanguage::from_instructions(&instructions)
+            .unwrap_or_default()
+            .instructions()
+    };
+    group(ui, palette, "Generation instructions", |ui| {
+        instructions_editor(ui, &mut instructions, &reset_target);
+    });
     if instructions == global {
         window.llm_instructions.remove(path);
     } else {
@@ -203,7 +214,7 @@ pub(super) fn instructions_form(
     ui: &mut Ui,
     draft: &mut crate::app::LlmSettings,
     palette: Palette,
-    fill_to_bottom: bool,
+    _fill_to_bottom: bool,
 ) {
     commit_message_language_row(
         ui,
@@ -211,8 +222,13 @@ pub(super) fn instructions_form(
         "preferences.commit_message.language",
         &mut draft.config,
     );
-    ui.label(crate::i18n::tr_msg("Generation instructions:"));
-    instructions_editor(ui, &mut draft.config.instructions, fill_to_bottom);
+    let default_text = draft
+        .config
+        .selected_commit_message_language()
+        .instructions();
+    group(ui, palette, "Generation instructions", |ui| {
+        instructions_editor(ui, &mut draft.config.instructions, &default_text);
+    });
 }
 
 fn commit_message_language_row(
@@ -376,17 +392,28 @@ fn commit_message_language_instructions_row(
     });
 }
 
-fn instructions_editor(ui: &mut Ui, instructions: &mut String, fill_to_bottom: bool) {
-    let editor_height = if fill_to_bottom {
-        (ui.max_rect().max.y - ui.cursor().top()).max(24.0)
-    } else {
-        (ui.available_height() - ui.spacing().item_spacing.y).max(24.0)
-    };
-    let instructions = ui.add_sized(
-        [ui.available_width(), editor_height],
-        egui::TextEdit::multiline(instructions)
-            .desired_rows(1)
-            .margin(Margin::symmetric(6, 4)),
-    );
-    dialog_style::preserve_multiline_enter(&instructions);
+fn instructions_editor(ui: &mut Ui, instructions: &mut String, default_text: &str) {
+    const MAX_EDITOR_HEIGHT: f32 = 140.0;
+    let editor_height = (ui.available_height() - 40.0).clamp(80.0, MAX_EDITOR_HEIGHT);
+    egui::ScrollArea::vertical()
+        .id_salt(ui.next_auto_id())
+        .max_height(editor_height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let response = ui.add_sized(
+                [ui.available_width(), editor_height],
+                egui::TextEdit::multiline(instructions)
+                    .desired_rows(5)
+                    .margin(Margin::symmetric(6, 4)),
+            );
+            dialog_style::preserve_multiline_enter(&response);
+        });
+    ui.add_space(6.0);
+    let can_reset = instructions.trim() != default_text.trim();
+    if ui
+        .add_enabled(can_reset, dialog_style::button("Reset to Defaults"))
+        .clicked()
+    {
+        *instructions = default_text.to_owned();
+    }
 }
