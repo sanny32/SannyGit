@@ -66,6 +66,66 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
             }
 
             let mut open_edit: Option<usize> = None;
+            let buttons_height = 28.0 + ui.spacing().item_spacing.y + 8.0;
+            let table_height = (ui.available_height() - buttons_height).max(120.0);
+
+            Frame::new()
+                .fill(palette.panel)
+                .stroke((1.0, palette.border))
+                .inner_margin(0)
+                .show(ui, |ui| {
+                    let total_width = ui.available_width();
+                    ui.set_width(total_width);
+                    ui.set_min_height(table_height);
+                    ui.set_max_height(table_height);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+
+                    let cols = hosting_column_widths((total_width - 16.0).max(200.0));
+                    hosting_table_header(ui, &cols, palette);
+
+                    let list_height = ui.available_height().max(40.0);
+                    ScrollArea::vertical()
+                        .id_salt("preferences.hosting.list")
+                        .min_scrolled_height(list_height)
+                        .max_height(list_height)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            if servers.is_empty() {
+                                Frame::new()
+                                    .inner_margin(Margin::symmetric(10, 8))
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            RichText::new(crate::i18n::tr_msg(
+                                                "No hosting servers configured yet. Click \"Add Server…\" to connect GitHub, GitLab, Bitbucket, Codeberg, or Gitea/Forgejo.",
+                                            ))
+                                            .color(palette.muted),
+                                        );
+                                    });
+                                return;
+                            }
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for (index, server) in servers.iter().enumerate() {
+                                let selected = window.hosting_selected == Some(index);
+                                let response = hosting_table_row(
+                                    ui,
+                                    server,
+                                    index,
+                                    selected,
+                                    &cols,
+                                    palette,
+                                );
+                                if response.clicked() {
+                                    window.hosting_selected = Some(index);
+                                }
+                                if response.double_clicked() {
+                                    window.hosting_selected = Some(index);
+                                    open_edit = Some(index);
+                                }
+                            }
+                        });
+                });
+
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 if ui.add(dialog_style::button("Add Server…")).clicked() {
                     let id = next_server_id(servers);
@@ -106,59 +166,6 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                     }
                 }
             });
-            ui.add_space(4.0);
-
-            Frame::new()
-                .fill(palette.panel)
-                .stroke((1.0, palette.border))
-                .show(ui, |ui| {
-                    let total_width = ui.available_width();
-                    ui.set_width(total_width);
-                    ui.spacing_mut().item_spacing.y = 0.0;
-
-                    let cols = hosting_column_widths((total_width - 16.0).max(200.0));
-                    hosting_table_header(ui, &cols, palette);
-
-                    ScrollArea::vertical()
-                        .id_salt("preferences.hosting.list")
-                        .min_scrolled_height(156.0)
-                        .max_height(240.0)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            if servers.is_empty() {
-                                Frame::new()
-                                    .inner_margin(Margin::symmetric(10, 8))
-                                    .show(ui, |ui| {
-                                        ui.label(
-                                            RichText::new(crate::i18n::tr_msg(
-                                                "No hosting servers configured yet. Click \"Add Server…\" to connect GitHub, GitLab, Bitbucket, Codeberg, or Gitea/Forgejo.",
-                                            ))
-                                            .color(palette.muted),
-                                        );
-                                    });
-                                return;
-                            }
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            for (index, server) in servers.iter().enumerate() {
-                                let selected = window.hosting_selected == Some(index);
-                                let response = hosting_table_row(
-                                    ui,
-                                    server,
-                                    index,
-                                    selected,
-                                    &cols,
-                                    palette,
-                                );
-                                if response.clicked() {
-                                    window.hosting_selected = Some(index);
-                                }
-                                if response.double_clicked() {
-                                    window.hosting_selected = Some(index);
-                                    open_edit = Some(index);
-                                }
-                            }
-                        });
-                });
 
             if let Some(index) = open_edit {
                 if let Some(server) = servers.get(index).cloned() {
@@ -183,14 +190,6 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                 }
             }
         },
-    );
-    ui.add_space(6.0);
-    ui.label(
-        RichText::new(crate::i18n::tr_msg(
-            "Tokens are stored in the system credential store, never in plain text settings.",
-        ))
-        .small()
-        .color(palette.muted),
     );
 }
 

@@ -273,6 +273,7 @@ fn settings_page_panel(
                 SettingsPage::CommitMessages
                     | SettingsPage::KeyboardShortcuts
                     | SettingsPage::AiUsage
+                    | SettingsPage::Hosting
             ) {
                 fixed_height_page(ui, content_height, |ui| draw(ui));
             } else {
