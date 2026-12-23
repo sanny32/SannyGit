@@ -14,7 +14,7 @@ use crate::{
     },
 };
 use eframe::egui::{
-    self, Align, Frame, Label, Layout, Margin, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder,
+    self, Align, Frame, Label, Layout, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder,
 };
 
 const ROW_HEIGHT: f32 = 26.0;
@@ -90,19 +90,6 @@ pub(super) fn hosting_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
                         .max_height(list_height)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            if servers.is_empty() {
-                                Frame::new()
-                                    .inner_margin(Margin::symmetric(10, 8))
-                                    .show(ui, |ui| {
-                                        ui.label(
-                                            RichText::new(crate::i18n::tr_msg(
-                                                "No hosting servers configured yet. Click \"Add Server…\" to connect GitHub, GitLab, Bitbucket, Codeberg, or Gitea/Forgejo.",
-                                            ))
-                                            .color(palette.muted),
-                                        );
-                                    });
-                                return;
-                            }
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for (index, server) in servers.iter().enumerate() {
                                 let selected = window.hosting_selected == Some(index);
