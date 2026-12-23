@@ -1,6 +1,8 @@
 mod badges;
+mod cards;
 mod details;
 pub(crate) mod markdown;
+mod markdown_images;
 mod panels;
 mod toolbar;
 

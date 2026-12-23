@@ -3,7 +3,7 @@
 use reqwest::Url;
 use serde::Deserialize;
 
-use super::{check_status, http_client};
+use super::{check_status, http_client, non_empty};
 use crate::review::{
     fetch, url_encode_segment, MergeMethod, PrStateFilter, PullRequest, ReviewComment, Summary,
     Target,
@@ -109,10 +109,20 @@ pub(super) async fn fetch_gitea_comments(
     let items: Vec<GiteaComment> = fetch(req).await?;
     Ok(items
         .into_iter()
-        .map(|c| ReviewComment {
-            author: c.user.map_or_else(|| "unknown".into(), |u| u.login),
-            body: c.body.unwrap_or_default(),
-            created_at: c.created_at,
+        .map(|c| {
+            let (author, author_avatar_url) = match c.user {
+                Some(u) => (u.login, non_empty(u.avatar_url)),
+                None => ("unknown".into(), None),
+            };
+            ReviewComment {
+                author,
+                author_avatar_url,
+                author_association: None,
+                review_state: None,
+                file_context: None,
+                body: c.body.unwrap_or_default(),
+                created_at: c.created_at,
+            }
         })
         .collect())
 }
@@ -245,13 +255,17 @@ pub(super) async fn fetch_bitbucket_comments(
         .values
         .into_iter()
         .filter(|c| !c.deleted)
-        .map(|c| ReviewComment {
-            author: c
-                .user
-                .and_then(|u| u.nickname.or(u.display_name))
-                .unwrap_or_else(|| "unknown".into()),
-            body: c.content.map_or_else(String::new, |content| content.raw),
-            created_at: c.created_on,
+        .map(|c| {
+            let (author, author_avatar_url) = bb_user_info(c.user);
+            ReviewComment {
+                author,
+                author_avatar_url,
+                author_association: None,
+                review_state: None,
+                file_context: None,
+                body: c.content.map_or_else(String::new, |content| content.raw),
+                created_at: c.created_on,
+            }
         })
         .collect())
 }
@@ -306,6 +320,8 @@ pub(super) async fn merge_bitbucket_pull(
 #[derive(Deserialize)]
 pub(super) struct GiteaUser {
     pub(super) login: String,
+    #[serde(default)]
+    pub(super) avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -334,11 +350,17 @@ pub(super) struct GiteaPull {
 impl From<GiteaPull> for PullRequest {
     fn from(pr: GiteaPull) -> Self {
         let state = if pr.merged { "merged".into() } else { pr.state };
+        let (author, author_avatar_url) = match pr.user {
+            Some(u) => (u.login, non_empty(u.avatar_url)),
+            None => ("unknown".into(), None),
+        };
         Self {
             number: pr.number,
             title: pr.title,
             state,
-            author: pr.user.map_or_else(|| "unknown".into(), |u| u.login),
+            author,
+            author_avatar_url,
+            author_association: None,
             head_branch: pr.head.ref_name,
             base_branch: pr.base.ref_name,
             draft: pr.draft,
@@ -368,9 +390,30 @@ pub(super) struct BbPage<T> {
 }
 
 #[derive(Deserialize)]
+pub(super) struct BbUserLinks {
+    pub(super) avatar: Option<BbLink>,
+}
+
+#[derive(Deserialize)]
 pub(super) struct BbUser {
     pub(super) nickname: Option<String>,
     pub(super) display_name: Option<String>,
+    #[serde(default)]
+    pub(super) links: Option<BbUserLinks>,
+}
+
+fn bb_user_info(user: Option<BbUser>) -> (String, Option<String>) {
+    match user {
+        Some(u) => {
+            let name = u
+                .nickname
+                .or(u.display_name)
+                .unwrap_or_else(|| "unknown".into());
+            let avatar = non_empty(u.links.and_then(|l| l.avatar).map(|a| a.href));
+            (name, avatar)
+        }
+        None => ("unknown".into(), None),
+    }
 }
 
 #[derive(Deserialize)]
@@ -417,14 +460,14 @@ impl From<BbPull> for PullRequest {
             other => other,
         }
         .to_ascii_lowercase();
+        let (author, author_avatar_url) = bb_user_info(pr.author);
         Self {
             number: pr.id,
             title: pr.title,
             state,
-            author: pr
-                .author
-                .and_then(|u| u.nickname.or(u.display_name))
-                .unwrap_or_else(|| "unknown".into()),
+            author,
+            author_avatar_url,
+            author_association: None,
             head_branch: pr.source.branch.name,
             base_branch: pr.destination.branch.name,
             draft: pr.draft,

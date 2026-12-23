@@ -1,4 +1,5 @@
-use crate::theme::Palette;
+use super::markdown_images::{render_inline_image, split_segments, Segment};
+use crate::{app::review_board::images::ReviewImageCache, theme::Palette};
 use chrono::{DateTime, Local};
 use eframe::egui::{
     self, text::LayoutJob, Color32, CornerRadius, FontFamily, FontId, Frame, Margin, RichText,
@@ -23,13 +24,33 @@ pub(super) fn format_timestamp(raw: &str) -> (String, Option<String>) {
     (compact, Some(full))
 }
 
-/// Lightweight Markdown renderer for PR descriptions and review comments.
-/// Handles headings, fenced code blocks, bullet lists, blockquotes, bold, and inline code.
+/// Lightweight Markdown renderer for text panels without remote image loading.
 pub(crate) fn render_markdown(ui: &mut Ui, source: &str, palette: Palette) {
+    let _ = render_markdown_inner(ui, source, palette, None);
+}
+
+/// Lightweight Markdown renderer for PR descriptions and review comments with inline images.
+/// Returns a clicked image URL if the user clicks an image to open it in the browser.
+pub(super) fn render_markdown_with_images(
+    ui: &mut Ui,
+    source: &str,
+    palette: Palette,
+    images: &mut ReviewImageCache,
+) -> Option<String> {
+    render_markdown_inner(ui, source, palette, Some(images))
+}
+
+fn render_markdown_inner(
+    ui: &mut Ui,
+    source: &str,
+    palette: Palette,
+    mut images: Option<&mut ReviewImageCache>,
+) -> Option<String> {
     let body_size = TextStyle::Body.resolve(ui.style()).size;
     let mono_size = TextStyle::Monospace.resolve(ui.style()).size;
     let lines: Vec<&str> = source.lines().collect();
     let mut i = 0;
+    let mut opened_url = None;
 
     while i < lines.len() {
         let line = lines[i];
@@ -133,9 +154,39 @@ pub(crate) fn render_markdown(ui: &mut Ui, source: &str, palette: Palette) {
             i += 1;
         }
         let joined = para.join(" ");
-        let job = build_inline_job(&joined, body_size, mono_size, palette, palette.text);
-        ui.add(egui::Label::new(job).wrap());
+        for segment in split_segments(&joined) {
+            match segment {
+                Segment::Text(text) => {
+                    let trimmed_seg = text.trim();
+                    if !trimmed_seg.is_empty() {
+                        let job = build_inline_job(
+                            trimmed_seg,
+                            body_size,
+                            mono_size,
+                            palette,
+                            palette.text,
+                        );
+                        ui.add(egui::Label::new(job).wrap());
+                    }
+                }
+                Segment::Image(img) => {
+                    if let Some(cache) = images.as_deref_mut() {
+                        if let Some(url) = render_inline_image(ui, &img, cache, palette) {
+                            opened_url = Some(url);
+                        }
+                    } else {
+                        let label = if img.alt.is_empty() {
+                            img.url.as_str()
+                        } else {
+                            img.alt.as_str()
+                        };
+                        ui.label(RichText::new(format!("[{label}]")).color(palette.muted));
+                    }
+                }
+            }
+        }
     }
+    opened_url
 }
 
 fn parse_heading(line: &str) -> Option<(usize, &str)> {

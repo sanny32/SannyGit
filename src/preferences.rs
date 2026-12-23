@@ -252,6 +252,8 @@ pub struct Preferences {
     pub skipped_update_version: String,
     pub last_update_check_unix: i64,
     pub clone_parent_directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_board_list_height: Option<u16>,
     pub hosting_servers: Vec<crate::hosting::HostingServer>,
     pub shortcuts: crate::shortcuts::ShortcutBindings,
 }
@@ -322,6 +324,7 @@ impl Default for Preferences {
             skipped_update_version: String::new(),
             last_update_check_unix: 0,
             clone_parent_directory: String::new(),
+            review_board_list_height: None,
             hosting_servers: Vec::new(),
             shortcuts: ShortcutBindings::default(),
         }

@@ -1,5 +1,9 @@
 use super::{
     badges::{self, PrVisualState},
+    cards::{
+        resolved_role, thread_card, timeline_event, ThreadCardHeader, TimelineEvent,
+        TIMELINE_LINE_OFFSET_X,
+    },
     markdown, merge_method_label, BoardAction,
 };
 use crate::{
@@ -14,8 +18,8 @@ use crate::{
     },
 };
 use eframe::egui::{
-    self, Align, CentralPanel, ComboBox, CornerRadius, Frame, Key, Label, Layout, Margin,
-    Modifiers, Panel, RichText, ScrollArea, Sides, Stroke, TextEdit, TextStyle, Ui,
+    self, Align, CentralPanel, ComboBox, Frame, Key, Label, Layout, Margin, Modifiers, Panel,
+    RichText, ScrollArea, Sides, Stroke, TextEdit, TextStyle, Ui,
 };
 
 pub(super) fn pr_details(
@@ -41,7 +45,7 @@ pub(super) fn pr_details(
 
             detail_header(ui, board, &pr, palette, action);
             comment_composer(ui, board, palette, action);
-            body_and_comments(ui, board, &pr, palette);
+            body_and_comments(ui, board, &pr, palette, action);
         });
 }
 
@@ -137,10 +141,18 @@ fn detail_header(
                         },
                     );
 
-                    // Metadata line: status badge · author · head → base · updated
+                    // Metadata line: status badge · avatar author · head → base · updated
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         badges::state_badge(ui, pr, palette);
+                        badges::user_avatar(
+                            ui,
+                            &pr.author,
+                            pr.author_avatar_url.as_deref(),
+                            18.0,
+                            &mut board.images,
+                            palette,
+                        );
                         ui.label(RichText::new(&pr.author).strong().color(palette.text));
                         ui.label(RichText::new("·").color(palette.muted));
                         badges::branch_chip(ui, &pr.head_branch, palette, 220.0);
@@ -312,7 +324,18 @@ fn comment_composer(
         });
 }
 
-fn body_and_comments(ui: &mut Ui, board: &ReviewBoardWindow, pr: &PullRequest, palette: Palette) {
+fn body_and_comments(
+    ui: &mut Ui,
+    board: &mut ReviewBoardWindow,
+    pr: &PullRequest,
+    palette: Palette,
+    action: &mut BoardAction,
+) {
+    let repo_owner = board.target.as_ref().map(|t| t.owner.clone());
+    let comments_snapshot = board.comments.clone();
+    let loading_comments = board.loading_comments();
+    let comments_count = comments_snapshot.len();
+
     CentralPanel::default()
         .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
@@ -327,30 +350,44 @@ fn body_and_comments(ui: &mut Ui, board: &ReviewBoardWindow, pr: &PullRequest, p
                             ui.spacing_mut().item_spacing.y = 12.0;
 
                             // PR Description Card
-                            Frame::new()
-                                .fill(palette.panel_alt)
-                                .stroke(Stroke::new(1.0, palette.border))
-                                .corner_radius(CornerRadius::same(6))
-                                .inner_margin(Margin::same(12))
-                                .show(ui, |ui| {
-                                    ui.set_min_width(ui.available_width());
-                                    ui.spacing_mut().item_spacing.y = 6.0;
-                                    ui.label(
-                                        RichText::new(i18n::tr_key("review.description_heading"))
-                                            .small()
-                                            .strong()
-                                            .color(palette.muted),
-                                    );
+                            let desc_role = resolved_role(
+                                &pr.author,
+                                pr.author_association.as_deref(),
+                                repo_owner.as_deref(),
+                            );
+                            let desc_opened = thread_card(
+                                ui,
+                                ThreadCardHeader {
+                                    author: &pr.author,
+                                    avatar_url: pr.author_avatar_url.as_deref(),
+                                    subtitle: &i18n::tr_key("review.description_heading"),
+                                    subtitle_tooltip: None,
+                                    is_pr_author: true,
+                                    role_label: desc_role.as_deref(),
+                                    review_state: None,
+                                    file_context: None,
+                                    highlighted: true,
+                                },
+                                &mut board.images,
+                                palette,
+                                |ui, images| {
                                     if pr.body.trim().is_empty() {
                                         ui.label(
                                             RichText::new(i18n::tr_key("review.no_description"))
                                                 .italics()
                                                 .color(palette.muted),
                                         );
+                                        None
                                     } else {
-                                        markdown::render_markdown(ui, &pr.body, palette);
+                                        markdown::render_markdown_with_images(
+                                            ui, &pr.body, palette, images,
+                                        )
                                     }
-                                });
+                                },
+                            );
+                            if let Some(url) = desc_opened {
+                                *action = BoardAction::OpenUrl(url);
+                            }
 
                             // Comments Section Header
                             ui.horizontal(|ui| {
@@ -360,58 +397,120 @@ fn body_and_comments(ui: &mut Ui, board: &ReviewBoardWindow, pr: &PullRequest, p
                                         .strong()
                                         .color(palette.text),
                                 );
-                                badges::count_badge(
-                                    ui,
-                                    &format!("{}", board.comments.len()),
-                                    palette,
-                                );
-                                if board.loading_comments() {
+                                badges::count_badge(ui, &format!("{comments_count}"), palette);
+                                if loading_comments {
                                     ui.add(egui::Spinner::new().size(13.0).color(palette.accent));
                                 }
                             });
 
-                            if board.loading_comments() && board.comments.is_empty() {
+                            if loading_comments && comments_snapshot.is_empty() {
                                 ui.label(
                                     RichText::new(i18n::tr_key("review.loading_comments"))
                                         .color(palette.muted),
                                 );
-                            } else if board.comments.is_empty() {
+                            } else if comments_snapshot.is_empty() {
                                 ui.label(
                                     RichText::new(i18n::tr_key("review.no_comments"))
                                         .color(palette.muted),
                                 );
                             } else {
-                                for comment in &board.comments {
-                                    Frame::new()
-                                        .fill(palette.panel_alt)
-                                        .stroke(Stroke::new(1.0, palette.border))
-                                        .corner_radius(CornerRadius::same(6))
-                                        .inner_margin(Margin::same(10))
-                                        .show(ui, |ui| {
-                                            ui.set_min_width(ui.available_width());
-                                            ui.spacing_mut().item_spacing.y = 6.0;
-                                            let (short_ts, full_ts) =
-                                                markdown::format_timestamp(&comment.created_at);
-                                            ui.horizontal_wrapped(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 6.0;
-                                                ui.label(
-                                                    RichText::new(&comment.author)
-                                                        .strong()
-                                                        .color(palette.text),
-                                                );
-                                                let ts = ui.label(
-                                                    RichText::new(
-                                                        full_ts.as_deref().unwrap_or(&short_ts),
+                                let line_shape = ui.painter().add(egui::Shape::Noop);
+                                let line_x = ui.cursor().left() + TIMELINE_LINE_OFFSET_X;
+                                let mut first_y: Option<f32> = None;
+                                let mut last_y: Option<f32> = None;
+
+                                for (idx, comment) in comments_snapshot.iter().enumerate() {
+                                    ui.push_id(idx, |ui| {
+                                        let (short_ts, full_ts) =
+                                            markdown::format_timestamp(&comment.created_at);
+                                        let is_empty_verdict = comment.body.trim().is_empty()
+                                            && comment.file_context.is_none()
+                                            && comment.review_state.is_some();
+
+                                        if is_empty_verdict {
+                                            let state =
+                                                comment.review_state.as_deref().unwrap_or("");
+                                            let rect = timeline_event(
+                                                ui,
+                                                TimelineEvent {
+                                                    author: &comment.author,
+                                                    avatar_url: comment
+                                                        .author_avatar_url
+                                                        .as_deref(),
+                                                    review_state: state,
+                                                    timestamp: full_ts
+                                                        .as_deref()
+                                                        .unwrap_or(&short_ts),
+                                                    timestamp_tooltip: full_ts.as_deref(),
+                                                },
+                                                &mut board.images,
+                                                palette,
+                                            );
+                                            first_y.get_or_insert(rect.center().y);
+                                            last_y = Some(rect.center().y);
+                                            return;
+                                        }
+
+                                        let is_pr_author =
+                                            comment.author.eq_ignore_ascii_case(&pr.author);
+                                        let role = resolved_role(
+                                            &comment.author,
+                                            comment.author_association.as_deref(),
+                                            repo_owner.as_deref(),
+                                        );
+                                        let highlighted = is_pr_author
+                                            || comment
+                                                .author_association
+                                                .as_deref()
+                                                .is_some_and(|a| a == "OWNER");
+                                        let item_top = ui.cursor().top();
+                                        let opened = thread_card(
+                                            ui,
+                                            ThreadCardHeader {
+                                                author: &comment.author,
+                                                avatar_url: comment.author_avatar_url.as_deref(),
+                                                subtitle: full_ts.as_deref().unwrap_or(&short_ts),
+                                                subtitle_tooltip: full_ts.as_deref(),
+                                                is_pr_author,
+                                                role_label: role.as_deref(),
+                                                review_state: comment.review_state.as_deref(),
+                                                file_context: comment.file_context.as_deref(),
+                                                highlighted,
+                                            },
+                                            &mut board.images,
+                                            palette,
+                                            |ui, images| {
+                                                if comment.body.trim().is_empty() {
+                                                    None
+                                                } else {
+                                                    markdown::render_markdown_with_images(
+                                                        ui,
+                                                        &comment.body,
+                                                        palette,
+                                                        images,
                                                     )
-                                                    .small()
-                                                    .color(palette.muted),
-                                                );
-                                                if let Some(full) = full_ts {
-                                                    ts.help_text(full);
                                                 }
-                                            });
-                                            markdown::render_markdown(ui, &comment.body, palette);
-                                        });
+                                            },
+                                        );
+                                        let item_bottom = ui.min_rect().bottom();
+                                        first_y.get_or_insert(item_top + 14.0);
+                                        last_y = Some(item_bottom - 14.0);
+                                        if let Some(url) = opened {
+                                            *action = BoardAction::OpenUrl(url);
+                                        }
+                                    });
+                                }
+
+                                if let (Some(y0), Some(y1)) = (first_y, last_y) {
+                                    if y1 > y0 {
+                                        ui.painter().set(
+                                            line_shape,
+                                            egui::Shape::line_segment(
+                                                [egui::pos2(line_x, y0), egui::pos2(line_x, y1)],
+                                                Stroke::new(1.5, palette.border),
+                                            ),
+                                        );
+                                    }
                                 }
                             }
                         });

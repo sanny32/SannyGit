@@ -18,6 +18,8 @@ const COL_UPDATED_WIDTH: f32 = 86.0;
 const COL_SPACING: f32 = 8.0;
 const FILTER_BAR_HEIGHT: f32 = 34.0;
 const HEADER_ROW_HEIGHT: f32 = 24.0;
+const DEFAULT_LIST_HEIGHT: f32 = 220.0;
+const MIN_LIST_HEIGHT: f32 = 120.0;
 
 struct ColumnLayout {
     number: f32,
@@ -104,12 +106,21 @@ pub(super) fn pr_list(
     palette: Palette,
     action: &mut BoardAction,
 ) {
-    Panel::top("review_board.list")
+    let max_height = (ui.available_height() - 180.0).max(240.0);
+    let default_height = app
+        .settings
+        .preferences
+        .review_board_list_height
+        .map(f32::from)
+        .unwrap_or(DEFAULT_LIST_HEIGHT)
+        .clamp(MIN_LIST_HEIGHT, max_height);
+    let resp = Panel::top("review_board.list")
         .resizable(true)
-        .default_size(220.0)
-        .size_range(140.0..=400.0)
+        .default_size(default_height)
+        .size_range(MIN_LIST_HEIGHT..=max_height)
         .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
             let Some(board) = app.dialogs.review_board.as_mut() else {
                 return;
             };
@@ -196,6 +207,13 @@ pub(super) fn pr_list(
                 });
             paint_bottom_border(ui, palette);
         });
+    let actual_height = resp.response.rect.height();
+    if actual_height.is_finite() && actual_height >= MIN_LIST_HEIGHT {
+        let rounded = actual_height.round().clamp(0.0, f32::from(u16::MAX)) as u16;
+        if app.settings.preferences.review_board_list_height != Some(rounded) {
+            app.settings.preferences.review_board_list_height = Some(rounded);
+        }
+    }
 }
 
 fn filter_bar(ui: &mut Ui, board: &mut ReviewBoardWindow, palette: Palette) {

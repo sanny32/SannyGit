@@ -39,6 +39,8 @@ pub(crate) struct PullRequest {
     pub(crate) title: String,
     pub(crate) state: String,
     pub(crate) author: String,
+    pub(crate) author_avatar_url: Option<String>,
+    pub(crate) author_association: Option<String>,
     pub(crate) head_branch: String,
     pub(crate) base_branch: String,
     pub(crate) draft: bool,
@@ -50,6 +52,10 @@ pub(crate) struct PullRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ReviewComment {
     pub(crate) author: String,
+    pub(crate) author_avatar_url: Option<String>,
+    pub(crate) author_association: Option<String>,
+    pub(crate) review_state: Option<String>,
+    pub(crate) file_context: Option<String>,
     pub(crate) body: String,
     pub(crate) created_at: String,
 }

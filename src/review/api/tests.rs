@@ -84,7 +84,7 @@ fn review_api_status_codes_project_id_and_payload_conversions() {
     assert_eq!(mr.author, "unknown");
     assert_eq!(mr.body, "");
 
-    let gh_comment: GhComment =
+    let gh_comment: github_comments::GhIssueComment =
         serde_json::from_str(r#"{"user":null,"body":"hi","created_at":"2026-12-16"}"#).unwrap();
     assert!(gh_comment.user.is_none());
     assert_eq!(gh_comment.body.as_deref(), Some("hi"));
@@ -145,4 +145,114 @@ fn review_api_status_codes_project_id_and_payload_conversions() {
         pr.html_url,
         "https://bitbucket.org/org/repo/pull-requests/9"
     );
+}
+
+#[test]
+fn review_api_extracts_avatars_and_author_associations() {
+    let gh_pull: GhPull = serde_json::from_str(
+        r#"{
+            "number": 97,
+            "title": "Avatars",
+            "state": "open",
+            "user": {"login": "raspopov", "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4"},
+            "author_association": "CONTRIBUTOR",
+            "head": {"ref": "feat"},
+            "base": {"ref": "dev"},
+            "body": "Body",
+            "html_url": "https://github.com/org/repo/pull/97",
+            "updated_at": "2026-03-19T18:06:00Z"
+        }"#,
+    )
+    .unwrap();
+    let pr = PullRequest::from(gh_pull);
+    assert_eq!(
+        pr.author_avatar_url.as_deref(),
+        Some("https://avatars.githubusercontent.com/u/1?v=4")
+    );
+    assert_eq!(pr.author_association.as_deref(), Some("CONTRIBUTOR"));
+
+    assert_eq!(normalize_association(Some("NONE".into())), None);
+    assert_eq!(
+        normalize_association(Some("owner".into())),
+        Some("OWNER".into())
+    );
+
+    let bb_pull: providers::BbPull = serde_json::from_str(
+        r#"{
+            "id": 10,
+            "title": "BB avatar",
+            "state": "OPEN",
+            "author": {
+                "nickname": "dave",
+                "links": {"avatar": {"href": "https://avatar.bitbucket.org/dave.png"}}
+            },
+            "source": {"branch": {"name": "a"}},
+            "destination": {"branch": {"name": "b"}},
+            "updated_on": "2026-03-19T18:06:00Z"
+        }"#,
+    )
+    .unwrap();
+    let pr = PullRequest::from(bb_pull);
+    assert_eq!(
+        pr.author_avatar_url.as_deref(),
+        Some("https://avatar.bitbucket.org/dave.png")
+    );
+
+    // GitHub PR reviews (Changes Requested / Approved / empty COMMENTED wrapper)
+    let review: github_comments::GhReview = serde_json::from_str(
+        r#"{
+            "user": {"login": "sanny32", "avatar_url": "https://avatars.githubusercontent.com/u/2"},
+            "author_association": "OWNER",
+            "body": "Please fix mergeProjects.",
+            "state": "CHANGES_REQUESTED",
+            "submitted_at": "2026-07-07T10:00:00Z"
+        }"#,
+    )
+    .unwrap();
+    let review_comment = github_comments::from_review(review).expect("changes requested review");
+    assert_eq!(review_comment.author, "sanny32");
+    assert_eq!(
+        review_comment.review_state.as_deref(),
+        Some("CHANGES_REQUESTED")
+    );
+    assert_eq!(review_comment.body, "Please fix mergeProjects.");
+
+    let empty_commented: github_comments::GhReview = serde_json::from_str(
+        r#"{"user":{"login":"sanny32"},"body":"","state":"COMMENTED","submitted_at":"2026-07-07T10:00:00Z"}"#,
+    )
+    .unwrap();
+    assert!(github_comments::from_review(empty_commented).is_none());
+
+    // GitHub inline diff comment
+    let inline: github_comments::GhPullComment = serde_json::from_str(
+        r#"{
+            "user": {"login": "sanny32"},
+            "body": "Use swap here.",
+            "created_at": "2026-07-07T10:05:00Z",
+            "path": "src/appproject.cpp",
+            "line": 1968
+        }"#,
+    )
+    .unwrap();
+    let inline_comment = github_comments::from_pull_comment(inline);
+    assert_eq!(
+        inline_comment.file_context.as_deref(),
+        Some("src/appproject.cpp:1968")
+    );
+
+    // Pagination Link header parsing & chronological sorting
+    let link = r#"<https://api.github.com/repos/o/r/issues/1/comments?page=2>; rel="next", <https://api.github.com/repos/o/r/issues/1/comments?page=4>; rel="last""#;
+    assert_eq!(
+        github_comments::parse_next_link(link).as_deref(),
+        Some("https://api.github.com/repos/o/r/issues/1/comments?page=2")
+    );
+    assert_eq!(
+        github_comments::parse_next_link(r#"<https://api.github.com/p?page=1>; rel="prev""#),
+        None
+    );
+
+    let mut list = vec![inline_comment, review_comment];
+    github_comments::sort_comments_chronologically(&mut list);
+    assert_eq!(list[0].created_at, "2026-07-07T10:00:00Z");
+    assert_eq!(list[1].created_at, "2026-07-07T10:05:00Z");
 }

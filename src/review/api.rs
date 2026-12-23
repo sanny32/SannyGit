@@ -9,6 +9,7 @@ use super::{
 };
 use crate::clone_source::Provider;
 
+mod github_comments;
 mod providers;
 
 pub(super) use providers::{sync_bitbucket, sync_gitea};
@@ -142,32 +143,12 @@ pub(super) async fn fetch_comments(
     let client = http_client()?;
     match target.provider {
         Provider::GitHub | Provider::GitHubEnterprise => {
-            let url = format!(
-                "{}/repos/{}/{}/issues/{number}/comments?per_page=50",
-                target.api_base_url(),
-                target.owner,
-                target.repo
-            );
-            let mut req = client
-                .get(url)
-                .header("Accept", "application/vnd.github+json");
-            if let Some(tok) = token {
-                req = req.bearer_auth(tok);
-            }
-            let items: Vec<GhComment> = fetch(req).await?;
-            Ok(items
-                .into_iter()
-                .map(|c| ReviewComment {
-                    author: c.user.map_or_else(|| "unknown".into(), |u| u.login),
-                    body: c.body.unwrap_or_default(),
-                    created_at: c.created_at,
-                })
-                .collect())
+            github_comments::fetch_github_comments(&client, target, number, token).await
         }
         Provider::GitLab | Provider::GitLabSelfHosted => {
             let project = gitlab_project_id(target);
             let url = format!(
-                "{}/projects/{project}/merge_requests/{number}/notes?per_page=50",
+                "{}/projects/{project}/merge_requests/{number}/notes?per_page=100&sort=asc",
                 target.api_base_url()
             );
             let mut req = client.get(url);
@@ -178,10 +159,20 @@ pub(super) async fn fetch_comments(
             Ok(items
                 .into_iter()
                 .filter(|n| !n.system)
-                .map(|n| ReviewComment {
-                    author: n.author.map_or_else(|| "unknown".into(), |a| a.username),
-                    body: n.body,
-                    created_at: n.created_at,
+                .map(|n| {
+                    let (author, author_avatar_url) = match n.author {
+                        Some(a) => (a.username, non_empty(a.avatar_url)),
+                        None => ("unknown".into(), None),
+                    };
+                    ReviewComment {
+                        author,
+                        author_avatar_url,
+                        author_association: None,
+                        review_state: None,
+                        file_context: None,
+                        body: n.body,
+                        created_at: n.created_at,
+                    }
                 })
                 .collect())
         }
@@ -321,9 +312,27 @@ struct GitLabPipeline {
     status: String,
 }
 
+pub(super) fn non_empty(value: Option<String>) -> Option<String> {
+    value.and_then(|s| {
+        let trimmed = s.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    })
+}
+
+pub(super) fn normalize_association(value: Option<String>) -> Option<String> {
+    value.and_then(|raw| match raw.trim().to_ascii_uppercase().as_str() {
+        "OWNER" | "MEMBER" | "COLLABORATOR" | "CONTRIBUTOR" => {
+            Some(raw.trim().to_ascii_uppercase())
+        }
+        _ => None,
+    })
+}
+
 #[derive(Deserialize)]
-struct GhUser {
-    login: String,
+pub(super) struct GhUser {
+    pub(super) login: String,
+    #[serde(default)]
+    pub(super) avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -340,6 +349,8 @@ struct GhPull {
     #[serde(default)]
     merged_at: Option<String>,
     user: Option<GhUser>,
+    #[serde(default)]
+    author_association: Option<String>,
     head: GhRef,
     base: GhRef,
     #[serde(default)]
@@ -356,11 +367,17 @@ impl From<GhPull> for PullRequest {
         } else {
             pr.state
         };
+        let (author, author_avatar_url) = match pr.user {
+            Some(u) => (u.login, non_empty(u.avatar_url)),
+            None => ("unknown".into(), None),
+        };
         Self {
             number: pr.number,
             title: pr.title,
             state,
-            author: pr.user.map_or_else(|| "unknown".into(), |u| u.login),
+            author,
+            author_avatar_url,
+            author_association: normalize_association(pr.author_association),
             head_branch: pr.head.ref_name,
             base_branch: pr.base.ref_name,
             draft: pr.draft,
@@ -372,15 +389,10 @@ impl From<GhPull> for PullRequest {
 }
 
 #[derive(Deserialize)]
-struct GhComment {
-    user: Option<GhUser>,
-    body: Option<String>,
-    created_at: String,
-}
-
-#[derive(Deserialize)]
 struct GlAuthor {
     username: String,
+    #[serde(default)]
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -400,11 +412,17 @@ struct GlMergeRequest {
 
 impl From<GlMergeRequest> for PullRequest {
     fn from(mr: GlMergeRequest) -> Self {
+        let (author, author_avatar_url) = match mr.author {
+            Some(a) => (a.username, non_empty(a.avatar_url)),
+            None => ("unknown".into(), None),
+        };
         Self {
             number: mr.iid,
             title: mr.title,
             state: mr.state,
-            author: mr.author.map_or_else(|| "unknown".into(), |a| a.username),
+            author,
+            author_avatar_url,
+            author_association: None,
             head_branch: mr.source_branch,
             base_branch: mr.target_branch,
             draft: mr.draft,

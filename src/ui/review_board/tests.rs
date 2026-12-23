@@ -13,6 +13,8 @@ fn sample_pr(number: u64, draft: bool, state: &str, body: &str) -> PullRequest {
         title: format!("Pull request {number}"),
         state: state.into(),
         author: "alice".into(),
+        author_avatar_url: None,
+        author_association: Some("CONTRIBUTOR".into()),
         head_branch: format!("feature/{number}"),
         base_branch: "main".into(),
         draft,
@@ -160,13 +162,30 @@ fn review_board_renders_all_states_and_styles() {
             board.comments = vec![
                 ReviewComment {
                     author: "bob".into(),
+                    author_avatar_url: None,
+                    author_association: Some("OWNER".into()),
+                    review_state: Some("CHANGES_REQUESTED".into()),
+                    file_context: None,
                     body: "Ship it!".into(),
                     created_at: "2026-12-16T11:00:00Z".into(),
                 },
                 ReviewComment {
-                    author: "carol".into(),
-                    body: "One small nit.".into(),
+                    author: "alice".into(),
+                    author_avatar_url: None,
+                    author_association: Some("CONTRIBUTOR".into()),
+                    review_state: None,
+                    file_context: Some("src/main.rs:42".into()),
+                    body: "One small nit.\n<img width=\"779\" height=\"483\" alt=\"shot\" src=\"not-a-url\" />".into(),
                     created_at: "2026-12-16T11:05:00Z".into(),
+                },
+                ReviewComment {
+                    author: "bob".into(),
+                    author_avatar_url: None,
+                    author_association: Some("OWNER".into()),
+                    review_state: Some("APPROVED".into()),
+                    file_context: None,
+                    body: String::new(),
+                    created_at: "2026-12-16T11:10:00Z".into(),
                 },
             ];
         }
@@ -216,6 +235,8 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
             title: long_title.into(),
             state: "open".into(),
             author: long_author.into(),
+            author_avatar_url: None,
+            author_association: None,
             head_branch: long_head.into(),
             base_branch: "main".into(),
             draft: false,
@@ -226,6 +247,10 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
         board.selected = Some(0);
         board.comments = vec![ReviewComment {
             author: "reviewer".into(),
+            author_avatar_url: None,
+            author_association: None,
+            review_state: Some("APPROVED".into()),
+            file_context: None,
             body: "Looks clean and well structured.".into(),
             created_at: "2026-12-21T11:00:00Z".into(),
         }];
@@ -386,4 +411,233 @@ fn review_board_filters_and_formats_timestamps() {
     let (fallback, none_full) = markdown::format_timestamp("not-a-timestamp");
     assert_eq!(fallback, "not-a-timestamp");
     assert!(none_full.is_none());
+}
+
+#[test]
+fn markdown_parses_html_and_markdown_images_and_validates_urls() {
+    use crate::app::review_board::images::{decode_image_bytes, is_allowed_image_url};
+    use markdown_images::{fit_image_size, split_segments, MarkdownImage, Segment};
+
+    let github_html = r#"Here is an explanatory image: <img width="779" height="483" alt="omodsim_2026-03-14_20-15-31" src="https://github.com/user-attachments/assets/c76f20f9-91d7-4088-83c7-269a88777cf7" /> trailing text"#;
+    let segments = split_segments(github_html);
+    assert_eq!(
+        segments,
+        vec![
+            Segment::Text("Here is an explanatory image: ".into()),
+            Segment::Image(MarkdownImage {
+                url: "https://github.com/user-attachments/assets/c76f20f9-91d7-4088-83c7-269a88777cf7".into(),
+                alt: "omodsim_2026-03-14_20-15-31".into(),
+                width: Some(779.0),
+                height: Some(483.0),
+            }),
+            Segment::Text(" trailing text".into()),
+        ]
+    );
+
+    let md = r#"See ![diagram](https://example.com/pic.png "Diagram title") now."#;
+    let md_segments = split_segments(md);
+    assert_eq!(
+        md_segments,
+        vec![
+            Segment::Text("See ".into()),
+            Segment::Image(MarkdownImage {
+                url: "https://example.com/pic.png".into(),
+                alt: "diagram".into(),
+                width: None,
+                height: None,
+            }),
+            Segment::Text(" now.".into()),
+        ]
+    );
+
+    let fitted = fit_image_size(egui::vec2(1000.0, 500.0), 500.0, 420.0);
+    assert_eq!(fitted, egui::vec2(500.0, 250.0));
+
+    assert!(is_allowed_image_url(
+        "https://github.com/user-attachments/assets/123"
+    ));
+    assert!(is_allowed_image_url("http://localhost:8080/a.png"));
+    assert!(!is_allowed_image_url("file:///etc/passwd"));
+    assert!(!is_allowed_image_url("javascript:alert(1)"));
+    assert!(!is_allowed_image_url("not-a-url"));
+
+    // 1x1 transparent PNG bytes
+    let tiny_png: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    let decoded = decode_image_bytes(tiny_png).expect("decode 1x1 png");
+    assert_eq!(decoded.resolution(), [1, 1]);
+    assert!(decode_image_bytes(b"not an image").is_none());
+}
+
+#[test]
+fn review_board_remembers_list_splitter_height() {
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    ThemeChoice::Light.apply_style(&ctx, InterfaceStyle::Modern);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.settings.preferences.review_board_list_height = Some(310);
+    let mut board = make_board();
+    board.pending_list = false;
+    board.target = Some(sample_target(Provider::GitHub));
+    app.dialogs.review_board = Some(board);
+
+    let size = egui::vec2(1100.0, 700.0);
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| contents(ui, &mut app),
+        );
+        output.textures_delta.clear();
+    }
+    assert_eq!(app.settings.preferences.review_board_list_height, Some(310));
+
+    // Locate the exact bottom edge of the top PR list panel and drag it down by 60 px.
+    let list_bottom = ctx
+        .data(|data| {
+            data.iter_temp_by_type::<egui::PanelState>()
+                .map(|state| state.outer_rect)
+                .find(|rect| (rect.height() - 310.0).abs() < 4.0)
+        })
+        .expect("review_board.list panel state")
+        .bottom();
+    let start = Pos2::new(550.0, list_bottom);
+    let end = Pos2::new(550.0, list_bottom + 60.0);
+    let drag_steps = [
+        vec![egui::Event::PointerMoved(start)],
+        vec![egui::Event::PointerButton {
+            pos: start,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerMoved(end)],
+        vec![egui::Event::PointerButton {
+            pos: end,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![],
+    ];
+    for events in drag_steps {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ui| contents(ui, &mut app),
+        );
+        output.textures_delta.clear();
+    }
+    let saved = app
+        .settings
+        .preferences
+        .review_board_list_height
+        .expect("saved list height");
+    assert!(
+        saved > 330,
+        "expected saved splitter height > 330 after drag, got {saved}"
+    );
+
+    // Switching PR filter states (loading -> empty -> populated) must preserve the splitter height.
+    if let Some(board) = app.dialogs.review_board.as_mut() {
+        board.filter = PrStateFilter::Closed;
+        board.pending_list = true;
+        board.pulls.clear();
+    }
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| contents(ui, &mut app),
+        );
+        output.textures_delta.clear();
+    }
+    assert_eq!(
+        app.settings.preferences.review_board_list_height,
+        Some(saved),
+        "splitter height must not reset while loading"
+    );
+
+    if let Some(board) = app.dialogs.review_board.as_mut() {
+        board.pending_list = false;
+        board.pulls = vec![sample_pr(1, false, "closed", "Body")];
+        board.selected = Some(0);
+    }
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ui| contents(ui, &mut app),
+        );
+        output.textures_delta.clear();
+    }
+    assert_eq!(
+        app.settings.preferences.review_board_list_height,
+        Some(saved),
+        "splitter height must not reset after PR list loads"
+    );
+
+    // Dragging the splitter back UP must still shrink and persist the smaller height.
+    let new_bottom = ctx
+        .data(|data| {
+            data.iter_temp_by_type::<egui::PanelState>()
+                .map(|state| state.outer_rect)
+                .find(|rect| (rect.height() - f32::from(saved)).abs() < 4.0)
+        })
+        .expect("updated review_board.list panel state")
+        .bottom();
+    let up_start = Pos2::new(550.0, new_bottom);
+    let up_end = Pos2::new(550.0, new_bottom - 80.0);
+    for events in [
+        vec![egui::Event::PointerMoved(up_start)],
+        vec![egui::Event::PointerButton {
+            pos: up_start,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerMoved(up_end)],
+        vec![egui::Event::PointerButton {
+            pos: up_end,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![],
+    ] {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ui| contents(ui, &mut app),
+        );
+        output.textures_delta.clear();
+    }
+    let shrunk = app
+        .settings
+        .preferences
+        .review_board_list_height
+        .expect("shrunk list height");
+    assert!(
+        shrunk + 40 < saved,
+        "expected splitter to shrink after dragging up (was {saved}, got {shrunk})"
+    );
 }

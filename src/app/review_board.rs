@@ -1,3 +1,6 @@
+pub(crate) mod images;
+
+use self::images::ReviewImageCache;
 use super::{conflict::WindowGeometry, tasks::TaskHandle, SannyGitApp};
 use crate::{
     git, i18n,
@@ -27,6 +30,7 @@ pub(crate) struct ReviewBoardWindow {
     pub revealed: bool,
     pub pending_list: bool,
     pub pending_comments: Option<u64>,
+    pub images: ReviewImageCache,
     list_reader: Option<TaskHandle<ListResult>>,
     comments_reader: Option<TaskHandle<CommentsResult>>,
     action_worker: Option<TaskHandle<Result<&'static str, String>>>,
@@ -70,6 +74,7 @@ impl SannyGitApp {
             revealed: false,
             pending_list: true,
             pending_comments: None,
+            images: ReviewImageCache::new(),
             list_reader: None,
             comments_reader: None,
             action_worker: None,
@@ -187,6 +192,7 @@ impl SannyGitApp {
         let Some(board) = &mut self.dialogs.review_board else {
             return;
         };
+        board.images.poll(ctx);
         if let Some(res) = TaskHandle::poll(&mut board.action_worker) {
             match res.and_then(|r| r) {
                 Ok(key) => {
