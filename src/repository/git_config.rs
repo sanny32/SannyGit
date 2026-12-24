@@ -278,6 +278,16 @@ pub(super) fn uses_schannel_backend(git: &GitContext, cwd: &Path) -> bool {
     })
 }
 
+#[cfg(target_os = "windows")]
+fn clone_needs_openssl_backend(git: &GitContext, cwd: &Path) -> bool {
+    uses_schannel_backend(git, cwd)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn clone_needs_openssl_backend(_git: &GitContext, _cwd: &Path) -> bool {
+    false
+}
+
 pub(super) fn clone_ssl_config_entries(
     git: &GitContext,
     cwd: &Path,
@@ -287,12 +297,9 @@ pub(super) fn clone_ssl_config_entries(
 ) -> Vec<String> {
     if let Some((origin, ca_path)) = trusted_ssl_ca {
         let mut entries = vec![format!("http.{origin}.sslCAInfo={ca_path}")];
-        #[cfg(target_os = "windows")]
-        if uses_schannel_backend(git, cwd) {
+        if clone_needs_openssl_backend(git, cwd) {
             entries.push(format!("http.{origin}.sslBackend=openssl"));
         }
-        #[cfg(not(target_os = "windows"))]
-        let _ = (git, cwd);
         entries
     } else if disable_ssl_verify {
         let key = crate::ssl_cert::HttpsOrigin::parse(source)

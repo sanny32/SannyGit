@@ -18,6 +18,14 @@ use eframe::egui::{self, Button, RichText};
 
 const COMMIT_ROW_HEIGHT: f32 = 22.0;
 const GRAPH_LANE_WIDTH: f32 = 14.0;
+const DIALOG_DEFAULT_SIZE: egui::Vec2 = egui::vec2(780.0, 544.0);
+const MERGE_DIALOG_MIN_SIZE: egui::Vec2 = egui::vec2(720.0, 340.0);
+const REBASE_DIALOG_MIN_SIZE: egui::Vec2 = egui::vec2(480.0, 340.0);
+/// Footer bar: vertical margin 10 + 10 and a 28px action row.
+const FOOTER_HEIGHT: f32 = 48.0;
+const SECTION_ITEM_SPACING: f32 = 6.0;
+const STATUS_LINE_HEIGHT: f32 = 20.0;
+const GRAPH_MIN_HEIGHT: f32 = 120.0;
 
 pub fn show_abort(ctx: &egui::Context, app: &mut SannyGitApp) {
     if app.dialogs.abort_merge_dialog.is_none() {
@@ -76,69 +84,166 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let mut submit = None;
     let mut rebase = false;
     let operation = dialog.operation;
-    dialog_style::DialogScaffold::new(operation.id(), 780.0).show(ctx, palette, |ui| {
-        let (title, description, icon) = match operation {
-            Operation::Merge => ("Merge", "Select the branch or commit to merge and how it should be merged into the Working Tree.", Icon::Merge),
-            Operation::Rebase => ("Rebase HEAD to", "Select the commit to which the HEAD commits should be rebased.", Icon::Rebase),
-        };
-        dialog_style::header_with_icon(ui, palette, title, description, icon);
-        dialog_style::section(ui, palette.header, egui::Margin::symmetric(12, 10), |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            ui.horizontal(|ui| {
-                ui.add_sized(
-                    [ui.available_width() - 94.0, crate::theme::CONTROL_HEIGHT],
-                    super::controls::singleline(&mut dialog.filter)
-                        .hint_text(crate::i18n::tr_msg("Filter loaded commits…")),
-                );
-                let branches_button = Button::new(crate::i18n::tr_msg("Branches…"))
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(egui::vec2(86.0, crate::theme::CONTROL_HEIGHT));
-                if ui.add_enabled(dialog.snapshot.is_some() && !busy, branches_button).clicked() {
-                    dialog.branches_open = true;
+    let (title, description, icon, min_size) = match operation {
+        Operation::Merge => (
+            "Merge",
+            "Select the branch or commit to merge and how it should be merged into the Working Tree.",
+            Icon::Merge,
+            MERGE_DIALOG_MIN_SIZE,
+        ),
+        Operation::Rebase => (
+            "Rebase HEAD to",
+            "Select the commit to which the HEAD commits should be rebased.",
+            Icon::Rebase,
+            REBASE_DIALOG_MIN_SIZE,
+        ),
+    };
+    dialog_style::DialogScaffold::new(operation.id(), DIALOG_DEFAULT_SIZE.x)
+        .resizable(DIALOG_DEFAULT_SIZE, min_size)
+        .header(title, description, icon)
+        .show(ctx, palette, |ui| {
+            let body_height = (ui.available_height() - FOOTER_HEIGHT).max(GRAPH_MIN_HEIGHT);
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), body_height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_min_height(body_height);
+                    dialog_style::section(
+                        ui,
+                        palette.header,
+                        egui::Margin::symmetric(12, 10),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = SECTION_ITEM_SPACING;
+                            ui.horizontal(|ui| {
+                                ui.add_sized(
+                                    [
+                                        (ui.available_width() - 94.0).max(80.0),
+                                        crate::theme::CONTROL_HEIGHT,
+                                    ],
+                                    super::controls::singleline(&mut dialog.filter)
+                                        .hint_text(crate::i18n::tr_msg("Filter loaded commits…")),
+                                );
+                                let branches_button =
+                                    Button::new(crate::i18n::tr_msg("Branches…"))
+                                        .wrap_mode(egui::TextWrapMode::Extend)
+                                        .min_size(egui::vec2(86.0, crate::theme::CONTROL_HEIGHT));
+                                if ui
+                                    .add_enabled(
+                                        dialog.snapshot.is_some() && !busy,
+                                        branches_button,
+                                    )
+                                    .clicked()
+                                {
+                                    dialog.branches_open = true;
+                                }
+                            });
+                            let graph_height = (ui.available_height()
+                                - STATUS_LINE_HEIGHT
+                                - SECTION_ITEM_SPACING)
+                                .max(GRAPH_MIN_HEIGHT);
+                            graph(
+                                ui,
+                                dialog,
+                                palette,
+                                &app.settings.preferences,
+                                busy,
+                                graph_height,
+                            );
+                            let status = match &dialog.snapshot {
+                                None if busy => crate::i18n::tr_msg("Loading commits…"),
+                                None => crate::i18n::tr_msg(
+                                    "Close and reopen the dialog to retry loading commits.",
+                                ),
+                                Some(_) if busy => crate::i18n::tr_msg(
+                                    if operation == Operation::Rebase {
+                                        "Rebasing…"
+                                    } else {
+                                        "Merging…"
+                                    },
+                                ),
+                                Some(snapshot) => {
+                                    let limit = if snapshot.history.truncated {
+                                        crate::i18n::tr_msg(" (10,000 limit)")
+                                    } else {
+                                        String::new()
+                                    };
+                                    let select = crate::i18n::tr_msg("select a commit");
+                                    let target = dialog
+                                        .selected
+                                        .as_deref()
+                                        .map(|hash| hash.get(..8).unwrap_or(hash))
+                                        .unwrap_or(&select);
+                                    crate::i18n::tr_args(
+                                        "%{count} commits loaded%{limit} · Target: %{target}",
+                                        &[
+                                            ("count", &snapshot.history.commits.len().to_string()),
+                                            ("limit", &limit),
+                                            ("target", target),
+                                        ],
+                                    )
+                                }
+                            };
+                            dialog_style::text_line(
+                                ui,
+                                RichText::new(status).color(palette.muted),
+                                STATUS_LINE_HEIGHT,
+                            );
+                        },
+                    );
+                },
+            );
+            dialog_style::footer(ui, palette, |ui| {
+                close = ui
+                    .add_enabled(!busy && !dialog.branches_open, dialog_style::button("Cancel"))
+                    .dialog_cancel();
+                let enabled = !busy
+                    && !dialog.branches_open
+                    && dialog.snapshot.as_ref().is_some_and(|snapshot| {
+                        dialog
+                            .selected
+                            .as_ref()
+                            .is_some_and(|hash| hash != &snapshot.head)
+                    });
+                if operation == Operation::Rebase {
+                    rebase = ui
+                        .add_enabled(enabled, dialog_style::primary("Rebase HEAD to", palette))
+                        .help_text(crate::i18n::tr_msg("Replay HEAD commits onto the selected commit. Rewrites commit history; commit or stash local changes first."))
+                        .clicked();
+                } else {
+                    if ui
+                        .add_enabled(
+                            enabled,
+                            dialog_style::primary("Merge to Working Tree", palette),
+                        )
+                        .help_text(crate::i18n::tr_msg("Start the merge and leave it open. Review changes and resolve conflicts before creating the merge commit."))
+                        .clicked()
+                    {
+                        submit = Some(Mode::WorkingTree);
+                    }
+                    if ui
+                        .add_enabled(enabled, dialog_style::button("Create Merge-Commit"))
+                        .help_text(crate::i18n::tr_msg("Merge the selected commit and create a merge commit, even when a fast-forward is possible. Uses your Git identity, hooks and signing configuration."))
+                        .clicked()
+                    {
+                        submit = Some(Mode::Commit);
+                    }
+                    if ui
+                        .add_enabled(enabled, dialog_style::button("Fast-Forward"))
+                        .help_text(crate::i18n::tr_msg("Move the current branch to the selected commit when it is a descendant of HEAD."))
+                        .clicked()
+                    {
+                        submit = Some(Mode::FastForward);
+                    }
+                    if ui
+                        .add_enabled(enabled, dialog_style::button("Squash Merge"))
+                        .help_text(crate::i18n::tr_msg("Squash the selected commit into staged changes. Review and commit when ready."))
+                        .clicked()
+                    {
+                        submit = Some(Mode::Squash);
+                    }
                 }
             });
-            graph(ui, dialog, palette, &app.settings.preferences, busy);
-            let status = match &dialog.snapshot {
-                None if busy => crate::i18n::tr_msg("Loading commits…"),
-                None => crate::i18n::tr_msg("Close and reopen the dialog to retry loading commits."),
-                Some(_) if busy => crate::i18n::tr_msg(if operation == Operation::Rebase { "Rebasing…" } else { "Merging…" }),
-                Some(snapshot) => {
-                    let limit = if snapshot.history.truncated {
-                        crate::i18n::tr_msg(" (10,000 limit)")
-                    } else {
-                        String::new()
-                    };
-                    let select = crate::i18n::tr_msg("select a commit");
-                    let target = dialog
-                        .selected
-                        .as_deref()
-                        .map(|hash| hash.get(..8).unwrap_or(hash))
-                        .unwrap_or(&select);
-                    crate::i18n::tr_args(
-                        "%{count} commits loaded%{limit} · Target: %{target}",
-                        &[
-                            ("count", &snapshot.history.commits.len().to_string()),
-                            ("limit", &limit),
-                            ("target", target),
-                        ],
-                    )
-                }
-            };
-            dialog_style::text_line(ui, RichText::new(status).color(palette.muted), 20.0);
         });
-        dialog_style::footer(ui, palette, |ui| {
-            close = ui.add_enabled(!busy && !dialog.branches_open, dialog_style::button("Cancel")).dialog_cancel();
-            let enabled = !busy && !dialog.branches_open && dialog.snapshot.as_ref().is_some_and(|snapshot| dialog.selected.as_ref().is_some_and(|hash| hash != &snapshot.head));
-            if operation == Operation::Rebase {
-                rebase = ui.add_enabled(enabled, dialog_style::primary("Rebase HEAD to", palette)).help_text(crate::i18n::tr_msg("Replay HEAD commits onto the selected commit. Rewrites commit history; commit or stash local changes first.")).clicked();
-            } else {
-                if ui.add_enabled(enabled, dialog_style::primary("Merge to Working Tree", palette)).help_text(crate::i18n::tr_msg("Start the merge and leave it open. Review changes and resolve conflicts before creating the merge commit.")).clicked() { submit = Some(Mode::WorkingTree); }
-                if ui.add_enabled(enabled, dialog_style::button("Create Merge-Commit")).help_text(crate::i18n::tr_msg("Merge the selected commit and create a merge commit, even when a fast-forward is possible. Uses your Git identity, hooks and signing configuration.")).clicked() { submit = Some(Mode::Commit); }
-                if ui.add_enabled(enabled, dialog_style::button("Fast-Forward")).help_text(crate::i18n::tr_msg("Move the current branch to the selected commit when it is a descendant of HEAD.")).clicked() { submit = Some(Mode::FastForward); }
-                if ui.add_enabled(enabled, dialog_style::button("Squash Merge")).help_text(crate::i18n::tr_msg("Squash the selected commit into staged changes. Review and commit when ready.")).clicked() { submit = Some(Mode::Squash); }
-            }
-        });
-    });
     if dialog.branches_open {
         branches(ctx, dialog, palette);
     }

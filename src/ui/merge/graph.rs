@@ -20,12 +20,13 @@ pub(super) fn graph(
     palette: Palette,
     preferences: &crate::preferences::Preferences,
     loading: bool,
+    height: f32,
 ) {
     let shown = dialog.visible();
     let query = dialog.filter.trim().to_lowercase();
     let Some(snapshot) = &dialog.snapshot else {
         let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 340.0),
+            egui::vec2(ui.available_width(), height),
             egui::Sense::hover(),
         );
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
@@ -38,13 +39,18 @@ pub(super) fn graph(
         );
         if loading {
             let fill = palette.panel.lerp_to_gamma(palette.muted, 0.12);
-            for row in 0..15 {
-                if (5..10).contains(&row) {
+            let row_count = ((rect.height() - 16.0) / COMMIT_ROW_HEIGHT)
+                .floor()
+                .max(0.0) as usize;
+            let mid = row_count / 2;
+            let skip = mid.saturating_sub(2)..(mid + 3);
+            for row in 0..row_count {
+                if skip.contains(&row) {
                     continue;
                 }
                 let y = rect.top() + 16.0 + row as f32 * COMMIT_ROW_HEIGHT;
                 let start = rect.left() + 42.0;
-                let width = (rect.width() - 220.0) * [0.72, 0.94, 0.58, 0.82][row % 4];
+                let width = ((rect.width() - 220.0) * [0.72, 0.94, 0.58, 0.82][row % 4]).max(24.0);
                 painter.circle_filled(egui::pos2(rect.left() + 16.0, y), 3.0, fill);
                 painter.rect_filled(
                     egui::Rect::from_min_size(egui::pos2(start, y - 4.0), egui::vec2(width, 8.0)),
@@ -60,12 +66,12 @@ pub(super) fn graph(
                     fill,
                 );
             }
-            ui.put(
+            egui::Spinner::new().color(palette.accent).paint_at(
+                ui,
                 egui::Rect::from_center_size(
                     rect.center() - egui::vec2(0.0, 15.0),
                     egui::Vec2::splat(24.0),
                 ),
-                egui::Spinner::new().size(24.0).color(palette.accent),
             );
             painter.text(
                 rect.center() + egui::vec2(0.0, 19.0),
@@ -125,8 +131,8 @@ pub(super) fn graph(
                 )
                 .column(Column::remainder().clip(true))
                 .column(Column::exact(134.0))
-                .min_scrolled_height(338.0)
-                .max_scroll_height(338.0)
+                .min_scrolled_height((height - 2.0).max(0.0))
+                .max_scroll_height((height - 2.0).max(0.0))
                 .auto_shrink(false)
                 .body(|body| {
                     body.rows(COMMIT_ROW_HEIGHT, commits.len(), |mut row| {

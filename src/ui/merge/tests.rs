@@ -13,19 +13,37 @@ fn commit_picker_layout_stays_stable_when_loading_filtering_and_reporting_errors
                 let mut app = SannyGitApp::with_theme(theme);
                 let mut dialog = crate::mock_data::merge_dialog();
                 dialog.operation = operation;
-                let snapshot = dialog.snapshot.take();
+                let mut loaded_snapshot = dialog.snapshot.take().unwrap();
+                let template = loaded_snapshot.history.commits[0].clone();
+                for index in 0..60 {
+                    let mut commit = template.clone();
+                    commit.hash = format!("{index:040x}");
+                    commit.parents = vec![loaded_snapshot.history.commits[0].hash.clone()];
+                    commit.message = format!("Commit #{index}");
+                    commit.sync_search();
+                    loaded_snapshot.history.commits.push(commit);
+                }
+                if let Some(entry) = loaded_snapshot.refs.first_mut() {
+                    entry.hash = loaded_snapshot.history.commits.last().unwrap().hash.clone();
+                }
+                let mut loaded_snapshot = Some(loaded_snapshot);
                 app.dialogs.merge_dialog = Some(dialog);
                 let mut baseline = None;
-                for stage in 0..4 {
+                for stage in 0..5 {
+                    if stage == 0 {
+                        app.workspace.commit.generating_message = true;
+                    }
                     if stage == 1 {
-                        app.dialogs.merge_dialog.as_mut().unwrap().snapshot = snapshot
-                            .as_ref()
-                            .map(|_| crate::mock_data::merge_dialog().snapshot.unwrap());
+                        app.workspace.commit.generating_message = false;
                     }
                     if stage == 2 {
-                        app.dialogs.merge_dialog.as_mut().unwrap().filter = "no matches".into();
+                        app.dialogs.merge_dialog.as_mut().unwrap().snapshot =
+                            loaded_snapshot.take();
                     }
                     if stage == 3 {
+                        app.dialogs.merge_dialog.as_mut().unwrap().filter = "no matches".into();
+                    }
+                    if stage == 4 {
                         app.workspace.error = Some("Failure details ".repeat(200));
                     }
                     for frame in 0..4 {
@@ -72,7 +90,7 @@ fn commit_picker_layout_stays_stable_when_loading_filtering_and_reporting_errors
                         } else {
                             baseline = Some(rect);
                         }
-                        assert!(!app.busy());
+                        assert_eq!(app.busy(), stage == 0);
                     }
                 }
                 app.dialogs.merge_dialog.as_mut().unwrap().branches_open = true;
@@ -300,5 +318,125 @@ fn commit_picker_paints_journal_style_branch_badges() {
         };
         assert!(text_pos("origin/main").x < text_pos("main").x);
         assert!(text_pos("main").x < text_pos("Add commit panel and shortcuts").x);
+    }
+}
+
+#[test]
+fn commit_picker_dialogs_are_resizable_within_bounds() {
+    for operation in [Operation::Merge, Operation::Rebase] {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        ThemeChoice::Light.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        let mut dialog = crate::mock_data::merge_dialog();
+        dialog.operation = operation;
+        app.dialogs.merge_dialog = Some(dialog);
+
+        let mut time = 0.0_f64;
+        let mut step = |time: &mut f64, events: Vec<egui::Event>| {
+            *time += 0.1;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(*time),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1400.0, 900.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| show(ui.ctx(), &mut app),
+            );
+            output.textures_delta.clear();
+            ctx.memory(|memory| memory.area_rect(egui::Id::unique(operation.id())))
+                .unwrap()
+        };
+
+        let mut initial = egui::Rect::NOTHING;
+        for _ in 0..4 {
+            initial = step(&mut time, Vec::new());
+        }
+
+        let grip = initial.right_bottom() - egui::vec2(6.0, 6.0);
+        let pulled = grip + egui::vec2(100.0, 80.0);
+        let _ = step(&mut time, vec![egui::Event::PointerMoved(grip)]);
+        let _ = step(
+            &mut time,
+            vec![egui::Event::PointerButton {
+                pos: grip,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let mut grown = initial;
+        for _ in 0..4 {
+            grown = step(&mut time, vec![egui::Event::PointerMoved(pulled)]);
+        }
+        let _ = step(
+            &mut time,
+            vec![egui::Event::PointerButton {
+                pos: pulled,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert!(
+            grown.width() > initial.width() + 60.0,
+            "{operation:?} should grow wider: {} -> {}",
+            initial.width(),
+            grown.width()
+        );
+        assert!(
+            grown.height() > initial.height() + 40.0,
+            "{operation:?} should grow taller: {} -> {}",
+            initial.height(),
+            grown.height()
+        );
+
+        let header = egui::pos2(grown.center().x, grown.top() + 24.0);
+        let moved_to = header + egui::vec2(70.0, -30.0);
+        let _ = step(&mut time, vec![egui::Event::PointerMoved(header)]);
+        let _ = step(
+            &mut time,
+            vec![egui::Event::PointerButton {
+                pos: header,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let mut moved = grown;
+        for _ in 0..4 {
+            moved = step(&mut time, vec![egui::Event::PointerMoved(moved_to)]);
+        }
+        let _ = step(
+            &mut time,
+            vec![egui::Event::PointerButton {
+                pos: moved_to,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let settled = step(&mut time, Vec::new());
+        assert!(
+            (moved.min.x - grown.min.x) > 50.0,
+            "{operation:?} should move right when dragging header: {} -> {}",
+            grown.min.x,
+            moved.min.x
+        );
+        assert!(
+            (grown.min.y - moved.min.y) > 20.0,
+            "{operation:?} should move up when dragging header: {} -> {}",
+            grown.min.y,
+            moved.min.y
+        );
+        assert_eq!(
+            settled.min, moved.min,
+            "{operation:?} should stay at its dragged position after release"
+        );
     }
 }

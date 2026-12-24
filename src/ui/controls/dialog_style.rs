@@ -439,7 +439,11 @@ fn modal_with_order(
         .flatten();
     let area_rect = ctx.memory(|memory| memory.area_rect(id));
     let bounds = ctx.content_rect();
-    let mut area = Modal::default_area(id).order(order);
+    let mut area = egui::Area::new(id)
+        .kind(egui::UiKind::Modal)
+        .sense(egui::Sense::hover())
+        .order(order)
+        .interactable(true);
     if pin_position {
         // A centered anchor would move every edge when the size changes, so the
         // corner grip would not follow the pointer. Keep the top-left instead.
