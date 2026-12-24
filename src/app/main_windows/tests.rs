@@ -92,3 +92,39 @@ fn opening_a_new_main_window_queues_its_repository_without_switching_the_source(
 
     windows.on_exit(None);
 }
+
+#[test]
+fn main_window_paints_opaque_viewport_background_under_modal() {
+    use eframe::egui::{pos2, vec2, Context, RawInput, Rect, Shape};
+
+    let size = vec2(1200.0, 800.0);
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.dialogs.welcome_open = true;
+        let palette = app.palette();
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                ..Default::default()
+            },
+            |ui| app.window_ui(ui),
+        );
+        output.textures_delta.clear();
+        let has_opaque_background = output.shapes.iter().any(|clipped| {
+            matches!(
+                &clipped.shape,
+                Shape::Rect(rect)
+                    if rect.fill == palette.background
+                        && rect.rect.width() >= size.x - 1.0
+                        && rect.rect.height() >= size.y - 1.0
+            )
+        });
+        assert!(
+            has_opaque_background,
+            "main window left viewport background uncovered under modal ({theme:?})"
+        );
+    }
+}

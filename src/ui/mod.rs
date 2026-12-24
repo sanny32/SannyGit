@@ -199,6 +199,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     ui.style_mut().wrap_mode = Some(eframe::egui::TextWrapMode::Truncate);
     let context = ui.ctx().clone();
     let palette = app.palette();
+    // Paint the full viewport on the background layer at full opacity so
+    // secondary main windows (which do not inherit App::clear_color) and
+    // disabled modal states never expose the native viewport's clear color.
+    crate::theme::paint_native_background(ui, palette);
     toolbar::show(ui, app);
     settings::show(ui, app);
     index_editor::show(ui.ctx(), app);
@@ -235,11 +239,6 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     ai_explain::show(ui.ctx(), app);
     status_bar::show(ui, app);
     output_panel::show(ui, app);
-
-    // Outer margins are transparent. Paint the complete workspace first so
-    // resize gutters never expose the native window's clear color.
-    ui.painter()
-        .rect_filled(ui.available_rect_before_wrap(), 0.0, palette.background);
 
     Panel::left("working_tree.v3.sidebar")
         .resizable(true)

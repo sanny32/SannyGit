@@ -852,3 +852,72 @@ fn branch_action_and_tag_reset_dialogs_render_all_variants() {
         out.textures_delta.clear();
     }
 }
+
+#[test]
+fn remote_manager_buttons_fit_on_one_line_in_all_languages() {
+    use crate::preferences::Language;
+
+    let keys = [
+        "New Remote",
+        "Edit URLs…",
+        "Rename…",
+        "Remove Remote",
+        "Reload details",
+        "Close",
+        "Edit fetch and push URLs for this repository.",
+    ];
+    for language in Language::ALL {
+        crate::i18n::activate(language);
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        egui_extras::install_image_loaders(&ctx);
+        ThemeChoice::Light.apply(&ctx);
+        let (_repo, dialog) = mock_data::ref_dialog(&SYSTEM_GIT, RefDialogFixture::Remotes);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.set_view_current(true);
+        app.repository_list.repositories = vec![crate::models::Repository {
+            name: "Repo".into(),
+            path: dialog.root.clone(),
+        }];
+        app.branches.ref_dialog = Some(dialog);
+        let mut out = None;
+        for _ in 0..4 {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::Vec2::new(1100.0, 700.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| show(ui.ctx(), &mut app),
+            );
+            frame.textures_delta.clear();
+            out = Some(frame);
+        }
+        let out = out.unwrap();
+        let texts: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect();
+        for key in keys {
+            let expected = crate::i18n::tr_msg(key);
+            let shape = texts
+                .iter()
+                .find(|text| text.galley.job.text == expected)
+                .unwrap_or_else(|| {
+                    panic!("Missing {key:?} ({expected:?}) in {language:?}");
+                });
+            assert_eq!(
+                shape.galley.rows.len(),
+                1,
+                "Wrapped {key:?} ({expected:?}) in {language:?}"
+            );
+        }
+    }
+    crate::i18n::activate_english();
+}

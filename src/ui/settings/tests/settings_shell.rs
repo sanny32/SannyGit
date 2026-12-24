@@ -329,7 +329,7 @@ fn settings_pages_share_shell_geometry_and_background() {
                 );
                 output.textures_delta.clear();
                 let heading = output.shapes.iter().find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.job.text == title && text.pos.x > 206.0 => Some(text.pos),
+                    egui::Shape::Text(text) if text.galley.job.text == title && text.pos.x > NAV_WIDTH => Some(text.pos),
                     _ => None,
                 }).unwrap_or_else(|| panic!("missing page title {title} ({theme:?}, {size:?}, repository={repository})"));
                 if let Some(expected) = reference {
@@ -343,7 +343,7 @@ fn settings_pages_share_shell_geometry_and_background() {
                 assert!(
                     output.shapes.iter().any(|shape| matches!(
                         &shape.shape, egui::Shape::Rect(rect)
-                            if rect.fill == app.palette().header && rect.rect.left() >= 205.0
+                            if rect.fill == app.palette().header && rect.rect.left() >= NAV_WIDTH - 1.0
                                 && rect.rect.width() > 300.0 && rect.rect.height() > 200.0
                     )),
                     "missing shared page background for {title}"
@@ -360,7 +360,8 @@ fn settings_pages_share_shell_geometry_and_background() {
                         .iter()
                         .find_map(|shape| match &shape.shape {
                             egui::Shape::Text(text)
-                                if text.galley.job.text == "Language:" && text.pos.x > 206.0 =>
+                                if text.galley.job.text == "Language:"
+                                    && text.pos.x > NAV_WIDTH =>
                             {
                                 Some(text.pos.x)
                             }
@@ -841,4 +842,89 @@ fn settings_pages_render_all_variants_without_panicking() {
         );
         output.textures_delta.clear();
     }
+}
+
+#[test]
+fn preferences_navigation_and_page_options_fit_on_one_line_in_all_languages() {
+    use crate::preferences::Language;
+
+    let nav_keys = [
+        "User Interface",
+        "Appearance",
+        "Date & Time",
+        "Logging",
+        "Keyboard Shortcuts",
+        "Git",
+        "Remote",
+        "Hosting Providers",
+        "Proxy",
+        "External Tools",
+        "AI",
+        "Context",
+        "Commit messages",
+        "Token usage",
+    ];
+    let general_keys = [
+        "Show welcome dialog if no repository is reopened",
+        "Use Staged only when opening or staging files",
+        "Show changes in the diff panel",
+        "Stage or unstage changes",
+        "Confirm Cherry-Pick and Revert",
+        "Restore all confirmation dialogs",
+        "updates.settings_auto_check",
+        "updates.settings_include_prerelease",
+    ];
+    let remote_keys = [
+        "Fetch the upstream repository every 60 seconds",
+        "Fetch inactive repositories in the background every 120 seconds",
+        "Allow modifying pushed commits",
+    ];
+
+    for language in Language::ALL {
+        crate::i18n::activate(language);
+        for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+            let context = egui::Context::default();
+            crate::theme::install_fonts(&context);
+            egui_extras::install_image_loaders(&context);
+            theme.apply(&context);
+            let mut app = SannyGitApp::with_theme(theme);
+
+            app.settings.settings_window.page = SettingsPage::General;
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, &mut app),
+            );
+            output.textures_delta.clear();
+            for key in nav_keys.iter().chain(general_keys.iter()) {
+                let text = crate::i18n::tr_key(key);
+                assert_eq!(
+                    text_rows(&output.shapes, &text),
+                    Some(1),
+                    "Wrapped or missing {key:?} ({text:?}) in {language:?} ({theme:?})"
+                );
+            }
+
+            app.settings.settings_window.page = SettingsPage::Remote;
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, &mut app),
+            );
+            output.textures_delta.clear();
+            for key in remote_keys {
+                let text = crate::i18n::tr_key(key);
+                assert_eq!(
+                    text_rows(&output.shapes, &text),
+                    Some(1),
+                    "Wrapped or missing {key:?} ({text:?}) in {language:?} ({theme:?})"
+                );
+            }
+        }
+    }
+    crate::i18n::activate_english();
 }

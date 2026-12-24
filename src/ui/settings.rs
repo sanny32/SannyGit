@@ -13,7 +13,7 @@ mod typography;
 #[cfg(test)]
 use self::navigation::{
     repository_settings_differ_from_defaults, reset_repository_settings_draft, NAV_ICON_GAP,
-    NAV_ICON_SIZE,
+    NAV_ICON_SIZE, NAV_WIDTH,
 };
 use self::{
     navigation::{footer, navigation, repository_navigation, repository_page},
@@ -36,7 +36,7 @@ use eframe::egui::{
     self, Align, CentralPanel, Frame, Key, Label, Layout, Margin, Popup, Pos2, Rect, RichText,
     ScrollArea, Sense, TextWrapMode, Ui, Vec2, ViewportCommand, ViewportId,
 };
-const PREFERENCES_SIZE: Vec2 = egui::vec2(790.0, 520.0);
+const PREFERENCES_SIZE: Vec2 = egui::vec2(880.0, 520.0);
 const PREFERENCES_MIN_SIZE: Vec2 = egui::vec2(680.0, 380.0);
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {

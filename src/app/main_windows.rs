@@ -95,6 +95,7 @@ impl eframe::App for MainWindows {
                 .with_taskbar(true);
             ctx.show_viewport_immediate(window.id, builder, |ui, _| {
                 if ui.input(|input| input.viewport().close_requested()) {
+                    crate::theme::paint_native_background(ui, window.app.palette());
                     if window.revealed {
                         window_size::record(
                             ui.ctx(),

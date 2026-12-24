@@ -16,10 +16,13 @@ use crate::{
     },
 };
 use eframe::egui::{self, Align, Frame, Layout, Margin, Panel, ScrollArea, TextWrapMode, Ui, Vec2};
+
+pub(super) const NAV_WIDTH: f32 = 236.0;
+
 pub(super) fn repository_navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     Panel::left("repository.preferences.navigation")
         .resizable(false)
-        .exact_size(206.0)
+        .exact_size(NAV_WIDTH)
         .show_separator_line(false)
         .frame(Frame::new().fill(palette.header).inner_margin(Margin {
             left: 12,
@@ -199,7 +202,7 @@ pub(super) fn insert_repository_llm_draft(
 pub(super) fn navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     Panel::left("preferences.navigation")
         .resizable(false)
-        .exact_size(206.0)
+        .exact_size(NAV_WIDTH)
         .show_separator_line(false)
         .frame(Frame::new().fill(palette.header).inner_margin(Margin {
             left: 12,
