@@ -46,7 +46,7 @@ impl CloneProgress {
     pub fn status_text(&self) -> String {
         match self {
             Self::EnumeratingObjects { count } => tr_args(
-                "Cloning repository… Enumerating objects: %{count}",
+                "Enumerating objects: %{count}",
                 &[("count", &count.to_string())],
             ),
             Self::CountingObjects {
@@ -54,7 +54,7 @@ impl CloneProgress {
                 done,
                 total,
             } => format_counts(
-                "Cloning repository… Counting objects: %{percent}% (%{done}/%{total})",
+                "Counting objects: %{percent}% (%{done}/%{total})",
                 *percent,
                 *done,
                 *total,
@@ -64,7 +64,7 @@ impl CloneProgress {
                 done,
                 total,
             } => format_counts(
-                "Cloning repository… Compressing objects: %{percent}% (%{done}/%{total})",
+                "Compressing objects: %{percent}% (%{done}/%{total})",
                 *percent,
                 *done,
                 *total,
@@ -75,7 +75,7 @@ impl CloneProgress {
                 total,
                 transfer: None,
             } => format_counts(
-                "Cloning repository… Receiving objects: %{percent}% (%{done}/%{total})",
+                "Receiving objects: %{percent}% (%{done}/%{total})",
                 *percent,
                 *done,
                 *total,
@@ -86,7 +86,7 @@ impl CloneProgress {
                 total,
                 transfer: Some(transfer),
             } => format_counts_with_transfer(
-                "Cloning repository… Receiving objects: %{percent}% (%{done}/%{total}), %{transfer}",
+                "Receiving objects: %{percent}% (%{done}/%{total}), %{transfer}",
                 *percent,
                 *done,
                 *total,
@@ -97,7 +97,7 @@ impl CloneProgress {
                 done,
                 total,
             } => format_counts(
-                "Cloning repository… Resolving deltas: %{percent}% (%{done}/%{total})",
+                "Resolving deltas: %{percent}% (%{done}/%{total})",
                 *percent,
                 *done,
                 *total,
@@ -107,7 +107,7 @@ impl CloneProgress {
                 done,
                 total,
             } => format_counts(
-                "Cloning repository… Updating files: %{percent}% (%{done}/%{total})",
+                "Updating files: %{percent}% (%{done}/%{total})",
                 *percent,
                 *done,
                 *total,
@@ -118,7 +118,7 @@ impl CloneProgress {
                 total,
                 transfer: None,
             } => format_counts(
-                "Cloning repository… Filtering content: %{percent}% (%{done}/%{total})",
+                "Filtering content: %{percent}% (%{done}/%{total})",
                 *percent,
                 *done,
                 *total,
@@ -129,14 +129,14 @@ impl CloneProgress {
                 total,
                 transfer: Some(transfer),
             } => format_counts_with_transfer(
-                "Cloning repository… Filtering content: %{percent}% (%{done}/%{total}), %{transfer}",
+                "Filtering content: %{percent}% (%{done}/%{total}), %{transfer}",
                 *percent,
                 *done,
                 *total,
                 transfer,
             ),
-            Self::CheckingOutSubmodules => tr_msg("Cloning repository… Checking out submodules…"),
-            Self::OpeningRepository => tr_msg("Cloning repository… Opening repository…"),
+            Self::CheckingOutSubmodules => tr_msg("Checking out submodules…"),
+            Self::OpeningRepository => tr_msg("Opening repository…"),
         }
     }
 }

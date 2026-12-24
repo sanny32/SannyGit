@@ -90,6 +90,8 @@ pub(crate) fn run_controlled(
     run_checked(git, path, args, None, timeout, cancel).map_err(|error| error.to_string())
 }
 
+type ProgressLine = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// Run Git until it exits or the caller cancels. Operations that show Cancel
 /// use this so a transfer that is still running is not killed after a fixed time.
 pub(crate) fn run_without_timeout(
@@ -97,7 +99,7 @@ pub(crate) fn run_without_timeout(
     path: &Path,
     args: &[&str],
     cancel: Option<&AtomicBool>,
-    on_stderr_line: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    on_stderr_line: Option<ProgressLine>,
 ) -> Result<Vec<u8>, String> {
     let mode = match on_stderr_line {
         Some(on_line) => CommandMode::Progress(on_line),
@@ -294,7 +296,7 @@ pub(super) enum CommandMode<'a> {
     SyncPush,
     Stash,
     AlternateIndex(&'a Path),
-    Progress(Arc<dyn Fn(&str) + Send + Sync>),
+    Progress(ProgressLine),
 }
 
 pub(super) fn execute(

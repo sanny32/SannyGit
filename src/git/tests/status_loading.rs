@@ -161,6 +161,44 @@ fn literal_bracket_path_does_not_include_other_files() {
     assert!(!patch.contains("unrelated"));
 }
 #[test]
+fn load_keeps_the_requested_path_when_it_names_the_same_directory() {
+    let repo = TempRepo::new();
+    let link = std::env::temp_dir().join(format!(
+        "sannygit-link-{}-{}",
+        std::process::id(),
+        repo.0.file_name().unwrap().to_string_lossy()
+    ));
+    let _ = std::fs::remove_dir(&link);
+    struct RemoveLink(std::path::PathBuf);
+    impl Drop for RemoveLink {
+        fn drop(&mut self) {
+            #[cfg(windows)]
+            let _ = std::fs::remove_dir(&self.0);
+            #[cfg(unix)]
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let _remove = RemoveLink(link.clone());
+    #[cfg(windows)]
+    {
+        let created = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&repo.0)
+            .output()
+            .expect("mklink");
+        assert!(
+            created.status.success(),
+            "mklink /J failed: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&repo.0, &link).unwrap();
+    let snapshot = load(&SYSTEM_GIT, &link).unwrap();
+    assert_eq!(snapshot.repository.path, link.to_string_lossy());
+}
+#[test]
 fn loads_linked_worktree_from_subdirectory() {
     let repo = TempRepo::new();
     repo.write("file", "fixture");

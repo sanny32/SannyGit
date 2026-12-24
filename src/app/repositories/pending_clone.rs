@@ -3,6 +3,22 @@ use std::path::PathBuf;
 use crate::{app::SannyGitApp, git};
 
 impl SannyGitApp {
+    pub(crate) fn is_cloning_status(&self) -> bool {
+        if self.manager.clone_progress.is_some() {
+            return true;
+        }
+        let Some(selected) = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+        else {
+            return self.manager.pending_clone_path.is_some();
+        };
+        self.pending_clone_paths()
+            .iter()
+            .any(|path| crate::repository::same_path(&selected.path, path))
+    }
+
     pub(crate) fn pending_clone_paths(&self) -> Vec<String> {
         let mut paths = Vec::new();
         if let Some(path) = &self.manager.pending_clone_path {

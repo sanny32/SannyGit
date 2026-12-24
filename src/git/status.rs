@@ -190,7 +190,10 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
     let root = text(run(git, path, &["rev-parse", "--show-toplevel"])?)?;
     // Git appends exactly one line ending; preserve whitespace in directory names.
     let root = root.strip_suffix('\n').unwrap_or(&root);
-    let path = PathBuf::from(root);
+    // Git reports the resolved directory. A clone or bookmark may use another
+    // spelling of that same directory (`/var` vs `/private/var`, or an 8.3 name).
+    // Keep the caller's absolute path so the open row stays the one the UI created.
+    let (path, root) = preferred_repository_path(path, root);
     let branch = head_branch(git, &path)?;
     // The branch name does not change when another program commits on this branch.
     let head = text(run(git, &path, &["rev-parse", "--revs-only", "HEAD"])?)?
@@ -211,14 +214,12 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
     } else {
         None
     };
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| root.clone());
     Ok(Snapshot {
-        repository: Repository {
-            name: path
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| root.into()),
-            path: root.into(),
-        },
+        repository: Repository { name, path: root },
         branch,
         head,
         changes,
@@ -228,6 +229,23 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
         bisect,
         rebase_progress,
     })
+}
+
+fn preferred_repository_path(requested: &Path, reported: &str) -> (PathBuf, String) {
+    let reported_path = PathBuf::from(reported);
+    if requested.is_absolute()
+        && (requested == reported_path
+            || matches!(
+                (requested.canonicalize(), reported_path.canonicalize()),
+                (Ok(left), Ok(right)) if left == right
+            ))
+    {
+        return (
+            requested.to_path_buf(),
+            requested.to_string_lossy().into_owned(),
+        );
+    }
+    (reported_path, reported.to_owned())
 }
 
 pub(super) fn detect_sequencing(directory: &Path) -> Result<Sequencing, String> {

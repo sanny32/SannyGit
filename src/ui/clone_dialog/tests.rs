@@ -547,6 +547,9 @@ fn status_bar_renders_live_clone_progress_with_stable_cancel_geometry() {
         for phase in phases {
             *slot.lock().unwrap() = phase.clone();
             let expected_text = app.status_bar_message();
+            if phase.is_none() {
+                assert_eq!(expected_text, "Receiving objects…");
+            }
             let mut output = egui::FullOutput::default();
             for _ in 0..2 {
                 output = ctx.run_ui(
@@ -574,13 +577,41 @@ fn status_bar_renders_live_clone_progress_with_stable_cancel_geometry() {
                 );
             }
             prev_cancel_rect = Some(cancel_rect);
-            let saw_progress = output.shapes.iter().any(|shape| match &shape.shape {
-                egui::Shape::Text(text) => text.galley.job.text == expected_text,
+            let saw_cloning_left = output.shapes.iter().any(|shape| match &shape.shape {
+                egui::Shape::Text(text) => text.galley.job.text == "Cloning…",
                 _ => false,
             });
             assert!(
-                saw_progress,
-                "expected status bar text `{expected_text}` in {theme:?}"
+                saw_cloning_left,
+                "expected left status bar label `Cloning…` in {theme:?}"
+            );
+            let saw_no_repo = output.shapes.iter().any(|shape| match &shape.shape {
+                egui::Shape::Text(text) => text.galley.job.text == "No repository",
+                _ => false,
+            });
+            assert!(
+                !saw_no_repo,
+                "status bar must not show `No repository` during clone in {theme:?}"
+            );
+            assert!(
+                !expected_text.contains("Cloning repository"),
+                "clone progress should omit prefix: `{expected_text}`"
+            );
+            let progress_rect = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == expected_text => {
+                        Some(egui::Rect::from_min_size(text.pos, text.galley.size()))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| {
+                    panic!("expected status bar text `{expected_text}` in {theme:?}")
+                });
+            assert!(
+                cancel_rect.left() > progress_rect.right(),
+                "cancel button {cancel_rect:?} should stay to the right of progress text {progress_rect:?} in {theme:?}"
             );
         }
     }

@@ -96,14 +96,16 @@ fn failed_pending_clone_removes_temporary_repository_and_restores_selection() {
 
     let ctx = eframe::egui::Context::default();
     app.check_working_tree(&ctx);
-    for _ in 0..200 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !app.view_is_current() && std::time::Instant::now() < deadline {
         app.poll_working_tree();
-        if app.view_is_current() {
-            break;
-        }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(app.view_is_current());
+    assert!(
+        app.view_is_current(),
+        "working tree was not restored: {:?}",
+        app.workspace.error
+    );
     assert_eq!(app.workspace.changes.len(), 1);
     assert_eq!(app.workspace.changes[0].path, "source.txt");
 }

@@ -114,6 +114,17 @@ fn never_echoes_urls_paths_or_untrusted_text() {
         })
     );
     let status = CloneProgress::CheckingOutSubmodules.status_text();
+    assert_eq!(status, "Checking out submodules…");
     assert!(!status.contains("http"));
     assert!(!status.contains("secret"));
+    assert_eq!(
+        CloneProgress::ReceivingObjects {
+            percent: 42,
+            done: 52,
+            total: 123,
+            transfer: Some("1.20 MiB | 2.40 MiB/s".into()),
+        }
+        .status_text(),
+        "Receiving objects: 42% (52/123), 1.20 MiB | 2.40 MiB/s"
+    );
 }

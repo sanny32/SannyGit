@@ -100,9 +100,10 @@ impl SannyGitApp {
                 let guard = slot
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if let Some(progress) = guard.as_ref() {
-                    return progress.status_text();
-                }
+                return guard
+                    .as_ref()
+                    .map(crate::repository::CloneProgress::status_text)
+                    .unwrap_or_else(|| crate::i18n::tr_msg("Receiving objects…"));
             }
         }
         crate::i18n::tr_msg(&self.workspace.status)
@@ -370,7 +371,7 @@ mod tests {
             false,
         )));
 
-        assert_eq!(app.status_bar_message(), "Cloning repository…");
+        assert_eq!(app.status_bar_message(), "Receiving objects…");
 
         *slot.lock().unwrap() = Some(crate::repository::CloneProgress::ReceivingObjects {
             percent: 42,
@@ -380,7 +381,7 @@ mod tests {
         });
         assert_eq!(
             app.status_bar_message(),
-            "Cloning repository… Receiving objects: 42% (52/123), 1.20 MiB | 2.40 MiB/s"
+            "Receiving objects: 42% (52/123), 1.20 MiB | 2.40 MiB/s"
         );
 
         app.cancel_repository_job();

@@ -36,7 +36,9 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 icons::paint(ui, Icon::Branch, palette.text, 14.0);
-                ui.label(if app.branches.current_branch.is_empty() {
+                ui.label(if app.is_cloning_status() {
+                    crate::i18n::tr_msg("Cloning…")
+                } else if app.branches.current_branch.is_empty() {
                     crate::i18n::tr_msg("No repository")
                 } else {
                     app.branches.current_branch.clone()
@@ -102,23 +104,32 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         let show_cancel =
                             app.workspace.background_progress_only && app.manager.cancel.is_some();
+                        let has_status = !status.is_empty();
                         let reserve = if show_cancel {
-                            CANCEL_MESSAGE_GAP + CANCEL_SIZE.x
+                            if has_status {
+                                CANCEL_MESSAGE_GAP + CANCEL_SIZE.x
+                            } else {
+                                CANCEL_SIZE.x
+                            }
                         } else {
                             0.0
                         };
-                        let text_width = (ui.available_width() - reserve).max(0.0);
-                        ui.scope(|ui| {
-                            ui.set_max_width(text_width);
-                            ui.add(
-                                Label::new(RichText::new(status.clone()).color(palette.muted))
-                                    .truncate()
-                                    .show_tooltip_when_elided(false),
-                            )
-                            .help_text(&status);
-                        });
+                        if has_status {
+                            let text_width = (ui.available_width() - reserve).max(0.0);
+                            ui.scope(|ui| {
+                                ui.set_max_width(text_width);
+                                ui.add(
+                                    Label::new(RichText::new(status.clone()).color(palette.muted))
+                                        .truncate()
+                                        .show_tooltip_when_elided(false),
+                                )
+                                .help_text(&status);
+                            });
+                        }
                         if show_cancel {
-                            ui.add_space(CANCEL_MESSAGE_GAP);
+                            if has_status {
+                                ui.add_space(CANCEL_MESSAGE_GAP);
+                            }
                             show_operation_cancel(ui, app);
                         }
                     });
