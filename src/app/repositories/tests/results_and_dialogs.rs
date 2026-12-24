@@ -120,6 +120,7 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
     assert_eq!(app.workspace.status, "Repository opened");
 
     app.manager.dialog = Some(Dialog::Clone);
+    app.manager.pending_clone_path = Some("/clones/demo".into());
     app.apply_repository_result(ResultMessage::Cloned {
         parent: path.clone(),
         group: None,
@@ -129,14 +130,17 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
         app.manager.clone_retry_error.as_deref(),
         Some("clone failed")
     );
+    assert!(app.manager.pending_clone_path.is_none());
     app.workspace.error = None;
 
+    app.manager.pending_clone_path = Some("/clones/demo".into());
     app.apply_repository_result(ResultMessage::Cloned {
         parent: path.clone(),
         group: None,
         result: snap(),
     });
     assert!(app.manager.dialog.is_none());
+    assert!(app.manager.pending_clone_path.is_none());
 
     // 7. Search (limited = false & limited = true)
     for limited in [false, true] {

@@ -588,15 +588,17 @@ fn status_bar_renders_live_clone_progress_with_stable_cancel_geometry() {
 
 #[test]
 fn clone_ssl_prompt_dialog_renders_and_dismisses_in_both_themes() {
+    let diagnostic = "fatal: unable to access 'https://git.internal.corp/team/repo.git/': SSL certificate problem: self-signed certificate";
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = test_context();
+        ctx.enable_accesskit();
         theme.apply(&ctx);
         let mut app = SannyGitApp::with_theme(theme);
         app.manager.dialog = Some(RepositoryDialog::Clone);
         app.manager.clone_ssl_prompt = Some(crate::app::CloneSslPrompt {
             step: 0,
             source: "https://git.internal.corp/team/repo.git".into(),
-            error: "Git ls-remote failed.\n\nGit diagnostic:\nfatal: unable to access 'https://git.internal.corp/team/repo.git/': SSL certificate problem: self-signed certificate".into(),
+            error: format!("Git ls-remote failed.\n\nGit diagnostic:\n{diagnostic}"),
         });
         let mut output = egui::FullOutput::default();
         for _ in 0..2 {
@@ -616,6 +618,28 @@ fn clone_ssl_prompt_dialog_renders_and_dismisses_in_both_themes() {
             .shapes
             .iter()
             .any(|s| shape_contains_text(&s.shape, "Untrusted SSL Certificate")));
+        assert!(output
+            .shapes
+            .iter()
+            .any(|s| shape_contains_text(&s.shape, "Git details")));
+        assert!(output
+            .shapes
+            .iter()
+            .any(|s| shape_contains_text(&s.shape, diagnostic)));
+        let has_copy_details = output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .is_some_and(|update| {
+                update.nodes.iter().any(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Button
+                        && node.label() == Some("Copy details")
+                })
+            });
+        assert!(
+            has_copy_details,
+            "expected Copy details button in {theme:?}"
+        );
         assert!(output
             .shapes
             .iter()

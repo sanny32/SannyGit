@@ -385,10 +385,15 @@ pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
     };
     let can_trust = crate::ssl_cert::HttpsOrigin::parse(&prompt.source).is_some();
     let palette = app.palette();
+    let details_shown = ssl_error_details(&prompt.error);
+    let visible_details = details_shown
+        .as_ref()
+        .map(|(shown, copyable)| (shown.as_str(), *copyable));
+    let dialog_width = super::error_dialog::fit_dialog_width(ctx, visible_details);
     let mut trust_cert = false;
     let mut confirm = false;
     let mut cancel = false;
-    super::controls::dialog_style::DialogScaffold::new("clone.ssl_verify", 520.0)
+    super::controls::dialog_style::DialogScaffold::new("clone.ssl_verify", dialog_width)
         .header(
             "Untrusted SSL Certificate",
             "Git could not verify the server's SSL certificate.",
@@ -412,14 +417,20 @@ pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
                         )
                         .help_text(&prompt.source);
                     }
-                    let summary = ssl_error_summary(&prompt.error);
-                    if !summary.is_empty() {
-                        ui.add(
-                            egui::Label::new(RichText::new(summary).color(palette.muted))
-                                .truncate()
-                                .show_tooltip_when_elided(false),
-                        )
-                        .help_text(&prompt.error);
+                    if let Some((shown, copyable)) = details_shown {
+                        ui.add_space(4.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.label(crate::i18n::tr_msg("Git details"));
+                            ui.add_space(4.0);
+                            super::error_dialog::show_details_box(
+                                ui,
+                                palette,
+                                "clone.ssl_verify.details",
+                                &shown,
+                                copyable,
+                            );
+                        });
                     }
                 },
             );
@@ -459,12 +470,21 @@ pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 }
 
-fn ssl_error_summary(error: &str) -> &str {
-    error
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && crate::app::clone_wizard::is_ssl_certificate_error(line))
-        .unwrap_or_else(|| error.lines().next().unwrap_or("").trim())
+fn ssl_error_details(error: &str) -> Option<(String, bool)> {
+    let details = error
+        .find(crate::git::diagnostics::DETAILS_SEPARATOR)
+        .map(|index| error[index + crate::git::diagnostics::DETAILS_SEPARATOR.len()..].trim_end())
+        .unwrap_or_else(|| error.trim());
+    if details.is_empty() {
+        return None;
+    }
+    let copyable = details != "Git produced no output." && !details.trim().is_empty();
+    let shown = if details == "Git produced no output." {
+        crate::i18n::tr_msg(details)
+    } else {
+        details.to_owned()
+    };
+    Some((shown, copyable))
 }
 
 #[cfg(test)]

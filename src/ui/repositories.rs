@@ -2,6 +2,7 @@ mod add_dialog;
 mod drag;
 mod menus;
 mod name_line;
+mod pending_clone;
 mod row;
 
 #[cfg(test)]
@@ -12,22 +13,21 @@ use self::{
         reorder_listed_repositories, repository_drag_id, repository_reorder_id, GroupDrag,
         GroupReorder, RepositoryDrag, RepositoryReorder,
     },
-    menus::{apply_group_action, group_menu_entries, GroupAction, RepositoryAction},
+    menus::{apply_group_action, apply_repository_action, group_menu_entries, GroupAction},
     row::{
-        repository_row, repository_row_height, repository_row_in_section, repository_row_separator,
-        shown_branch, REPOSITORY_SEPARATOR_GAP,
+        repository_row_height, repository_row_in_section, repository_row_separator,
+        repository_row_with_pending_clone, shown_branch, REPOSITORY_SEPARATOR_GAP,
     },
 };
+#[cfg(test)]
+use self::{menus::RepositoryAction, row::repository_row};
 use super::controls::{
     icons::{self, Icon},
     popup_menu, section_header,
 };
 #[cfg(test)]
 use crate::theme::semibold_family;
-use crate::{
-    app::{RepositoryJob, SannyGitApp},
-    menu::MenuAction,
-};
+use crate::{app::SannyGitApp, menu::MenuAction};
 use eframe::egui::{Align, Layout, ScrollArea, Ui};
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
@@ -153,6 +153,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut move_to = None;
     let mut context_action = None;
     let mut group_context_action = None;
+    let pending_clone_path = app.manager.pending_clone_path.clone();
     let enabled_actions: Vec<_> = [
         MenuAction::NewWindow,
         MenuAction::CloseRepository,
@@ -201,6 +202,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             for (position, (index, repository)) in
                                 favorite_repositories.into_iter().enumerate()
                             {
+                                let pending_clone = pending_clone::is_path(
+                                    pending_clone_path.as_deref(),
+                                    &repository.path,
+                                );
                                 let draw_separator = show_path && position + 1 < favorites_count;
                                 let branch = shown_branch(
                                     index,
@@ -237,6 +242,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                     draw_separator,
                                     show_path,
                                     true,
+                                    pending_clone,
                                     status_error,
                                 ) {
                                     context_action = Some((repository.path.clone(), action));
@@ -284,6 +290,10 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 for (position, (index, repository)) in
                                     group_repositories.into_iter().enumerate()
                                 {
+                                    let pending_clone = pending_clone::is_path(
+                                        pending_clone_path.as_deref(),
+                                        &repository.path,
+                                    );
                                     let draw_separator = show_path
                                         && (position + 1 < group_count
                                             || (position + 1 == group_count && ungrouped_exists));
@@ -297,7 +307,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                             .map(String::as_str),
                                     );
                                     let status_error = status_error_for(&repository.path);
-                                    if let Some(action) = repository_row(
+                                    if let Some(action) = repository_row_with_pending_clone(
                                         ui,
                                         index,
                                         repository,
@@ -322,6 +332,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                         draw_separator,
                                         show_path,
                                         status_error,
+                                        pending_clone,
                                     ) {
                                         context_action = Some((repository.path.clone(), action));
                                     }
@@ -360,6 +371,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .collect();
             let ungrouped_count = ungrouped_repositories.len();
             for (position, (index, repository)) in ungrouped_repositories.into_iter().enumerate() {
+                let pending_clone =
+                    pending_clone::is_path(pending_clone_path.as_deref(), &repository.path);
                 let draw_separator = show_path && position + 1 < ungrouped_count;
                 let branch = shown_branch(
                     index,
@@ -371,7 +384,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         .map(String::as_str),
                 );
                 let status_error = status_error_for(&repository.path);
-                if let Some(action) = repository_row(
+                if let Some(action) = repository_row_with_pending_clone(
                     ui,
                     index,
                     repository,
@@ -396,58 +409,14 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     draw_separator,
                     show_path,
                     status_error,
+                    pending_clone,
                 ) {
                     context_action = Some((repository.path.clone(), action));
                 }
             }
         });
     if let Some((path, action)) = context_action {
-        match action {
-            RepositoryAction::MoveTo(group) => app.assign_group(&path, group),
-            RepositoryAction::Open => app.open_repository(path),
-            RepositoryAction::NewWindow => {
-                app.run_repository_job(RepositoryJob::NewRepositoryWindow(path))
-            }
-            RepositoryAction::Reveal => app.run_repository_job(RepositoryJob::Reveal(path)),
-            RepositoryAction::OpenInTerminal => {
-                app.run_repository_job(RepositoryJob::OpenInTerminal(path))
-            }
-            RepositoryAction::OpenInVsCode => {
-                app.run_repository_job(RepositoryJob::OpenInVsCode(path))
-            }
-            RepositoryAction::CopyPath => {
-                ui.ctx()
-                    .copy_text(crate::repository::native_path_string(std::path::Path::new(
-                        &path,
-                    )))
-            }
-            RepositoryAction::Remove => app.request_remove_repository(path),
-            RepositoryAction::Commit => ui.ctx().memory_mut(|memory| {
-                memory.request_focus(eframe::egui::Id::unique("commit.message"))
-            }),
-            RepositoryAction::Log => {
-                if app
-                    .repository_list
-                    .repositories
-                    .get(app.repository_list.selected_repository)
-                    .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
-                {
-                    app.open_repository_log(ui.ctx());
-                }
-            }
-            RepositoryAction::Menu(action) => {
-                if app
-                    .repository_list
-                    .repositories
-                    .get(app.repository_list.selected_repository)
-                    .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
-                {
-                    app.handle_menu_action(action, ui.ctx());
-                }
-            }
-            RepositoryAction::Favorite => app.toggle_favorite(&path),
-            RepositoryAction::Rename => app.open_rename_repository(path),
-        }
+        apply_repository_action(app, ui, path, action);
     }
     if let Some(action) = group_context_action {
         apply_group_action(app, action);

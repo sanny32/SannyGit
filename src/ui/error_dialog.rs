@@ -19,7 +19,7 @@ const CHROME_HORIZONTAL: f32 = 106.0;
 const CHROME_HORIZONTAL_NO_COPY: f32 = 72.0;
 const MAX_MEASURED_LINES: usize = 200;
 
-fn fit_dialog_width(ctx: &egui::Context, details: Option<(&str, bool)>) -> f32 {
+pub(super) fn fit_dialog_width(ctx: &egui::Context, details: Option<(&str, bool)>) -> f32 {
     let max_width = (ctx.content_rect().width() - 48.0).clamp(DIALOG_MIN_WIDTH, DIALOG_MAX_WIDTH);
     let Some((text, copyable)) = details else {
         return DIALOG_MIN_WIDTH;
@@ -144,74 +144,13 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     };
                     let show_details = |ui: &mut Ui| {
                         ui.add_space(4.0);
-                        Frame::new()
-                            .fill(palette.panel)
-                            .stroke((1.0, palette.border))
-                            .inner_margin(8)
-                            .show(ui, |ui| {
-                                let btn_size = 26.0_f32;
-                                let row_height =
-                                    ui.text_style_height(&eframe::egui::TextStyle::Monospace);
-                                let top_align = if copyable {
-                                    ((btn_size - row_height) * 0.5).max(0.0)
-                                } else {
-                                    0.0
-                                };
-                                let output = ScrollArea::vertical()
-                                    .id_salt("application.error.details")
-                                    .min_scrolled_height(200.0)
-                                    .max_height(200.0)
-                                    .auto_shrink([false, true])
-                                    .show(ui, |ui| {
-                                        if top_align > 0.0 {
-                                            ui.add_space(top_align);
-                                        }
-                                        let content_width = (ui.available_width()
-                                            - if copyable { btn_size + 6.0 } else { 0.0 })
-                                        .max(80.0);
-                                        ui.set_width(content_width);
-                                        let text = RichText::new(&shown).monospace();
-                                        ui.add(Label::new(text).wrap().selectable(true));
-                                    });
-                                if copyable {
-                                    let v_scrolling =
-                                        output.content_size.y > output.inner_rect.height() + 1.0;
-                                    let right_inset = if v_scrolling {
-                                        ui.spacing().scroll.bar_width
-                                            + ui.spacing().scroll.bar_outer_margin
-                                            + 6.0
-                                    } else {
-                                        0.0
-                                    };
-                                    let copy_rect = eframe::egui::Rect::from_min_size(
-                                        eframe::egui::pos2(
-                                            output.inner_rect.right() - right_inset - btn_size,
-                                            output.inner_rect.top(),
-                                        ),
-                                        eframe::egui::vec2(btn_size, btn_size),
-                                    );
-                                    ui.painter().rect_filled(
-                                        copy_rect,
-                                        ui.visuals().widgets.inactive.corner_radius,
-                                        palette.panel,
-                                    );
-                                    let clicked = ui
-                                        .scope_builder(
-                                            eframe::egui::UiBuilder::new().max_rect(copy_rect),
-                                            |ui| {
-                                                icons::button(ui, Icon::Copy, "Copy details")
-                                                    .on_hover_cursor(
-                                                        eframe::egui::CursorIcon::Default,
-                                                    )
-                                                    .clicked()
-                                            },
-                                        )
-                                        .inner;
-                                    if clicked {
-                                        ui.ctx().copy_text(shown.clone());
-                                    }
-                                }
-                            });
+                        show_details_box(
+                            ui,
+                            palette,
+                            "application.error.details",
+                            &shown,
+                            copyable,
+                        );
                     };
                     if switch_details {
                         let open = *details_open;
@@ -275,6 +214,74 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     } else if dismiss {
         app.dismiss_error();
     }
+}
+
+pub(super) fn show_details_box(
+    ui: &mut Ui,
+    palette: crate::theme::Palette,
+    id_salt: &str,
+    shown: &str,
+    copyable: bool,
+) {
+    Frame::new()
+        .fill(palette.panel)
+        .stroke((1.0, palette.border))
+        .inner_margin(8)
+        .show(ui, |ui| {
+            let btn_size = 26.0_f32;
+            let row_height = ui.text_style_height(&eframe::egui::TextStyle::Monospace);
+            let top_align = if copyable {
+                ((btn_size - row_height) * 0.5).max(0.0)
+            } else {
+                0.0
+            };
+            let output = ScrollArea::vertical()
+                .id_salt(id_salt)
+                .min_scrolled_height(200.0)
+                .max_height(200.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if top_align > 0.0 {
+                        ui.add_space(top_align);
+                    }
+                    let content_width = (ui.available_width()
+                        - if copyable { btn_size + 6.0 } else { 0.0 })
+                    .max(80.0);
+                    ui.set_width(content_width);
+                    let text = RichText::new(shown).monospace();
+                    ui.add(Label::new(text).wrap().selectable(true));
+                });
+            if copyable {
+                let v_scrolling = output.content_size.y > output.inner_rect.height() + 1.0;
+                let right_inset = if v_scrolling {
+                    ui.spacing().scroll.bar_width + ui.spacing().scroll.bar_outer_margin + 6.0
+                } else {
+                    0.0
+                };
+                let copy_rect = eframe::egui::Rect::from_min_size(
+                    eframe::egui::pos2(
+                        output.inner_rect.right() - right_inset - btn_size,
+                        output.inner_rect.top(),
+                    ),
+                    eframe::egui::vec2(btn_size, btn_size),
+                );
+                ui.painter().rect_filled(
+                    copy_rect,
+                    ui.visuals().widgets.inactive.corner_radius,
+                    palette.panel,
+                );
+                let clicked = ui
+                    .scope_builder(eframe::egui::UiBuilder::new().max_rect(copy_rect), |ui| {
+                        icons::button(ui, Icon::Copy, "Copy details")
+                            .on_hover_cursor(eframe::egui::CursorIcon::Default)
+                            .clicked()
+                    })
+                    .inner;
+                if clicked {
+                    ui.ctx().copy_text(shown.to_owned());
+                }
+            }
+        });
 }
 
 #[cfg(test)]

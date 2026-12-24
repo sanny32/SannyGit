@@ -127,6 +127,7 @@ impl SannyGitApp {
                         self.manager.clone_parent = parent;
                     }
                     self.finish_open_snapshot(snapshot, group);
+                    self.finish_pending_clone(true);
                     Ok(())
                 }
                 Err(error)
@@ -141,12 +142,14 @@ impl SannyGitApp {
                         source: self.manager.clone_source.clone(),
                         error,
                     });
+                    self.finish_pending_clone(false);
                     Ok(())
                 }
                 Err(error) => {
                     if self.manager.dialog == Some(Dialog::Clone) {
                         self.manager.clone_retry_error = Some(error.clone());
                     }
+                    self.finish_pending_clone(false);
                     Err(error)
                 }
             },

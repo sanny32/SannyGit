@@ -173,6 +173,10 @@ impl SannyGitApp {
         let tool_dialog = tool_output_dialog_for_job(&job, &cancel);
         let clone_progress =
             matches!(job, Job::Clone { .. }).then(|| Arc::new(std::sync::Mutex::new(None)));
+        let pending_clone_path = match &job {
+            Job::Clone { destination, .. } => Some(destination.clone()),
+            _ => None,
+        };
         self.manager.clone_progress = clone_progress.clone();
         self.manager.cancel = matches!(
             job,
@@ -226,7 +230,13 @@ impl SannyGitApp {
         }) {
             self.manager.cancel = None;
             self.manager.clone_progress = None;
+            self.manager.pending_clone_path = None;
+            self.manager.pending_clone_previous_selection = None;
+            self.manager.pending_clone_added_repository = false;
         } else {
+            if let Some(path) = pending_clone_path {
+                self.add_pending_clone(path);
+            }
             if let Some(dialog) = tool_dialog {
                 self.dialogs.tool_output = Some(dialog);
             }

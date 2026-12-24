@@ -42,18 +42,26 @@ impl SannyGitApp {
         self.invalidate_view_reads();
         self.branches.worker = None;
         let same_branch = self.branches.current_branch == snapshot.branch;
-        let same_repository = self
-            .repository_list
-            .repositories
-            .get(self.repository_list.selected_repository)
-            .is_some_and(|repository| {
-                crate::repository::same_path(&repository.path, &snapshot.repository.path)
-            });
+        let pending_clone = self
+            .manager
+            .pending_clone_path
+            .as_deref()
+            .is_some_and(|path| crate::repository::same_path(path, &snapshot.repository.path));
+        let same_repository = !pending_clone
+            && self
+                .repository_list
+                .repositories
+                .get(self.repository_list.selected_repository)
+                .is_some_and(|repository| {
+                    crate::repository::same_path(&repository.path, &snapshot.repository.path)
+                });
         if !same_repository {
-            // The open repository's badge is about to be cleared. Keep its latest
-            // counts, unless a sync or checkout is still waiting for a reread.
-            if let Some(path) = self.current_repo_path().map(str::to_owned) {
-                self.publish_inactive_repository_status(&path);
+            if !pending_clone {
+                // The open repository's badge is about to be cleared. Keep its latest
+                // counts, unless a sync or checkout is still waiting for a reread.
+                if let Some(path) = self.current_repo_path().map(str::to_owned) {
+                    self.publish_inactive_repository_status(&path);
+                }
             }
             self.tracking.detach_repository();
         } else if same_branch {
@@ -72,14 +80,16 @@ impl SannyGitApp {
             .repositories
             .iter()
             .position(|r| crate::repository::same_path(&r.path, &snapshot.repository.path));
-        let new_repository = existing_repository.is_none();
+        let new_repository = existing_repository.is_none() || pending_clone;
         let index = existing_repository.unwrap_or_else(|| {
             self.repository_list.repositories.push(snapshot.repository);
             self.repository_list.repositories.len() - 1
         });
-        let same_repository = self.repository_list.selected_repository == index;
+        let same_repository = !pending_clone && self.repository_list.selected_repository == index;
         if !same_repository {
-            self.remember_commit_draft();
+            if !pending_clone {
+                self.remember_commit_draft();
+            }
             self.workspace.working_tree.refs_token = None;
             self.workspace.history.auxiliary_branch = None;
         }

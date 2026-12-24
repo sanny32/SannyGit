@@ -111,6 +111,7 @@ pub(super) fn repository_row_height(ui: &Ui, show_path: bool) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 pub(super) fn repository_row(
     ui: &mut Ui,
     index: usize,
@@ -154,6 +155,57 @@ pub(super) fn repository_row(
         draw_separator,
         show_path,
         false,
+        false,
+        status_error,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn repository_row_with_pending_clone(
+    ui: &mut Ui,
+    index: usize,
+    repository: &crate::models::Repository,
+    branch: Option<&str>,
+    icon: Icon,
+    selected: usize,
+    merging: bool,
+    conflicted: bool,
+    branch_status: Option<(&str, &str, &[crate::tracking::SyncMark])>,
+    highlighted: &mut Option<String>,
+    palette: crate::theme::Palette,
+    groups: &[String],
+    preferences: &crate::repository::BookmarkPreferences,
+    requested: &mut Option<String>,
+    move_to: &mut Option<(String, Option<String>)>,
+    height: f32,
+    enabled: &[MenuAction],
+    draw_separator: bool,
+    show_path: bool,
+    status_error: Option<&str>,
+    pending_clone: bool,
+) -> Option<RepositoryAction> {
+    repository_row_in_section(
+        ui,
+        index,
+        repository,
+        branch,
+        icon,
+        selected,
+        merging,
+        conflicted,
+        branch_status,
+        highlighted,
+        palette,
+        groups,
+        preferences,
+        requested,
+        move_to,
+        height,
+        enabled,
+        draw_separator,
+        show_path,
+        false,
+        pending_clone,
         status_error,
     )
 }
@@ -180,8 +232,13 @@ pub(super) fn repository_row_in_section(
     draw_separator: bool,
     show_path: bool,
     in_favorites: bool,
+    pending_clone: bool,
     status_error: Option<&str>,
 ) -> Option<RepositoryAction> {
+    let branch = if pending_clone { None } else { branch };
+    let merging = merging && !pending_clone;
+    let conflicted = conflicted && !pending_clone;
+    let branch_status = if pending_clone { None } else { branch_status };
     let active = selected == index;
     let favorite = preferences
         .favorites
@@ -235,7 +292,11 @@ pub(super) fn repository_row_in_section(
             if show_path {
                 ui.spacing_mut().item_spacing.y = REPOSITORY_PATH_GAP;
             }
-            let mut icon_response = repository_icon(ui, icon, icon_color);
+            let mut icon_response = if pending_clone {
+                super::pending_clone::spinner(ui)
+            } else {
+                repository_icon(ui, icon, icon_color)
+            };
             if status_error.is_some() || (active && conflicted) {
                 let mut tip = status_error.unwrap_or("").to_owned();
                 if active && conflicted {
@@ -371,23 +432,31 @@ pub(super) fn repository_row_in_section(
     } else {
         response.help_text(tip)
     };
-    let response = repository_drag(
-        ui,
-        response,
-        &RepositoryDragTarget {
-            path: &repository.path,
-            label,
-            icon,
-            icon_color,
-            in_favorites,
-        },
-        preferences,
-        palette,
-    );
-    let mut action = popup_menu::context(&response, palette, || {
-        repository_menu_entries(active, favorite, groups, enabled)
-    })
-    .flatten();
+    let response = if pending_clone {
+        response
+    } else {
+        repository_drag(
+            ui,
+            response,
+            &RepositoryDragTarget {
+                path: &repository.path,
+                label,
+                icon,
+                icon_color,
+                in_favorites,
+            },
+            preferences,
+            palette,
+        )
+    };
+    let mut action = (!pending_clone)
+        .then(|| {
+            popup_menu::context(&response, palette, || {
+                repository_menu_entries(active, favorite, groups, enabled)
+            })
+            .flatten()
+        })
+        .flatten();
     if matches!(action, Some(RepositoryAction::MoveTo(_))) {
         if let Some(RepositoryAction::MoveTo(group)) = action.take() {
             *move_to = Some((repository.path.clone(), group));
@@ -399,8 +468,9 @@ pub(super) fn repository_row_in_section(
     if response.clicked() {
         *highlighted = Some(repository.path.clone());
     }
-    if response.double_clicked()
-        || (response.clicked() && !response.clicked_by(eframe::egui::PointerButton::Primary))
+    if !pending_clone
+        && (response.double_clicked()
+            || (response.clicked() && !response.clicked_by(eframe::egui::PointerButton::Primary)))
     {
         *requested = Some(repository.path.clone());
     }

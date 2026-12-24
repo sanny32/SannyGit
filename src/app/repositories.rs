@@ -8,6 +8,7 @@ mod dialogs;
 mod hosting;
 mod job_runner;
 mod jobs;
+mod pending_clone;
 mod results;
 
 #[cfg(test)]
@@ -152,6 +153,9 @@ pub struct RepositoryManager {
     pub(crate) clone_group: Option<String>,
     pub(crate) clone_retry_error: Option<String>,
     pub(crate) clone_ssl_prompt: Option<CloneSslPrompt>,
+    pub(crate) pending_clone_path: Option<String>,
+    pub(crate) pending_clone_previous_selection: Option<usize>,
+    pub(crate) pending_clone_added_repository: bool,
     pub group_name: String,
     pub group_rename_from: Option<String>,
     pub bookmark_name: String,
@@ -248,6 +252,9 @@ impl Default for RepositoryManager {
             clone_group: None,
             clone_retry_error: None,
             clone_ssl_prompt: None,
+            pending_clone_path: None,
+            pending_clone_previous_selection: None,
+            pending_clone_added_repository: false,
             group_name: String::new(),
             group_rename_from: None,
             bookmark_name: String::new(),

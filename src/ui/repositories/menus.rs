@@ -1,4 +1,9 @@
-use crate::{app::SannyGitApp, menu::MenuAction, ui::controls::popup_menu};
+use crate::{
+    app::{RepositoryJob, SannyGitApp},
+    menu::MenuAction,
+    ui::controls::popup_menu,
+};
+use eframe::egui::Ui;
 
 #[derive(Clone)]
 pub(super) enum GroupAction {
@@ -176,4 +181,56 @@ pub(super) fn repository_menu_entries(
         ),
     ]);
     entries
+}
+
+pub(super) fn apply_repository_action(
+    app: &mut SannyGitApp,
+    ui: &mut Ui,
+    path: String,
+    action: RepositoryAction,
+) {
+    match action {
+        RepositoryAction::MoveTo(group) => app.assign_group(&path, group),
+        RepositoryAction::Open => app.open_repository(path),
+        RepositoryAction::NewWindow => {
+            app.run_repository_job(RepositoryJob::NewRepositoryWindow(path))
+        }
+        RepositoryAction::Reveal => app.run_repository_job(RepositoryJob::Reveal(path)),
+        RepositoryAction::OpenInTerminal => {
+            app.run_repository_job(RepositoryJob::OpenInTerminal(path))
+        }
+        RepositoryAction::OpenInVsCode => app.run_repository_job(RepositoryJob::OpenInVsCode(path)),
+        RepositoryAction::CopyPath => {
+            ui.ctx()
+                .copy_text(crate::repository::native_path_string(std::path::Path::new(
+                    &path,
+                )))
+        }
+        RepositoryAction::Remove => app.request_remove_repository(path),
+        RepositoryAction::Commit => ui
+            .ctx()
+            .memory_mut(|memory| memory.request_focus(eframe::egui::Id::unique("commit.message"))),
+        RepositoryAction::Log => {
+            if app
+                .repository_list
+                .repositories
+                .get(app.repository_list.selected_repository)
+                .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
+            {
+                app.open_repository_log(ui.ctx());
+            }
+        }
+        RepositoryAction::Menu(action) => {
+            if app
+                .repository_list
+                .repositories
+                .get(app.repository_list.selected_repository)
+                .is_some_and(|repository| crate::repository::same_path(&repository.path, &path))
+            {
+                app.handle_menu_action(action, ui.ctx());
+            }
+        }
+        RepositoryAction::Favorite => app.toggle_favorite(&path),
+        RepositoryAction::Rename => app.open_rename_repository(path),
+    }
 }

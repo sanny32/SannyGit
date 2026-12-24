@@ -345,6 +345,21 @@ fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     // Keep the source compatible with Git for Windows clone protection.
     repo.git(&["config", "--local", "--unset", "core.hooksPath"]);
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list.repositories = vec![crate::models::Repository {
+        name: "source".into(),
+        path: repo.0.to_string_lossy().into_owned(),
+    }];
+    app.repository_list.selected_repository = 0;
+    app.workspace.changes = vec![crate::models::ChangeFile {
+        path: "old-change.txt".into(),
+        original_path: None,
+        kind: crate::models::ChangeKind::Modified,
+        conflict_status: None,
+        staged: false,
+        unstaged: true,
+        diff: String::new(),
+    }];
+    app.workspace.commit.message = "source draft".into();
     app.manager.preferences.groups = ["Sidebar", "Chosen"]
         .map(|name| repository::RepositoryGroup {
             name: name.into(),
@@ -372,12 +387,34 @@ fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     app.manager.clone_name = "finished-clone".into();
     app.manager.clone_group = Some("Chosen".into());
     app.apply_clone_wizard_action(crate::app::clone_wizard::CloneWizardAction::Continue);
+    let destination_path = destination.to_string_lossy().into_owned();
+    assert_eq!(
+        app.manager.pending_clone_path.as_deref(),
+        Some(destination_path.as_str())
+    );
+    assert_eq!(app.repository_list.selected_repository, 1);
+    assert_eq!(app.repository_list.repositories.len(), 2);
+    assert_eq!(app.repository_list.repositories[0].path, parent);
+    assert_eq!(app.repository_list.repositories[1].path, destination_path);
+    assert!(app.workspace.changes.is_empty());
     finish_restore(&mut app);
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
     assert_eq!(app.manager.dialog, None);
     assert_eq!(app.settings.preferences.clone_parent_directory, parent);
     assert_eq!(app.manager.clone_parent, parent);
     assert!(app.manager.clone_progress.is_none());
+    assert!(app.manager.pending_clone_path.is_none());
+    assert_eq!(app.repository_list.selected_repository, 1);
+    assert_eq!(app.repository_list.repositories.len(), 2);
+    assert!(app.workspace.changes.is_empty());
+    assert_eq!(
+        app.workspace
+            .commit
+            .commit_drafts
+            .get(&parent)
+            .map(|draft| draft.message.as_str()),
+        Some("source draft")
+    );
     assert!(app.manager.preferences.groups[0].paths.is_empty());
     assert_eq!(
         app.manager.preferences.groups[1].paths,
