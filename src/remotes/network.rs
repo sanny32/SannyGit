@@ -7,10 +7,11 @@ fn require_pull_ready(
     operation: Operation,
     strategy: PullStrategy,
 ) -> Result<(), String> {
-    // Merge pull follows `git merge --ff`. Unrelated local edits stay.
-    // Untracked files that the incoming commit would replace are moved aside
-    // first. Tracked edits that overlap, and ignored files, still abort.
-    // Rebase and Sync still need a clean worktree.
+    // Merge pull follows `git merge --ff --overwrite-ignore`. Unrelated local
+    // edits stay. Untracked non-ignored files that the incoming commit would
+    // replace are moved aside first; ignored collisions are overwritten by Git
+    // (matching `git pull` and SmartGit). Tracked edits that overlap still
+    // abort. Rebase and Sync still need a clean worktree.
     let fast_forward_pull = operation == Operation::Pull && strategy == PullStrategy::FastForward;
     if !fast_forward_pull && !git::load_changes(git, root)?.is_empty() {
         return Err("Commit or move aside local changes before pulling.".into());
@@ -257,7 +258,7 @@ pub fn run_with_options(
                                 "--ff-only",
                                 "--no-edit",
                                 "--no-autostash",
-                                "--no-overwrite-ignore",
+                                "--overwrite-ignore",
                                 "--",
                                 fetched,
                             ],
@@ -265,7 +266,7 @@ pub fn run_with_options(
                             Some(cancel),
                         )
                         .map_err(|error| format!(
-                            "Could not fast-forward: {error} Check ignored-file conflicts, Git hooks, repository locks and permissions; refresh before retrying."
+                            "Could not fast-forward: {error} Check Git hooks, repository locks and permissions; refresh before retrying."
                         ))?;
                     }
                     PullStrategy::Rebase => {
@@ -322,7 +323,7 @@ fn merge_fetched(
             "--ff",
             "--no-edit",
             "--no-autostash",
-            "--no-overwrite-ignore",
+            "--overwrite-ignore",
             "-m",
             &message,
             "--",
@@ -348,7 +349,7 @@ fn merge_fetched(
         })?;
     }
     Err(format!(
-        "Could not merge fetched changes: {error} Check local changes, ignored-file conflicts, Git hooks, repository locks and permissions; refresh before retrying."
+        "Could not merge fetched changes: {error} Check local changes, Git hooks, repository locks and permissions; refresh before retrying."
     ))
 }
 

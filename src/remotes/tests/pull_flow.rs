@@ -408,7 +408,7 @@ fn pull_rebase_replays_local_commits_when_branches_diverged() {
     );
 }
 #[test]
-fn pull_preserves_ignored_files_and_refuses_in_progress_operations() {
+fn pull_overwrites_ignored_files_and_refuses_in_progress_operations() {
     let (_temp, source, other) = fixture();
     let original = head(&SYSTEM_GIT, &other).unwrap();
     fs::write(other.join(".git/MERGE_HEAD"), format!("{original}\n")).unwrap();
@@ -424,11 +424,13 @@ fn pull_preserves_ignored_files_and_refuses_in_progress_operations() {
     .unwrap_err()
     .contains("in-progress"));
     fs::remove_file(other.join(".git/MERGE_HEAD")).unwrap();
-    fs::write(other.join(".git/info/exclude"), "secret\n").unwrap();
-    fs::write(other.join("secret"), "private local contents\n").unwrap();
-    fs::write(source.join("secret"), "remote contents\n").unwrap();
-    command(&source, &["add", "secret"]);
-    command(&source, &["commit", "-m", "remote file"]);
+
+    // Locally ignored files (both via `.gitignore` and `.git/info/exclude`), such
+    // as a generated `Cargo.lock` before it is tracked upstream, are replaced by
+    // incoming tracked files during pull while unrelated ignored files stay intact.
+    fs::write(source.join(".gitignore"), "Cargo.lock\nkeep.log\n").unwrap();
+    command(&source, &["add", ".gitignore"]);
+    command(&source, &["commit", "-m", "ignore lockfile"]);
     run(
         &SYSTEM_GIT,
         &source,
@@ -439,20 +441,66 @@ fn pull_preserves_ignored_files_and_refuses_in_progress_operations() {
         &AtomicBool::new(false),
     )
     .unwrap();
-    assert!(run(
+    run(
         &SYSTEM_GIT,
         &other,
         Operation::Pull,
         "origin",
         "main",
         Some("main"),
-        &AtomicBool::new(false)
+        &AtomicBool::new(false),
     )
-    .is_err());
-    assert_eq!(head(&SYSTEM_GIT, &other).unwrap(), original);
+    .unwrap();
+
+    fs::write(other.join("Cargo.lock"), "local generated lock\n").unwrap();
+    fs::write(other.join("keep.log"), "keep ignored log\n").unwrap();
+    fs::write(other.join(".git/info/exclude"), "excluded.txt\n").unwrap();
+    fs::write(other.join("excluded.txt"), "local excluded\n").unwrap();
+
+    fs::write(source.join(".gitignore"), "keep.log\n").unwrap();
+    fs::write(source.join("Cargo.lock"), "upstream lock\n").unwrap();
+    fs::write(source.join("excluded.txt"), "upstream excluded\n").unwrap();
+    command(
+        &source,
+        &["add", ".gitignore", "Cargo.lock", "excluded.txt"],
+    );
+    command(&source, &["commit", "-m", "track Cargo.lock and excluded"]);
+    run(
+        &SYSTEM_GIT,
+        &source,
+        Operation::Push,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+
+    run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Pull,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
     assert_eq!(
-        fs::read_to_string(other.join("secret")).unwrap(),
-        "private local contents\n"
+        head(&SYSTEM_GIT, &other).unwrap(),
+        head(&SYSTEM_GIT, &source).unwrap()
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("Cargo.lock")).unwrap(),
+        "upstream lock\n"
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("excluded.txt")).unwrap(),
+        "upstream excluded\n"
+    );
+    assert_eq!(
+        fs::read_to_string(other.join("keep.log")).unwrap(),
+        "keep ignored log\n"
     );
 }
 #[test]

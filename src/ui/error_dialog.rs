@@ -10,7 +10,39 @@ use crate::git::diagnostics::{
     DETAILS_SEPARATOR, SWITCH_DETAILS_SEPARATOR,
 };
 use crate::llm::{PROVIDER_DETAILS_SEPARATOR, PROVIDER_LOG_SEPARATOR};
-use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Ui};
+use eframe::egui::{self, Frame, Label, Margin, RichText, ScrollArea, Ui};
+
+const DIALOG_MIN_WIDTH: f32 = 460.0;
+const DIALOG_MAX_WIDTH: f32 = 760.0;
+/// Horizontal chrome: section (36) + frame (18) + inline copy icon/gap (34) + scrollbar (18).
+const CHROME_HORIZONTAL: f32 = 106.0;
+const CHROME_HORIZONTAL_NO_COPY: f32 = 72.0;
+const MAX_MEASURED_LINES: usize = 200;
+
+fn fit_dialog_width(ctx: &egui::Context, details: Option<(&str, bool)>) -> f32 {
+    let max_width = (ctx.content_rect().width() - 48.0).clamp(DIALOG_MIN_WIDTH, DIALOG_MAX_WIDTH);
+    let Some((text, copyable)) = details else {
+        return DIALOG_MIN_WIDTH;
+    };
+    let font_id = egui::TextStyle::Monospace.resolve(&ctx.global_style());
+    let max_line_width = ctx.fonts_mut(|fonts| {
+        let mut max_width = 0.0_f32;
+        for line in text.lines().take(MAX_MEASURED_LINES) {
+            let width = fonts
+                .layout_no_wrap(line.to_owned(), font_id.clone(), egui::Color32::WHITE)
+                .size()
+                .x;
+            max_width = max_width.max(width);
+        }
+        max_width
+    });
+    let chrome = if copyable {
+        CHROME_HORIZONTAL
+    } else {
+        CHROME_HORIZONTAL_NO_COPY
+    };
+    (max_line_width + chrome).clamp(DIALOG_MIN_WIDTH, max_width)
+}
 
 /// Show errors above every other dialog in the active viewport.
 pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
@@ -55,10 +87,24 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     };
     let busy = app.busy();
     let details_open = &mut app.workspace.error_dialogs.switch_details_open;
+    let details_shown = details.map(|details| {
+        let copyable = details != "Git produced no output." && !details.trim().is_empty();
+        let shown = if details == "Git produced no output." {
+            crate::i18n::tr_msg(details)
+        } else {
+            details.to_owned()
+        };
+        (shown, copyable)
+    });
+    let visible_details = details_shown
+        .as_ref()
+        .filter(|_| !switch_details || *details_open)
+        .map(|(shown, copyable)| (shown.as_str(), *copyable));
+    let dialog_width = fit_dialog_width(ui.ctx(), visible_details);
     let mut dismiss = false;
     let mut trust = None;
     let mut trust_cert_url = None;
-    dialog_style::DialogScaffold::new("application.error", 460.0)
+    dialog_style::DialogScaffold::new("application.error", dialog_width)
         .above_dialogs()
         .header(
             "Attention required",
@@ -89,20 +135,13 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         ui.add(Label::new(directory).truncate().selectable(true));
                     }
                 }
-                if let Some(details) = details {
+                if let Some((shown, copyable)) = details_shown {
                     ui.add_space(12.0);
-                    let shown = if details == "Git produced no output." {
-                        crate::i18n::tr_msg(details)
-                    } else {
-                        details.to_owned()
-                    };
                     let title = if provider_details {
                         String::new()
                     } else {
                         crate::i18n::tr_msg("Git details")
                     };
-                    let copyable =
-                        details != "Git produced no output." && !details.trim().is_empty();
                     let show_details = |ui: &mut Ui| {
                         ui.add_space(4.0);
                         Frame::new()

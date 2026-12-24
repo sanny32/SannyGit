@@ -1,9 +1,10 @@
 //! Move untracked files aside when a pull would otherwise abort.
 //!
-//! `git merge` refuses to replace an untracked worktree file with the file from
-//! the fetched commit, even when that file was only generated locally (for
-//! example `Cargo.lock` before it was added upstream). Ignored files stay put:
-//! the merge still runs with `--no-overwrite-ignore`.
+//! `git merge` refuses to replace an untracked non-ignored worktree file with
+//! the file from the fetched commit, even when that file was only generated
+//! locally (for example `Cargo.lock` before it was added upstream). Ignored
+//! files that collide with incoming tracked paths are overwritten directly by
+//! `git merge --overwrite-ignore`.
 
 use super::*;
 use std::path::PathBuf;

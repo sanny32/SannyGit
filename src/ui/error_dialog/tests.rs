@@ -460,3 +460,48 @@ fn trust_cert_for_repository_attaches_matching_pending_remote_retry() {
     );
     assert!(app.last_remote_retry.is_none());
 }
+
+#[test]
+fn error_dialog_fits_width_to_details_content_within_bounds() {
+    let measure_width = |error: String| -> f32 {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        crate::theme::install_fonts(&ctx);
+        let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+        app.workspace.error = Some(error);
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                    ..Default::default()
+                },
+                |ui| show(ui, &mut app),
+            );
+            output.textures_delta.clear();
+        }
+        ctx.memory(|memory| memory.area_rect(egui::Id::unique("application.error")))
+            .expect("error dialog rect")
+            .width()
+    };
+
+    let short_width = measure_width("Git merge failed.\n\nGit diagnostic:\nshort error".into());
+    let medium_line = "error: The following untracked working tree files would be overwritten:";
+    let medium_width = measure_width(format!(
+        "Git merge failed.\n\nGit diagnostic:\n{medium_line}"
+    ));
+    let long_line = "x".repeat(240);
+    let long_width = measure_width(format!("Git merge failed.\n\nGit diagnostic:\n{long_line}"));
+
+    assert!(
+        (short_width - DIALOG_MIN_WIDTH).abs() <= 4.0,
+        "short details should stay near min width: {short_width}"
+    );
+    assert!(
+        medium_width > short_width + 40.0 && medium_width < DIALOG_MAX_WIDTH,
+        "medium details should expand between min and max: {medium_width} (short={short_width})"
+    );
+    assert!(
+        long_width > medium_width && (long_width - DIALOG_MAX_WIDTH).abs() <= 4.0,
+        "long details should cap at max width: {long_width}"
+    );
+}

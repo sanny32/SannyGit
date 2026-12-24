@@ -37,7 +37,7 @@ use eframe::egui::{
     ScrollArea, Sense, TextWrapMode, Ui, Vec2, ViewportCommand, ViewportId,
 };
 const PREFERENCES_SIZE: Vec2 = egui::vec2(880.0, 520.0);
-const PREFERENCES_MIN_SIZE: Vec2 = egui::vec2(680.0, 380.0);
+const PREFERENCES_MIN_SIZE: Vec2 = egui::vec2(710.0, 380.0);
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     if !app.settings.settings_window.open {

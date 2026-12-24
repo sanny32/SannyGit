@@ -223,7 +223,7 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
         let config = &mut app.settings.settings_window.llm.config;
         config.chatgpt_subscription = true;
         config.subscription_provider = crate::llm::SubscriptionProvider::Copilot;
-        for size in [Vec2::new(680.0, 380.0), PREFERENCES_SIZE] {
+        for size in [PREFERENCES_MIN_SIZE, PREFERENCES_SIZE] {
             for (status, action, hidden_action, shows_banner) in [
                 (AiConnectionStatus::SignedOut, "Sign in", "Sign out", true),
                 (AiConnectionStatus::Connected, "Sign out", "Sign in", false),
@@ -280,7 +280,7 @@ fn restore_all_confirmations_clears_skips_on_ok_and_reopens_unchecked() {
 #[test]
 fn settings_pages_share_shell_geometry_and_background() {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
-        for size in [Vec2::new(680.0, 380.0), PREFERENCES_SIZE] {
+        for size in [PREFERENCES_MIN_SIZE, PREFERENCES_SIZE] {
             let context = egui::Context::default();
             crate::theme::install_fonts(&context);
             egui_extras::install_image_loaders(&context);
@@ -421,7 +421,7 @@ fn appearance_combos_align_and_fit_the_system_theme_at_large_text_size() {
         app.settings.settings_window.preferences.follow_system_theme = true;
         app.settings.settings_window.preferences.ui_font_family = selected_font;
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(680.0, 380.0))),
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_MIN_SIZE)),
             ..Default::default()
         };
         let mut output = context.run_ui(input, |ui| window_contents(ui, &mut app));
@@ -491,7 +491,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             app.settings.settings_window.page = page;
             let mut output = context.run_ui(
                 RawInput {
-                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(680.0, 380.0))),
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_MIN_SIZE)),
                     ..Default::default()
                 },
                 |ui| window_contents(ui, &mut app),
@@ -624,7 +624,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                         RawInput {
                             screen_rect: Some(Rect::from_min_size(
                                 pos2(0.0, 0.0),
-                                Vec2::new(680.0, 380.0),
+                                PREFERENCES_MIN_SIZE,
                             )),
                             ..Default::default()
                         },
