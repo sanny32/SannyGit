@@ -260,16 +260,26 @@ pub(super) fn show_branch_action(ctx: &egui::Context, app: &mut SannyGitApp) {
         } else {
             button
         };
-        dialog_style::footer(ui, palette, |ui| {
-            submit = ui.add_enabled(
-                !busy && app.workspace.view_readiness.is_current() && ready,
-                dialog_style::primary(primary_label, palette),
-            ).clicked();
-            close = ui.add_enabled(!busy, dialog_style::button("Cancel")).dialog_close();
-            if !busy && prepared.is_none() && dialog.error.is_some() {
-                reload = ui.add(dialog_style::button("Reload Details")).clicked();
-            }
-        });
+        dialog_style::footer_with_left(
+            ui,
+            palette,
+            |ui| {
+                if !busy && prepared.is_none() && dialog.error.is_some() {
+                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
+                }
+            },
+            |ui| {
+                submit = ui
+                    .add_enabled(
+                        !busy && app.workspace.view_readiness.is_current() && ready,
+                        dialog_style::primary(primary_label, palette),
+                    )
+                    .clicked();
+                close = ui
+                    .add_enabled(!busy, dialog_style::button("Cancel"))
+                    .dialog_close();
+            },
+        );
     });
     dialog.confirmed = submit && !close;
     if close {

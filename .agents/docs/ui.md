@@ -21,6 +21,13 @@
   title, description, icon, typography, background and spacing. Keep this header
   consistent when making dialogs more compact; do not replace it with a custom
   heading. Settings retains its own layout.
+- Dialog footers place auxiliary and non-dismissing actions (for example,
+  `Import PEM/CRT…`, `Test Connection`, `Copy`, `Reload Details`, `Remove …`,
+  or view/mode switches) on the **left** (`dialog_style::footer_with_left` /
+  `DialogFooter::show_with_left`), and the decision pair (`Cancel`/`Close` and
+  the primary action) on the **right**. Inline utility actions tied to a
+  specific content block (such as copying the error details box) may live
+  directly inside that control instead of the footer.
 - Preserve the traditional Working Tree layout: toolbar at the top, repositories
   and branches on the left, changes and diff in the center, commit and journal
   panels below, and a status bar along the bottom edge.

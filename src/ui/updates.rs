@@ -351,12 +351,14 @@ fn render_footer(
             {
                 action = Some(DialogAction::Close);
             }
-            if ui
-                .add(dialog_style::button(&i18n::tr_key("updates.check_again")))
-                .clicked()
-            {
-                action = Some(DialogAction::CheckAgain);
-            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                if ui
+                    .add(dialog_style::button(&i18n::tr_key("updates.check_again")))
+                    .clicked()
+                {
+                    action = Some(DialogAction::CheckAgain);
+                }
+            });
         }
         UpdateDialogState::Downloading { .. } => {
             if ui.add(dialog_style::button("Cancel")).dialog_cancel() {

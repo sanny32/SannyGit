@@ -59,30 +59,36 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     );
                 }
             });
-            dialog_style::footer(ui, palette, |ui| {
-                close = ui.add(dialog_style::button("Cancel")).dialog_cancel();
-                reload = ui
-                    .add_enabled(!app.busy(), dialog_style::button("Reload Details"))
-                    .clicked();
-                let unstaged = ui.add_enabled(
-                    enabled && !has_staged_changes,
-                    dialog_style::button("Keep Unstaged"),
-                );
-                if has_staged_changes {
-                    unstaged.clone().disabled_help_text(tr_msg(
-                        "The index contains staged changes. Choose Keep Staged to preserve them.",
-                    ));
-                }
-                if unstaged.clicked() {
-                    retention = Some(UndoRetention::Unstaged);
-                }
-                if ui
-                    .add_enabled(enabled, dialog_style::primary("Keep Staged", palette))
-                    .clicked()
-                {
-                    retention = Some(UndoRetention::Staged);
-                }
-            });
+            dialog_style::footer_with_left(
+                ui,
+                palette,
+                |ui| {
+                    reload = ui
+                        .add_enabled(!app.busy(), dialog_style::button("Reload Details"))
+                        .clicked();
+                },
+                |ui| {
+                    close = ui.add(dialog_style::button("Cancel")).dialog_cancel();
+                    let unstaged = ui.add_enabled(
+                        enabled && !has_staged_changes,
+                        dialog_style::button("Keep Unstaged"),
+                    );
+                    if has_staged_changes {
+                        unstaged.clone().disabled_help_text(tr_msg(
+                            "The index contains staged changes. Choose Keep Staged to preserve them.",
+                        ));
+                    }
+                    if unstaged.clicked() {
+                        retention = Some(UndoRetention::Unstaged);
+                    }
+                    if ui
+                        .add_enabled(enabled, dialog_style::primary("Keep Staged", palette))
+                        .clicked()
+                    {
+                        retention = Some(UndoRetention::Staged);
+                    }
+                },
+            );
         });
     if close {
         app.branches.ref_dialog = None;

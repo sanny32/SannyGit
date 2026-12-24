@@ -64,31 +64,36 @@ pub(super) fn show_tag_delete(ctx: &egui::Context, app: &mut SannyGitApp) {
             } else {
                 String::new()
             };
-            dialog_style::footer(ui, palette, |ui| {
-                close = ui
-                    .add_enabled(!busy, dialog_style::button("Cancel"))
-                    .dialog_close();
-                if !busy && prepared.is_none() && dialog.error.is_some() {
-                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
-                } else {
-                    submit = ui
-                        .add_enabled(
-                            !busy
-                                && app.workspace.view_readiness.is_current()
-                                && prepared.is_some(),
-                            dialog_style::primary("Delete", palette),
-                        )
-                        .clicked();
-                }
-                if !status.is_empty() {
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let can_reload = !busy && prepared.is_none() && dialog.error.is_some();
+            dialog_style::footer_with_left(
+                ui,
+                palette,
+                |ui| {
+                    if can_reload {
+                        reload = ui.add(dialog_style::button("Reload Details")).clicked();
+                    } else if !status.is_empty() {
                         ui.add(
                             egui::Label::new(RichText::new(&status).color(palette.muted))
                                 .truncate(),
                         );
-                    });
-                }
-            });
+                    }
+                },
+                |ui| {
+                    close = ui
+                        .add_enabled(!busy, dialog_style::button("Cancel"))
+                        .dialog_close();
+                    if !can_reload {
+                        submit = ui
+                            .add_enabled(
+                                !busy
+                                    && app.workspace.view_readiness.is_current()
+                                    && prepared.is_some(),
+                                dialog_style::primary("Delete", palette),
+                            )
+                            .clicked();
+                    }
+                },
+            );
         });
     dialog.confirmed = submit && !close;
     if close {
@@ -315,18 +320,26 @@ pub(super) fn show_advanced_reset(ctx: &egui::Context, app: &mut SannyGitApp) {
             dialog_style::text_line(ui, RichText::new(&notice).color(palette.muted), 18.0)
                 .help_text(&notice);
         });
-        dialog_style::footer(ui, palette, |ui| {
-            close = ui
-                .add_enabled(!busy, dialog_style::button("Cancel"))
-                .dialog_cancel();
-            if !busy && prepared.is_none() && dialog.error.is_some() {
-                reload = ui.add(dialog_style::button("Reload Details")).clicked();
-            } else {
-                submit = ui
-                    .add_enabled(enabled, dialog_style::primary("Reset", palette))
-                    .dialog_accept();
-            }
-        });
+        let can_reload = !busy && prepared.is_none() && dialog.error.is_some();
+        dialog_style::footer_with_left(
+            ui,
+            palette,
+            |ui| {
+                if can_reload {
+                    reload = ui.add(dialog_style::button("Reload Details")).clicked();
+                }
+            },
+            |ui| {
+                close = ui
+                    .add_enabled(!busy, dialog_style::button("Cancel"))
+                    .dialog_cancel();
+                if !can_reload {
+                    submit = ui
+                        .add_enabled(enabled, dialog_style::primary("Reset", palette))
+                        .dialog_accept();
+                }
+            },
+        );
     });
     if close {
         app.branches.ref_dialog = None;

@@ -2,9 +2,25 @@ use super::*;
 use crate::{git::diagnostics::CommandError, theme::ThemeChoice};
 use eframe::egui::{self, pos2, vec2, Event, FullOutput, Modifiers, PointerButton, RawInput, Rect};
 
+fn button_center(output: &FullOutput, label: &str) -> Option<egui::Pos2> {
+    let update = output.platform_output.accesskit_update.as_ref()?;
+    update.nodes.iter().find_map(|(_, node)| {
+        (node.label() == Some(label))
+            .then(|| node.bounds())
+            .flatten()
+            .map(|rect| {
+                pos2(
+                    ((rect.x0 + rect.x1) * 0.5) as f32,
+                    ((rect.y0 + rect.y1) * 0.5) as f32,
+                )
+            })
+    })
+}
+
 #[test]
 fn provider_error_payload_is_shown_in_the_details_block() {
     let ctx = egui::Context::default();
+    ctx.enable_accesskit();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let summary =
         "LLM API returned HTTP 400. Check the endpoint, model, API key and provider limits.";
@@ -39,7 +55,7 @@ fn provider_error_payload_is_shown_in_the_details_block() {
     assert!(shown.contains(&summary), "missing summary in {shown:?}");
     assert!(!shown.contains(&"Provider details"));
     assert!(shown.contains(&payload));
-    assert!(shown.contains(&"Copy details"));
+    assert!(button_center(&output, "Copy details").is_some());
     assert!(!shown.contains(&"Git details"));
     assert!(!shown
         .iter()
@@ -49,6 +65,7 @@ fn provider_error_payload_is_shown_in_the_details_block() {
 #[test]
 fn parsed_provider_message_hides_the_logged_payload() {
     let ctx = egui::Context::default();
+    ctx.enable_accesskit();
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     let summary = "LLM API returned HTTP 400. request exceeds the available context size";
     let payload = "{\n  \"n_ctx\": 8192\n}";
@@ -81,7 +98,7 @@ fn parsed_provider_message_hides_the_logged_payload() {
         .collect::<Vec<_>>();
     assert!(shown.contains(&summary), "missing summary in {shown:?}");
     assert!(!shown.iter().any(|text| text.contains("n_ctx")));
-    assert!(!shown.contains(&"Copy details"));
+    assert!(button_center(&output, "Copy details").is_none());
 }
 
 #[test]
@@ -168,6 +185,7 @@ fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
     let error = CommandError::exited("switch", Some(1), stderr).to_string();
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = egui::Context::default();
+        ctx.enable_accesskit();
         theme.apply(&ctx);
         ctx.all_styles_mut(|style| style.animation_time = 0.0);
         let mut app = SannyGitApp::with_theme(theme);
@@ -200,25 +218,25 @@ fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
         }
         let collapsed = render(&mut app, vec![]);
         assert!(text_position(&collapsed, details).is_none());
-        assert!(text_position(&collapsed, "Copy details").is_none());
+        assert!(button_center(&collapsed, "Copy details").is_none());
         let header = text_position(&collapsed, "Git details").unwrap();
         click(&mut app, header);
         for _ in 0..3 {
             render(&mut app, vec![]);
         }
         let expanded = render(&mut app, vec![]);
-        assert!(text_position(&expanded, details).is_some());
-        let copy = text_position(&expanded, "Copy details").unwrap();
+        let details_pos = text_position(&expanded, details).unwrap();
+        let copy = button_center(&expanded, "Copy details").unwrap();
         let ok = text_position(&expanded, "OK").unwrap();
         assert!(
-            (copy.y - ok.y).abs() < 8.0,
-            "Copy details belongs on the dialog footer"
+            copy.y < ok.y - 20.0,
+            "Copy details belongs inside the details box above the footer"
         );
-        assert!(copy.x < ok.x);
         assert!(
-            ok.x - copy.x < 180.0,
-            "Copy details sits beside OK, like the other output dialogs"
+            (copy.y - details_pos.y).abs() < 24.0,
+            "Copy details sits at the top of the details box"
         );
+        assert!(copy.x > details_pos.x);
         let copied = click(&mut app, copy);
         assert!(copied.platform_output.commands.iter().any(|command| {
             matches!(command, egui::OutputCommand::CopyText(text) if text == details)
@@ -228,13 +246,14 @@ fn switch_details_start_collapsed_and_copy_only_sanitized_stderr() {
         assert!(app.workspace.error.is_none());
         app.workspace.error = Some(error.clone());
         let reopened = render(&mut app, vec![]);
-        assert!(text_position(&reopened, "Copy details").is_none());
+        assert!(button_center(&reopened, "Copy details").is_none());
     }
 }
 
 #[test]
 fn empty_git_details_omit_the_copy_button() {
     let ctx = egui::Context::default();
+    ctx.enable_accesskit();
     crate::theme::install_fonts(&ctx);
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.workspace.error =
@@ -257,7 +276,7 @@ fn empty_git_details_omit_the_copy_button() {
     };
     assert!(text("Git produced no output."));
     assert!(text("OK"));
-    assert!(!text("Copy details"));
+    assert!(button_center(&output, "Copy details").is_none());
 }
 
 #[test]
@@ -272,6 +291,7 @@ fn ssl_certificate_error_offers_trust_action_for_added_repository() {
     .to_string();
 
     let ctx = egui::Context::default();
+    ctx.enable_accesskit();
     crate::theme::install_fonts(&ctx);
     let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
     app.workspace.error = Some(error.clone());
@@ -311,7 +331,7 @@ fn ssl_certificate_error_offers_trust_action_for_added_repository() {
     assert!(has_text(&with_repo, "Trust Certificate…"));
     assert!(!has_text(&with_repo, "Disable SSL Verification"));
     assert!(has_text(&with_repo, "Cancel"));
-    assert!(has_text(&with_repo, "Copy details"));
+    assert!(button_center(&with_repo, "Copy details").is_some());
 }
 
 #[test]
@@ -333,6 +353,7 @@ fn trust_cert_dialog_renders_loaded_state_in_both_themes() {
     };
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         let ctx = egui::Context::default();
+        ctx.enable_accesskit();
         theme.apply(&ctx);
         let mut app = SannyGitApp::with_theme(theme);
         app.trust_cert = Some(TrustCertDialog::for_test(
@@ -366,8 +387,13 @@ fn trust_cert_dialog_renders_loaded_state_in_both_themes() {
             })
         };
         assert!(find_text("Trust SSL Certificate").is_some());
-        assert!(find_text("Trust Certificate").is_some());
-        assert!(find_text("Import PEM/CRT…").is_some());
+        let (trust_pos, _) = find_text("Trust Certificate").unwrap();
+        let (cancel_pos, _) = find_text("Cancel").unwrap();
+        let (import_pos, _) = find_text("Import PEM/CRT…").unwrap();
+        assert!(
+            import_pos.x + 120.0 < cancel_pos.x && cancel_pos.x < trust_pos.x,
+            "Import PEM/CRT… belongs on the left of the footer, Cancel and Trust Certificate on the right"
+        );
 
         // Verify labels stay single-line and every value column starts at the exact same X,
         // aligned vertically with its label.

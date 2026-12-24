@@ -108,28 +108,38 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     ui.add(Label::new(tr_key("review.token_permissions")).wrap());
                 }
             });
-            dialog_style::footer(ui, palette, |ui| {
-                if form.target.is_some()
-                    && ui
-                        .add_enabled(
-                            !form.token.trim().is_empty(),
-                            dialog_style::primary("review.save_token", palette),
-                        )
-                        .clicked()
-                {
-                    choice = Some(Choice::Save);
-                }
-                if ui.add(dialog_style::button("Close")).clicked() {
-                    choice = Some(Choice::Close);
-                }
-                if form.token_source == TokenSource::Repository
-                    && ui
-                        .add(dialog_style::button("review.remove_token"))
-                        .clicked()
-                {
-                    choice = Some(Choice::Remove);
-                }
-            });
+            let mut remove_clicked = false;
+            dialog_style::footer_with_left(
+                ui,
+                palette,
+                |ui| {
+                    if form.token_source == TokenSource::Repository
+                        && ui
+                            .add(dialog_style::button("review.remove_token"))
+                            .clicked()
+                    {
+                        remove_clicked = true;
+                    }
+                },
+                |ui| {
+                    if form.target.is_some()
+                        && ui
+                            .add_enabled(
+                                !form.token.trim().is_empty(),
+                                dialog_style::primary("review.save_token", palette),
+                            )
+                            .clicked()
+                    {
+                        choice = Some(Choice::Save);
+                    }
+                    if ui.add(dialog_style::button("Close")).clicked() {
+                        choice = Some(Choice::Close);
+                    }
+                },
+            );
+            if remove_clicked {
+                choice = Some(Choice::Remove);
+            }
             choice
         });
     let choice = response

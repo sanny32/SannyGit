@@ -1,7 +1,7 @@
 //! Application modal error dialog with bounded Git details and explicit trust recovery.
 use super::controls::{
     dialog_style::{self, DialogResponse},
-    icons::Icon,
+    icons::{self, Icon},
     tooltips::TooltipResponse,
 };
 use crate::app::SannyGitApp;
@@ -10,7 +10,7 @@ use crate::git::diagnostics::{
     DETAILS_SEPARATOR, SWITCH_DETAILS_SEPARATOR,
 };
 use crate::llm::{PROVIDER_DETAILS_SEPARATOR, PROVIDER_LOG_SEPARATOR};
-use eframe::egui::{Frame, Label, Margin, RichText, ScrollArea, Ui};
+use eframe::egui::{Align, Frame, Label, Layout, Margin, RichText, ScrollArea, Ui};
 
 /// Show errors above every other dialog in the active viewport.
 pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
@@ -58,7 +58,6 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut dismiss = false;
     let mut trust = None;
     let mut trust_cert_url = None;
-    let mut copy_text = None;
     dialog_style::DialogScaffold::new("application.error", 460.0)
         .above_dialogs()
         .header(
@@ -102,49 +101,51 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     } else {
                         crate::i18n::tr_msg("Git details")
                     };
-                    let revealed = {
-                        let show_details = |ui: &mut Ui| {
-                            ui.add_space(4.0);
-                            Frame::new()
-                                .fill(palette.panel)
-                                .stroke((1.0, palette.border))
-                                .inner_margin(8)
-                                .show(ui, |ui| {
-                                    ScrollArea::vertical()
-                                        .id_salt("application.error.details")
-                                        .min_scrolled_height(200.0)
-                                        .max_height(200.0)
-                                        .auto_shrink([false, true])
-                                        .show(ui, |ui| {
-                                            let text = RichText::new(&shown).monospace();
-                                            ui.add(Label::new(text).wrap().selectable(true));
-                                        });
+                    let copyable =
+                        details != "Git produced no output." && !details.trim().is_empty();
+                    let show_details = |ui: &mut Ui| {
+                        ui.add_space(4.0);
+                        Frame::new()
+                            .fill(palette.panel)
+                            .stroke((1.0, palette.border))
+                            .inner_margin(8)
+                            .show(ui, |ui| {
+                                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    if copyable
+                                        && icons::button(ui, Icon::Copy, "Copy details").clicked()
+                                    {
+                                        ui.ctx().copy_text(shown.clone());
+                                    }
+                                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                        ScrollArea::vertical()
+                                            .id_salt("application.error.details")
+                                            .min_scrolled_height(200.0)
+                                            .max_height(200.0)
+                                            .auto_shrink([false, true])
+                                            .show(ui, |ui| {
+                                                let text = RichText::new(&shown).monospace();
+                                                ui.add(Label::new(text).wrap().selectable(true));
+                                            });
+                                    });
                                 });
-                        };
-                        if switch_details {
-                            let open = *details_open;
-                            let response = super::controls::section_header(title)
-                                .id_salt("application.error.switch_details")
-                                .open(Some(open))
-                                .show(ui, show_details);
-                            if response.header_response.clicked() {
-                                *details_open = !open;
-                                ui.ctx().request_repaint();
-                            }
-                            open
-                        } else {
-                            if !provider_details {
-                                ui.label(title);
-                            }
-                            show_details(ui);
-                            true
-                        }
+                            });
                     };
-                    if revealed
-                        && details != "Git produced no output."
-                        && !details.trim().is_empty()
-                    {
-                        copy_text = Some(shown);
+                    if switch_details {
+                        let open = *details_open;
+                        let response = super::controls::section_header(title)
+                            .id_salt("application.error.switch_details")
+                            .open(Some(open))
+                            .show(ui, show_details);
+                        if response.header_response.clicked() {
+                            *details_open = !open;
+                            ui.ctx().request_repaint();
+                        }
+                    } else {
+                        if !provider_details {
+                            ui.label(title);
+                        }
+                        show_details(ui);
                     }
                 }
             });
@@ -182,11 +183,6 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                 } else if ui.add(dialog_style::primary("OK", palette)).dialog_close() {
                     dismiss = true;
-                }
-                if let Some(text) = copy_text.take() {
-                    if ui.add(dialog_style::button("Copy details")).clicked() {
-                        ui.ctx().copy_text(text);
-                    }
                 }
             });
         });

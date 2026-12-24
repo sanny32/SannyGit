@@ -162,32 +162,37 @@ pub(super) fn show(ctx: &Context, app: &mut SannyGitApp) {
 
             dialog_style::DialogFooter::new(palette)
                 .fill(palette.header)
-                .show(ui, |ui| {
-                    if ui
-                        .add_enabled(
-                            can_trust,
-                            dialog_style::primary("Trust Certificate", palette),
-                        )
-                        .help_text(crate::i18n::tr_msg(
-                            "Saves the certificate and sets http.<origin>.sslCAInfo in local Git config.",
-                        ))
-                        .clicked()
-                    {
-                        confirm = true;
-                    }
-                    if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
-                        cancel = true;
-                    }
-                    if ui
-                        .add(dialog_style::button("Import PEM/CRT…"))
-                        .help_text(crate::i18n::tr_msg(
-                            "Choose a local PEM or CRT certificate file to trust instead.",
-                        ))
-                        .clicked()
-                    {
-                        import_pem = true;
-                    }
-                });
+                .show_with_left(
+                    ui,
+                    |ui| {
+                        if ui
+                            .add(dialog_style::button("Import PEM/CRT…"))
+                            .help_text(crate::i18n::tr_msg(
+                                "Choose a local PEM or CRT certificate file to trust instead.",
+                            ))
+                            .clicked()
+                        {
+                            import_pem = true;
+                        }
+                    },
+                    |ui| {
+                        if ui
+                            .add_enabled(
+                                can_trust,
+                                dialog_style::primary("Trust Certificate", palette),
+                            )
+                            .help_text(crate::i18n::tr_msg(
+                                "Saves the certificate and sets http.<origin>.sslCAInfo in local Git config.",
+                            ))
+                            .clicked()
+                        {
+                            confirm = true;
+                        }
+                        if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
+                            cancel = true;
+                        }
+                    },
+                );
         });
 
     if confirm {

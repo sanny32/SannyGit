@@ -71,27 +71,31 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                     }
                 }
             });
-            dialog_style::footer(ui, palette, |ui| {
-                if loading {
-                    if ui
-                        .add(dialog_style::button("Cancel"))
-                        .help_text(crate::i18n::tr_msg("Cancel the active AI request"))
-                        .dialog_cancel()
-                    {
-                        cancel = true;
-                    }
-                } else {
-                    if ui.add(dialog_style::button("Close")).dialog_cancel() {
-                        close = true;
-                    }
-                    if !content.is_empty() {
+            dialog_style::footer_with_left(
+                ui,
+                palette,
+                |ui| {
+                    if !loading && !content.is_empty() {
                         copy = ui
                             .add(dialog_style::button("Copy"))
                             .help_text(crate::i18n::tr_msg("Copy explanation to clipboard"))
                             .clicked();
                     }
-                }
-            });
+                },
+                |ui| {
+                    if loading {
+                        if ui
+                            .add(dialog_style::button("Cancel"))
+                            .help_text(crate::i18n::tr_msg("Cancel the active AI request"))
+                            .dialog_cancel()
+                        {
+                            cancel = true;
+                        }
+                    } else if ui.add(dialog_style::button("Close")).dialog_cancel() {
+                        close = true;
+                    }
+                },
+            );
         });
 
     if cancel {
