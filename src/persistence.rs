@@ -271,11 +271,21 @@ fn save_to_disk(app: &crate::app::SannyGitApp) -> Result<(), String> {
     save_loaded(&app.persistable_state())
 }
 
+fn ensure_private_dir(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
+}
+
 fn save_loaded(loaded: &Loaded) -> Result<(), String> {
     let config = config_dir().ok_or("Cannot determine config directory")?;
-    fs::create_dir_all(&config).map_err(|error| error.to_string())?;
+    ensure_private_dir(&config)?;
     let data = data_dir().ok_or("Cannot determine data directory")?;
-    fs::create_dir_all(&data).map_err(|error| error.to_string())?;
+    ensure_private_dir(&data)?;
 
     write_json(config.join(PREFERENCES_FILE), &loaded.preferences)?;
     write_json(
@@ -439,7 +449,7 @@ fn read_json<T: DeserializeOwned>(path: PathBuf) -> Result<Option<T>, String> {
 
 fn write_json<T: Serialize>(path: PathBuf, value: &T) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        ensure_private_dir(parent)?;
     }
     let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -449,11 +459,14 @@ fn write_json<T: Serialize>(path: PathBuf, value: &T) -> Result<(), String> {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
         {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(&temp) {
             Ok(file) => break (temp, file),
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(format!("Could not prepare {}: {error}", path.display())),

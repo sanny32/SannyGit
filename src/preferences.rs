@@ -178,13 +178,21 @@ impl ProxySettings {
             if value.chars().any(char::is_control) {
                 return Err(format!("{label} URL contains invalid control characters."));
             }
-            let valid_scheme = value.starts_with("http://")
-                || value.starts_with("https://")
-                || value.starts_with("socks5://")
-                || value.starts_with("socks5h://");
-            if !valid_scheme {
+            let Ok(parsed) = reqwest::Url::parse(value) else {
                 return Err(format!(
                     "{label} URL must start with http://, https://, socks5://, or socks5h://."
+                ));
+            };
+            if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h")
+                || !parsed.has_host()
+            {
+                return Err(format!(
+                    "{label} URL must start with http://, https://, socks5://, or socks5h://."
+                ));
+            }
+            if !parsed.username().is_empty() || parsed.password().is_some() {
+                return Err(format!(
+                    "{label} URL must not include embedded credentials. Configure proxy authentication in your OS or Git credential helper instead."
                 ));
             }
         }
@@ -469,5 +477,21 @@ mod tests {
             serde_json::from_str::<Preferences>("{}").unwrap(),
             Preferences::default()
         );
+
+        let proxy_with_creds = ProxySettings {
+            mode: ProxyMode::Manual,
+            http_proxy: "http://user:secret@proxy.example.com:8080".into(),
+            https_proxy: String::new(),
+            no_proxy: String::new(),
+        };
+        assert!(proxy_with_creds.validate().is_err());
+
+        let proxy_clean = ProxySettings {
+            mode: ProxyMode::Manual,
+            http_proxy: "http://proxy.example.com:8080".into(),
+            https_proxy: "https://proxy.example.com:8443".into(),
+            no_proxy: "localhost,127.0.0.1".into(),
+        };
+        assert!(proxy_clean.validate().is_ok());
     }
 }

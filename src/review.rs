@@ -261,11 +261,14 @@ impl Target {
     }
 
     pub(crate) fn open_pull_request(&self, branch: &str) -> Result<(), String> {
-        webbrowser::open(&self.compare_url(branch)).map_err(|_| "review.browser_error".into())
+        Self::open_url(&self.compare_url(branch))
     }
 
     pub(crate) fn open_url(url: &str) -> Result<(), String> {
-        webbrowser::open(url).map_err(|_| "review.browser_error".into())
+        if !is_safe_browser_url(url) {
+            return Err("review.browser_error".into());
+        }
+        webbrowser::open(url.trim()).map_err(|_| "review.browser_error".into())
     }
 
     pub(crate) fn sync(&self, branch: &str) -> Result<Summary, String> {
@@ -404,10 +407,23 @@ pub(super) fn url_encode_segment(value: &str) -> String {
     encoded
 }
 
+pub(crate) fn is_safe_browser_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(trimmed) else {
+        return false;
+    };
+    matches!(parsed.scheme(), "https" | "http") && parsed.has_host()
+}
+
+const MAX_REVIEW_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+
 pub(super) async fn fetch<T: serde::de::DeserializeOwned>(
     request: reqwest::RequestBuilder,
 ) -> Result<T, String> {
-    let response = request.send().await.map_err(|_| "review.network_error")?;
+    let mut response = request.send().await.map_err(|_| "review.network_error")?;
     if !response.status().is_success() {
         let key = match response.status().as_u16() {
             401 => "review.auth_error",
@@ -417,10 +433,20 @@ pub(super) async fn fetch<T: serde::de::DeserializeOwned>(
         };
         return Err(key.into());
     }
-    response
-        .json()
-        .await
-        .map_err(|_| "review.network_error".into())
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_REVIEW_RESPONSE_BYTES as u64)
+    {
+        return Err("review.network_error".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "review.network_error")? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_REVIEW_RESPONSE_BYTES {
+            return Err("review.network_error".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| "review.network_error".into())
 }
 
 #[derive(Deserialize)]

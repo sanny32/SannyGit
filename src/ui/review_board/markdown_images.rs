@@ -108,6 +108,12 @@ pub(super) fn render_inline_image(
             } else {
                 img.alt.as_str()
             };
+            if !crate::review::is_safe_browser_url(&img.url) {
+                ui.add(egui::Label::new(
+                    RichText::new(label).small().color(palette.muted),
+                ));
+                return None;
+            }
             let resp = ui
                 .add(
                     egui::Button::image_and_text(

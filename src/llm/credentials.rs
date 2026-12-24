@@ -8,9 +8,9 @@ pub(super) fn restore_credential(config: &mut Config, secret: String) -> Result<
         if config.model.trim().is_empty() {
             config.model = saved.model;
         }
-        config.api_key = saved.api_key;
+        config.api_key = saved.api_key.into();
     } else {
-        config.api_key = secret;
+        config.api_key = secret.into();
     }
     Ok(())
 }
@@ -398,7 +398,7 @@ pub fn load_api_key_if_needed(config: &mut Config, repository: Option<&str>) -> 
             .then(|| std::env::var_os("SANNYGIT_LLM_API_KEY"))
             .flatten()
         {
-            config.api_key = api_key.to_string_lossy().into_owned();
+            config.api_key = api_key.to_string_lossy().into_owned().into();
         } else if let Some(api_key) = load_api_key(config, repository)? {
             restore_credential(config, api_key)?;
         }
@@ -412,7 +412,7 @@ pub fn save_api_key(config: &Config, repository: Option<&str>) -> Result<(), Str
     let secret = if config.store_api_key && !config.api_key.is_empty() {
         let secret = serde_json::to_string(&SavedCredential {
             model: config.model.trim().to_owned(),
-            api_key: config.api_key.clone(),
+            api_key: config.api_key.as_str().to_owned(),
         })
         .map_err(|_| "Cannot encode the LLM credential".to_owned())?;
         Some(secret)

@@ -113,13 +113,25 @@ impl HostingServer {
         if !matches!(parsed.scheme(), "https" | "http") {
             return Err("Server URL must start with https:// or http://.".into());
         }
-        if !parsed.username().is_empty() || parsed.password().is_some() {
+        if !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
             return Err(
-                "Do not include credentials in the server URL; use the token field instead.".into(),
+                "Do not include credentials, queries, or fragments in the server URL; use the token field instead.".into(),
             );
         }
-        if parsed.host_str().is_none_or(str::is_empty) {
+        let Some(host) = parsed.host_str().filter(|h| !h.is_empty()) else {
             return Err("Server URL must include a host name.".into());
+        };
+        let is_loopback = host.eq_ignore_ascii_case("localhost")
+            || host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback());
+        if parsed.scheme() == "http" && !is_loopback {
+            return Err("Hosting server URLs outside localhost require HTTPS.".into());
         }
         Ok(raw.to_owned())
     }
@@ -351,7 +363,7 @@ async fn test_connection_async(
         }
     };
 
-    let response = req
+    let mut response = req
         .send()
         .await
         .map_err(|_| "hosting.network_error".to_owned())?;
@@ -364,10 +376,26 @@ async fn test_connection_async(
         };
         return Err(key.into());
     }
-    let body: UserIdentity = response
-        .json()
+    const MAX_USER_RESPONSE_BYTES: usize = 256 * 1024;
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_USER_RESPONSE_BYTES as u64)
+    {
+        return Err("hosting.network_error".to_owned());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|_| "hosting.network_error".to_owned())?;
+        .map_err(|_| "hosting.network_error".to_owned())?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_USER_RESPONSE_BYTES {
+            return Err("hosting.network_error".to_owned());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let body: UserIdentity =
+        serde_json::from_slice(&bytes).map_err(|_| "hosting.network_error".to_owned())?;
     let name = body
         .login
         .or(body.username)

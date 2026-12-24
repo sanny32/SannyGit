@@ -83,6 +83,14 @@ fn subscription_provider_defaults_to_chatgpt_and_persists_copilot() {
     let restored: Config = serde_json::from_value(saved).unwrap();
     assert_eq!(restored, config);
     assert!(restored.validate().is_ok());
+
+    let with_secret = Config {
+        api_key: "sk-super-secret-debug-check".into(),
+        ..Config::default()
+    };
+    let debug = format!("{with_secret:?}");
+    assert!(!debug.contains("sk-super-secret-debug-check"));
+    assert!(debug.contains("[redacted]"));
 }
 
 fn model_urls_accept_base_and_chat_endpoints() {

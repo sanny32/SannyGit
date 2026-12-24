@@ -271,3 +271,27 @@ fn review_api_deserializers_status_codes_and_browser_only_errors() {
         }
     }
 }
+
+#[test]
+fn open_url_rejects_non_http_schemes() {
+    assert!(is_safe_browser_url("https://github.com/org/repo/pull/1"));
+    assert!(is_safe_browser_url(
+        "http://127.0.0.1:3000/org/repo/pulls/1"
+    ));
+    for unsafe_url in [
+        "",
+        "file:///etc/passwd",
+        "file:///C:/Windows/System32/calc.exe",
+        "smb://attacker/share/payload.exe",
+        "javascript:alert(1)",
+        "ms-msdt:/id",
+        "https://github.com/org/repo\nmalicious",
+    ] {
+        assert!(!is_safe_browser_url(unsafe_url), "{unsafe_url}");
+        assert_eq!(
+            Target::open_url(unsafe_url),
+            Err("review.browser_error".into()),
+            "{unsafe_url}"
+        );
+    }
+}

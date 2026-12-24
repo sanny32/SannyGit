@@ -1,8 +1,8 @@
 use std::{
-    fs::{self, File},
-    io::Write,
+    fs::{self, OpenOptions},
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::Duration,
 };
 
@@ -15,6 +15,7 @@ use super::{
 };
 
 const MAX_CHECKSUM_BYTES: usize = 256 * 1024;
+const MAX_RELEASES_JSON_BYTES: usize = 2 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,8 +34,11 @@ pub struct DownloadResult {
 /// Enforces HTTPS-only URLs (with loopback HTTP allowed only in unit tests).
 pub(crate) fn validate_https_url(raw: &str) -> Result<Url, String> {
     let url = Url::parse(raw.trim()).map_err(|_| "updates.error.invalid_url".to_owned())?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("updates.error.invalid_url".to_owned());
+    }
     match url.scheme() {
-        "https" => Ok(url),
+        "https" if url.has_host() => Ok(url),
         #[cfg(test)]
         "http"
             if matches!(
@@ -46,6 +50,25 @@ pub(crate) fn validate_https_url(raw: &str) -> Result<Url, String> {
         }
         _ => Err("updates.error.https_required".to_owned()),
     }
+}
+
+/// Enforces HTTPS and restricts release asset downloads to trusted GitHub hosts.
+pub(crate) fn validate_download_url(raw: &str) -> Result<Url, String> {
+    let url = validate_https_url(raw)?;
+    let host = url
+        .host_str()
+        .unwrap_or_default()
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    let allowed = host == "github.com"
+        || host.ends_with(".github.com")
+        || host.ends_with(".githubusercontent.com");
+    #[cfg(test)]
+    let allowed = allowed || matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1" | "[::1]");
+    if !allowed {
+        return Err("Update download host is not allowed.".to_owned());
+    }
+    Ok(url)
 }
 
 fn api_client() -> Result<reqwest::Client, String> {
@@ -61,7 +84,7 @@ fn download_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(format!("SannyGit/{}", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
-        .redirect(https_only_redirects())
+        .redirect(safe_download_redirects())
         .build()
         .map_err(|error| format!("Failed to initialize HTTP client: {error}"))
 }
@@ -78,6 +101,43 @@ fn https_only_redirects() -> reqwest::redirect::Policy {
     })
 }
 
+fn safe_download_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= MAX_REDIRECTS {
+            return attempt.error("Too many redirects");
+        }
+        if validate_download_url(attempt.url().as_str()).is_err() {
+            return attempt.error("Redirect target host is not allowed");
+        }
+        attempt.follow()
+    })
+}
+
+async fn read_bounded_bytes(
+    response: &mut reqwest::Response,
+    limit: usize,
+    too_large_error: &str,
+) -> Result<Vec<u8>, String> {
+    if response
+        .content_length()
+        .is_some_and(|len| len > limit as u64)
+    {
+        return Err(too_large_error.to_owned());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("Failed to read update response: {error}"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > limit {
+            return Err(too_large_error.to_owned());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 /// Checks GitHub Releases (or a custom HTTPS manifest URL) for a newer version.
 pub fn check_for_updates(
     current: Version,
@@ -91,7 +151,7 @@ pub fn check_for_updates(
         .map_err(|error| format!("Failed to start update runtime: {error}"))?;
     runtime.block_on(async move {
         let client = api_client()?;
-        let response = client
+        let mut response = client
             .get(url)
             .header("Accept", "application/vnd.github+json")
             .send()
@@ -101,10 +161,14 @@ pub fn check_for_updates(
         if !status.is_success() {
             return Err(format!("Update server returned HTTP {}", status.as_u16()));
         }
-        let body = response
-            .text()
-            .await
-            .map_err(|error| format!("Failed to read update response: {error}"))?;
+        let bytes = read_bounded_bytes(
+            &mut response,
+            MAX_RELEASES_JSON_BYTES,
+            "Update catalog response exceeds the 2 MiB limit.",
+        )
+        .await?;
+        let body = String::from_utf8(bytes)
+            .map_err(|_| "Update server returned non-UTF-8 response.".to_owned())?;
         let releases = parse_releases_payload(&body)?;
         let latest = select_latest_release(releases, include_prerelease);
         Ok(evaluate_release(current, latest))
@@ -151,7 +215,7 @@ fn is_valid_sha256_hex(value: &str) -> bool {
 #[cfg(test)]
 pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<String, String> {
     let mut file =
-        File::open(path).map_err(|error| format!("Cannot read downloaded file: {error}"))?;
+        fs::File::open(path).map_err(|error| format!("Cannot read downloaded file: {error}"))?;
     let mut context = Context::new(&SHA256);
     let mut buffer = [0u8; 32 * 1024];
     loop {
@@ -175,8 +239,8 @@ pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<String, String> 
     Ok(actual)
 }
 
-/// Downloads `asset` into `destination_dir`, optionally verifying SHA-256 against
-/// `checksum_asset` when present. Deletes partial/corrupt files on error or cancel.
+/// Downloads `asset` into `destination_dir`, requiring SHA-256 verification against
+/// `checksum_asset`. Deletes partial/corrupt files on error or cancel.
 pub fn download_and_verify(
     asset: &ReleaseAsset,
     checksum_asset: Option<&ReleaseAsset>,
@@ -184,16 +248,42 @@ pub fn download_and_verify(
     cancel: &AtomicBool,
     mut on_progress: impl FnMut(DownloadProgress),
 ) -> Result<DownloadResult, String> {
-    let download_url = validate_https_url(&asset.download_url)?;
-    let checksum_url = checksum_asset
-        .map(|entry| validate_https_url(&entry.download_url))
-        .transpose()?;
+    let download_url = validate_download_url(&asset.download_url)?;
+    let checksum_entry = checksum_asset
+        .ok_or_else(|| "Release is missing a SHA-256 checksum manifest.".to_owned())?;
+    let checksum_url = validate_download_url(&checksum_entry.download_url)?;
 
     fs::create_dir_all(destination_dir)
         .map_err(|error| format!("Cannot prepare update directory: {error}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(destination_dir, fs::Permissions::from_mode(0o700));
+    }
     let file_name = sanitize_asset_filename(&asset.name)?;
     let final_path = destination_dir.join(&file_name);
-    let temp_path = destination_dir.join(format!("{file_name}.part"));
+    static NEXT_PART: AtomicU64 = AtomicU64::new(0);
+    let (temp_path, mut file) = loop {
+        let candidate = destination_dir.join(format!(
+            ".sannygit-update-{}-{}.part",
+            std::process::id(),
+            NEXT_PART.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
+            Ok(file) => break (candidate, file),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!("Cannot create temporary update file: {error}"));
+            }
+        }
+    };
 
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -204,33 +294,29 @@ pub fn download_and_verify(
     let result = runtime.block_on(async move {
         let client = download_client()?;
 
-        let expected_sha256 = if let Some(url) = checksum_url {
-            if cancel.load(Ordering::Relaxed) {
-                return Err("Update download cancelled.".to_owned());
-            }
-            let response = client
-                .get(url)
-                .send()
-                .await
-                .map_err(|error| format!("Failed to download SHA-256 checksums: {error}"))?;
-            if !response.status().is_success() {
-                return Err(format!(
-                    "Checksum download returned HTTP {}",
-                    response.status().as_u16()
-                ));
-            }
-            let bytes = response
-                .bytes()
-                .await
-                .map_err(|error| format!("Failed to read SHA-256 checksums: {error}"))?;
-            if bytes.len() > MAX_CHECKSUM_BYTES {
-                return Err("SHA-256 checksum file is unexpectedly large.".to_owned());
-            }
-            let text = String::from_utf8_lossy(&bytes);
-            parse_sha256sums(&text, &asset.name)
-        } else {
-            None
-        };
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Update download cancelled.".to_owned());
+        }
+        let mut checksum_response = client
+            .get(checksum_url)
+            .send()
+            .await
+            .map_err(|error| format!("Failed to download SHA-256 checksums: {error}"))?;
+        if !checksum_response.status().is_success() {
+            return Err(format!(
+                "Checksum download returned HTTP {}",
+                checksum_response.status().as_u16()
+            ));
+        }
+        let bytes = read_bounded_bytes(
+            &mut checksum_response,
+            MAX_CHECKSUM_BYTES,
+            "SHA-256 checksum file is unexpectedly large.",
+        )
+        .await?;
+        let text = String::from_utf8_lossy(&bytes);
+        let expected_sha256 = parse_sha256sums(&text, &asset.name)
+            .ok_or_else(|| format!("SHA-256 checksum missing for {}.", asset.name))?;
 
         let mut response = client
             .get(download_url)
@@ -248,8 +334,6 @@ pub fn download_and_verify(
             .content_length()
             .or_else(|| (asset.size > 0).then_some(asset.size));
         let mut downloaded: u64 = 0;
-        let mut file = File::create(&temp_path)
-            .map_err(|error| format!("Cannot create temporary update file: {error}"))?;
         let mut hasher = Context::new(&SHA256);
 
         on_progress(DownloadProgress { downloaded, total });
@@ -272,17 +356,12 @@ pub fn download_and_verify(
         drop(file);
 
         let actual_hex = encode_hex(hasher.finish().as_ref());
-        let sha256_verified = if let Some(expected) = expected_sha256 {
-            if !actual_hex.eq_ignore_ascii_case(&expected) {
-                return Err(format!(
-                    "SHA-256 checksum mismatch for {} (expected {expected}, got {actual_hex})",
-                    asset.name
-                ));
-            }
-            true
-        } else {
-            false
-        };
+        if !actual_hex.eq_ignore_ascii_case(&expected_sha256) {
+            return Err(format!(
+                "SHA-256 checksum mismatch for {} (expected {expected_sha256}, got {actual_hex})",
+                asset.name
+            ));
+        }
 
         if final_path.exists() {
             let _ = fs::remove_file(&final_path);
@@ -292,7 +371,7 @@ pub fn download_and_verify(
 
         Ok(DownloadResult {
             path: final_path,
-            sha256_verified,
+            sha256_verified: true,
             sha256_hex: actual_hex,
         })
     });

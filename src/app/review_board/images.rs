@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    net::IpAddr,
     sync::{mpsc, Arc},
     time::Duration,
 };
@@ -107,10 +108,68 @@ impl ReviewImageCache {
 }
 
 pub(crate) fn is_allowed_image_url(url: &str) -> bool {
-    let Ok(parsed) = Url::parse(url) else {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(trimmed) else {
         return false;
     };
-    matches!(parsed.scheme(), "http" | "https") && parsed.has_host()
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return false;
+    }
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    is_allowed_image_host(host)
+}
+
+fn is_allowed_image_host(host: &str) -> bool {
+    let normalized = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    if normalized.is_empty()
+        || normalized == "localhost"
+        || normalized.ends_with(".localhost")
+        || normalized.ends_with(".local")
+        || normalized.ends_with(".internal")
+    {
+        return false;
+    }
+    let bare = normalized.trim_matches(['[', ']']);
+    if let Ok(ip) = bare.parse::<IpAddr>() {
+        return is_public_ip(ip);
+    }
+    true
+}
+
+pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            let cgnat = a == 100 && (64..=127).contains(&b);
+            !v4.is_private()
+                && !v4.is_loopback()
+                && !v4.is_link_local()
+                && !v4.is_broadcast()
+                && !v4.is_documentation()
+                && !v4.is_unspecified()
+                && !v4.is_multicast()
+                && !cgnat
+                && a != 0
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_public_ip(IpAddr::V4(v4));
+            }
+            let seg0 = v6.segments()[0];
+            let unique_local = (seg0 & 0xfe00) == 0xfc00;
+            let link_local = (seg0 & 0xffc0) == 0xfe80;
+            !v6.is_loopback()
+                && !v6.is_unspecified()
+                && !v6.is_multicast()
+                && !unique_local
+                && !link_local
+        }
+    }
 }
 
 pub(crate) fn decode_image_bytes(bytes: &[u8]) -> Option<ColorImage> {
@@ -148,7 +207,15 @@ fn spawn_image_worker(
                 let Ok(client) = reqwest::Client::builder()
                     .user_agent("SannyGit")
                     .timeout(Duration::from_secs(20))
-                    .redirect(reqwest::redirect::Policy::limited(5))
+                    .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                        if attempt.previous().len() >= 5 {
+                            return attempt.error("Too many redirects");
+                        }
+                        if !is_allowed_image_url(attempt.url().as_str()) {
+                            return attempt.error("Blocked image redirect target");
+                        }
+                        attempt.follow()
+                    }))
                     .build()
                 else {
                     return;
@@ -174,6 +241,20 @@ fn spawn_image_worker(
 }
 
 async fn fetch_and_decode(client: &reqwest::Client, url: &str) -> Option<ColorImage> {
+    let parsed = Url::parse(url).ok()?;
+    let host = parsed.host_str()?;
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let mut addrs = tokio::net::lookup_host((host, port)).await.ok()?;
+    let mut saw_any = false;
+    for addr in &mut addrs {
+        saw_any = true;
+        if !is_public_ip(addr.ip()) {
+            return None;
+        }
+    }
+    if !saw_any {
+        return None;
+    }
     let mut response = client.get(url).send().await.ok()?;
     if !response.status().is_success() {
         return None;

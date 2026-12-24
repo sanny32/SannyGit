@@ -106,21 +106,45 @@ fn random_token() -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+const MAX_OAUTH_RESPONSE_BYTES: usize = 256 * 1024;
+
+pub(super) async fn read_bounded_bytes(
+    response: &mut reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, ()> {
+    if response
+        .content_length()
+        .is_some_and(|len| len > limit as u64)
+    {
+        return Err(());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| ())? {
+        if bytes.len().saturating_add(chunk.len()) > limit {
+            return Err(());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 pub(super) async fn github_post<T: serde::de::DeserializeOwned>(
     client: &reqwest::Client,
     url: &str,
     params: &[(&str, &str)],
 ) -> Result<T, String> {
-    client
+    let mut response = client
         .post(url)
         .header(reqwest::header::ACCEPT, "application/json")
         .form(params)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
-        .map_err(|_| "GitHub OAuth request failed. Check your connection and try again.")?
-        .json()
+        .map_err(|_| "GitHub OAuth request failed. Check your connection and try again.")?;
+    let bytes = read_bounded_bytes(&mut response, MAX_OAUTH_RESPONSE_BYTES)
         .await
+        .map_err(|_| "GitHub returned an invalid sign-in response.".to_owned())?;
+    serde_json::from_slice(&bytes)
         .map_err(|_| "GitHub returned an invalid sign-in response.".into())
 }
 

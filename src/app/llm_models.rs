@@ -267,7 +267,7 @@ mod tests {
         models.attempted = true;
         models.error = Some("transient error".into());
         let saved = serde_json::to_string(&catalogue).unwrap();
-        assert!(!saved.contains(&config.api_key));
+        assert!(!saved.contains(config.api_key.as_str()));
         assert!(!saved.contains("transient error"));
         let mut restored: ModelCatalog = serde_json::from_str(&saved).unwrap();
         let models = restored.entry(&config, None);

@@ -249,7 +249,7 @@ fn indicator_shows_the_saved_api_provider_without_reading_the_key() {
         Config {
             endpoint: "https://api.example.test/v1/chat/completions".into(),
             model: "custom-model".into(),
-            api_key: String::new(),
+            api_key: Default::default(),
             ..Config::default()
         },
     );

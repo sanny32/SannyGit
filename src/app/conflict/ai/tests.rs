@@ -105,7 +105,7 @@ fn blocker_reflects_provider_configuration_and_dialog_state() {
         endpoint: "https://api.openai.com/v1".into(),
         model: "gpt-4.1-mini".into(),
         store_api_key: false,
-        api_key: String::new(),
+        api_key: Default::default(),
         ..Config::default()
     };
     if std::env::var_os("SANNYGIT_LLM_API_KEY").is_none() {

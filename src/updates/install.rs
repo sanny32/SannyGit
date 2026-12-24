@@ -132,9 +132,11 @@ pub fn find_checksum_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
     })
 }
 
-/// Directory inside the OS temp folder where downloaded updates are staged.
+/// User-private directory where downloaded updates are staged.
 pub fn download_directory() -> PathBuf {
-    std::env::temp_dir().join("sannygit-updates")
+    crate::persistence::data_dir()
+        .map(|dir| dir.join("updates"))
+        .unwrap_or_else(|| std::env::temp_dir().join("sannygit-updates"))
 }
 
 /// Result of handing off a downloaded update file to the OS.
@@ -152,8 +154,18 @@ pub fn launch_installer(path: &Path) -> Result<InstallHandOff, String> {
 
     #[cfg(target_os = "windows")]
     {
-        // Use ShellExecute via `explorer` / PowerShell Start-Process so NSIS UAC elevation works.
-        let status = Command::new("powershell")
+        // Use ShellExecute via Windows PowerShell resolved from SystemRoot so NSIS UAC elevation works.
+        let powershell = std::env::var_os("SystemRoot")
+            .map(|root| {
+                PathBuf::from(root)
+                    .join("System32")
+                    .join("WindowsPowerShell")
+                    .join("v1.0")
+                    .join("powershell.exe")
+            })
+            .filter(|candidate| candidate.is_file())
+            .unwrap_or_else(|| PathBuf::from("powershell.exe"));
+        let status = Command::new(powershell)
             .args([
                 "-NoProfile",
                 "-NonInteractive",

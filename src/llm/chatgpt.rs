@@ -52,6 +52,13 @@ struct Access {
     expires: i64,
 }
 
+impl Drop for Access {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.token.zeroize();
+    }
+}
+
 fn lock_session() -> Result<File, String> {
     let directory = crate::persistence::data_dir().ok_or("Cannot locate SannyGit settings")?;
     fs::create_dir_all(&directory).map_err(|_| "Cannot prepare the ChatGPT session directory")?;
@@ -71,6 +78,13 @@ struct Connection {
     client_id: String,
     subject: String,
     refresh_token: String,
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.refresh_token.zeroize();
+    }
 }
 
 #[derive(Deserialize)]
@@ -142,7 +156,7 @@ fn load_connection() -> Result<Option<Connection>, String> {
 
 pub fn has_saved_session() -> Result<bool, String> {
     #[cfg(target_os = "macos")]
-    return super::macos_credentials::has_entry(super::KEYRING_SERVICE, CONNECTION, false);
+    return super::macos_credentials::has_protected_or_login_entry(CONNECTION);
     #[cfg(not(target_os = "macos"))]
     load_connection().map(|connection| connection.is_some())
 }
@@ -155,12 +169,23 @@ fn save_connection(connection: &Connection) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 fn load_secret(key: &str) -> Result<Option<String>, String> {
+    if key == CONNECTION {
+        if let Some(secret) = super::macos_credentials::load(key)
+            .map_err(|_| "Cannot read ChatGPT credentials from Keychain".to_owned())?
+        {
+            return Ok(Some(secret));
+        }
+    }
     super::macos_credentials::load_unprotected(key)
         .map_err(|_| "Cannot read ChatGPT credentials from Keychain".into())
 }
 
 #[cfg(target_os = "macos")]
 fn save_secret(key: &str, value: &str) -> Result<(), String> {
+    if key == CONNECTION {
+        return super::macos_credentials::save(key, value)
+            .map_err(|_| "Cannot save ChatGPT credentials in Keychain".into());
+    }
     security_framework::passwords::set_generic_password(
         super::KEYRING_SERVICE,
         key,
@@ -171,6 +196,10 @@ fn save_secret(key: &str, value: &str) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 fn delete_secret(key: &str) -> Result<(), String> {
+    if key == CONNECTION {
+        super::macos_credentials::delete(key)
+            .map_err(|_| "Cannot remove the ChatGPT session from Keychain".to_owned())?;
+    }
     super::macos_credentials::delete_unprotected(key)
         .map_err(|_| "Cannot remove the ChatGPT session from Keychain".into())
 }

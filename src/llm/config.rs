@@ -128,7 +128,7 @@ pub struct Config {
     pub instructions: String,
     pub store_api_key: bool,
     #[serde(skip)]
-    pub api_key: String,
+    pub api_key: crate::secret_store::SecretString,
 }
 
 impl Default for Config {
@@ -149,7 +149,7 @@ impl Default for Config {
             patch_path_excludes: String::new(),
             instructions: commit_message_language.instructions(),
             store_api_key: true,
-            api_key: String::new(),
+            api_key: crate::secret_store::SecretString::new(),
         }
     }
 }

@@ -344,24 +344,40 @@ impl Logger {
     }
 }
 
+fn open_private(path: &Path, append: bool) -> io::Result<fs::File> {
+    let mut opts = OpenOptions::new();
+    opts.create(true);
+    if append {
+        opts.append(true);
+    } else {
+        opts.truncate(false).read(true).write(true);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
 fn append(path: &Path, line: &str, max_size: u64) -> io::Result<()> {
     if let Some(directory) = path.parent() {
         fs::create_dir_all(directory)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(directory, fs::Permissions::from_mode(0o700));
+        }
     }
     // Separate windows can run in separate processes using the same log.
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path.with_extension("log.lock"))?;
+    let lock = open_private(&path.with_extension("log.lock"), false)?;
     lock.lock()?;
-    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    let mut file = open_private(path, true)?;
     let size = file.metadata()?.len();
     if size > 0 && size.saturating_add(line.len() as u64) > max_size {
         drop(file);
         fs::rename(path, path.with_extension("log.1"))?;
-        file = OpenOptions::new().create(true).append(true).open(path)?;
+        file = open_private(path, true)?;
     }
     file.write_all(line.as_bytes())
 }

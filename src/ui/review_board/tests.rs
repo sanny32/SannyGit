@@ -474,7 +474,16 @@ fn markdown_parses_html_and_markdown_images_and_validates_urls() {
     assert!(is_allowed_image_url(
         "https://github.com/user-attachments/assets/123"
     ));
-    assert!(is_allowed_image_url("http://localhost:8080/a.png"));
+    assert!(!is_allowed_image_url("http://github.com/a.png"));
+    assert!(!is_allowed_image_url("http://localhost:8080/a.png"));
+    assert!(!is_allowed_image_url("https://localhost:8080/a.png"));
+    assert!(!is_allowed_image_url("https://127.0.0.1/a.png"));
+    assert!(!is_allowed_image_url("https://[::1]/a.png"));
+    assert!(!is_allowed_image_url(
+        "https://169.254.169.254/latest/meta-data"
+    ));
+    assert!(!is_allowed_image_url("https://10.0.0.1/internal.png"));
+    assert!(!is_allowed_image_url("https://192.168.1.5/internal.png"));
     assert!(!is_allowed_image_url("file:///etc/passwd"));
     assert!(!is_allowed_image_url("javascript:alert(1)"));
     assert!(!is_allowed_image_url("not-a-url"));

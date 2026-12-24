@@ -105,6 +105,24 @@ fn validate_servers_rejects_invalid_urls_credentials_and_duplicates() {
     }];
     assert!(validate_servers(&bad_scheme).is_err());
 
+    let remote_http = vec![HostingServer {
+        id: "server-1".into(),
+        name: "Insecure".into(),
+        provider: HostingProviderKind::Gitea,
+        base_url: "http://git.example.com".into(),
+        username: String::new(),
+    }];
+    assert!(validate_servers(&remote_http).is_err());
+
+    let local_http = vec![HostingServer {
+        id: "server-1".into(),
+        name: "Local".into(),
+        provider: HostingProviderKind::Gitea,
+        base_url: "http://127.0.0.1:3000".into(),
+        username: String::new(),
+    }];
+    assert!(validate_servers(&local_http).is_ok());
+
     let empty_name = vec![HostingServer {
         id: "server-1".into(),
         name: "   ".into(),

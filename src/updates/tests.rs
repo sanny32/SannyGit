@@ -197,6 +197,31 @@ fn sha256sums_parser_and_https_and_filename_safety() {
     assert!(validate_https_url("https://api.github.com/repos/sanny32/SannyGit/releases").is_ok());
     assert!(validate_https_url("http://example.com/releases").is_err());
     assert!(validate_https_url("ftp://example.com/file.exe").is_err());
+    assert!(super::client::validate_download_url(
+        "https://github.com/sanny32/SannyGit/releases/download/v1.0.0/setup.exe"
+    )
+    .is_ok());
+    assert!(super::client::validate_download_url(
+        "https://objects.githubusercontent.com/github-production-release-asset/setup.exe"
+    )
+    .is_ok());
+    assert!(super::client::validate_download_url("https://evil.example/setup.exe").is_err());
+
+    let no_checksum_asset = ReleaseAsset {
+        name: "sannygit-1.2.0-win64-setup.exe".into(),
+        download_url: "https://github.com/sanny32/SannyGit/releases/download/v1.2.0/setup.exe"
+            .into(),
+        size: 10,
+    };
+    let cancel = AtomicBool::new(false);
+    assert!(download_and_verify(
+        &no_checksum_asset,
+        None,
+        &std::env::temp_dir(),
+        &cancel,
+        |_| {}
+    )
+    .is_err());
 
     assert!(sanitize_asset_filename("sannygit-1.1.0-win64-setup.exe").is_ok());
     assert!(sanitize_asset_filename("../evil.exe").is_err());

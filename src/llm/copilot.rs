@@ -87,6 +87,13 @@ struct CopilotSession {
     chat_url: String,
 }
 
+impl Drop for CopilotSession {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.token.zeroize();
+    }
+}
+
 fn identity_headers(chat: bool) -> HeaderMap {
     let mut headers = HeaderMap::new();
     let mut insert = |name: &'static str, value: &'static str| {
@@ -121,7 +128,7 @@ async fn copilot_session(
     // This app's OAuth token cannot mint a Copilot session token. Individual
     // plans answer that exchange with 403, while the chat endpoint accepts the
     // same token when the request carries the Copilot CLI identity.
-    let response = client
+    let mut response = client
         .get(SESSION_TOKEN_URL)
         .header(
             reqwest::header::AUTHORIZATION,
@@ -135,9 +142,10 @@ async fn copilot_session(
     if !response.status().is_success() {
         return Ok(direct_session(github_token));
     }
-    let body: SessionToken = response
-        .json()
+    let bytes = oauth::read_bounded_bytes(&mut response, 256 * 1024)
         .await
+        .map_err(|_| "GitHub Copilot returned an invalid session.".to_string())?;
+    let body: SessionToken = serde_json::from_slice(&bytes)
         .map_err(|_| "GitHub Copilot returned an invalid session.".to_string())?;
     if body.token.trim().is_empty() {
         return Err("GitHub Copilot returned an invalid session.".into());
@@ -256,6 +264,16 @@ struct Credential {
     refresh_token: Option<String>,
     refresh_expires_at: Option<u64>,
     client_id: Option<String>,
+}
+
+impl Drop for Credential {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.access_token.zeroize();
+        if let Some(refresh) = &mut self.refresh_token {
+            refresh.zeroize();
+        }
+    }
 }
 
 impl Credential {

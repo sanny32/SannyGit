@@ -348,14 +348,29 @@ fn create_temp_dir() -> Result<PathBuf, String> {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    let id = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "sannygit-external-{}-{stamp}-{id}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&dir)
-        .map_err(|error| format!("Cannot create temporary files for external tool: {error}"))?;
-    Ok(dir)
+    loop {
+        let id = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "sannygit-external-{}-{stamp}-{id}",
+            std::process::id()
+        ));
+        match fs::create_dir(&dir) {
+            Ok(()) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+                }
+                return Ok(dir);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!(
+                    "Cannot create temporary files for external tool: {error}"
+                ));
+            }
+        }
+    }
 }
 
 fn safe_file_name(path: &str) -> String {
@@ -373,8 +388,19 @@ fn write_temp_file(
     file_name: &str,
     contents: &[u8],
 ) -> Result<PathBuf, String> {
+    use std::io::Write;
     let path = dir.join(format!("{prefix}-{file_name}"));
-    fs::write(&path, contents)
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts
+        .open(&path)
+        .map_err(|error| format!("Cannot write temporary file for external tool: {error}"))?;
+    file.write_all(contents)
         .map_err(|error| format!("Cannot write temporary file for external tool: {error}"))?;
     Ok(path)
 }
