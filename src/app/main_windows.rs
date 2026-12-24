@@ -53,6 +53,49 @@ impl MainWindows {
             });
         }
     }
+
+    fn sync_pending_clones(&mut self) -> bool {
+        let root_clone = (!self.root_closed)
+            .then(|| self.root.manager.pending_clone_path.clone())
+            .flatten();
+        let window_clones: Vec<Option<String>> = self
+            .windows
+            .iter()
+            .map(|window| window.app.manager.pending_clone_path.clone())
+            .collect();
+
+        let mut changed = false;
+        let root_external: Vec<String> = window_clones.iter().flatten().cloned().collect();
+        if self.root.manager.external_pending_clones != root_external {
+            self.root.manager.external_pending_clones = root_external;
+            changed = true;
+        }
+
+        for (index, window) in self.windows.iter_mut().enumerate() {
+            let mut external = Vec::new();
+            if let Some(path) = &root_clone {
+                external.push(path.clone());
+            }
+            for (other_index, path) in window_clones.iter().enumerate() {
+                if other_index != index {
+                    if let Some(path) = path {
+                        if !external
+                            .iter()
+                            .any(|existing| crate::repository::same_path(existing, path))
+                        {
+                            external.push(path.clone());
+                        }
+                    }
+                }
+            }
+            if window.app.manager.external_pending_clones != external {
+                window.app.manager.external_pending_clones = external;
+                changed = true;
+            }
+        }
+
+        changed
+    }
 }
 
 impl eframe::App for MainWindows {
@@ -62,6 +105,7 @@ impl eframe::App for MainWindows {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.sync_pending_clones();
         if !self.root_closed {
             self.root.window_ui(ui);
             let geometry = window_size::mirrored_geometry(
@@ -145,6 +189,9 @@ impl eframe::App for MainWindows {
             self.add(requests);
             ctx.request_repaint();
         }
+        if self.sync_pending_clones() {
+            ctx.request_repaint();
+        }
         if self.root_closed {
             if self.windows.is_empty() {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -207,6 +254,7 @@ impl SannyGitApp {
                     self.settings.repository_llm_instructions.clone();
                 app.repository_list.repositories = self.repository_list.repositories.clone();
                 app.manager.preferences = self.manager.preferences.clone();
+                app.manager.external_pending_clones = self.pending_clone_paths();
                 app.tracking.auto_fetch = self.tracking.auto_fetch;
                 app.branches.last_reset_strategy = self.branches.last_reset_strategy;
                 app.dialogs.welcome_pending = app.settings.preferences.show_welcome;

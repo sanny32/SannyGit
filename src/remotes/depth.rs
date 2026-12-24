@@ -35,7 +35,6 @@ pub fn fetch_depth(
     if !state.remotes.iter().any(|name| name == remote) {
         return Err("Choose a configured remote, then refresh before retrying.".into());
     }
-    let timeout = Duration::from_secs(600);
     match request {
         DepthRequest::Deepen(count) => {
             if count == 0 || count > MAX_DEPTH {
@@ -45,12 +44,12 @@ pub fn fetch_depth(
                 return Err("This repository already has full history.".into());
             }
             let flag = format!("--deepen={count}");
-            git::run_controlled(
+            git::run_without_timeout(
                 git,
                 root,
                 &["fetch", "--no-recurse-submodules", &flag, "--", remote],
-                timeout,
                 Some(cancel),
+                None,
             )?;
         }
         DepthRequest::Depth(depth) => {
@@ -58,19 +57,19 @@ pub fn fetch_depth(
                 return Err("Enter a number of commits between 1 and 1000000.".into());
             }
             let flag = format!("--depth={depth}");
-            git::run_controlled(
+            git::run_without_timeout(
                 git,
                 root,
                 &["fetch", "--no-recurse-submodules", &flag, "--", remote],
-                timeout,
                 Some(cancel),
+                None,
             )?;
         }
         DepthRequest::Unshallow => {
             if !state.is_shallow {
                 return Err("This repository already has full history.".into());
             }
-            git::run_controlled(
+            git::run_without_timeout(
                 git,
                 root,
                 &[
@@ -80,8 +79,8 @@ pub fn fetch_depth(
                     "--",
                     remote,
                 ],
-                timeout,
                 Some(cancel),
+                None,
             )?;
         }
     }

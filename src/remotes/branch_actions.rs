@@ -440,7 +440,7 @@ pub fn delete_branch(
         }
         let endpoint = expected.config.push_endpoint(git, root, &expected.owner)?;
         let destination = format!("refs/heads/{}", expected.branch);
-        git::run_controlled(
+        git::run_without_timeout(
             git,
             root,
             &[
@@ -454,8 +454,8 @@ pub fn delete_branch(
                 &endpoint,
                 &format!(":{destination}"),
             ],
-            Duration::from_secs(600),
             Some(cancel),
+            None,
         )?;
     }
     git::run(

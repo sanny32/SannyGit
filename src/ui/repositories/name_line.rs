@@ -4,9 +4,31 @@ use crate::{
 };
 use eframe::egui::{Align, Label, Layout, RichText, TextStyle, Ui};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum StatusMarker {
+    Merging,
+    Cloning,
+}
+
+impl StatusMarker {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Merging => "<merging>",
+            Self::Cloning => "<cloning>",
+        }
+    }
+
+    fn tooltip(self) -> String {
+        match self {
+            Self::Merging => crate::i18n::tr_msg("Merge in progress"),
+            Self::Cloning => crate::i18n::tr_msg("Cloning repository…"),
+        }
+    }
+}
+
 /// Paints a single-line repository name alongside its optional branch, favorite star,
-/// and merge marker. The project name takes priority over the branch label so long
-/// branch names never truncate the project name.
+/// and status marker (`<merging>` or `<cloning>`). The project name takes priority over
+/// the branch label so long branch names never truncate the project name.
 ///
 /// Returns `true` when the project name itself had to be elided to fit the row.
 #[allow(clippy::too_many_arguments)]
@@ -16,7 +38,7 @@ pub(super) fn show(
     active: bool,
     branch: Option<&str>,
     favorite: bool,
-    merging: bool,
+    status_marker: Option<StatusMarker>,
     palette: Palette,
     line_height: f32,
 ) -> bool {
@@ -51,11 +73,14 @@ pub(super) fn show(
     } else {
         0.0
     };
-    let marker = merging.then(|| {
-        ui.painter()
-            .layout_no_wrap("<merging>".into(), body_font, palette.outgoing)
+    let marker = status_marker.map(|kind| {
+        (
+            kind,
+            ui.painter()
+                .layout_no_wrap(kind.text().into(), body_font, palette.outgoing),
+        )
     });
-    let marker_width = marker.as_ref().map_or(0.0, |galley| galley.size().x);
+    let marker_width = marker.as_ref().map_or(0.0, |(_, galley)| galley.size().x);
     let mut meta_fixed = 0.0;
     if favorite {
         meta_fixed += star + spacing;
@@ -113,9 +138,8 @@ pub(super) fn show(
             if favorite {
                 ui.label(RichText::new(crate::i18n::tr_msg("★")).color(palette.warning));
             }
-            if let Some(marker) = marker {
-                ui.add(Label::new(marker))
-                    .help_text(crate::i18n::tr_msg("Merge in progress"));
+            if let Some((kind, marker)) = marker {
+                ui.add(Label::new(marker)).help_text(kind.tooltip());
             }
         },
     );

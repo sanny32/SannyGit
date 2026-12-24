@@ -316,11 +316,11 @@ fn main() {
                     &repo.0,
                     &["status", directory.to_str().unwrap()],
                     (scenario == "blocked-input").then_some(input.as_slice()),
-                    if matches!(scenario, "cancel" | "success") {
+                    Some(if matches!(scenario, "cancel" | "success") {
                         Duration::from_secs(5)
                     } else {
                         Duration::from_millis(1_500)
-                    },
+                    }),
                     Some(&cancel),
                     CommandMode::Normal,
                 )

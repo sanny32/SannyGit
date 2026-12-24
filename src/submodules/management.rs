@@ -89,10 +89,10 @@ pub fn manage(
         }
     }
     args.extend(["--", &path]);
-    // Deinit deletes the work tree. On a busy Windows runner that exceeds
-    // the short command budget, so it uses the same budget as add and update.
+    // Deinit deletes the work tree and can outlast the short local-command budget.
+    // The submodule workflow shows Cancel, and the worker context carries that flag.
     if action == ManagementAction::Deinit {
-        git::run_controlled(git, root, &args, super::SUBMODULE_TIMEOUT, None).map(|_| ())
+        git::run_without_timeout(git, root, &args, None, None).map(|_| ())
     } else {
         git::run(git, root, &args).map(|_| ())
     }

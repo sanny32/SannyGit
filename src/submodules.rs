@@ -2,7 +2,6 @@ use std::{
     collections::HashMap,
     path::{Component, Path},
     sync::atomic::AtomicBool,
-    time::Duration,
 };
 
 use crate::git::{self, GitContext};
@@ -10,8 +9,6 @@ use crate::git::{self, GitContext};
 pub(crate) mod changes;
 mod management;
 pub use management::{add_registered, manage, ManagementAction};
-
-const SUBMODULE_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubmoduleStatus {
@@ -121,7 +118,7 @@ fn add_with_prefix(
     args.push("--");
     args.push(url);
     args.push(&path);
-    git::run_controlled(git, root, &args, SUBMODULE_TIMEOUT, Some(cancel)).map(|_| ())
+    git::run_without_timeout(git, root, &args, Some(cancel), None).map(|_| ())
 }
 
 pub fn init(git: &GitContext, root: &Path, path: Option<&str>) -> Result<(), String> {
@@ -167,7 +164,7 @@ fn update_with_prefix(
         args.push("--");
         args.push(path);
     }
-    git::run_controlled(git, root, &args, SUBMODULE_TIMEOUT, Some(cancel)).map(|_| ())
+    git::run_without_timeout(git, root, &args, Some(cancel), None).map(|_| ())
 }
 
 pub fn reset_gitlink(git: &GitContext, root: &Path, path: &str) -> Result<(), String> {

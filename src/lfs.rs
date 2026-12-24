@@ -274,12 +274,12 @@ pub fn lock_files(
 ) -> Result<usize, String> {
     let validated = validate_paths(paths, "Select at least one file to lock with Git LFS.")?;
     for path in &validated {
-        git::run_controlled(
+        git::run_without_timeout(
             git,
             root,
             &["lfs", "lock", "--", path.as_str()],
-            LFS_NETWORK_TIMEOUT,
             Some(cancel),
+            None,
         )?;
     }
     Ok(validated.len())
@@ -300,7 +300,7 @@ pub fn unlock_files(
         }
         args.push("--");
         args.push(path.as_str());
-        git::run_controlled(git, root, &args, LFS_NETWORK_TIMEOUT, Some(cancel))?;
+        git::run_without_timeout(git, root, &args, Some(cancel), None)?;
     }
     Ok(validated.len())
 }
@@ -338,12 +338,12 @@ pub fn prune(
     if options.verify_remote {
         args.push("--verify-remote");
     }
-    let output = git::text(git::run_controlled(
+    let output = git::text(git::run_without_timeout(
         git,
         root,
         &args,
-        LFS_NETWORK_TIMEOUT,
         Some(cancel),
+        None,
     )?)?;
     Ok(output.trim().to_owned())
 }

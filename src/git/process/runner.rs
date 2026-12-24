@@ -9,7 +9,7 @@ pub(super) fn execute_command(
     path: &Path,
     args: &[&str],
     input: Option<&[u8]>,
-    timeout: Duration,
+    timeout: Option<Duration>,
     cancel: Option<&AtomicBool>,
     mode: CommandMode<'_>,
     operation: &'static str,
@@ -88,7 +88,7 @@ pub(super) fn execute_command(
     let result = (|| {
         let input = input.map(<[u8]>::to_vec);
         let started = Instant::now();
-        let deadline = started + timeout;
+        let deadline = timeout.map(|limit| (started + limit, limit));
         let spawn_error = |error: std::io::Error| {
             fail(
                 FailureKind::Worker,
@@ -229,7 +229,6 @@ pub(super) fn execute_command(
             waiter,
             running,
             deadline,
-            timeout,
             cancel,
             required_pipes,
             operation,
@@ -410,8 +409,7 @@ fn await_git(
     wake_tx: &mpsc::Sender<GitWake>,
     waiter: thread::JoinHandle<()>,
     running: RunningGit,
-    deadline: Instant,
-    timeout: Duration,
+    deadline: Option<(Instant, Duration)>,
     cancel: Option<&AtomicBool>,
     required_pipes: u8,
     operation: &'static str,
@@ -451,7 +449,7 @@ fn await_git(
             }
         }
         let cancelled = cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
-        let timed_out = Instant::now() >= deadline;
+        let timed_out = deadline.is_some_and(|(deadline, _)| Instant::now() >= deadline);
         if cancelled || timed_out || wait_error.is_some() {
             stop_git_tree(&running);
             join(&mut waiter);
@@ -461,27 +459,40 @@ fn await_git(
                     FailureKind::Cancelled,
                     "Operation cancelled; refresh local and remote state before retrying".into(),
                 ),
-                None => fail(
+                None if let Some((_, timeout)) = deadline => fail(
                     FailureKind::TimedOut,
                     format!(
                         "Git operation timed out after {} seconds",
                         timeout.as_secs()
                     ),
                 ),
+                None => fail(
+                    FailureKind::Io,
+                    "Cannot wait for Git: missing timeout".into(),
+                ),
             });
         }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        match rx.recv_timeout(remaining) {
-            Ok(wake) => note(wake, &mut status, &mut wait_error, &mut pipes),
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                stop_git_tree(&running);
-                join(&mut waiter);
-                return Err(fail(
-                    FailureKind::Io,
-                    "Cannot wait for Git: wait thread stopped".into(),
-                ));
+        let mut disconnected = || {
+            stop_git_tree(&running);
+            join(&mut waiter);
+            Err(fail(
+                FailureKind::Io,
+                "Cannot wait for Git: wait thread stopped".into(),
+            ))
+        };
+        match deadline {
+            Some((deadline, _)) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                match rx.recv_timeout(remaining) {
+                    Ok(wake) => note(wake, &mut status, &mut wait_error, &mut pipes),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return disconnected(),
+                }
             }
+            None => match rx.recv() {
+                Ok(wake) => note(wake, &mut status, &mut wait_error, &mut pipes),
+                Err(mpsc::RecvError) => return disconnected(),
+            },
         }
     }
 }

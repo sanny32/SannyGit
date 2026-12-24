@@ -337,13 +337,20 @@ pub(super) fn repository_row_in_section(
                 },
                 |ui| {
                     ui.set_min_width(width);
+                    let status_marker = if pending_clone {
+                        Some(name_line::StatusMarker::Cloning)
+                    } else if active && merging {
+                        Some(name_line::StatusMarker::Merging)
+                    } else {
+                        None
+                    };
                     name_elided = name_line::show(
                         ui,
                         label,
                         active,
                         branch,
-                        favorite && !(active && merging),
-                        active && merging,
+                        favorite && status_marker.is_none(),
+                        status_marker,
                         palette,
                         if show_path {
                             name_height

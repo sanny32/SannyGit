@@ -78,7 +78,6 @@ pub fn run_with_options(
     if !state.remotes.iter().any(|name| name == remote) {
         return Err("Choose a configured remote, then refresh before retrying.".into());
     }
-    let timeout = Duration::from_secs(600);
     let branch_prune_arg = if state.prune_branches {
         "--prune"
     } else {
@@ -93,7 +92,7 @@ pub fn run_with_options(
             args.extend(["--no-tags", "--no-prune-tags"]);
         }
         args.extend(["--", remote]);
-        git::run_controlled(git, root, &args, timeout, Some(cancel))?;
+        git::run_without_timeout(git, root, &args, Some(cancel), None)?;
         return Ok(());
     }
     let branch = state
@@ -192,7 +191,7 @@ pub fn run_with_options(
             if operation == Operation::Pull {
                 fetch_args.extend(state.fetch_refspecs(remote));
             }
-            git::run_controlled(git, root, &fetch_args, timeout, Some(cancel))?;
+            git::run_without_timeout(git, root, &fetch_args, Some(cancel), None)?;
             let fetched = git::text(git::run(
                 git,
                 root,
@@ -248,7 +247,7 @@ pub fn run_with_options(
                 let fetched = fetched.trim();
                 match strategy {
                     PullStrategy::FastForward => {
-                        git::run_controlled(
+                        git::run_without_timeout(
                             git,
                             root,
                             &[
@@ -262,15 +261,15 @@ pub fn run_with_options(
                                 "--",
                                 fetched,
                             ],
-                            timeout,
                             Some(cancel),
+                            None,
                         )
                         .map_err(|error| format!(
                             "Could not fast-forward: {error} Check Git hooks, repository locks and permissions; refresh before retrying."
                         ))?;
                     }
                     PullStrategy::Rebase => {
-                        git::run_controlled(
+                        git::run_without_timeout(
                             git,
                             root,
                             &[
@@ -285,8 +284,8 @@ pub fn run_with_options(
                                 "--no-fork-point",
                                 fetched,
                             ],
-                            timeout,
                             Some(cancel),
+                            None,
                         )
                         .map_err(|error| format!(
                             "{error}\nIf conflicts occurred, resolve them in the working tree, then use Continue or Abort."
@@ -313,7 +312,7 @@ fn merge_fetched(
     // Replace untracked files the fetched commit already contains. Git would
     // abort the merge and leave those files untouched.
     let aside = untracked_pull::relocate_untracked_collisions(git, root, fetched, cancel)?;
-    let error = match git::run_controlled(
+    let error = match git::run_without_timeout(
         git,
         root,
         &[
@@ -329,8 +328,8 @@ fn merge_fetched(
             "--",
             fetched,
         ],
-        Duration::from_secs(600),
         Some(cancel),
+        None,
     ) {
         Ok(_) => {
             aside.keep_incoming();
@@ -361,7 +360,7 @@ fn fetch_tags(
     cancel: &AtomicBool,
 ) -> Result<(), String> {
     let prune_arg = if prune_tags { "--prune" } else { "--no-prune" };
-    git::run_controlled(
+    git::run_without_timeout(
         git,
         root,
         &[
@@ -373,8 +372,8 @@ fn fetch_tags(
             remote,
             "+refs/tags/*:refs/tags/*",
         ],
-        Duration::from_secs(600),
         Some(cancel),
+        None,
     )
     .map(|_| ())
 }
@@ -388,15 +387,15 @@ pub(super) fn push_tip(
     force_lease: Option<&ForcePushLease>,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
-    git::run_controlled(
+    git::run_without_timeout(
         git,
         root,
         &push_arguments(remote, destination, original, force_lease)
             .iter()
             .map(String::as_str)
             .collect::<Vec<_>>(),
-        Duration::from_secs(600),
         Some(cancel),
+        None,
     )?;
     Ok(())
 }
@@ -486,12 +485,12 @@ pub fn fetch_all(git: &GitContext, root: &Path, cancel: &AtomicBool) -> Result<(
     } else {
         "--no-prune"
     };
-    git::run_controlled(
+    git::run_without_timeout(
         git,
         root,
         &["fetch", "--all", prune_arg, "--no-recurse-submodules"],
-        Duration::from_secs(600),
         Some(cancel),
+        None,
     )?;
     Ok(())
 }

@@ -212,7 +212,7 @@ pub fn clone_branches(
         "HEAD",
         "refs/heads/*",
     ]);
-    let output = git::run_controlled(git, &root, &args, Duration::from_secs(120), Some(cancel))?;
+    let output = git::run_without_timeout(git, &root, &args, Some(cancel), None)?;
     parse_clone_branches(std::str::from_utf8(&output).map_err(|_| "Non-UTF-8 remote branches")?)
 }
 
@@ -379,17 +379,10 @@ pub fn clone_with_options_and_progress(
                     emit(progress);
                 }
             });
-        git::run_controlled_with_progress(
-            git,
-            parent,
-            &args,
-            Duration::from_secs(600),
-            Some(cancel),
-            on_line,
-        )?;
+        git::run_without_timeout(git, parent, &args, Some(cancel), Some(on_line))?;
         callback(super::CloneProgress::OpeningRepository);
     } else {
-        git::run_controlled(git, parent, &args, Duration::from_secs(600), Some(cancel))?;
+        git::run_without_timeout(git, parent, &args, Some(cancel), None)?;
     }
     git::load(git, &path)
 }

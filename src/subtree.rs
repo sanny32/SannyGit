@@ -2,15 +2,12 @@ use std::{
     collections::HashSet,
     path::{Component, Path},
     sync::atomic::AtomicBool,
-    time::Duration,
 };
 
 use crate::git::{self, GitContext};
 
 #[cfg(test)]
 mod tests;
-
-const SUBTREE_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubtreeInfo {
@@ -245,7 +242,7 @@ pub fn add(
     }
     args.push(target_ref);
 
-    git::run_controlled(git, root, &args, SUBTREE_TIMEOUT, Some(cancel))?;
+    git::run_without_timeout(git, root, &args, Some(cancel), None)?;
     Ok(format!("Subtree added at '{prefix}'"))
 }
 
@@ -279,7 +276,7 @@ pub fn merge(
     }
     args.push(target_ref);
 
-    git::run_controlled(git, root, &args, SUBTREE_TIMEOUT, Some(cancel))?;
+    git::run_without_timeout(git, root, &args, Some(cancel), None)?;
     Ok(format!("Subtree merged into '{prefix}'"))
 }
 
@@ -314,7 +311,7 @@ pub fn push(
     args.push(repo);
     args.push(refspec);
 
-    git::run_controlled(git, root, &args, SUBTREE_TIMEOUT, Some(cancel))?;
+    git::run_without_timeout(git, root, &args, Some(cancel), None)?;
     Ok(format!("Subtree '{prefix}' pushed to {repo} ({refspec})"))
 }
 
@@ -330,12 +327,12 @@ pub fn reset(
 
     let repo = options.repository.trim();
     let commit_oid = if !repo.is_empty() {
-        git::run_controlled(
+        git::run_without_timeout(
             git,
             root,
             &["fetch", "--", repo, target_ref],
-            SUBTREE_TIMEOUT,
             Some(cancel),
+            None,
         )?;
         resolve_commit(git, root, "FETCH_HEAD")?
     } else {
@@ -345,20 +342,20 @@ pub fn reset(
 
     let head_oid = git::head_oid(git, root).ok();
 
-    git::run_controlled(
+    git::run_without_timeout(
         git,
         root,
         &["rm", "-rf", "--ignore-unmatch", "--", &prefix],
-        SUBTREE_TIMEOUT,
         Some(cancel),
+        None,
     )?;
     let read_prefix = format!("--prefix={prefix}/");
-    git::run_controlled(
+    git::run_without_timeout(
         git,
         root,
         &["read-tree", &read_prefix, "-u", &commit_oid],
-        SUBTREE_TIMEOUT,
         Some(cancel),
+        None,
     )?;
 
     if !options.commit {
@@ -381,12 +378,12 @@ pub fn reset(
     }
     full_message.push_str(&format!("git-subtree-split: {commit_oid}\n"));
 
-    git::run_controlled(
+    git::run_without_timeout(
         git,
         root,
         &["commit", "-m", &full_message],
-        SUBTREE_TIMEOUT,
         Some(cancel),
+        None,
     )?;
     Ok(format!("Subtree '{prefix}' reset to {short_oid}"))
 }
@@ -437,12 +434,12 @@ pub fn split(
         args.push(source);
     }
 
-    let output = git::text(git::run_controlled(
+    let output = git::text(git::run_without_timeout(
         git,
         root,
         &args,
-        SUBTREE_TIMEOUT,
         Some(cancel),
+        None,
     )?)?;
     let sha = output
         .lines()

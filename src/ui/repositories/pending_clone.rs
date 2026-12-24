@@ -1,7 +1,9 @@
 use eframe::egui::{Layout, Response, Ui, Vec2};
 
-pub(super) fn is_path(pending_path: Option<&str>, path: &str) -> bool {
-    pending_path.is_some_and(|pending| crate::repository::same_path(path, pending))
+pub(super) fn is_path(pending_paths: &[String], path: &str) -> bool {
+    pending_paths
+        .iter()
+        .any(|pending| crate::repository::same_path(path, pending))
 }
 
 pub(super) fn spinner(ui: &mut Ui) -> Response {

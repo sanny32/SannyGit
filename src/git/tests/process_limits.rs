@@ -8,7 +8,7 @@ fn command_results_keep_exit_codes_and_distinguish_cancellation_from_git_failure
         &repo.0,
         &["--version"],
         None,
-        TIMEOUT,
+        Some(TIMEOUT),
         None,
         CommandMode::Normal,
     )
@@ -60,7 +60,7 @@ fn structured_timeouts_output_limits_and_failed_symbolic_refs_keep_their_meaning
         &repo.0,
         &["-c", "alias.wait=!sleep 30", "wait"],
         None,
-        Duration::from_millis(100),
+        Some(Duration::from_millis(100)),
         None,
         CommandMode::Normal,
     )
@@ -79,7 +79,7 @@ fn structured_timeouts_output_limits_and_failed_symbolic_refs_keep_their_meaning
             assert!(!error.contains("Detached at"));
             // Both streams reach the dialog, while Debug excludes command output.
             std::fs::write(&executable, "#!/bin/sh\necho 'raw-stdout-private-value'\necho 'raw-stderr-private-value' >&2\nexit 7\n").unwrap();
-            let error = execute(git, &repo.0, &["push"], None, TIMEOUT, None, CommandMode::Normal).unwrap_err();
+            let error = execute(git, &repo.0, &["push"], None, Some(TIMEOUT), None, CommandMode::Normal).unwrap_err();
             assert_eq!(error.kind, FailureKind::Exit);
             assert_eq!(error.exit_code, Some(7));
             let shown = error.to_string();
@@ -87,7 +87,7 @@ fn structured_timeouts_output_limits_and_failed_symbolic_refs_keep_their_meaning
             assert!(shown.contains("stdout:\nraw-stdout-private-value"));
             assert!(!format!("{error:?}").contains("private-value"));
             std::fs::write(&executable, "#!/bin/sh\nhead -c 2097153 /dev/zero\n").unwrap();
-            let error = execute(git, &repo.0, &["status"], None, TIMEOUT, None, CommandMode::Normal).unwrap_err();
+            let error = execute(git, &repo.0, &["status"], None, Some(TIMEOUT), None, CommandMode::Normal).unwrap_err();
             assert_eq!(error.kind, FailureKind::OutputLimit);
             assert_eq!(error.exit_code, Some(0));
             assert!(error.to_string().contains("2 MiB"));
@@ -98,7 +98,7 @@ fn structured_timeouts_output_limits_and_failed_symbolic_refs_keep_their_meaning
                     thread::sleep(Duration::from_millis(50));
                     signal_cancel(&cancel);
                 });
-                let error = execute(git, &repo.0, &["status"], None, TIMEOUT, Some(&cancel), CommandMode::Normal).unwrap_err();
+                let error = execute(git, &repo.0, &["status"], None, Some(TIMEOUT), Some(&cancel), CommandMode::Normal).unwrap_err();
                 assert_eq!(error.kind, FailureKind::Cancelled);
                 assert_eq!(error.exit_code, None);
                 assert!(!error.to_string().contains("private-value"));
@@ -126,7 +126,7 @@ fn a_timed_out_git_process_does_not_signal_a_reused_pid() {
                     &repo.0,
                     &["-c", "alias.wait=!sleep 30", "wait"],
                     None,
-                    Duration::from_millis(20),
+                    Some(Duration::from_millis(20)),
                     None,
                     CommandMode::Normal,
                 )
@@ -141,7 +141,7 @@ fn a_timed_out_git_process_does_not_signal_a_reused_pid() {
                 &repo.0,
                 &["push"],
                 None,
-                TIMEOUT,
+                Some(TIMEOUT),
                 None,
                 CommandMode::Normal,
             )
@@ -202,7 +202,7 @@ fn configured_executable_reports_missing_file_without_falling_back() {
             &directory,
             &["--version"],
             None,
-            TIMEOUT,
+            Some(TIMEOUT),
             None,
             CommandMode::Normal,
         )

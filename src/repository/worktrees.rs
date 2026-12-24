@@ -167,7 +167,7 @@ pub fn add_worktree(
     } else {
         vec!["worktree", "add", "--", path, branch]
     };
-    git::run_controlled(git, root, &args, Duration::from_secs(120), Some(cancel))?;
+    git::run_without_timeout(git, root, &args, Some(cancel), None)?;
     worktrees(git, root)
 }
 

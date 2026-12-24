@@ -135,3 +135,43 @@ fn main_window_paints_opaque_viewport_background_under_modal() {
         );
     }
 }
+
+#[test]
+fn new_window_inherits_and_syncs_pending_clone_status() {
+    let mut source = SannyGitApp::with_theme(ThemeChoice::Light);
+    source.repository_list.repositories = vec![
+        crate::models::Repository {
+            name: "first".into(),
+            path: "D:/first".into(),
+        },
+        crate::models::Repository {
+            name: "cloning".into(),
+            path: "D:/cloning".into(),
+        },
+    ];
+    source.repository_list.selected_repository = 1;
+    source.manager.pending_clone_path = Some("D:/cloning".into());
+
+    source.run_repository_job(RepositoryJob::NewWindow);
+    let geometry = WindowGeometry {
+        inner_size: egui::vec2(1320.0, 820.0),
+        outer_position: Some(egui::pos2(148.0, 108.0)),
+        maximized: false,
+    };
+    let mut requests = source.take_window_requests(geometry);
+    let (path, target, _) = requests.pop().unwrap();
+    assert_eq!(path, None);
+    assert_eq!(target.pending_clone_paths(), vec!["D:/cloning".to_owned()]);
+
+    let mut windows = MainWindows::new(source);
+    windows.add(vec![(None, target, geometry)]);
+    assert!(!windows.sync_pending_clones());
+    assert_eq!(
+        windows.windows[0].app.pending_clone_paths(),
+        vec!["D:/cloning".to_owned()]
+    );
+
+    windows.root.manager.pending_clone_path = None;
+    assert!(windows.sync_pending_clones());
+    assert!(windows.windows[0].app.pending_clone_paths().is_empty());
+}

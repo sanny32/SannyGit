@@ -47,8 +47,16 @@ pub(crate) fn run_checked(
     timeout: Duration,
     cancel: Option<&AtomicBool>,
 ) -> Result<Vec<u8>, GitError> {
-    execute(git, path, args, input, timeout, cancel, CommandMode::Normal)
-        .map(|output| output.stdout)
+    execute(
+        git,
+        path,
+        args,
+        input,
+        Some(timeout),
+        cancel,
+        CommandMode::Normal,
+    )
+    .map(|output| output.stdout)
 }
 
 pub(crate) fn is_ancestor(
@@ -62,7 +70,7 @@ pub(crate) fn is_ancestor(
         path,
         &["merge-base", "--is-ancestor", ancestor, descendant],
         None,
-        TIMEOUT,
+        Some(TIMEOUT),
         None,
         CommandMode::Normal,
     ) {
@@ -82,25 +90,22 @@ pub(crate) fn run_controlled(
     run_checked(git, path, args, None, timeout, cancel).map_err(|error| error.to_string())
 }
 
-pub(crate) fn run_controlled_with_progress(
+/// Run Git until it exits or the caller cancels. Operations that show Cancel
+/// use this so a transfer that is still running is not killed after a fixed time.
+pub(crate) fn run_without_timeout(
     git: &GitContext,
     path: &Path,
     args: &[&str],
-    timeout: Duration,
     cancel: Option<&AtomicBool>,
-    on_stderr_line: Arc<dyn Fn(&str) + Send + Sync>,
+    on_stderr_line: Option<Arc<dyn Fn(&str) + Send + Sync>>,
 ) -> Result<Vec<u8>, String> {
-    execute(
-        git,
-        path,
-        args,
-        None,
-        timeout,
-        cancel,
-        CommandMode::Progress(on_stderr_line),
-    )
-    .map(|output| output.stdout)
-    .map_err(|error| error.to_string())
+    let mode = match on_stderr_line {
+        Some(on_line) => CommandMode::Progress(on_line),
+        None => CommandMode::Normal,
+    };
+    execute(git, path, args, None, None, cancel, mode)
+        .map(|output| output.stdout)
+        .map_err(|error| error.to_string())
 }
 
 /// Return whether Sync needs to pull after a non-fast-forward push rejection.
@@ -116,7 +121,7 @@ pub(crate) fn run_sync_push(
         path,
         args,
         None,
-        Duration::from_secs(600),
+        None,
         Some(cancel),
         CommandMode::SyncPush,
     )
@@ -204,7 +209,7 @@ pub(crate) fn refresh_checkout_line_endings(
                 target,
             ],
             None,
-            TIMEOUT,
+            Some(TIMEOUT),
             None,
             CommandMode::AlternateIndex(&index),
         )?;
@@ -213,7 +218,7 @@ pub(crate) fn refresh_checkout_line_endings(
             root,
             &["checkout-index", "--force", "--stdin", "-z"],
             Some(&paths),
-            TIMEOUT,
+            Some(TIMEOUT),
             None,
             CommandMode::AlternateIndex(&index),
         )?;
@@ -238,7 +243,7 @@ pub(crate) fn run_with_input_controlled(
         path,
         args,
         Some(input),
-        TIMEOUT,
+        Some(TIMEOUT),
         Some(cancel),
         CommandMode::Normal,
     )
@@ -257,7 +262,7 @@ pub(crate) fn run_diagnostic(
         path,
         args,
         None,
-        TIMEOUT,
+        Some(TIMEOUT),
         None,
         CommandMode::Diagnostic,
     )
@@ -270,9 +275,17 @@ pub(crate) fn run_diagnostic(
 pub(crate) fn run_stash(git: &GitContext, path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let mut command = vec!["-c", "submodule.recurse=false", "stash"];
     command.extend_from_slice(args);
-    execute(git, path, &command, None, TIMEOUT, None, CommandMode::Stash)
-        .map(|output| output.stdout)
-        .map_err(|error| error.to_string())
+    execute(
+        git,
+        path,
+        &command,
+        None,
+        Some(TIMEOUT),
+        None,
+        CommandMode::Stash,
+    )
+    .map(|output| output.stdout)
+    .map_err(|error| error.to_string())
 }
 
 pub(super) enum CommandMode<'a> {
@@ -289,7 +302,7 @@ pub(super) fn execute(
     path: &Path,
     args: &[&str],
     input: Option<&[u8]>,
-    timeout: Duration,
+    timeout: Option<Duration>,
     cancel: Option<&AtomicBool>,
     mode: CommandMode<'_>,
 ) -> Result<CommandOutput, CommandError> {

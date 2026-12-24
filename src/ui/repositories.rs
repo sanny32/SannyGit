@@ -153,7 +153,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let mut move_to = None;
     let mut context_action = None;
     let mut group_context_action = None;
-    let pending_clone_path = app.manager.pending_clone_path.clone();
+    let pending_clones = app.pending_clone_paths();
     let enabled_actions: Vec<_> = [
         MenuAction::NewWindow,
         MenuAction::CloseRepository,
@@ -202,10 +202,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                             for (position, (index, repository)) in
                                 favorite_repositories.into_iter().enumerate()
                             {
-                                let pending_clone = pending_clone::is_path(
-                                    pending_clone_path.as_deref(),
-                                    &repository.path,
-                                );
+                                let pending_clone =
+                                    pending_clone::is_path(&pending_clones, &repository.path);
                                 let draw_separator = show_path && position + 1 < favorites_count;
                                 let branch = shown_branch(
                                     index,
@@ -290,10 +288,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                                 for (position, (index, repository)) in
                                     group_repositories.into_iter().enumerate()
                                 {
-                                    let pending_clone = pending_clone::is_path(
-                                        pending_clone_path.as_deref(),
-                                        &repository.path,
-                                    );
+                                    let pending_clone =
+                                        pending_clone::is_path(&pending_clones, &repository.path);
                                     let draw_separator = show_path
                                         && (position + 1 < group_count
                                             || (position + 1 == group_count && ungrouped_exists));
@@ -371,8 +367,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .collect();
             let ungrouped_count = ungrouped_repositories.len();
             for (position, (index, repository)) in ungrouped_repositories.into_iter().enumerate() {
-                let pending_clone =
-                    pending_clone::is_path(pending_clone_path.as_deref(), &repository.path);
+                let pending_clone = pending_clone::is_path(&pending_clones, &repository.path);
                 let draw_separator = show_path && position + 1 < ungrouped_count;
                 let branch = shown_branch(
                     index,

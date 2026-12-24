@@ -3,6 +3,22 @@ use std::path::PathBuf;
 use crate::{app::SannyGitApp, git};
 
 impl SannyGitApp {
+    pub(crate) fn pending_clone_paths(&self) -> Vec<String> {
+        let mut paths = Vec::new();
+        if let Some(path) = &self.manager.pending_clone_path {
+            paths.push(path.clone());
+        }
+        for path in &self.manager.external_pending_clones {
+            if !paths
+                .iter()
+                .any(|existing| crate::repository::same_path(existing, path))
+            {
+                paths.push(path.clone());
+            }
+        }
+        paths
+    }
+
     pub(super) fn add_pending_clone(&mut self, path: String) {
         self.manager.pending_clone_previous_selection =
             Some(self.repository_list.selected_repository);

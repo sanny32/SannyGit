@@ -73,7 +73,7 @@ pub fn push_tag(
                 .into(),
         );
     }
-    git::run_controlled(
+    git::run_without_timeout(
         git,
         root,
         &[
@@ -87,8 +87,8 @@ pub fn push_tag(
             &expected.endpoint,
             &format!("{}:{}", expected.oid, expected.full_name),
         ],
-        Duration::from_secs(600),
         Some(cancel),
+        None,
     )
     .map(|_| ())
 }
@@ -156,12 +156,12 @@ pub fn delete_tag(
             let mut destinations = Vec::new();
             for remote in &expected.remotes {
                 let endpoint = config.push_endpoint(git, root, remote)?;
-                let listed = git::text(git::run_controlled(
+                let listed = git::text(git::run_without_timeout(
                     git,
                     root,
                     &["ls-remote", "--refs", "--", &endpoint, &expected.full_name],
-                    Duration::from_secs(60),
                     Some(cancel),
+                    None,
                 )?)?;
                 let advertised = listed
                     .lines()
@@ -187,7 +187,7 @@ pub fn delete_tag(
                 if crate::remote_config::load(git, root)? != expected.config {
                     return Err("The remote configuration changed after review. Reload details and confirm again.".into());
                 }
-                git::run_controlled(
+                git::run_without_timeout(
                     git,
                     root,
                     &[
@@ -201,8 +201,8 @@ pub fn delete_tag(
                         &endpoint,
                         &format!(":{}", expected.full_name),
                     ],
-                    Duration::from_secs(600),
                     Some(cancel),
+                    None,
                 )
                 .map_err(|error| {
                     format!("Could not delete the tag from remote '{remote}'.\n{error}")
