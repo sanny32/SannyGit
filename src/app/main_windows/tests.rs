@@ -34,12 +34,18 @@ fn opening_a_new_main_window_queues_its_repository_without_switching_the_source(
         });
     source.repository_list.selected_repository = 0;
     source.run_repository_job(RepositoryJob::NewRepositoryWindow("D:/second".into()));
-    let mut requests = source.take_window_requests();
-    let (path, target) = requests.pop().unwrap();
+    let geometry = WindowGeometry {
+        inner_size: egui::vec2(1320.0, 820.0),
+        outer_position: Some(egui::pos2(148.0, 108.0)),
+        maximized: false,
+    };
+    let mut requests = source.take_window_requests(geometry);
+    let (path, target, captured) = requests.pop().unwrap();
     assert_eq!(path.as_deref(), Some("D:/second"));
+    assert_eq!(captured, geometry);
     assert_eq!(source.current_repo_path(), Some("D:/first"));
     assert_eq!(target.current_repo_path(), None);
-    assert!(source.take_window_requests().is_empty());
+    assert!(source.take_window_requests(geometry).is_empty());
 
     // Exercise MainWindows lifecycle: new, add, clear_color, save, on_exit, copy_current_draft_to.
     use eframe::App as _;
@@ -68,8 +74,9 @@ fn opening_a_new_main_window_queues_its_repository_without_switching_the_source(
     extra.repository_list.selected_repository = 0;
     extra.set_view_current(true);
     extra.workspace.commit.message = "Draft from secondary window".into();
-    windows.add(vec![(None, extra)]);
+    windows.add(vec![(None, extra, geometry)]);
     assert_eq!(windows.windows.len(), 1);
+    assert_eq!(windows.windows[0].initial_geometry, geometry);
 
     let mut storage = MemStorage::default();
     windows.save(&mut storage);

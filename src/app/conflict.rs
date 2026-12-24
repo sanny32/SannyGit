@@ -21,6 +21,7 @@ pub enum Layout {
     ResultBelow,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowGeometry {
     pub inner_size: eframe::egui::Vec2,
     pub outer_position: Option<eframe::egui::Pos2>,

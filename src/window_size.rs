@@ -142,6 +142,51 @@ pub fn initial_geometry_from_parent(
     })
 }
 
+pub const NEW_WINDOW_OFFSET: Vec2 = Vec2::splat(28.0);
+
+/// Initial geometry for a new window that mirrors the spawning window's
+/// current size and maximized state. Non-maximized windows open shifted by
+/// `offset` from the spawning window's top-left corner; maximized windows
+/// stay on the same monitor and keep any saved restored size for un-maximizing.
+pub fn mirrored_geometry(
+    ctx: &egui::Context,
+    sizes: &WindowSizes,
+    kind: WindowKind,
+    default_size: Vec2,
+    min_size: Vec2,
+    offset: Vec2,
+) -> WindowGeometry {
+    let (fallback_size, _) = restored_size(sizes, kind, default_size, min_size);
+    let current_size = current_viewport_size(ctx);
+    ctx.input(|input| {
+        let viewport = input.viewport();
+        let maximized = kind.allows_maximized() && viewport.maximized.unwrap_or(false);
+        let inner_size = if maximized {
+            sizes
+                .get(kind.key())
+                .and_then(|saved| saved.valid_size())
+                .or(current_size)
+                .unwrap_or(fallback_size)
+                .max(min_size)
+        } else {
+            current_size.unwrap_or(fallback_size).max(min_size)
+        };
+        let outer_position = if maximized {
+            viewport
+                .inner_rect
+                .or(viewport.outer_rect)
+                .map(|rect| rect.min)
+        } else {
+            viewport.outer_rect.map(|rect| rect.min + offset)
+        };
+        WindowGeometry {
+            inner_size,
+            outer_position,
+            maximized,
+        }
+    })
+}
+
 /// Initial geometry for a native window with an explicit default size,
 /// centered over its parent window.
 pub fn initial_centered_geometry(

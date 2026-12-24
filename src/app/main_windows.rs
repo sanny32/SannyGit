@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 
 use eframe::egui::{self, ViewportCommand, ViewportId};
 
-use super::SannyGitApp;
+use super::{conflict::WindowGeometry, SannyGitApp};
 use crate::window_size::{self, WindowKind};
 
 pub(crate) struct MainWindows {
@@ -16,8 +16,7 @@ struct MainWindow {
     id: ViewportId,
     number: u64,
     startup_title: String,
-    initial_size: egui::Vec2,
-    initial_maximized: bool,
+    initial_geometry: WindowGeometry,
     revealed: bool,
     app: SannyGitApp,
 }
@@ -32,8 +31,8 @@ impl MainWindows {
         }
     }
 
-    fn add(&mut self, requests: Vec<(Option<String>, SannyGitApp)>) {
-        for (path, mut app) in requests {
+    fn add(&mut self, requests: Vec<(Option<String>, SannyGitApp, WindowGeometry)>) {
+        for (path, mut app, initial_geometry) in requests {
             let number = self.next_id;
             let id = ViewportId::from_hash_of(("sannygit.main", number));
             self.next_id += 1;
@@ -44,18 +43,11 @@ impl MainWindows {
             if let Some(path) = path {
                 app.open_repository(path);
             }
-            let (initial_size, initial_maximized) = window_size::restored_size(
-                &self.root.settings.window_sizes,
-                WindowKind::MainWindow,
-                crate::DEFAULT_WINDOW_SIZE,
-                crate::MIN_WINDOW_SIZE,
-            );
             self.windows.push(MainWindow {
                 id,
                 number,
                 startup_title,
-                initial_size,
-                initial_maximized,
+                initial_geometry,
                 revealed: false,
                 app,
             });
@@ -72,7 +64,15 @@ impl eframe::App for MainWindows {
         let ctx = ui.ctx().clone();
         if !self.root_closed {
             self.root.window_ui(ui);
-            let requests = self.root.take_window_requests();
+            let geometry = window_size::mirrored_geometry(
+                ui.ctx(),
+                &self.root.settings.window_sizes,
+                WindowKind::MainWindow,
+                crate::DEFAULT_WINDOW_SIZE,
+                crate::MIN_WINDOW_SIZE,
+                window_size::NEW_WINDOW_OFFSET,
+            );
+            let requests = self.root.take_window_requests(geometry);
             self.add(requests);
             if ui.input(|input| input.viewport().close_requested()) && !self.windows.is_empty() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -86,13 +86,16 @@ impl eframe::App for MainWindows {
         let drafts = &mut self.root.workspace.commit.commit_drafts;
         let root_window_sizes = &mut self.root.settings.window_sizes;
         self.windows.retain_mut(|window| {
-            let builder = egui::ViewportBuilder::default()
+            let mut builder = egui::ViewportBuilder::default()
                 .with_title(&window.startup_title)
-                .with_inner_size(window.initial_size)
-                .with_maximized(window.initial_maximized)
+                .with_inner_size(window.initial_geometry.inner_size)
+                .with_maximized(window.initial_geometry.maximized)
                 .with_min_inner_size(crate::MIN_WINDOW_SIZE)
                 .with_clamp_size_to_monitor_size(true)
                 .with_taskbar(true);
+            if let Some(position) = window.initial_geometry.outer_position {
+                builder = builder.with_position(position);
+            }
             ctx.show_viewport_immediate(window.id, builder, |ui, _| {
                 if ui.input(|input| input.viewport().close_requested()) {
                     crate::theme::paint_native_background(ui, window.app.palette());
@@ -126,7 +129,15 @@ impl eframe::App for MainWindows {
                 } else {
                     window.revealed = true;
                 }
-                requests.extend(window.app.take_window_requests());
+                let geometry = window_size::mirrored_geometry(
+                    ui.ctx(),
+                    root_window_sizes,
+                    WindowKind::MainWindow,
+                    crate::DEFAULT_WINDOW_SIZE,
+                    crate::MIN_WINDOW_SIZE,
+                    window_size::NEW_WINDOW_OFFSET,
+                );
+                requests.extend(window.app.take_window_requests(geometry));
                 true
             })
         });
@@ -177,7 +188,10 @@ impl SannyGitApp {
         }
     }
 
-    fn take_window_requests(&mut self) -> Vec<(Option<String>, Self)> {
+    fn take_window_requests(
+        &mut self,
+        geometry: WindowGeometry,
+    ) -> Vec<(Option<String>, Self, WindowGeometry)> {
         std::mem::take(&mut self.window_requests)
             .into_iter()
             .map(|path| {
@@ -200,7 +214,7 @@ impl SannyGitApp {
                 app.prefill_clone_parent();
                 app.restore_repository_icons();
                 app.restore_repository_branches();
-                (path, app)
+                (path, app, geometry)
             })
             .collect()
     }
