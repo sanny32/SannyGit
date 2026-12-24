@@ -53,6 +53,8 @@ pub struct RunOptions<'a> {
     pub expected_branch: Option<&'a str>,
     /// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
     pub update_tags: Option<bool>,
+    /// When `update_tags` is `Some(true)`, deletes local tags missing on the remote.
+    pub prune_tags: bool,
     pub pull_strategy: Option<PullStrategy>,
     pub sync_order: SyncOrder,
     /// Enables `--force-with-lease` only for a reviewed non-fast-forward Push.
@@ -93,6 +95,8 @@ pub struct State {
     pub remote_fetch_refspecs: std::collections::BTreeMap<String, Vec<String>>,
     pub is_shallow: bool,
     pub head_commit_count: Option<usize>,
+    pub prune_branches: bool,
+    pub prune_tags: bool,
 }
 
 impl State {
@@ -219,6 +223,8 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
     } else {
         None
     };
+    let prune_branches = git_config_bool(git, root, "fetch.prune").unwrap_or(true);
+    let prune_tags = git_config_bool(git, root, "fetch.pruneTags").unwrap_or(false);
     let mut state = State {
         remotes,
         remote_urls: config
@@ -233,6 +239,8 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
         remote_fetch_refspecs,
         is_shallow,
         head_commit_count,
+        prune_branches,
+        prune_tags,
         ..Default::default()
     };
     if let Some(branch) = &state.branch {
@@ -261,6 +269,19 @@ pub fn load(git: &GitContext, root: &Path) -> Result<State, String> {
         }
     }
     Ok(state)
+}
+
+fn git_config_bool(git: &GitContext, root: &Path, key: &str) -> Option<bool> {
+    let raw = git::run_checked(
+        git,
+        root,
+        &["config", "--type=bool", "--get", key],
+        None,
+        Duration::from_secs(15),
+        None,
+    )
+    .ok()?;
+    Some(git::text(raw).ok()?.trim() == "true")
 }
 
 pub(super) fn head(git: &GitContext, root: &Path) -> Result<String, String> {

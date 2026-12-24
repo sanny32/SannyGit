@@ -226,6 +226,7 @@ Delete Files: Delete Files
 Delete Local Branch: Delete Local Branch
 Delete Tag: Delete Tag
 Delete from all remotes: Delete from all remotes
+Delete local tags that do not exist on the remote, including unpushed local tags.: Delete local tags that do not exist on the remote, including unpushed local tags.
 Delete the selected tracked files and stage their removal: Delete the selected tracked files and stage their removal
 Deleted: Deleted
 Delete…: Delete…
@@ -850,6 +851,7 @@ Preview unavailable: Preview unavailable
 Prune Obsolete Metadata: Prune Obsolete Metadata
 Properties…: Properties…
 Prune obsolete remote tracked branches: Prune obsolete remote tracked branches
+Prune obsolete tags: Prune obsolete tags
 Pull: Pull
 Pull…: Pull…
 settings_tabs:

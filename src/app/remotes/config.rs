@@ -109,7 +109,10 @@ pub(super) fn fill_remote_dialog(
         {
             dialog.remote = defaults.remote.clone();
             dialog.pull.update_tags = defaults.update_tags;
+            dialog.pull.prune_tags = defaults.prune_tags;
             dialog.pull.rebase = defaults.rebase;
+        } else {
+            dialog.pull.prune_tags = state.prune_tags;
         }
     }
     if let Some(preferred) = preferred {

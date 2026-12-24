@@ -6,6 +6,8 @@ fn repository_settings_round_trip_local_keys_and_preserve_unedited_values() {
     let loaded = settings(&SYSTEM_GIT, &repo.0).unwrap();
     assert_eq!(loaded.name, "SannyGit Test");
     assert!(!loaded.pull_rebase);
+    assert!(loaded.prune);
+    assert!(!loaded.prune_tags);
     assert!(!loaded.sign_commits);
     assert_eq!(
         save_settings(&SYSTEM_GIT, &repo.0, &loaded).unwrap(),
@@ -15,6 +17,7 @@ fn repository_settings_round_trip_local_keys_and_preserve_unedited_values() {
     for key in [
         "pull.rebase",
         "fetch.prune",
+        "fetch.pruneTags",
         "fetch.recurseSubmodules",
         "pull.recurseSubmodules",
         "push.recurseSubmodules",
@@ -32,7 +35,8 @@ fn repository_settings_round_trip_local_keys_and_preserve_unedited_values() {
         name: "Ada".into(),
         email: String::new(),
         pull_rebase: true,
-        prune: true,
+        prune: false,
+        prune_tags: true,
         fetch_submodules: true,
         update_submodules: true,
         initialize_submodules: true,
@@ -45,6 +49,16 @@ fn repository_settings_round_trip_local_keys_and_preserve_unedited_values() {
     assert_eq!(
         save_settings(&SYSTEM_GIT, &repo.0, &values).unwrap(),
         values
+    );
+    assert_eq!(
+        repo.git(&["config", "--local", "--get", "fetch.prune"])
+            .trim(),
+        "false"
+    );
+    assert_eq!(
+        repo.git(&["config", "--local", "--get", "fetch.pruneTags"])
+            .trim(),
+        "true"
     );
     assert_eq!(
         repo.git(&["config", "--local", "--get", "pull.rebase"])

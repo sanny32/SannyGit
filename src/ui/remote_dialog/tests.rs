@@ -66,7 +66,7 @@ fn pull_template_changes_size_only_when_options_are_expanded() {
                             egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains_rect(rect)
                         );
                         assert!(
-                            rect.height() < if expanded { 410.0 } else { 246.0 },
+                            rect.height() < if expanded { 440.0 } else { 246.0 },
                             "Oversized Pull dialog: {rect:?}, expanded: {expanded}"
                         );
                         if let Some(before) = baseline {
@@ -101,6 +101,7 @@ fn pull_template_changes_size_only_when_options_are_expanded() {
                             "Merge fetched remote changes",
                             "Rebase local branch onto fetched changes",
                             "Update existing and fetch new tags",
+                            "Prune obsolete tags",
                             "Remember as default for repository",
                         ] {
                             assert_eq!(

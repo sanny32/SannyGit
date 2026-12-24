@@ -336,6 +336,7 @@ fn rename_remote_flow_opens_rename_form_updates_config_and_pull_defaults() {
         crate::repository::PullDefaults {
             remote: "origin".into(),
             update_tags: true,
+            prune_tags: false,
             rebase: false,
         },
     );

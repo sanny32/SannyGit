@@ -226,6 +226,7 @@ Delete Files: Удалить файлы
 Delete Local Branch: 'Удалить локальную ветку'
 Delete Tag: 'Удалить тег'
 Delete from all remotes: 'Удалить из всех удалённых репозиториев'
+Delete local tags that do not exist on the remote, including unpushed local tags.: 'Удалять локальные теги, которых нет на сервере, включая неопубликованные локальные теги.'
 Delete the selected tracked files and stage their removal: 'Удалить выбранные отслеживаемые файлы и индексировать удаление'
 Deleted: 'Удалён'
 Delete…: 'Удалить…'
@@ -850,6 +851,7 @@ Preview unavailable: 'Предпросмотр недоступен'
 Prune Obsolete Metadata: 'Очистить устаревшие метаданные'
 Properties…: 'Свойства…'
 Prune obsolete remote tracked branches: 'Удалить устаревшие ссылки на удалённые ветки'
+Prune obsolete tags: 'Удалять отсутствующие на сервере теги'
 Pull: Получить и объединить
 Pull…: 'Получить и объединить…'
 settings_tabs:

@@ -69,6 +69,8 @@ pub struct PullDefaults {
     pub remote: String,
     pub update_tags: bool,
     #[serde(default)]
+    pub prune_tags: bool,
+    #[serde(default)]
     pub rebase: bool,
 }
 

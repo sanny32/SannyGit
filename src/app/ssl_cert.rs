@@ -30,6 +30,7 @@ pub(crate) enum RemoteRetryAction {
         target: String,
         expected_branch: Option<String>,
         tag_policy: Option<bool>,
+        prune_tags: bool,
         pull_strategy: Option<remotes::PullStrategy>,
         sync_order: remotes::SyncOrder,
         set_upstream: bool,
@@ -61,6 +62,7 @@ impl RemoteRetryAction {
                 target,
                 expected_branch,
                 tag_policy,
+                prune_tags,
                 pull_strategy,
                 sync_order,
                 set_upstream,
@@ -81,6 +83,7 @@ impl RemoteRetryAction {
                         remotes::RunOptions {
                             expected_branch: expected_branch.as_deref(),
                             update_tags: *tag_policy,
+                            prune_tags: *prune_tags,
                             pull_strategy: *pull_strategy,
                             sync_order: *sync_order,
                             force_push: force_push.as_ref(),

@@ -565,7 +565,7 @@ fn pull_updates_all_remote_tracking_branches_and_prunes_when_configured() {
     command(&source, &["push", "origin", "main"]);
     let main_tip = head(&SYSTEM_GIT, &source).unwrap();
 
-    command(&other, &["config", "fetch.prune", "true"]);
+    // Default behavior (with `fetch.prune` unset) prunes obsolete remote-tracking branches.
     run(
         &SYSTEM_GIT,
         &other,
@@ -606,6 +606,128 @@ fn pull_updates_all_remote_tracking_branches_and_prunes_when_configured() {
         &SYSTEM_GIT,
         &other,
         &["rev-parse", "--verify", "refs/remotes/origin/obsolete"]
+    )
+    .is_err());
+
+    // Explicit `fetch.prune = false` keeps deleted remote-tracking branches.
+    command(&source, &["push", "origin", ":topic/new"]);
+    command(&other, &["config", "fetch.prune", "false"]);
+    run(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Pull,
+        "origin",
+        "main",
+        Some("main"),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/remotes/origin/topic/new"]
+    )
+    .is_ok());
+}
+
+#[test]
+fn pull_prunes_deleted_tags_only_when_prune_tags_is_enabled() {
+    let (_temp, source, other) = fixture();
+    command(&source, &["tag", "removed-tag"]);
+    command(&source, &["tag", "kept-tag"]);
+    command(
+        &source,
+        &[
+            "push",
+            "origin",
+            "refs/tags/removed-tag",
+            "refs/tags/kept-tag",
+        ],
+    );
+    command(&other, &["fetch", "origin", "--tags"]);
+    command(&other, &["tag", "local-only"]);
+    // Delete `removed-tag` on the remote and add `added-tag`.
+    command(&source, &["push", "origin", ":refs/tags/removed-tag"]);
+    command(&source, &["tag", "added-tag"]);
+    command(&source, &["push", "origin", "refs/tags/added-tag"]);
+
+    // Even with `fetch.prune = true` and `fetch.pruneTags = true`, `prune_tags: false`
+    // must keep local tags intact.
+    command(&other, &["config", "fetch.prune", "true"]);
+    command(&other, &["config", "fetch.pruneTags", "true"]);
+    run_with_options(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Pull,
+        "origin",
+        "main",
+        &AtomicBool::new(false),
+        RunOptions {
+            expected_branch: Some("main"),
+            update_tags: Some(true),
+            prune_tags: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/tags/added-tag"]
+    )
+    .is_ok());
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/tags/removed-tag"]
+    )
+    .is_ok());
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/tags/local-only"]
+    )
+    .is_ok());
+
+    // Even with `fetch.prune = false`, `prune_tags: true` removes tags missing on the remote.
+    command(&other, &["config", "fetch.prune", "false"]);
+    run_with_options(
+        &SYSTEM_GIT,
+        &other,
+        Operation::Pull,
+        "origin",
+        "main",
+        &AtomicBool::new(false),
+        RunOptions {
+            expected_branch: Some("main"),
+            update_tags: Some(true),
+            prune_tags: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/tags/kept-tag"]
+    )
+    .is_ok());
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/tags/added-tag"]
+    )
+    .is_ok());
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/tags/removed-tag"]
+    )
+    .is_err());
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/tags/local-only"]
     )
     .is_err());
 }

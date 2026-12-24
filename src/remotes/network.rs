@@ -54,6 +54,7 @@ pub fn run_with_options(
     let RunOptions {
         expected_branch,
         update_tags,
+        prune_tags,
         pull_strategy,
         sync_order,
         force_push,
@@ -77,13 +78,18 @@ pub fn run_with_options(
         return Err("Choose a configured remote, then refresh before retrying.".into());
     }
     let timeout = Duration::from_secs(600);
+    let branch_prune_arg = if state.prune_branches {
+        "--prune"
+    } else {
+        "--no-prune"
+    };
     if operation == Operation::Fetch {
         if update_tags == Some(true) {
-            fetch_tags(git, root, remote, cancel)?;
+            fetch_tags(git, root, remote, prune_tags, cancel)?;
         }
-        let mut args = vec!["fetch", fetch_recurse_arg];
+        let mut args = vec!["fetch", fetch_recurse_arg, branch_prune_arg];
         if update_tags.is_some() {
-            args.push("--no-tags");
+            args.extend(["--no-tags", "--no-prune-tags"]);
         }
         args.extend(["--", remote]);
         git::run_controlled(git, root, &args, timeout, Some(cancel))?;
@@ -175,16 +181,13 @@ pub fn run_with_options(
             if update_tags == Some(true) {
                 // Update tag refs separately so FETCH_HEAD still identifies only
                 // the reviewed branch in the following fetch.
-                fetch_tags(git, root, remote, cancel)?;
+                fetch_tags(git, root, remote, prune_tags, cancel)?;
             }
-            let mut fetch_args = vec![
-                "fetch",
-                fetch_recurse_arg,
-                "--no-tags",
-                "--",
-                remote,
-                &destination,
-            ];
+            let mut fetch_args = vec!["fetch", fetch_recurse_arg, "--no-tags"];
+            if operation == Operation::Pull {
+                fetch_args.extend([branch_prune_arg, "--no-prune-tags"]);
+            }
+            fetch_args.extend(["--", remote, &destination]);
             if operation == Operation::Pull {
                 fetch_args.extend(state.fetch_refspecs(remote));
             }
@@ -353,14 +356,17 @@ fn fetch_tags(
     git: &GitContext,
     root: &Path,
     remote: &str,
+    prune_tags: bool,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
+    let prune_arg = if prune_tags { "--prune" } else { "--no-prune" };
     git::run_controlled(
         git,
         root,
         &[
             "fetch",
             "--no-recurse-submodules",
+            prune_arg,
             "--no-tags",
             "--",
             remote,
@@ -474,10 +480,15 @@ pub fn fetch_all(git: &GitContext, root: &Path, cancel: &AtomicBool) -> Result<(
     if state.remotes.is_empty() {
         return Err("No configured remotes.".into());
     }
+    let prune_arg = if state.prune_branches {
+        "--prune"
+    } else {
+        "--no-prune"
+    };
     git::run_controlled(
         git,
         root,
-        &["fetch", "--all", "--no-recurse-submodules"],
+        &["fetch", "--all", prune_arg, "--no-recurse-submodules"],
         Duration::from_secs(600),
         Some(cancel),
     )?;

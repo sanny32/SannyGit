@@ -194,6 +194,18 @@ fn pull_confirmation(
                         &mut dialog.pull.update_tags,
                         crate::i18n::tr_msg("Update existing and fetch new tags"),
                     );
+                    ui.horizontal(|ui| {
+                        ui.add_space(18.0);
+                        ui.add_enabled_ui(dialog.pull.update_tags, |ui| {
+                            ui.checkbox(
+                                &mut dialog.pull.prune_tags,
+                                crate::i18n::tr_msg("Prune obsolete tags"),
+                            )
+                            .help_text(crate::i18n::tr_msg(
+                                "Delete local tags that do not exist on the remote, including unpushed local tags.",
+                            ));
+                        });
+                    });
                     ui.checkbox(
                         &mut dialog.pull.recurse_submodules,
                         crate::i18n::tr_msg("Recurse into submodules"),

@@ -37,14 +37,16 @@ impl PushSubmodules {
     }
 }
 
-#[derive(Default, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub name: String,
     pub email: String,
     /// `pull.rebase`. `merges` and `interactive` load as rebase and stay until edited.
     pub pull_rebase: bool,
-    /// `fetch.prune`.
+    /// `fetch.prune`. Defaults to `true` when unset.
     pub prune: bool,
+    /// `fetch.pruneTags`.
+    pub prune_tags: bool,
     /// `fetch.recurseSubmodules` when it is boolean true. `on-demand` loads as off.
     pub fetch_submodules: bool,
     /// `pull.recurseSubmodules` when it is boolean true.
@@ -59,6 +61,26 @@ pub struct Settings {
     /// `sannygit.textEncoding`. Empty is the system default. Git's `i18n.*` keys encode
     /// commit messages, not the files this dialog is choosing.
     pub encoding: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            email: String::new(),
+            pull_rebase: false,
+            prune: true,
+            prune_tags: false,
+            fetch_submodules: false,
+            update_submodules: false,
+            initialize_submodules: false,
+            push_submodules: PushSubmodules::default(),
+            gpg_program: String::new(),
+            signing_key: String::new(),
+            sign_commits: false,
+            encoding: String::new(),
+        }
+    }
 }
 
 pub fn settings(git: &GitContext, root: &Path) -> Result<Settings, String> {
@@ -100,6 +122,7 @@ pub fn save_settings(git: &GitContext, root: &Path, values: &Settings) -> Result
     for (key, value, previous) in [
         ("pull.rebase", values.pull_rebase, current.pull_rebase),
         ("fetch.prune", values.prune, current.prune),
+        ("fetch.pruneTags", values.prune_tags, current.prune_tags),
         (
             "fetch.recurseSubmodules",
             values.fetch_submodules,
@@ -151,6 +174,7 @@ fn parse_settings(listed: &str) -> Settings {
             "user.email" => settings.email = value.into(),
             "pull.rebase" => settings.pull_rebase = rebase_enabled(value),
             "fetch.prune" => settings.prune = config_bool(value),
+            "fetch.prunetags" => settings.prune_tags = config_bool(value),
             "fetch.recursesubmodules" => settings.fetch_submodules = config_bool(value),
             "pull.recursesubmodules" => settings.update_submodules = config_bool(value),
             "sannygit.initializesubmodules" => settings.initialize_submodules = config_bool(value),

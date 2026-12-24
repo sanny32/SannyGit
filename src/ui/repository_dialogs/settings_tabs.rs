@@ -1,5 +1,6 @@
 use crate::repository::{PushSubmodules, Settings};
 use crate::ui::controls::icons::{self, Icon};
+use crate::ui::controls::tooltips::TooltipResponse;
 use eframe::egui::{self, ComboBox, Ui};
 
 const TEXT_ENCODINGS: &[&str] = &[
@@ -66,6 +67,13 @@ fn pull(ui: &mut Ui, settings: &mut Settings) {
         &mut settings.prune,
         crate::i18n::tr_msg("Prune obsolete remote tracked branches"),
     );
+    ui.checkbox(
+        &mut settings.prune_tags,
+        crate::i18n::tr_msg("Prune obsolete tags"),
+    )
+    .help_text(crate::i18n::tr_msg(
+        "Delete local tags that do not exist on the remote, including unpushed local tags.",
+    ));
     ui.checkbox(
         &mut settings.fetch_submodules,
         crate::i18n::tr_msg("Always fetch new commits, tags and branches from submodule"),

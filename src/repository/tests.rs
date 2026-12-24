@@ -564,6 +564,8 @@ fn settings_are_local_and_config_path_resolves_common_git_directory() {
     let values = Settings {
         name: "Name é".into(),
         email: "person@example.invalid".into(),
+        prune: true,
+        prune_tags: true,
         ..Settings::default()
     };
     assert_eq!(

@@ -77,6 +77,7 @@ fn pull_defaults_survive_restart_and_restore_the_remote_without_starting_an_oper
         crate::repository::PullDefaults {
             remote: "team".into(),
             update_tags: false,
+            prune_tags: true,
             rebase: false,
         },
     );
@@ -93,6 +94,7 @@ fn pull_defaults_survive_restart_and_restore_the_remote_without_starting_an_oper
             .pull
             .update_tags
     );
+    assert!(app.dialogs.network_dialog.as_ref().unwrap().pull.prune_tags);
     assert!(app.dialogs.network_dialog.as_ref().unwrap().pull.remember);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while app.busy() {
@@ -589,5 +591,69 @@ fn pull_refreshes_remote_branches_list_in_app() {
     assert!(
         !remote_branches.contains(&"origin/stale-branch"),
         "expected origin/stale-branch to be pruned from {remote_branches:?}"
+    );
+}
+
+#[test]
+fn pull_prunes_deleted_tags_and_refreshes_tag_list_in_app() {
+    let source = crate::test_support::TempRepo::new();
+    source.git(&["commit", "--allow-empty", "-m", "Initial commit"]);
+    source.git(&["tag", "stale-tag"]);
+    source.git(&["tag", "kept-tag"]);
+    let repo = crate::test_support::TempRepo::new();
+    repo.git(&["remote", "add", "origin", source.0.to_str().unwrap()]);
+    repo.git(&["fetch", "origin", "--tags"]);
+    repo.git(&["checkout", "-b", "main", "--track", "origin/main"]);
+    repo.git(&["config", "fetch.pruneTags", "true"]);
+
+    source.git(&["tag", "-d", "stale-tag"]);
+    source.git(&["tag", "new-tag"]);
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Test".into(),
+            path: repo.0.to_string_lossy().into_owned(),
+        });
+    app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.open_remote(Operation::Pull);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while app.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_worker();
+    }
+    let dialog = app.dialogs.network_dialog.as_ref().unwrap();
+    assert!(dialog.pull.update_tags);
+    assert!(dialog.pull.prune_tags);
+    app.run_remote();
+    while app.busy() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_worker();
+    }
+    assert_eq!(app.workspace.status, "Pull complete");
+    assert!(app.branches.pending);
+    app.load_history();
+    app.load_refs();
+    while app.branches.loading {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        app.poll_refs();
+    }
+    assert!(app.branches.current);
+    let tags: Vec<_> = app
+        .branches
+        .entries
+        .iter()
+        .filter(|entry| entry.kind == crate::models::RefKind::Tag)
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert!(tags.contains(&"kept-tag"), "expected kept-tag in {tags:?}");
+    assert!(tags.contains(&"new-tag"), "expected new-tag in {tags:?}");
+    assert!(
+        !tags.contains(&"stale-tag"),
+        "expected stale-tag to be pruned from {tags:?}"
     );
 }
