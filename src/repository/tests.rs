@@ -259,7 +259,8 @@ fn clone_selects_branch_and_limits_fetch() {
     // Keep the source compatible with Git for Windows clone protection.
     repo.git(&["config", "--local", "--unset", "core.hooksPath"]);
     let cancel = AtomicBool::new(false);
-    let branches = clone_branches(&SYSTEM_GIT, repo.0.to_str().unwrap(), false, &cancel).unwrap();
+    let branches =
+        clone_branches(&SYSTEM_GIT, repo.0.to_str().unwrap(), false, None, &cancel).unwrap();
     assert_eq!(branches.first().map(String::as_str), Some("main"));
     assert!(branches.contains(&"feature".into()));
     let destination = repo.0.join("limited");
@@ -272,6 +273,7 @@ fn clone_selects_branch_and_limits_fetch() {
             include_submodules: false,
             fetch_all: false,
             disable_ssl_verify: false,
+            trusted_ssl_ca: None,
         },
         &cancel,
     )
@@ -284,7 +286,7 @@ fn clone_selects_branch_and_limits_fetch() {
     .is_err());
 
     let insecure_branches =
-        clone_branches(&SYSTEM_GIT, repo.0.to_str().unwrap(), true, &cancel).unwrap();
+        clone_branches(&SYSTEM_GIT, repo.0.to_str().unwrap(), true, None, &cancel).unwrap();
     assert_eq!(insecure_branches, branches);
     let insecure_destination = repo.0.join("insecure");
     clone_with_options(
@@ -841,17 +843,6 @@ fn add_safe_directory_writes_once_and_rejects_invalid_values() {
     .unwrap();
     let list: Vec<_> = entries.split('\0').filter(|s| !s.is_empty()).collect();
     assert_eq!(list, vec!["D:/Work/Example Repo", "D:/Work/Other"]);
-
-    super::disable_ssl_verify(&SYSTEM_GIT, &dir.0).unwrap();
-    assert_eq!(
-        crate::git::run(
-            &SYSTEM_GIT,
-            &dir.0,
-            &["config", "--local", "--get", "http.sslVerify"],
-        )
-        .unwrap(),
-        b"false\n"
-    );
 }
 
 fn tools_set_executable_flag_updates_git_index_mode() {

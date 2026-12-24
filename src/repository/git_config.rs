@@ -234,9 +234,74 @@ pub fn add_safe_directory(git: &GitContext, directory: &str) -> Result<(), Strin
     add_safe_directory_in(git, &["--global"], directory)
 }
 
-pub fn disable_ssl_verify(git: &GitContext, root: &Path) -> Result<(), String> {
-    git::run(git, root, &["config", "--local", "http.sslVerify", "false"])?;
+pub fn trust_ssl_certificate(
+    git: &GitContext,
+    root: &Path,
+    origin: &str,
+    cert_path: &Path,
+) -> Result<(), String> {
+    let ca_key = format!("http.{origin}.sslCAInfo");
+    let ca_value = crate::ssl_cert::git_config_path(cert_path);
+    git::run(git, root, &["config", "--local", &ca_key, &ca_value])?;
+    let verify_key = format!("http.{origin}.sslVerify");
+    let _ = git::run_checked(
+        git,
+        root,
+        &["config", "--local", "--unset-all", &verify_key],
+        None,
+        Duration::from_secs(15),
+        None,
+    );
+    #[cfg(target_os = "windows")]
+    if uses_schannel_backend(git, root) {
+        let backend_key = format!("http.{origin}.sslBackend");
+        git::run(git, root, &["config", "--local", &backend_key, "openssl"])?;
+    }
     Ok(())
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn uses_schannel_backend(git: &GitContext, cwd: &Path) -> bool {
+    git::run_checked(
+        git,
+        cwd,
+        &["config", "--get", "http.sslBackend"],
+        None,
+        Duration::from_secs(5),
+        None,
+    )
+    .ok()
+    .is_some_and(|stdout| {
+        String::from_utf8_lossy(&stdout)
+            .trim()
+            .eq_ignore_ascii_case("schannel")
+    })
+}
+
+pub(super) fn clone_ssl_config_entries(
+    git: &GitContext,
+    cwd: &Path,
+    source: &str,
+    disable_ssl_verify: bool,
+    trusted_ssl_ca: Option<&(String, String)>,
+) -> Vec<String> {
+    if let Some((origin, ca_path)) = trusted_ssl_ca {
+        let mut entries = vec![format!("http.{origin}.sslCAInfo={ca_path}")];
+        #[cfg(target_os = "windows")]
+        if uses_schannel_backend(git, cwd) {
+            entries.push(format!("http.{origin}.sslBackend=openssl"));
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = (git, cwd);
+        entries
+    } else if disable_ssl_verify {
+        let key = crate::ssl_cert::HttpsOrigin::parse(source)
+            .map(|o| format!("http.{}.sslVerify=false", o.git_origin))
+            .unwrap_or_else(|| "http.sslVerify=false".to_owned());
+        vec![key]
+    } else {
+        Vec::new()
+    }
 }
 
 pub(super) fn add_safe_directory_in(

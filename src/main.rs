@@ -45,6 +45,7 @@ mod revert;
 mod review;
 mod secret_store;
 mod shortcuts;
+mod ssl_cert;
 mod stash;
 mod submodules;
 mod subtree;

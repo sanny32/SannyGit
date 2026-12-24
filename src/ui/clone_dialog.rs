@@ -222,6 +222,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                 {
                     app.manager.clone_form.provider = provider;
                     app.manager.clone_options.disable_ssl_verify = false;
+                    app.manager.clone_options.trusted_ssl_ca = None;
                     app.workspace.error = None;
                 }
             }
@@ -240,6 +241,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
                     .changed()
                 {
                     app.manager.clone_options.disable_ssl_verify = false;
+                    app.manager.clone_options.trusted_ssl_ca = None;
                     app.workspace.error = None;
                 }
             }
@@ -262,6 +264,7 @@ fn source_page(ui: &mut Ui, app: &mut SannyGitApp) {
             };
             if changed {
                 app.manager.clone_options.disable_ssl_verify = false;
+                app.manager.clone_options.trusted_ssl_ca = None;
                 app.workspace.error = None;
             }
             show_progress(ui, app);
@@ -380,10 +383,12 @@ pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
     let Some(prompt) = app.manager.clone_ssl_prompt.clone() else {
         return;
     };
+    let can_trust = crate::ssl_cert::HttpsOrigin::parse(&prompt.source).is_some();
     let palette = app.palette();
+    let mut trust_cert = false;
     let mut confirm = false;
     let mut cancel = false;
-    super::controls::dialog_style::DialogScaffold::new("clone.ssl_verify", 500.0)
+    super::controls::dialog_style::DialogScaffold::new("clone.ssl_verify", 520.0)
         .header(
             "Untrusted SSL Certificate",
             "Git could not verify the server's SSL certificate.",
@@ -397,7 +402,7 @@ pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
                     ui.label(crate::i18n::tr_msg(
-                        "Disable SSL certificate verification (http.sslVerify = false) for cloning and in the cloned repository's local Git config? Continue only if you trust this self-hosted server.",
+                        "Inspect and trust this server's SSL certificate for cloning and in the cloned repository's local Git config. Continue only if you trust this self-hosted server.",
                     ));
                     if !prompt.source.is_empty() {
                         ui.add(
@@ -419,12 +424,21 @@ pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
                 },
             );
             super::controls::dialog_style::footer(ui, palette, |ui| {
-                if ui
-                    .add(super::controls::dialog_style::primary(
+                if can_trust {
+                    if ui
+                        .add(super::controls::dialog_style::primary(
+                            "Trust Certificate…",
+                            palette,
+                        ))
+                        .dialog_accept()
+                    {
+                        trust_cert = true;
+                    }
+                } else if ui
+                    .add(super::controls::dialog_style::button(
                         "Disable SSL Verification & Retry",
-                        palette,
                     ))
-                    .dialog_accept()
+                    .clicked()
                 {
                     confirm = true;
                 }
@@ -436,7 +450,9 @@ pub fn show_ssl_prompt(ctx: &egui::Context, app: &mut SannyGitApp) {
                 }
             });
         });
-    if confirm {
+    if trust_cert {
+        app.open_trust_cert_for_clone(ctx);
+    } else if confirm {
         app.confirm_clone_ssl_disable();
     } else if cancel {
         app.dismiss_clone_ssl_prompt();

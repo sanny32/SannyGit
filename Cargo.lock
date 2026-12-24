@@ -4048,6 +4048,8 @@ dependencies = [
  "rfd",
  "ring",
  "rust-i18n",
+ "rustls",
+ "rustls-pki-types",
  "security-framework",
  "security-framework-sys",
  "serde",

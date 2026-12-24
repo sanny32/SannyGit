@@ -7,7 +7,7 @@ pub(crate) enum Recovery {
     IndexPermissionDenied,
     IndexDiskFull,
     TrustRepository(String),
-    DisableSslVerify,
+    SslCertificate(String),
 }
 
 pub(crate) fn is_ssl_certificate_error(error: &str) -> bool {
@@ -23,7 +23,6 @@ pub(crate) fn is_ssl_certificate_error(error: &str) -> bool {
         "sec_e_untrusted_root",
         "cert_e_untrustedroot",
         "sec_e_cert_expired",
-        "sec_e_wrong_principal",
         "crypt_e_no_revocation_check",
         "crypt_e_revocation_offline",
         "the certificate is not trusted",
@@ -38,7 +37,7 @@ pub(crate) fn for_error(error: &str) -> Option<Recovery> {
         .split_once(STDOUT_SEPARATOR)
         .map_or(diagnostic, |(stderr, _)| stderr);
     if is_ssl_certificate_error(diagnostic) {
-        return Some(Recovery::DisableSslVerify);
+        return crate::ssl_cert::extract_https_url(diagnostic).map(Recovery::SslCertificate);
     }
     if summary.starts_with("Git add failed.") {
         // Clean filters can write arbitrary stderr during add. Offer only advice.

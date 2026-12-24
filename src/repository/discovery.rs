@@ -182,36 +182,27 @@ pub fn add_or_create(git: &GitContext, value: &str) -> Result<git::Snapshot, Str
     super::init(git, &path)
 }
 
-#[derive(Clone, Debug)]
-pub struct CloneOptions {
-    pub include_submodules: bool,
-    pub fetch_all: bool,
-    pub branch: String,
-    pub disable_ssl_verify: bool,
-}
-
-impl Default for CloneOptions {
-    fn default() -> Self {
-        Self {
-            include_submodules: true,
-            fetch_all: true,
-            branch: String::new(),
-            disable_ssl_verify: false,
-        }
-    }
-}
+use super::CloneOptions;
 
 pub fn clone_branches(
     git: &GitContext,
     source: &str,
     disable_ssl_verify: bool,
+    trusted_ssl_ca: Option<&(String, String)>,
     cancel: &AtomicBool,
 ) -> Result<Vec<String>, String> {
     let source = clone_source(source)?;
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
-    let mut args = Vec::with_capacity(8);
-    if disable_ssl_verify {
-        args.extend(["-c", "http.sslVerify=false"]);
+    let ssl_entries = super::git_config::clone_ssl_config_entries(
+        git,
+        &root,
+        &source,
+        disable_ssl_verify,
+        trusted_ssl_ca,
+    );
+    let mut args = Vec::with_capacity(8 + ssl_entries.len() * 2);
+    for entry in &ssl_entries {
+        args.extend(["-c", entry.as_str()]);
     }
     args.extend([
         "ls-remote",
@@ -339,10 +330,18 @@ pub fn clone_with_options_and_progress(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.to_string()),
     }
+    let parent = path.parent().ok_or("Missing parent")?;
+    let ssl_entries = super::git_config::clone_ssl_config_entries(
+        git,
+        parent,
+        &source,
+        options.disable_ssl_verify,
+        options.trusted_ssl_ca.as_ref(),
+    );
     let mut args = Vec::new();
-    if options.disable_ssl_verify {
+    for entry in &ssl_entries {
         // Apply to this clone (including recursive submodules) and persist in local config.
-        args.extend(["-c", "http.sslVerify=false"]);
+        args.extend(["-c", entry.as_str()]);
     }
     args.extend([
         "clone",
@@ -353,8 +352,8 @@ pub fn clone_with_options_and_progress(
             "--no-recurse-submodules"
         },
     ]);
-    if options.disable_ssl_verify {
-        args.extend(["--config", "http.sslVerify=false"]);
+    for entry in &ssl_entries {
+        args.extend(["--config", entry.as_str()]);
     }
     if !options.fetch_all {
         args.extend(["--single-branch", "--no-tags"]);
@@ -363,7 +362,6 @@ pub fn clone_with_options_and_progress(
         args.extend(["--branch", &options.branch]);
     }
     args.extend(["--", &source, path.to_str().ok_or("Non-UTF-8 destination")?]);
-    let parent = path.parent().ok_or("Missing parent")?;
     if let Some(callback) = on_progress.as_ref() {
         let last = std::sync::Mutex::new(None::<super::CloneProgress>);
         let emit = std::sync::Arc::clone(callback);

@@ -456,6 +456,9 @@ impl SannyGitApp {
                 mark_checked,
             } => {
                 let succeeded = outcome.is_ok();
+                if succeeded {
+                    self.last_remote_retry = None;
+                }
                 self.apply_operation_result(committed, kind, outcome, snapshot, duration_ms);
                 if succeeded {
                     if let Some(status) = upstream {

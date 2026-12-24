@@ -337,6 +337,7 @@ pub enum Job {
     InspectClone {
         source: String,
         disable_ssl_verify: bool,
+        trusted_ssl_ca: Option<(String, String)>,
     },
     Clone {
         source: String,

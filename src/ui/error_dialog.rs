@@ -44,11 +44,11 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let switch_details = separator.is_some_and(|(_, marker)| marker == SWITCH_DETAILS_SEPARATOR);
     let provider_details =
         separator.is_some_and(|(_, marker)| marker == PROVIDER_DETAILS_SEPARATOR);
-    let can_disable_repo_ssl = app.can_disable_repository_ssl_verify();
+    let can_trust_repo_ssl = app.can_trust_repository_ssl_cert();
     let recovery = (!switch_details)
         .then(|| recovery::for_error(&error))
         .flatten()
-        .filter(|item| !matches!(item, Recovery::DisableSslVerify) || can_disable_repo_ssl);
+        .filter(|item| !matches!(item, Recovery::SslCertificate(_)) || can_trust_repo_ssl);
     let summary = match summary.split_once('\n') {
         Some((first, rest)) => format!("{}\n{rest}", crate::i18n::tr_msg(first)),
         None => crate::i18n::tr_msg(summary),
@@ -57,7 +57,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let details_open = &mut app.workspace.error_dialogs.switch_details_open;
     let mut dismiss = false;
     let mut trust = None;
-    let mut disable_ssl = false;
+    let mut trust_cert_url = None;
     let mut copy_text = None;
     dialog_style::DialogScaffold::new("application.error", 460.0)
         .above_dialogs()
@@ -83,7 +83,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         Recovery::IndexPermissionDenied => "Check that your account can write to the Git directory shown below, then try again.",
                         Recovery::IndexDiskFull => "Free space on the drive containing the Git directory, then try again.",
                         Recovery::TrustRepository(_) => "If you trust this repository, Try fix adds the directory below to Git's global safe.directory list and opens it.",
-                        Recovery::DisableSslVerify => "If you trust this self-hosted server, you can disable SSL certificate verification (http.sslVerify = false) in this repository's local Git config and retry the operation.",
+                        Recovery::SslCertificate(_) => "If you trust this self-hosted server, you can inspect and trust its SSL certificate in this repository's local Git config.",
                     };
                     ui.add(Label::new(crate::i18n::tr_msg(advice)).wrap());
                     if let Recovery::TrustRepository(directory) = recovery {
@@ -164,18 +164,18 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                     if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
                         dismiss = true;
                     }
-                } else if matches!(recovery.as_ref(), Some(Recovery::DisableSslVerify)) {
+                } else if let Some(Recovery::SslCertificate(url)) = recovery.as_ref() {
                     if ui
                         .add_enabled(
                             !busy,
-                            dialog_style::primary("Disable SSL Verification", palette),
+                            dialog_style::primary("Trust Certificate…", palette),
                         )
                         .help_text(crate::i18n::tr_msg(
-                            "Sets http.sslVerify = false in this repository's local Git config.",
+                            "Inspect the server's SSL certificate and trust it in this repository's local Git config.",
                         ))
                         .clicked()
                     {
-                        disable_ssl = true;
+                        trust_cert_url = Some(url.clone());
                     }
                     if ui.add(dialog_style::button("Cancel")).dialog_cancel() {
                         dismiss = true;
@@ -192,8 +192,8 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp) {
         });
     if let Some(directory) = trust {
         app.trust_repository(directory);
-    } else if disable_ssl {
-        app.disable_repository_ssl_verify();
+    } else if let Some(url) = trust_cert_url {
+        app.open_trust_cert_for_repository(&url, ui.ctx());
     } else if dismiss {
         app.dismiss_error();
     }

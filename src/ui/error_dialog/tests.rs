@@ -301,33 +301,136 @@ fn ssl_certificate_error_offers_trust_action_for_added_repository() {
     assert!(!has_text(&without_repo, "Disable SSL Verification"));
     assert!(has_text(&without_repo, "OK"));
 
-    // With an added/selected repository, offer Disable SSL Verification + Cancel.
+    // With an added/selected repository, offer Trust Certificate… and Cancel (not Disable SSL Verification).
     app.repository_list.repositories = vec![crate::models::Repository {
         name: "repo".into(),
         path: repo_path.clone(),
     }];
     app.repository_list.selected_repository = 0;
     let with_repo = render(&mut app);
-    assert!(has_text(&with_repo, "Disable SSL Verification"));
+    assert!(has_text(&with_repo, "Trust Certificate…"));
+    assert!(!has_text(&with_repo, "Disable SSL Verification"));
     assert!(has_text(&with_repo, "Cancel"));
     assert!(has_text(&with_repo, "Copy details"));
+}
 
-    // Confirming persists http.sslVerify = false in the repository's local Git config.
-    app.disable_repository_ssl_verify();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-    while app.busy() && std::time::Instant::now() < deadline {
-        app.poll_worker_for_test();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+#[test]
+fn trust_cert_dialog_renders_loaded_state_in_both_themes() {
+    use crate::app::ssl_cert::{TrustCertDialog, TrustCertState, TrustCertTarget};
+    use crate::ssl_cert::{CertificateInfo, HttpsOrigin};
+    use crate::theme::ThemeChoice;
+
+    let origin = HttpsOrigin::parse("https://br-gitlab.nft.local/apps/repo.git").unwrap();
+    let info = CertificateInfo {
+        subject: "CN=br-gitlab.nft.local".into(),
+        issuer: "CN=br-gitlab.nft.local".into(),
+        not_before: "2025-01-01".into(),
+        not_after: "2027-12-31".into(),
+        sha256_fingerprint: "AA:BB:CC:DD".into(),
+        self_signed: true,
+        chain_len: 1,
+        pem_chain: String::new(),
+    };
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        let ctx = egui::Context::default();
+        theme.apply(&ctx);
+        let mut app = SannyGitApp::with_theme(theme);
+        app.trust_cert = Some(TrustCertDialog::for_test(
+            origin.clone(),
+            TrustCertTarget::Repository {
+                root: std::path::PathBuf::from("."),
+                retry: None,
+            },
+            TrustCertState::Loaded {
+                info: info.clone(),
+                imported_path: None,
+            },
+        ));
+        let mut output = FullOutput::default();
+        for _ in 0..2 {
+            output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 700.0))),
+                    ..Default::default()
+                },
+                |ui| crate::ui::trust_cert_dialog::show(ui.ctx(), &mut app),
+            );
+            output.textures_delta.clear();
+        }
+        let find_text = |needle: &str| {
+            output.shapes.iter().find_map(|shape| match &shape.shape {
+                egui::Shape::Text(painted) if painted.galley.job.text == needle => {
+                    Some((painted.pos, painted.galley.rows.len()))
+                }
+                _ => None,
+            })
+        };
+        assert!(find_text("Trust SSL Certificate").is_some());
+        assert!(find_text("Trust Certificate").is_some());
+        assert!(find_text("Import PEM/CRT…").is_some());
+
+        // Verify labels stay single-line and every value column starts at the exact same X,
+        // aligned vertically with its label.
+        let rows = [
+            ("Subject:", "CN=br-gitlab.nft.local"),
+            ("Issuer:", "CN=br-gitlab.nft.local (self-signed)"),
+            ("Valid:", "2025-01-01 — 2027-12-31"),
+            ("Chain:", "1"),
+            ("SHA-256:", "AA:BB:CC:DD"),
+        ];
+        let mut expected_value_x: Option<f32> = None;
+        for (label, value) in rows {
+            let (label_pos, label_lines) = find_text(label).expect(label);
+            let (value_pos, _) = find_text(value).expect(value);
+            assert_eq!(label_lines, 1, "{label} should not wrap");
+            assert!(
+                (label_pos.y - value_pos.y).abs() <= 1.5,
+                "{label} y={} vs {value} y={}",
+                label_pos.y,
+                value_pos.y
+            );
+            if let Some(x) = expected_value_x {
+                assert!(
+                    (value_pos.x - x).abs() <= 0.5,
+                    "{value} x={} expected {}",
+                    value_pos.x,
+                    x
+                );
+            } else {
+                expected_value_x = Some(value_pos.x);
+            }
+        }
     }
-    assert!(!app.busy());
-    assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);
-    assert_eq!(
-        crate::git::run(
-            &crate::test_support::SYSTEM_GIT,
-            &repo.0,
-            &["config", "--local", "--get", "http.sslVerify"],
-        )
-        .unwrap(),
-        b"false\n"
+}
+
+#[test]
+fn trust_cert_for_repository_attaches_matching_pending_remote_retry() {
+    use crate::app::ssl_cert::{PendingRemoteRetry, RemoteRetryAction, TrustCertTarget};
+
+    let repo = crate::test_support::TempRepo::new();
+    let repo_path = repo.0.to_string_lossy().into_owned();
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.repository_list.repositories = vec![crate::models::Repository {
+        name: "repo".into(),
+        path: repo_path,
+    }];
+    app.repository_list.selected_repository = 0;
+    app.last_remote_retry = Some(PendingRemoteRetry {
+        root: repo.0.clone(),
+        action: RemoteRetryAction::FetchAll,
+    });
+
+    app.open_trust_cert_for_repository(
+        "https://br-gitlab.nft.local/apps/repo.git/",
+        &egui::Context::default(),
     );
+    let dialog = app.trust_cert.as_ref().expect("trust cert dialog opened");
+    assert_eq!(
+        dialog.target,
+        TrustCertTarget::Repository {
+            root: repo.0.clone(),
+            retry: Some(RemoteRetryAction::FetchAll),
+        }
+    );
+    assert!(app.last_remote_retry.is_none());
 }

@@ -48,6 +48,7 @@ mod sequencer;
 pub(crate) mod settings;
 mod settings_window;
 mod snapshot;
+pub(crate) mod ssl_cert;
 pub(crate) mod standard_window;
 pub mod stash;
 mod state;
@@ -127,6 +128,8 @@ pub struct SannyGitApp {
     pub(crate) ai_assistant: ai_assistant::AiAssistantState,
     pub(crate) rebase_progress: Option<crate::rebase::RebaseProgress>,
     pub(crate) history_search: history::HistorySearchState,
+    pub(crate) trust_cert: Option<ssl_cert::TrustCertDialog>,
+    pub(crate) last_remote_retry: Option<ssl_cert::PendingRemoteRetry>,
     pub(crate) diff_closed: bool,
     /// Commit-message generation stays on [`TasksState::generation_worker`] so
     /// it does not take the mutation worker or cancel diff and history reads.
@@ -311,6 +314,8 @@ impl SannyGitApp {
             ai_assistant: ai_assistant::AiAssistantState::default(),
             rebase_progress: None,
             history_search: history::HistorySearchState::default(),
+            trust_cert: None,
+            last_remote_retry: None,
             diff_closed: false,
             tasks: state::TasksState::default(),
         };
@@ -434,27 +439,6 @@ impl SannyGitApp {
         let started = self.start_worker(move |git| {
             let result = crate::repository::add_safe_directory(git, &directory)
                 .and_then(|()| git::load(git, &PathBuf::from(&directory)));
-            WorkerResult::Repository(result)
-        });
-        self.finish_operation_launch(launch, started);
-    }
-
-    pub(crate) fn can_disable_repository_ssl_verify(&self) -> bool {
-        self.current_repo_path().is_some() && self.manager.dialog != Some(RepositoryDialog::Clone)
-    }
-
-    pub fn disable_repository_ssl_verify(&mut self) {
-        if self.busy() {
-            return;
-        }
-        let Some(root) = self.current_repo_path().map(PathBuf::from) else {
-            return;
-        };
-        self.dismiss_error();
-        let launch = self.mark_operation("Disabling SSL verification…", false);
-        let started = self.start_worker(move |git| {
-            let result = crate::repository::disable_ssl_verify(git, &root)
-                .and_then(|()| git::load(git, &root));
             WorkerResult::Repository(result)
         });
         self.finish_operation_launch(launch, started);

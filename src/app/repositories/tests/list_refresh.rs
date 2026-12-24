@@ -359,6 +359,7 @@ fn clone_form_inspects_branches_and_opens_the_finished_clone() {
     app.run_repository_job(Job::InspectClone {
         source: app.manager.clone_source.clone(),
         disable_ssl_verify: false,
+        trusted_ssl_ca: None,
     });
     finish_restore(&mut app);
     assert!(app.workspace.error.is_none(), "{:?}", app.workspace.error);

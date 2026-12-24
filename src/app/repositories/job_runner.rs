@@ -83,8 +83,15 @@ pub(super) fn execute_job(git: &GitContext, job: Job, ctx: JobContext) -> Result
         Job::InspectClone {
             source,
             disable_ssl_verify,
+            trusted_ssl_ca,
         } => {
-            let result = repository::clone_branches(git, &source, disable_ssl_verify, &cancel);
+            let result = repository::clone_branches(
+                git,
+                &source,
+                disable_ssl_verify,
+                trusted_ssl_ca.as_ref(),
+                &cancel,
+            );
             ResultMessage::CloneBranches { source, result }
         }
         Job::Clone {

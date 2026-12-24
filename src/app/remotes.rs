@@ -318,45 +318,27 @@ impl SannyGitApp {
             return;
         };
         let root = launch.root.clone();
+        let action = super::ssl_cert::RemoteRetryAction::Remote {
+            operation,
+            remote,
+            target,
+            expected_branch,
+            tag_policy,
+            pull_strategy,
+            sync_order,
+            set_upstream,
+            force_push,
+            recurse_submodules,
+            depth_request,
+        };
+        self.last_remote_retry = Some(super::ssl_cert::PendingRemoteRetry {
+            root: root.clone(),
+            action: action.clone(),
+        });
         self.manager.cancel = Some(cancel.clone());
         if !self.start_background_operation(move |git| {
-            let outcome = if let Some(request) = depth_request {
-                remotes::fetch_depth(git, &root, &remote, request, &cancel)
-            } else {
-                remotes::run_with_options(
-                    git,
-                    &root,
-                    operation,
-                    &remote,
-                    &target,
-                    &cancel,
-                    remotes::RunOptions {
-                        expected_branch: expected_branch.as_deref(),
-                        update_tags: tag_policy,
-                        pull_strategy,
-                        sync_order,
-                        force_push: force_push.as_ref(),
-                        recurse_submodules,
-                    },
-                )
-                .and_then(|()| {
-                    if set_upstream {
-                        remotes::set_upstream(
-                            git,
-                            &root,
-                            expected_branch.as_deref().unwrap_or(""),
-                            &remote,
-                            &target,
-                        )
-                        .map_err(|error| {
-                            format!("Push completed, but upstream could not be set: {error}")
-                        })
-                    } else {
-                        Ok(())
-                    }
-                })
-            };
-            remote_operation_result(git, &root, operation.into(), outcome)
+            let outcome = action.execute(git, &root, &cancel);
+            remote_operation_result(git, &root, action.operation_kind(), outcome)
         }) {
             self.finish_operation_launch(launch, false);
             if self.remote_confirmation_hidden() {
@@ -388,10 +370,15 @@ impl SannyGitApp {
             return;
         };
         let root = launch.root.clone();
+        let action = super::ssl_cert::RemoteRetryAction::FetchAll;
+        self.last_remote_retry = Some(super::ssl_cert::PendingRemoteRetry {
+            root: root.clone(),
+            action: action.clone(),
+        });
         self.manager.cancel = Some(cancel.clone());
         let started = self.start_background_operation(move |git| {
-            let outcome = remotes::fetch_all(git, &root, &cancel);
-            remote_operation_result(git, &root, Operation::Fetch.into(), outcome)
+            let outcome = action.execute(git, &root, &cancel);
+            remote_operation_result(git, &root, action.operation_kind(), outcome)
         });
         self.finish_operation_launch(launch, started);
     }

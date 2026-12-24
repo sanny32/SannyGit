@@ -90,6 +90,7 @@ impl SannyGitApp {
             || self.dialogs.about_dialog
             || self.dialogs.update_dialog.is_some()
             || self.dialogs.tool_output.is_some()
+            || self.trust_cert.is_some()
             || (!self.workspace.background_progress_only
                 && self.operation_dialog_open_on_main(embed_viewports))
             || (self.has_error_dialog() && self.main_hosts_errors(embed_viewports))
@@ -128,6 +129,7 @@ impl SannyGitApp {
             || self.dialogs.modify_split.is_some();
         self.repository_list.open_dialog
             || self.dialogs.welcome_open
+            || self.trust_cert.is_some()
             || self.review_dialog_blocks_main()
             || self.manager.dialog.is_some()
             || self.dialogs.has_operation_dialog(

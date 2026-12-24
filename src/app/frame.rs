@@ -43,6 +43,7 @@ impl SannyGitApp {
             .select(ui.ctx(), self.settings.preferences.follow_system_theme);
         ui.set_style(ui.ctx().global_style());
         self.poll_worker();
+        self.poll_trust_cert();
         self.poll_conflict_ai();
         self.poll_tag_suggestion();
         self.poll_ai_assistant();

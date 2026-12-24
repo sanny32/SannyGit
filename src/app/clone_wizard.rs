@@ -14,6 +14,7 @@ impl SannyGitApp {
         self.manager.clone_retry_error = None;
         self.manager.clone_ssl_prompt = None;
         self.manager.clone_options.disable_ssl_verify = false;
+        self.manager.clone_options.trusted_ssl_ca = None;
         self.prefill_clone_parent();
         self.manager.dialog = Some(super::RepositoryDialog::Clone);
         self.manager.clone_clipboard_checked = false;
@@ -25,11 +26,13 @@ impl SannyGitApp {
             return;
         };
         self.manager.clone_options.disable_ssl_verify = true;
+        self.manager.clone_options.trusted_ssl_ca = None;
         self.manager.clone_retry_error = None;
         let job = if prompt.step == 0 {
             RepositoryJob::InspectClone {
                 source: prompt.source,
                 disable_ssl_verify: true,
+                trusted_ssl_ca: None,
             }
         } else {
             let parent = self.manager.clone_parent.trim().to_owned();
@@ -169,6 +172,7 @@ impl SannyGitApp {
                             RepositoryJob::InspectClone {
                                 source,
                                 disable_ssl_verify: self.manager.clone_options.disable_ssl_verify,
+                                trusted_ssl_ca: self.manager.clone_options.trusted_ssl_ca.clone(),
                             }
                         }
                         Err(error) => {

@@ -444,6 +444,7 @@ fn apply_repository_result_handles_all_result_variants_and_errors() {
         Job::InspectClone {
             source: repo.0.to_string_lossy().into_owned(),
             disable_ssl_verify: false,
+            trusted_ssl_ca: None,
         },
         Job::AddWorktree {
             destination: repo.0.join("wt-bad").to_string_lossy().into_owned(),

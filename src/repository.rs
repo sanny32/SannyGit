@@ -68,16 +68,37 @@ use discovery::new_destination;
 #[cfg(test)]
 use discovery::parse_clone_branches;
 pub use discovery::search;
-pub use discovery::CloneOptions;
 pub use discovery::SearchResult;
+
+#[derive(Clone, Debug)]
+pub struct CloneOptions {
+    pub include_submodules: bool,
+    pub fetch_all: bool,
+    pub branch: String,
+    pub disable_ssl_verify: bool,
+    /// Trusted PEM bundle scoped to a Git HTTPS origin: `(origin, git_config_path)`.
+    pub trusted_ssl_ca: Option<(String, String)>,
+}
+
+impl Default for CloneOptions {
+    fn default() -> Self {
+        Self {
+            include_submodules: true,
+            fetch_all: true,
+            branch: String::new(),
+            disable_ssl_verify: false,
+            trusted_ssl_ca: None,
+        }
+    }
+}
 pub use git_config::add_safe_directory;
 #[cfg(test)]
 use git_config::add_safe_directory_in;
 pub use git_config::config_path;
-pub use git_config::disable_ssl_verify;
 pub use git_config::save_settings;
 pub use git_config::settings;
 pub use git_config::system_encoding_name;
+pub use git_config::trust_ssl_certificate;
 pub use git_config::user_config_path;
 pub use git_config::PushSubmodules;
 pub use git_config::Settings;

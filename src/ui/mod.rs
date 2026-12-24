@@ -56,6 +56,7 @@ mod submodule_action;
 mod subtree_dialog;
 mod tool_output;
 mod toolbar;
+mod trust_cert_dialog;
 mod updates;
 mod workspace;
 
@@ -230,6 +231,7 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     about::show(ui.ctx(), app);
     updates::show(ui.ctx(), app);
     tool_output::show(ui.ctx(), app);
+    trust_cert_dialog::show(ui.ctx(), app);
     ai_explain::show(ui.ctx(), app);
     status_bar::show(ui, app);
     output_panel::show(ui, app);

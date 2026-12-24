@@ -51,6 +51,7 @@ impl SannyGitApp {
                     if self.manager.dialog == Some(Dialog::Clone)
                         && self.manager.clone_source == source
                         && !self.manager.clone_options.disable_ssl_verify
+                        && self.manager.clone_options.trusted_ssl_ca.is_none()
                         && crate::app::clone_wizard::is_ssl_certificate_error(&error) =>
                 {
                     self.manager.clone_ssl_prompt = Some(super::CloneSslPrompt {
@@ -131,6 +132,7 @@ impl SannyGitApp {
                 Err(error)
                     if self.manager.dialog == Some(Dialog::Clone)
                         && !self.manager.clone_options.disable_ssl_verify
+                        && self.manager.clone_options.trusted_ssl_ca.is_none()
                         && crate::app::clone_wizard::is_ssl_certificate_error(&error) =>
                 {
                     self.manager.clone_retry_error = None;

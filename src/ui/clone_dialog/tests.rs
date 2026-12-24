@@ -619,6 +619,10 @@ fn clone_ssl_prompt_dialog_renders_and_dismisses_in_both_themes() {
         assert!(output
             .shapes
             .iter()
+            .any(|s| shape_contains_text(&s.shape, "Trust Certificate…")));
+        assert!(!output
+            .shapes
+            .iter()
             .any(|s| shape_contains_text(&s.shape, "Disable SSL Verification & Retry")));
         assert!(output
             .shapes
