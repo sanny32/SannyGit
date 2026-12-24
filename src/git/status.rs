@@ -188,12 +188,10 @@ pub(crate) fn head_branch(git: &GitContext, path: &Path) -> Result<String, Strin
 
 pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
     let root = text(run(git, path, &["rev-parse", "--show-toplevel"])?)?;
-    // Git appends exactly one line ending; preserve whitespace in directory names.
-    let root = root.strip_suffix('\n').unwrap_or(&root);
     // Git reports the resolved directory. A clone or bookmark may use another
     // spelling of that same directory (`/var` vs `/private/var`, or an 8.3 name).
     // Keep the caller's absolute path so the open row stays the one the UI created.
-    let (path, root) = preferred_repository_path(path, root);
+    let (path, root) = preferred_repository_path(path, &root);
     let branch = head_branch(git, &path)?;
     // The branch name does not change when another program commits on this branch.
     let head = text(run(git, &path, &["rev-parse", "--revs-only", "HEAD"])?)?
@@ -232,20 +230,78 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
 }
 
 fn preferred_repository_path(requested: &Path, reported: &str) -> (PathBuf, String) {
+    // Preserve spaces in directory names. Drop only the line ending Git adds,
+    // including a CR when a Windows pipe delivers CRLF.
+    let reported = reported.trim_end_matches(['\r', '\n']);
     let reported_path = PathBuf::from(reported);
-    if requested.is_absolute()
-        && (requested == reported_path
-            || matches!(
-                (requested.canonicalize(), reported_path.canonicalize()),
-                (Ok(left), Ok(right)) if left == right
-            ))
-    {
+    if requested.is_absolute() && same_directory(requested, &reported_path) {
         return (
             requested.to_path_buf(),
             requested.to_string_lossy().into_owned(),
         );
     }
     (reported_path, reported.to_owned())
+}
+
+/// True when both paths name one directory. Used from Git workers, not the UI thread.
+fn same_directory(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    if let (Ok(left), Ok(right)) = (left.canonicalize(), right.canonicalize()) {
+        if left == right {
+            return true;
+        }
+    }
+    #[cfg(windows)]
+    {
+        // `canonicalize` fails for some 8.3 paths on CI. The file index still
+        // matches a short name and its long name. A junction and its target do
+        // not share a file index; the canonicalize check above covers those.
+        if let (Some(left), Some(right)) = (windows_file_id(left), windows_file_id(right)) {
+            return left == right;
+        }
+    }
+    false
+}
+
+#[cfg(windows)]
+fn windows_file_id(path: &Path) -> Option<(u32, u64)> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    // FILE_FLAG_BACKUP_SEMANTICS lets the open name a directory.
+    const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(BACKUP_SEMANTICS)
+        .open(path)
+        .ok()?;
+    #[repr(C)]
+    struct ByHandle {
+        _attributes: u32,
+        _creation_low: u32,
+        _creation_high: u32,
+        _access_low: u32,
+        _access_high: u32,
+        _write_low: u32,
+        _write_high: u32,
+        volume: u32,
+        _size_high: u32,
+        _size_low: u32,
+        _links: u32,
+        index_high: u32,
+        index_low: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandle(file: *mut std::ffi::c_void, info: *mut ByHandle) -> i32;
+    }
+    // SAFETY: `info` is a writable POD of integers, and the handle is open.
+    let mut info = unsafe { std::mem::zeroed::<ByHandle>() };
+    let read = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+    (read != 0).then_some((
+        info.volume,
+        (u64::from(info.index_high) << 32) | u64::from(info.index_low),
+    ))
 }
 
 pub(super) fn detect_sequencing(directory: &Path) -> Result<Sequencing, String> {

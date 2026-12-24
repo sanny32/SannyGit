@@ -4,6 +4,7 @@ fn repository_hosting_paths_launchers_and_terminal_helpers() {
     hosting_uses_origin_resolves_aliases_and_handles_removed_remotes();
     #[cfg(target_os = "windows")]
     stored_windows_paths_match_git_paths_without_merging_distinct_repositories();
+    same_path_ignores_line_endings_and_a_trailing_separator();
     local_clone_source_is_an_encoded_file_url();
     folder_launchers_report_missing_paths_without_launching();
     open_in_terminal_rejects_missing_paths_and_files();
@@ -100,6 +101,14 @@ fn stored_windows_paths_match_git_paths_without_merging_distinct_repositories() 
     assert!(!same_path(r"\\?\C:\Work\repo", "C:/Work/other"));
     assert!(same_path(r"C:\Work\Repo", "c:/work/repo"));
     assert!(!same_path(r"C:\Work\repo", "C:/Work/report"));
+    assert!(same_path(r"C:\Work\repo", "C:/Work/repo/\r\n"));
+}
+
+fn same_path_ignores_line_endings_and_a_trailing_separator() {
+    assert!(same_path("/work/repo", "/work/repo/"));
+    assert!(same_path("/work/repo", "/work/repo\r\n"));
+    assert!(!same_path("/work/repo", "/work/report"));
+    assert!(same_path("/", "/"));
 }
 
 fn local_clone_source_is_an_encoded_file_url() {

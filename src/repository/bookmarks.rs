@@ -82,13 +82,25 @@ pub fn same_path(left: &str, right: &str) -> bool {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        Path::new(left) == Path::new(right)
+        Path::new(normalized_path(left)) == Path::new(normalized_path(right))
+    }
+}
+
+fn normalized_path(path: &str) -> &str {
+    let path = path.trim_end_matches(['\r', '\n']);
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    // Keep filesystem roots (`/` and `C:/`). A trailing slash on any longer path
+    // is only a spelling difference.
+    if trimmed.is_empty() || (trimmed.len() == 2 && trimmed.as_bytes()[1] == b':') {
+        path
+    } else {
+        trimmed
     }
 }
 
 #[cfg(target_os = "windows")]
 fn windows_path(path: &str) -> String {
-    let path = path.replace('\\', "/");
+    let path = normalized_path(path).replace('\\', "/");
     if let Some(unc) = path.strip_prefix("//?/UNC/") {
         format!("//{unc}")
     } else {

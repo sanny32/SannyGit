@@ -50,7 +50,7 @@ pub(super) fn show(
     }
     let full_name = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), name_font, palette.text)
+        .layout_no_wrap(label.to_owned(), name_font.clone(), palette.text)
         .size()
         .x;
     let branch_text = branch
@@ -77,7 +77,7 @@ pub(super) fn show(
         (
             kind,
             ui.painter()
-                .layout_no_wrap(kind.text().into(), body_font, palette.outgoing),
+                .layout_no_wrap(kind.text().into(), name_font, palette.outgoing),
         )
     });
     let marker_width = marker.as_ref().map_or(0.0, |(_, galley)| galley.size().x);

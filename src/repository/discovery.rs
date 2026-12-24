@@ -384,7 +384,22 @@ pub fn clone_with_options_and_progress(
     } else {
         git::run_without_timeout(git, parent, &args, Some(cancel), None)?;
     }
-    git::load(git, &path)
+    let mut snapshot = git::load(git, &path)?;
+    // The pending row was created with this destination. Keep that spelling
+    // when the clone wrote its own .git there.
+    if fs::symlink_metadata(path.join(".git")).is_ok() {
+        let requested = path.to_string_lossy();
+        if snapshot.repository.path != requested {
+            if let Some(name) = path.file_name() {
+                let name = name.to_string_lossy();
+                if !name.is_empty() {
+                    snapshot.repository.name = name.into_owned();
+                }
+            }
+            snapshot.repository.path = requested.into_owned();
+        }
+    }
+    Ok(snapshot)
 }
 
 pub fn search(
