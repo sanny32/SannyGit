@@ -8,8 +8,6 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use crate::menu::{MenuAction, MENUS};
 use crate::preferences::Language;
 
-const NOT_IMPLEMENTED_TOOLTIP: &str = "Not implemented yet";
-
 pub fn set_application_name() {
     // Winit uses the process name for the About, Hide and Quit labels.
     NSProcessInfo::processInfo().setProcessName(&NSString::from_str(crate::branding::APP_NAME));
@@ -62,10 +60,6 @@ enum LocalizedEntry {
         menu: Retained<NSMenu>,
     },
     Item {
-        key: &'static str,
-        item: Retained<NSMenuItem>,
-    },
-    Pending {
         key: &'static str,
         item: Retained<NSMenuItem>,
     },
@@ -144,8 +138,6 @@ impl NativeMenu {
             return;
         }
         self.language = language;
-        let not_implemented =
-            NSString::from_str(&crate::i18n::tr_key_for(language, NOT_IMPLEMENTED_TOOLTIP));
         for entry in &self.localized {
             match entry {
                 LocalizedEntry::Submenu { key, item, menu } => {
@@ -156,11 +148,6 @@ impl NativeMenu {
                 LocalizedEntry::Item { key, item } => {
                     let title = NSString::from_str(&crate::i18n::tr_key_for(language, key));
                     item.setTitle(&title);
-                }
-                LocalizedEntry::Pending { key, item } => {
-                    let title = NSString::from_str(&crate::i18n::tr_key_for(language, key));
-                    item.setTitle(&title);
-                    item.setToolTip(Some(&not_implemented));
                 }
             }
         }
@@ -335,11 +322,7 @@ fn append_items(
             });
         } else {
             item.setEnabled(false);
-            item.setToolTip(Some(&NSString::from_str(&crate::i18n::tr_key_for(
-                language,
-                NOT_IMPLEMENTED_TOOLTIP,
-            ))));
-            localized.push(LocalizedEntry::Pending {
+            localized.push(LocalizedEntry::Item {
                 key: definition.label_key,
                 item: item.clone(),
             });

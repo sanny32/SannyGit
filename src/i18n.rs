@@ -208,10 +208,6 @@ mod tests {
                 check_items(language, menu.items);
             }
         }
-        assert_ne!(
-            tr_key_for(Language::English, "Not implemented yet"),
-            tr_key_for(Language::Russian, "Not implemented yet")
-        );
     }
 
     #[test]

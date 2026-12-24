@@ -17,7 +17,6 @@ fn paste_event_is_delivered_to_the_focused_text_edit() {
 fn assert_menu_tree_matches_language(root: &NSMenu, language: Language, app_menu_title: &str) {
     fn assert_items(menu: &NSMenu, definitions: &[crate::menu::MenuItem], language: Language) {
         assert_eq!(menu.numberOfItems() as usize, definitions.len());
-        let expected_tooltip = crate::i18n::tr_key_for(language, NOT_IMPLEMENTED_TOOLTIP);
         for (index, definition) in definitions.iter().enumerate() {
             let item = menu
                 .itemAtIndex(index as isize)
@@ -32,12 +31,8 @@ fn assert_menu_tree_matches_language(root: &NSMenu, language: Language, app_menu
                 let child = item.submenu().expect("expected child submenu");
                 assert_eq!(child.title().to_string(), expected);
                 assert_items(&child, definition.children, language);
-            } else if definition.action.is_none() {
-                assert!(!item.isEnabled());
-                assert_eq!(
-                    item.toolTip().map(|tip| tip.to_string()).as_deref(),
-                    Some(expected_tooltip.as_str())
-                );
+            } else {
+                assert!(definition.action.is_some());
             }
         }
     }

@@ -268,6 +268,9 @@ git_common add src/shared.rs
 git_common commit -m "conflict: rewrite shared on branch"
 
 git_common checkout main
+write_file "${WORK}/src/shared.rs" $'pub fn shared() -> &\'static str {\n    "main-after-fork"\n}\n'
+git_common add src/shared.rs
+git_common commit -m "main: diverge shared() from conflict/demo"
 
 add_submodules_and_lfs_to_main
 

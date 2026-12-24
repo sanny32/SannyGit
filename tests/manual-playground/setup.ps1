@@ -327,6 +327,13 @@ pub fn shared() -> &'static str {
     Invoke-GitCommon commit -m "conflict: rewrite shared on branch"
 
     Invoke-GitCommon checkout main
+    Set-RepoFile (Join-Path $Work "src\shared.rs") @'
+pub fn shared() -> &'static str {
+    "main-after-fork"
+}
+'@
+    Invoke-GitCommon add src/shared.rs
+    Invoke-GitCommon commit -m "main: diverge shared() from conflict/demo"
 
     Add-SubmodulesAndLfsToMain
 

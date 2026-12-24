@@ -773,7 +773,6 @@ Non-fast-forward pushes always require review.: Non-fast-forward pushes always r
 'Non-fast-forward: %{remote}/%{target} is at %{oid}.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}.'
 'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.': 'Non-fast-forward: %{remote}/%{target} is at %{oid}. Expand Options to force push.'
 Not available: Not available
-Not implemented yet: Not implemented yet
 Not yet verified: Not yet verified
 'Off': 'Off'
 On the commit message and in AI dialogs, show input and output tokens for the last generation and the total for this session.: On the commit message and in AI dialogs, show input and output tokens for the last generation and the total for this session.
