@@ -142,12 +142,14 @@ pub fn initial_geometry_from_parent(
     })
 }
 
+#[cfg(any(windows, test))]
 pub const NEW_WINDOW_OFFSET: Vec2 = Vec2::splat(28.0);
 
 /// Initial geometry for a new window that mirrors the spawning window's
 /// current size and maximized state. Non-maximized windows open shifted by
 /// `offset` from the spawning window's top-left corner; maximized windows
 /// stay on the same monitor and keep any saved restored size for un-maximizing.
+#[cfg(any(windows, test))]
 pub fn mirrored_geometry(
     ctx: &egui::Context,
     sizes: &WindowSizes,
