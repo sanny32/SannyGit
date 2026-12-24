@@ -278,23 +278,31 @@ fn error_dialog_does_not_move_panels_and_can_be_dismissed() {
             render(&mut app, vec![]);
         }
         let (_, output) = render(&mut app, vec![]);
-        fn find_details_frame(shape: &eframe::egui::Shape) -> Option<Rect> {
+        let dialog_rect = ctx
+            .memory(|memory| memory.area_rect(eframe::egui::Id::unique("application.error")))
+            .expect("Missing error dialog area rect");
+        fn find_details_frame(shape: &eframe::egui::Shape, dialog_rect: Rect) -> Option<Rect> {
             match shape {
                 eframe::egui::Shape::Rect(rect)
                     if rect.stroke.width > 0.0
-                        && (400.0..=450.0).contains(&rect.rect.width())
+                        && dialog_rect.contains_rect(rect.rect)
+                        && (400.0..=740.0).contains(&rect.rect.width())
                         && (200.0..=230.0).contains(&rect.rect.height()) =>
                 {
                     Some(rect.rect)
                 }
-                eframe::egui::Shape::Vec(shapes) => shapes.iter().find_map(find_details_frame),
+                eframe::egui::Shape::Vec(shapes) => shapes
+                    .iter()
+                    .find_map(|shape| find_details_frame(shape, dialog_rect)),
                 _ => None,
             }
         }
         let (clip_rect, frame_rect) = output
             .shapes
             .iter()
-            .find_map(|shape| find_details_frame(&shape.shape).map(|rect| (shape.clip_rect, rect)))
+            .find_map(|shape| {
+                find_details_frame(&shape.shape, dialog_rect).map(|rect| (shape.clip_rect, rect))
+            })
             .expect("Missing Git details frame in scrolling error dialog");
         assert!(
                     clip_rect.contains_rect(frame_rect),
