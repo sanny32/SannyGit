@@ -1,25 +1,30 @@
-# Split… (not implemented)
+# Split…
 
 ## Metadata
 
 - **Menu:** Remote → Subtree
 - **Action ID:** `menu.subtree_split`
 - **Scenario file:** `menu-subtree-split.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An open repository with at least one detected subtree is selected.
 
 ## Preconditions
 
 - A SannyGit build is installed on the target OS (macOS: system menu bar; Windows/Linux: in-window menu bar).
-- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/working`.
+- Prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/subtree-demo`.
 
 ## Tester actions
 
-1. Open the **Remote → Subtree** menu and inspect **Split…**.
+1. Open **Remote → Subtree → Split…**.
+2. Choose Directory `libs/shared`, Branch `shared-split`, and confirm.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- A split branch `shared-split` containing the `libs/shared` history is created.
+
+## Additional / negative checks
+
+- On a repository without subtrees, **Split…** is disabled.

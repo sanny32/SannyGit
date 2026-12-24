@@ -1,15 +1,15 @@
-# Fetch More… (not implemented)
+# Fetch More…
 
 ## Metadata
 
 - **Menu:** Remote
 - **Action ID:** `remote.fetch_more`
 - **Scenario file:** `remote-fetch-more.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An open repository with a configured remote is selected and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,9 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Remote** menu and inspect **Fetch More…**.
+1. Open the **Remote** menu and choose **Fetch More…**.
+2. Configure the fetch options (remote / depth / tags) and confirm.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Fetch More dialog opens and fetches additional history/refs from the chosen remote without errors.

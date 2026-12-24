@@ -263,13 +263,18 @@ fn edit_menu_selection_and_copy_actions_match_changes_and_journal_state() {
         run_copy(&mut app, MenuAction::CopyRelativePath).as_deref(),
         Some("src/ui/menu.rs")
     );
-    let expected_full = std::path::Path::new(&app.repository_list.repositories[0].path)
-        .join("src/ui/menu.rs")
-        .to_string_lossy()
-        .into_owned();
+    let expected_full = crate::repository::join_native_path(
+        &app.repository_list.repositories[0].path,
+        "src/ui/menu.rs",
+    );
     assert_eq!(
         run_copy(&mut app, MenuAction::CopyPath).as_deref(),
         Some(expected_full.as_str())
+    );
+    #[cfg(windows)]
+    assert!(
+        !expected_full.contains('/'),
+        "Windows Copy Path should not contain '/': {expected_full}"
     );
 
     assert!(!app.menu_action_enabled(MenuAction::CopyMessage));

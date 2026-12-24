@@ -1,15 +1,15 @@
-# Fix Line-Endings… (not implemented)
+# Fix Line-Endings…
 
 ## Metadata
 
 - **Menu:** Local
 - **Action ID:** `local.fix_line_endings`
 - **Scenario file:** `local-fix-line-endings.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+One or more eligible tracked files are selected in the Changes list and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,10 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Local** menu and inspect **Fix Line-Endings…**.
+1. Select a modified text file (such as `docs/notes.md`) in the Changes list.
+2. Open the **Local** menu and choose **Fix Line-Endings…**.
+3. Choose the target line-ending conversion (LF / CRLF) and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Fix Line-Endings dialog opens for the selected file(s) and normalizes line endings when confirmed.

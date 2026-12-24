@@ -109,6 +109,16 @@ struct ResizeDrag {
     bottom: bool,
 }
 
+/// Clear stored resize geometry so the next open recomputes from `default_size`.
+pub fn reset_resizable_size(ctx: &egui::Context, id: &'static str) {
+    let id = Id::unique(id);
+    ctx.data_mut(|data| {
+        data.remove::<egui::Vec2>(id.with("dialog_size"));
+        data.remove::<egui::Pos2>(id.with("pinned_pos"));
+        data.remove::<ResizeDrag>(id.with("resize_drag"));
+    });
+}
+
 fn applied_dialog_size(
     ctx: &egui::Context,
     id: &'static str,
@@ -127,6 +137,14 @@ fn applied_dialog_size(
         .data(|data| data.get_temp::<egui::Pos2>(pinned_id))
         .map(|pos| (bounds.right_bottom() - pos - egui::vec2(8.0, 8.0)).max(min_size))
         .unwrap_or_else(|| (bounds.size() - egui::vec2(48.0, 48.0)).max(min_size));
+    if ctx
+        .data(|data| data.get_temp::<egui::Pos2>(pinned_id))
+        .is_none()
+    {
+        let initial = size.clamp(min_size, max_size.max(min_size));
+        let centered = (bounds.center() - initial * 0.5).max(bounds.min + egui::vec2(8.0, 8.0));
+        ctx.data_mut(|data| data.insert_temp(pinned_id, centered));
+    }
     let (left, right, top, bottom) = dragged_resize_edges(ctx, id);
     let pointer_down = ctx.input(|input| input.pointer.primary_down());
     if !pointer_down {

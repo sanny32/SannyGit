@@ -617,6 +617,7 @@ Git: Git
 Git details: 'Сведения Git'
 "Git produced no output.": "Git завершился без вывода."
 "Copy details": "Копировать сведения"
+"Copy output": "Копировать вывод"
 "Switching branches would overwrite local changes. Commit or stash them, then try again.": "Переключение перезапишет локальные изменения. Сделайте коммит или сохраните изменения в stash и повторите попытку."
 "Switching branches would overwrite untracked files. Move them out of the way, then try again.": "Переключение перезапишет неотслеживаемые файлы. Переместите их и повторите попытку."
 "This branch is checked out in another worktree. Open that worktree to use it.": "Эта ветка уже открыта в другом рабочем дереве. Откройте это дерево, чтобы работать с веткой."

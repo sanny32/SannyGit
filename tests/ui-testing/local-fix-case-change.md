@@ -1,15 +1,15 @@
-# Fix Case-Change… (not implemented)
+# Fix Case-Change…
 
 ## Metadata
 
 - **Menu:** Local
 - **Action ID:** `local.fix_case_change`
 - **Scenario file:** `local-fix-case-change.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An eligible file is selected in the Changes list and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,10 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Local** menu and inspect **Fix Case-Change…**.
+1. Select a tracked file in the Changes list.
+2. Open the **Local** menu and choose **Fix Case-Change…**.
+3. Enter a casing change or inspect the dialog and confirm/cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Fix Case-Change dialog opens and performs a case-only `git mv` when confirmed on case-insensitive filesystems.

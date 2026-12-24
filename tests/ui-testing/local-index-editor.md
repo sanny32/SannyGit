@@ -1,15 +1,15 @@
-# Index Editor (not implemented)
+# Index Editor
 
 ## Metadata
 
 - **Menu:** Local
 - **Action ID:** `local.index_editor`
 - **Scenario file:** `local-index-editor.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An eligible modified file is selected in the Changes list and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,10 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Local** menu and inspect **Index Editor**.
+1. Select `src/app.rs` or `docs/notes.md` in the Changes list.
+2. Open the **Local** menu and choose **Index Editor**.
+3. Inspect the Index vs Working Tree panes and close or save edits.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Index Editor opens showing staged (index) and working-tree content with hunk/line staging controls.

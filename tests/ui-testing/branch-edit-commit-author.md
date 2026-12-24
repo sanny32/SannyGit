@@ -1,15 +1,15 @@
-# Edit Author… (not implemented)
+# Edit Author…
 
 ## Metadata
 
 - **Menu:** Branch
 - **Action ID:** `branch.edit_commit_author`
 - **Scenario file:** `branch-edit-commit-author.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+A rewritable commit is selected in Journal/History.
 
 ## Preconditions
 
@@ -18,8 +18,14 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Branch** menu and inspect **Edit Author…**.
+1. Select a rewritable commit in Journal.
+2. Open **Branch → Edit Author…**.
+3. Update author name/email and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Edit Author dialog opens with the current author pre-filled; confirming rewrites the commit author.
+
+## Additional / negative checks
+
+- Disabled when no commit is selected or rewriting pushed commits is disallowed.

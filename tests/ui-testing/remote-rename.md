@@ -1,15 +1,15 @@
-# Rename… (not implemented)
+# Rename…
 
 ## Metadata
 
 - **Menu:** Remote
 - **Action ID:** `remote.rename`
 - **Scenario file:** `remote-rename.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An open repository with at least one remote is selected and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,10 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Remote** menu and inspect **Rename…**.
+1. Open the **Remote** menu and choose **Rename…**.
+2. Select `origin`, enter a new name (e.g. `upstream-test`), and confirm.
+3. Verify in **Remote → Properties…** or `git remote -v` (then rename back if continuing tests).
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The remote is renamed in Git config and remote-tracking refs update accordingly.

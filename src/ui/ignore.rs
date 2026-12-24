@@ -17,7 +17,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
     let mut cancel = false;
     let mut submit = false;
     let response = dialog_style::modal(ctx, palette, "ignore.files").show(ctx, |ui| {
-        ui.set_width(460.0);
+        ui.set_width(560.0);
         dialog_style::setup(ui);
         dialog_style::header(
             ui,
@@ -55,7 +55,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                         dialog.use_pattern,
                         super::controls::singleline(&mut dialog.pattern)
                             .hint_text("*.log")
-                            .desired_width(220.0),
+                            .desired_width(300.0),
                     );
                 });
                 ui.label(
@@ -72,7 +72,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                         } else {
                             ".gitignore in repository root"
                         }))
-                        .width(260.0)
+                        .width(320.0)
                         .show_ui(ui, |ui| {
                             if dialog
                                 .parent

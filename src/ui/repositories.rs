@@ -415,7 +415,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
             RepositoryAction::OpenInVsCode => {
                 app.run_repository_job(RepositoryJob::OpenInVsCode(path))
             }
-            RepositoryAction::CopyPath => ui.ctx().copy_text(path),
+            RepositoryAction::CopyPath => {
+                ui.ctx()
+                    .copy_text(crate::repository::native_path_string(std::path::Path::new(
+                        &path,
+                    )))
+            }
             RepositoryAction::Remove => app.request_remove_repository(path),
             RepositoryAction::Commit => ui.ctx().memory_mut(|memory| {
                 memory.request_focus(eframe::egui::Id::unique("commit.message"))

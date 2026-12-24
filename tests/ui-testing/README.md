@@ -1,11 +1,11 @@
 # SannyGit manual UI test plan
 
-Coverage: **every menu catalog entry** from [`src/menu/items.rs`](../../src/menu/items.rs) (synced 2026-12-03: **164 menu entries** across 11 menus — **128 implemented**, **36 disabled SmartGit-parity stubs**). File names follow stable localization keys.
+Coverage: **every menu catalog entry** from [`src/menu/items.rs`](../../src/menu/items.rs) (synced 2026-12-24: **171 menu entries** across 11 menus — **all 171 implemented**, **0 stubs**). File names follow stable localization keys.
 
 ## Environment setup
 
 1. Install or build the target SannyGit build.
-2. Create the playground: [`manual-playground/setup.sh`](../manual-playground/setup.sh) (macOS/Linux) or [`manual-playground/setup.ps1`](../manual-playground/setup.ps1) (Windows) → open `~/SannyGit-playground/working`.
+2. Create the playground: [`manual-playground/setup.sh`](../manual-playground/setup.sh) (macOS/Linux) or [`manual-playground/setup.ps1`](../manual-playground/setup.ps1) (Windows) → open `~/SannyGit-playground/working` (and `~/SannyGit-playground/subtree-demo` for `Remote → Subtree` scenarios).
 3. Record OS, app version, UI language (English/Russian), theme (Light/Dark, Classic/Modern), and window size (minimum 1100×700).
 4. **macOS:** menus in the system menu bar; **Windows/Linux:** in-window menu bar.
 
@@ -22,8 +22,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
   repository dialogs under the native window backend is still separate from
   these scenarios.
 - Panel context menus (changes, branches & stashes, journal/history), toolbar, and branch shortcut actions do not have their own scenario files yet. Extend this folder using the same template when adding cases.
-- **Review** commands are implemented for GitHub.com remotes; non-GitHub remotes disable **Create Pull Request…** and **Sync** with an explanatory tooltip.
-- The 36 entries marked *(stub)* are intentionally disabled SmartGit-parity placeholders showing “Not implemented yet”.
+- **Review** commands are implemented for GitHub.com remotes; non-GitHub remotes disable **Pull Requests…**, **Create Pull Request…**, and **Sync** with an explanatory tooltip.
 
 ## Scenario index
 
@@ -34,6 +33,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Add Group…](repository-add-group.md) — `repository.add_group`
 - [Clone…](repository-clone.md) — `repository.clone`
 - [Search for Repositories…](repository-search.md) — `repository.search`
+- [Select Obsolete Repositories…](repository-select-obsolete.md) — `repository.select_obsolete`
 - [Close Repository](repository-close-repository.md) — `repository.close_repository`
 - [Add Worktree…](repository-add-worktree.md) — `repository.add_worktree`
 - [Remove Worktree…](repository-remove-worktree.md) — `repository.remove_worktree`
@@ -55,6 +55,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Copy Relative Path](edit-copy-relative-path.md) — `edit.copy_relative_path`
 - [Copy Message](edit-copy-message.md) — `edit.copy_message`
 - [Copy ID](edit-copy-id.md) — `edit.copy_id`
+- [Clear Output](edit-clear-output.md) — `edit.clear_output`
 - [Preferences…](edit-preferences.md) — `edit.preferences`
 
 ### View
@@ -63,13 +64,14 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Next Change](view-next-change.md) — `view.next_change`
 - [Refresh](view-refresh.md) — `view.refresh`
 - [Show Toolbar](view-show-toolbar.md) — `view.show_toolbar`
+- [Show Output Panel](view-show-output.md) — `view.show_output`
 - [Separate Working Tree and Index](view-separate-wt-index.md) — `view.separate_wt_index`
 - [Files from Subdirectories](view-files-from-subdirectories.md) — `view.files_from_subdirectories`
-- [Show Unchanged Files](view-show-unchanged.md) *(stub)* — `view.show_unchanged`
+- [Show Unchanged Files](view-show-unchanged.md) — `view.show_unchanged`
 - [Show Unversioned Files](view-show-unversioned.md) — `view.show_unversioned`
 - [Show Ignored Files](view-show-ignored.md) — `view.show_ignored`
-- [Show 'Assume Unchanged' Files](view-show-assume-unchanged.md) *(stub)* — `view.show_assume_unchanged`
-- [Show 'Skip Worktree' Files](view-show-skip-worktree.md) *(stub)* — `view.show_skip_worktree`
+- [Show 'Assume Unchanged' Files](view-show-assume-unchanged.md) — `view.show_assume_unchanged`
+- [Show 'Skip Worktree' Files](view-show-skip-worktree.md) — `view.show_skip_worktree`
 - [Show Only Staged Files](view-show-only-staged.md) — `view.show_only_staged`
 - [Show Rename Source](view-show-rename-source.md) — `view.show_rename_source`
 - [Show Files From Submodules](view-show-submodule-files.md) — `view.show_submodule_files`
@@ -80,13 +82,13 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Pull…](remote-pull.md) — `remote.pull`
 - [Fetch](remote-fetch.md) — `remote.fetch`
 - [Fetch All](remote-fetch-all.md) — `remote.fetch_all`
-- [Fetch More…](remote-fetch-more.md) *(stub)* — `remote.fetch_more`
+- [Fetch More…](remote-fetch-more.md) — `remote.fetch_more`
 - [Synchronize…](remote-synchronize.md) — `remote.synchronize`
 - [Push](remote-push.md) — `remote.push`
 - [Push To…](remote-push-to.md) — `remote.push_to`
 - [Push Up To…](remote-push-up-to.md) — `remote.push_up_to`
 - [Add…](remote-add.md) — `remote.add`
-- [Rename…](remote-rename.md) *(stub)* — `remote.rename`
+- [Rename…](remote-rename.md) — `remote.rename`
 - [Delete…](remote-delete.md) — `remote.delete`
 - [Submodule → Initialize…](menu-submodule-initialize.md) — `menu.submodule_initialize`
 - [Submodule → Synchronize…](menu-submodule-synchronize.md) — `menu.submodule_synchronize`
@@ -96,20 +98,20 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Submodule → Deinit…](menu-submodule-deinit.md) — `menu.submodule_deinit`
 - [Submodule → Unregister…](menu-submodule-unregister.md) — `menu.submodule_unregister`
 - [Submodule → Submodules…](repository-submodules.md) — `repository.submodules`
-- [Subtree → Add…](menu-subtree-add.md) *(stub)* — `menu.subtree_add`
-- [Subtree → Merge…](menu-subtree-merge.md) *(stub)* — `menu.subtree_merge`
-- [Subtree → Push…](menu-subtree-push.md) *(stub)* — `menu.subtree_push`
-- [Subtree → Reset…](menu-subtree-reset.md) *(stub)* — `menu.subtree_reset`
-- [Subtree → Split…](menu-subtree-split.md) *(stub)* — `menu.subtree_split`
-- [Set Depth…](remote-set-depth.md) *(stub)* — `remote.set_depth`
+- [Subtree → Add…](menu-subtree-add.md) — `menu.subtree_add`
+- [Subtree → Merge…](menu-subtree-merge.md) — `menu.subtree_merge`
+- [Subtree → Split…](menu-subtree-split.md) — `menu.subtree_split`
+- [Subtree → Reset…](menu-subtree-reset.md) — `menu.subtree_reset`
+- [Subtree → Push…](menu-subtree-push.md) — `menu.subtree_push`
+- [Set Depth…](remote-set-depth.md) — `remote.set_depth`
 - [Properties…](remote-properties.md) — `remote.properties`
 
 ### Local
 
-- [Fix Line-Endings…](local-fix-line-endings.md) *(stub)* — `local.fix_line_endings`
+- [Fix Line-Endings…](local-fix-line-endings.md) — `local.fix_line_endings`
 - [Stage](local-stage.md) — `local.stage`
 - [Unstage](local-unstage.md) — `local.unstage`
-- [Index Editor](local-index-editor.md) *(stub)* — `local.index_editor`
+- [Index Editor](local-index-editor.md) — `local.index_editor`
 - [Ignore…](local-ignore.md) — `local.ignore`
 - [Edit Ignore File…](local-edit-ignore-file.md) — `local.edit_ignore_file`
 - [Move or Rename…](local-move-or-rename.md) — `local.move_or_rename`
@@ -117,9 +119,11 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Resolve → Take Ours](menu-resolve-ours.md) — `menu.resolve_ours`
 - [Resolve → Take Theirs](menu-resolve-theirs.md) — `menu.resolve_theirs`
 - [Resolve → Recreate Conflict](menu-resolve-recreate.md) — `menu.resolve_recreate`
-- [Toggle ‘Assume Unchanged’](local-toggle-assume-unchanged.md) *(stub)* — `local.toggle_assume_unchanged`
-- [Toggle ‘Skip Worktree’](local-toggle-skip-worktree.md) *(stub)* — `local.toggle_skip_worktree`
-- [Fix Case-Change…](local-fix-case-change.md) *(stub)* — `local.fix_case_change`
+- [Assume Unchanged → Set Assume Unchanged](local-set-assume-unchanged.md) — `local.set_assume_unchanged`
+- [Assume Unchanged → Clear Assume Unchanged](local-clear-assume-unchanged.md) — `local.clear_assume_unchanged`
+- [Skip Worktree → Set Skip Worktree](local-set-skip-worktree.md) — `local.set_skip_worktree`
+- [Skip Worktree → Clear Skip Worktree](local-clear-skip-worktree.md) — `local.clear_skip_worktree`
+- [Fix Case-Change…](local-fix-case-change.md) — `local.fix_case_change`
 - [Commit…](local-commit.md) — `local.commit`
 - [Reset…](local-reset.md) — `local.reset`
 - [Reset Advanced…](local-reset-advanced.md) — `local.reset_advanced`
@@ -157,11 +161,11 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Cherry-Pick…](branch-cherry-pick.md) — `branch.cherry_pick`
 - [Revert…](branch-revert.md) — `branch.revert`
 - [Rebase → Rebase HEAD To…](branch-rebase-head-to.md) — `branch.rebase_head_to`
-- [Rebase → Rebase To HEAD…](menu-rebase-to-head.md) *(stub)* — `menu.rebase_to_head`
-- [Bisect → Start…](menu-bisect-start.md) *(stub)* — `menu.bisect_start`
-- [Bisect → Good](menu-bisect-good.md) *(stub)* — `menu.bisect_good`
-- [Bisect → Bad](menu-bisect-bad.md) *(stub)* — `menu.bisect_bad`
-- [Bisect → Reset](menu-bisect-reset.md) *(stub)* — `menu.bisect_reset`
+- [Rebase → Rebase To HEAD…](menu-rebase-to-head.md) — `menu.rebase_to_head`
+- [Bisect → Start…](menu-bisect-start.md) — `menu.bisect_start`
+- [Bisect → Good](menu-bisect-good.md) — `menu.bisect_good`
+- [Bisect → Bad](menu-bisect-bad.md) — `menu.bisect_bad`
+- [Bisect → Reset](menu-bisect-reset.md) — `menu.bisect_reset`
 - [Fast-Forward Merge](branch-fast-forward.md) — `branch.fast_forward`
 - [Continue](branch-continue-sequence.md) — `branch.continue_sequence`
 - [Abort](branch-abort-sequence.md) — `branch.abort_sequence`
@@ -169,12 +173,12 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Add Tag…](branch-add-tag.md) — `branch.add_tag`
 - [Rename…](branch-rename.md) — `branch.rename`
 - [Delete…](branch-delete.md) — `branch.delete`
-- [Modify…](branch-modify-commit.md) *(stub)* — `branch.modify_commit`
-- [Split…](branch-split-commit.md) *(stub)* — `branch.split_commit`
-- [Squash…](branch-squash-commits.md) *(stub)* — `branch.squash_commits`
+- [Modify…](branch-modify-commit.md) — `branch.modify_commit`
+- [Split…](branch-split-commit.md) — `branch.split_commit`
+- [Squash…](branch-squash-commits.md) — `branch.squash_commits`
 - [Edit Message…](branch-edit-commit-message.md) — `branch.edit_commit_message`
-- [Edit Author…](branch-edit-commit-author.md) *(stub)* — `branch.edit_commit_author`
-- [Rebase Interactive From…](branch-rebase-interactive-from.md) *(stub)* — `branch.rebase_interactive_from`
+- [Edit Author…](branch-edit-commit-author.md) — `branch.edit_commit_author`
+- [Rebase Interactive From…](branch-rebase-interactive-from.md) — `branch.rebase_interactive_from`
 - [Set Tracked Branch…](branch-set-tracking.md) — `branch.set_tracking`
 - [Stop Tracking…](branch-stop-tracking.md) — `branch.stop_tracking`
 
@@ -192,6 +196,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 - [Open File](tools-open-file.md) — `tools.open_file`
 - [Open in Explorer / Finder / File Manager](tools-open-in-file-manager.md) — `tools.open_in_file_manager`
 - [Open in Terminal](tools-open-in-terminal.md) — `tools.open_in_terminal`
+- [Open in VS Code](tools-open-in-vscode.md) — `tools.open_in_vscode`
 - [Reveal in Explorer / Finder / File Manager](tools-reveal.md) — `tools.reveal`
 - [Edit](tools-edit.md) — `tools.edit`
 - [Open in Git-Shell](tools-open-in-git-shell.md) — `tools.open_in_git_shell`
@@ -207,6 +212,7 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 
 ### Review
 
+- [Pull Requests…](review-pull-requests.md) — `review.pull_requests`
 - [Create Pull Request…](review-create.md) — `review.create`
 - [Sync](review-sync.md) — `review.sync`
 - [Configure…](review-configure.md) — `review.configure`
@@ -214,10 +220,12 @@ Each file lists preconditions, steps, and expected results. In your report, cite
 ### Window
 
 - [New Window](repository-new-window.md) — `repository.new_window`
+- [Standard Window](window-standard-window.md) — `window.standard_window`
 - [Maximize](window-maximize.md) — `window.maximize`
 - [Minimize](window-minimize.md) — `window.minimize`
 - [Full Screen](window-full-screen.md) — `window.full_screen`
 
 ### Help
 
+- [Check for Updates…](help-check-for-updates.md) — `help.check_for_updates`
 - [About SannyGit](help-about.md) — `help.about`

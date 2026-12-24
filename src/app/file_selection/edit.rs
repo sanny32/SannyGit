@@ -263,10 +263,10 @@ impl SannyGitApp {
             selected
                 .iter()
                 .map(|&index| {
-                    Path::new(&repository.path)
-                        .join(&self.workspace.changes[index].path)
-                        .to_string_lossy()
-                        .into_owned()
+                    crate::repository::join_native_path(
+                        &repository.path,
+                        &self.workspace.changes[index].path,
+                    )
                 })
                 .collect::<Vec<_>>()
                 .join("\n"),

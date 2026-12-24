@@ -1,15 +1,15 @@
-# Squash… (not implemented)
+# Squash…
 
 ## Metadata
 
 - **Menu:** Branch
 - **Action ID:** `branch.squash_commits`
 - **Scenario file:** `branch-squash-commits.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+A commit with a valid parent for squashing is selected in Journal/History.
 
 ## Preconditions
 
@@ -18,8 +18,14 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Branch** menu and inspect **Squash…**.
+1. Select a rewritable non-root commit in Journal.
+2. Open **Branch → Squash…**.
+3. Review/edit the combined commit message and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- Opens the squash dialog and combines the selected commit(s) into a single commit when confirmed.
+
+## Additional / negative checks
+
+- Disabled when no commit is selected or squashing is not allowed.

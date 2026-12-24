@@ -133,5 +133,23 @@ struct TerminalCommand {
     new_console: bool,
 }
 
+/// Format an OS path with consistent platform separators (`\` on Windows, `/` on Unix).
+pub fn native_path_string(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    #[cfg(windows)]
+    {
+        text.replace('/', "\\")
+    }
+    #[cfg(not(windows))]
+    {
+        text.into_owned()
+    }
+}
+
+/// Join a repository root and Git-relative path using consistent platform separators.
+pub fn join_native_path(root: &str, relative: &str) -> String {
+    native_path_string(&Path::new(root).join(relative))
+}
+
 #[cfg(test)]
 mod tests;

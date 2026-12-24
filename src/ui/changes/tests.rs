@@ -600,12 +600,10 @@ fn file_menu_targets_right_clicked_row_and_preserves_disabled_operations() {
                 }
                 let expected = match action {
                     "Copy Name" => Some("main.rs".to_owned()),
-                    "Copy Path" => Some(
-                        std::path::Path::new(&app.repository_list.repositories[0].path)
-                            .join(&app.workspace.changes[0].path)
-                            .to_string_lossy()
-                            .into_owned(),
-                    ),
+                    "Copy Path" => Some(crate::repository::join_native_path(
+                        &app.repository_list.repositories[0].path,
+                        &app.workspace.changes[0].path,
+                    )),
                     "Copy Relative Path" => Some(app.workspace.changes[0].path.clone()),
                     _ => None,
                 };

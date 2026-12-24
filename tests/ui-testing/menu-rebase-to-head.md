@@ -1,15 +1,15 @@
-# Rebase To HEAD… (not implemented)
+# Rebase To HEAD…
 
 ## Metadata
 
 - **Menu:** Branch → Rebase
 - **Action ID:** `menu.rebase_to_head`
 - **Scenario file:** `menu-rebase-to-head.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+A non-current local branch can be rebased onto HEAD and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,10 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Branch → Rebase** menu and inspect **Rebase To HEAD…**.
+1. Select a diverged branch (such as `experiment/diverged`) in the Branches panel.
+2. Open **Branch → Rebase → Rebase To HEAD…**.
+3. Review the target and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Rebase To HEAD dialog opens; confirming rebases the selected branch onto current HEAD.

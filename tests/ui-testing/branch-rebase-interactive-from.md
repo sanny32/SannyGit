@@ -1,15 +1,15 @@
-# Rebase Interactive From… (not implemented)
+# Rebase Interactive From…
 
 ## Metadata
 
 - **Menu:** Branch
 - **Action ID:** `branch.rebase_interactive_from`
 - **Scenario file:** `branch-rebase-interactive-from.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+A rewritable commit is selected in Journal/History.
 
 ## Preconditions
 
@@ -18,8 +18,14 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Branch** menu and inspect **Rebase Interactive From…**.
+1. Select a commit earlier than HEAD in Journal.
+2. Open **Branch → Rebase Interactive From…**.
+3. Inspect the interactive rebase editor (pick/reword/edit/squash/drop/reorder) and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Interactive Rebase dialog opens listing commits from the selected base to HEAD.
+
+## Additional / negative checks
+
+- Disabled when no commit is selected.

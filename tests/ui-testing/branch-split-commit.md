@@ -1,15 +1,15 @@
-# Split… (not implemented)
+# Split…
 
 ## Metadata
 
 - **Menu:** Branch
 - **Action ID:** `branch.split_commit`
 - **Scenario file:** `branch-split-commit.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+A rewritable commit is selected in Journal/History.
 
 ## Preconditions
 
@@ -18,8 +18,14 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Branch** menu and inspect **Split…**.
+1. Select a rewritable commit in Journal.
+2. Open **Branch → Split…**.
+3. Inspect the split workflow and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- Opens/starts the split-commit workflow allowing the commit's changes to be split into multiple commits.
+
+## Additional / negative checks
+
+- Disabled when no commit is selected or the commit is not rewritable.

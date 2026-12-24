@@ -1,15 +1,15 @@
-# Set Depth… (not implemented)
+# Set Depth…
 
 ## Metadata
 
 - **Menu:** Remote
 - **Action ID:** `remote.set_depth`
 - **Scenario file:** `remote-set-depth.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An open repository with a configured remote is selected and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,9 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Remote** menu and inspect **Set Depth…**.
+1. Open the **Remote** menu and choose **Set Depth…**.
+2. Inspect the depth/unshallow controls and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The Set Depth dialog opens and allows adjusting shallow clone depth or unshallowing against the remote.

@@ -1,15 +1,15 @@
-# Start… (not implemented)
+# Start…
 
 ## Metadata
 
 - **Menu:** Branch → Bisect
 - **Action ID:** `menu.bisect_start`
 - **Scenario file:** `menu-bisect-start.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An open repository is selected, no bisect is currently active, and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,9 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Branch → Bisect** menu and inspect **Start…**.
+1. Open **Branch → Bisect → Start…**.
+2. Choose a Bad commit (e.g. `HEAD`) and a Good commit (an earlier commit in `main`), then confirm.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- Git enters bisect mode, checks out the midpoint commit, and enables **Good**, **Bad**, and **Reset** in **Branch → Bisect**.

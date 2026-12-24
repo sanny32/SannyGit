@@ -1,15 +1,15 @@
-# Show Unchanged Files (not implemented)
+# Show Unchanged Files
 
 ## Metadata
 
 - **Menu:** View
 - **Action ID:** `view.show_unchanged`
 - **Scenario file:** `view-show-unchanged.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An open repository is selected and no blocking operation is running.
 
 ## Preconditions
 
@@ -18,8 +18,11 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **View** menu and inspect **Show Unchanged Files**.
+1. Open the **View** menu and toggle **Show Unchanged Files** on.
+2. Inspect the Files list.
+3. Toggle **Show Unchanged Files** off again.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- Tracked unchanged files from the repository appear in the Files list when enabled.
+- Toggling off hides unchanged files and returns to the normal changed-files list.

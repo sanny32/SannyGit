@@ -1,15 +1,15 @@
-# Modify… (not implemented)
+# Modify…
 
 ## Metadata
 
 - **Menu:** Branch
 - **Action ID:** `branch.modify_commit`
 - **Scenario file:** `branch-modify-commit.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+A rewritable commit is selected in Journal/History.
 
 ## Preconditions
 
@@ -18,8 +18,14 @@ Menu item is visible for SmartGit parity but not implemented — always disabled
 
 ## Tester actions
 
-1. Open the **Branch** menu and inspect **Modify…**.
+1. Select a local unpushed commit (or enable **Allow modifying pushed commits** in Preferences) in Journal.
+2. Open **Branch → Modify…**.
+3. Inspect the interactive modify workflow and confirm or cancel.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- Starts modifying the selected commit (or opens the rewrite dialog) so changes can be amended into that commit.
+
+## Additional / negative checks
+
+- Disabled when no commit is selected or the commit is not rewritable.

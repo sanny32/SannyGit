@@ -320,12 +320,7 @@ fn build_file_menu(
             Path::new(&change.path)
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned()),
-            repository.map(|repo| {
-                Path::new(&repo.path)
-                    .join(display_path)
-                    .to_string_lossy()
-                    .into_owned()
-            }),
+            repository.map(|repo| crate::repository::join_native_path(&repo.path, display_path)),
             Some(display_path.to_owned()),
         ]
     } else {

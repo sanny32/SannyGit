@@ -1,25 +1,26 @@
-# Add… (not implemented)
+# Add…
 
 ## Metadata
 
 - **Menu:** Remote → Subtree
 - **Action ID:** `menu.subtree_add`
 - **Scenario file:** `menu-subtree-add.md`
-- **Product status:** stub (disabled menu item)
+- **Product status:** implemented
 
 ## When the item is enabled
 
-Menu item is visible for SmartGit parity but not implemented — always disabled.
+An open repository is selected, no blocking operation is running, and no non-current branch is selected.
 
 ## Preconditions
 
 - A SannyGit build is installed on the target OS (macOS: system menu bar; Windows/Linux: in-window menu bar).
-- If needed, prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/working`.
+- Prepare the playground: run `./tests/manual-playground/setup.sh` (or `.\tests\manual-playground\setup.ps1` on Windows) and open `~/SannyGit-playground/subtree-demo`.
 
 ## Tester actions
 
-1. Open the **Remote → Subtree** menu and inspect **Add…**.
+1. Open **Remote → Subtree → Add…**.
+2. Set Directory `libs/extra`, Repository `extra-lib`, Commit / Ref `main`, and confirm.
 
 ## Expected result
 
-- Item is disabled; tooltip shows “Not implemented yet” (or localized equivalent).
+- The subtree is added under `libs/extra` and recorded in Git history.
