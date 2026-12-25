@@ -1,7 +1,7 @@
 //! Compact desktop dialog chrome shared by repository dialogs.
 pub use super::dialog_footer::DialogFooter;
 pub use super::dialog_header::DialogHeader;
-use super::icons::Icon;
+use super::icons::{self, Icon};
 use crate::theme::Palette;
 use eframe::egui::{self, Button, Frame, Id, Margin, Modal, RichText, Ui};
 
@@ -621,6 +621,15 @@ pub fn button(label: &str) -> Button<'static> {
 pub struct PrimaryButton {
     label: String,
     palette: Palette,
+    icon: Option<Icon>,
+}
+
+impl PrimaryButton {
+    /// Paint an icon to the left of the label, in the same color as the text.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
 }
 
 impl egui::Widget for PrimaryButton {
@@ -641,10 +650,15 @@ impl egui::Widget for PrimaryButton {
                 state.corner_radius = corner_radius;
             }
         }
-        let response = ui.add(
-            Button::new(RichText::new(self.label).color(self.palette.on_accent))
-                .min_size(egui::vec2(82.0, 28.0)),
-        );
+        let text = RichText::new(self.label).color(self.palette.on_accent);
+        let button = match self.icon {
+            Some(icon) => {
+                Button::image_and_text(icons::image(icon, self.palette.on_accent, 14.0), text)
+                    .gap(6.0)
+            }
+            None => Button::new(text),
+        };
+        let response = ui.add(button.min_size(egui::vec2(82.0, 28.0)));
         ui.visuals_mut().widgets = original;
         response
     }
@@ -654,6 +668,7 @@ pub fn primary(label: &str, palette: Palette) -> PrimaryButton {
     PrimaryButton {
         label: crate::i18n::tr_msg(label),
         palette,
+        icon: None,
     }
 }
 

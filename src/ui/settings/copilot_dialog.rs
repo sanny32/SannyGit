@@ -171,7 +171,7 @@ fn device_code_body(
     ui.vertical_centered(|ui| {
         ui.add_space(6.0);
         if ui
-            .add(dialog_style::primary("Copy code & Open GitHub", palette))
+            .add(dialog_style::primary("Copy code & Open GitHub", palette).icon(Icon::ExternalLink))
             .dialog_accept()
         {
             action = Some(DialogAction::CopyAndOpen);
