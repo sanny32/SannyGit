@@ -161,3 +161,70 @@ fn fetch_all_fetches_every_configured_remote_and_rejects_empty_config() {
         .iter()
         .any(|r| r.full_name == "refs/remotes/mirror/topic"));
 }
+
+#[test]
+fn fetch_all_prunes_stale_branches_without_deleting_tags_on_other_remotes() {
+    let (temp, source, other) = fixture();
+    let upstream = temp.0.join("upstream.git");
+    command(
+        &temp.0,
+        &[
+            "init",
+            "--bare",
+            "--initial-branch=main",
+            upstream.to_str().unwrap(),
+        ],
+    );
+    command(
+        &source,
+        &["remote", "add", "upstream", upstream.to_str().unwrap()],
+    );
+    command(
+        &other,
+        &["remote", "add", "upstream", upstream.to_str().unwrap()],
+    );
+    command(&source, &["push", "upstream", "main"]);
+    // Published only on `origin`. `upstream` is configured after it, so
+    // pruning tags once per remote would delete this tag on that pass.
+    command(&source, &["tag", "origin-only"]);
+    command(&source, &["push", "origin", "refs/tags/origin-only"]);
+    command(&source, &["branch", "gone"]);
+    command(&source, &["push", "upstream", "gone"]);
+    command(&other, &["fetch", "origin", "tag", "origin-only"]);
+    command(&other, &["fetch", "upstream"]);
+    command(&other, &["tag", "local-only"]);
+    command(&source, &["push", "upstream", ":refs/heads/gone"]);
+    command(&other, &["config", "fetch.prune", "true"]);
+    command(&other, &["config", "fetch.pruneTags", "true"]);
+    for reference in [
+        "refs/tags/origin-only",
+        "refs/tags/local-only",
+        "refs/remotes/upstream/gone",
+    ] {
+        assert!(
+            git::run(&SYSTEM_GIT, &other, &["rev-parse", "--verify", reference]).is_ok(),
+            "{reference} missing before fetch"
+        );
+    }
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &temp.0.join("remote.git"),
+        &["rev-parse", "--verify", "refs/tags/origin-only"]
+    )
+    .is_ok());
+
+    fetch_all(&SYSTEM_GIT, &other, &AtomicBool::new(false)).unwrap();
+
+    for reference in ["refs/tags/origin-only", "refs/tags/local-only"] {
+        assert!(
+            git::run(&SYSTEM_GIT, &other, &["rev-parse", "--verify", reference]).is_ok(),
+            "{reference} was deleted"
+        );
+    }
+    assert!(git::run(
+        &SYSTEM_GIT,
+        &other,
+        &["rev-parse", "--verify", "refs/remotes/upstream/gone"]
+    )
+    .is_err());
+}
