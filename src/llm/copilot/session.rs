@@ -1,8 +1,8 @@
 #[cfg(target_os = "macos")]
 use super::keychain;
 use super::{
-    client_id, github_client, refresh_token, unix_time, Credential, OAUTH_TOKEN_URL, SESSION,
-    SIGN_IN_AGAIN,
+    github_client, refresh_token, unix_time, Credential, DEFAULT_CLIENT_ID, OAUTH_TOKEN_URL,
+    SESSION, SIGN_IN_AGAIN,
 };
 #[cfg(not(target_os = "macos"))]
 use super::{load_secret, COPILOT_KEYRING_USER};
@@ -30,20 +30,10 @@ pub(in crate::llm) async fn access_token() -> Result<String, String> {
     if !credential.needs_refresh(now) {
         return Ok(credential.access_token.clone());
     }
-    let client_id = credential
-        .client_id
-        .as_deref()
-        .filter(|id| client_id().as_deref() == Some(*id))
-        .ok_or(SIGN_IN_AGAIN)?;
-    let rotated = refresh_token(
-        &github_client()?,
-        OAUTH_TOKEN_URL,
-        client_id,
-        credential,
-        now,
-        None,
-    )
-    .await?;
+    if credential.client_id.as_deref() != Some(DEFAULT_CLIENT_ID) {
+        return Err(SIGN_IN_AGAIN.into());
+    }
+    let rotated = refresh_token(&github_client()?, OAUTH_TOKEN_URL, credential, now, None).await?;
     #[cfg(target_os = "macos")]
     if let Some(authorization) = authorization {
         authorization.update(&rotated)?;

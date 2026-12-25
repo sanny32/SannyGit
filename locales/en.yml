@@ -635,7 +635,6 @@ Git executable: Git executable
 ? Git will attempt to restore the working tree and index to their state before the merge. Conflict resolutions and changes made during the merge may be lost.
 : Git will attempt to restore the working tree and index to their state before the merge. Conflict resolutions and changes made during the merge may be lost.
 GitHub Copilot connection failed: GitHub Copilot connection failed
-GitHub Copilot sign-in is unavailable in this build.: GitHub Copilot sign-in is unavailable in this build.
 Go Back: Go Back
 Graph: Graph
 Graph connections are hidden while filtering: Graph connections are hidden while filtering

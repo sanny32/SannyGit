@@ -635,7 +635,6 @@ Git executable: 'Исполняемый файл Git'
 ? Git will attempt to restore the working tree and index to their state before the merge. Conflict resolutions and changes made during the merge may be lost.
 : 'Git попытается восстановить рабочую копию и индекс до состояния перед слиянием. Разрешения конфликтов и изменения, сделанные во время слияния, могут быть потеряны.'
 GitHub Copilot connection failed: 'Не удалось подключиться к GitHub Copilot'
-GitHub Copilot sign-in is unavailable in this build.: 'Вход в GitHub Copilot недоступен в этой сборке.'
 Go Back: 'Назад'
 Graph: 'Граф'
 Graph connections are hidden while filtering: 'Связи графа скрыты при фильтрации'

@@ -124,15 +124,13 @@ pub(super) fn ai_page(
             }
         };
         let connected = status == AiConnectionStatus::Connected;
-        let can_change_session =
-            idle && !matches!(
+        let can_change_session = idle
+            && !matches!(
                 status,
                 AiConnectionStatus::Unknown
                     | AiConnectionStatus::Checking
                     | AiConnectionStatus::ChangingSession { .. }
-            ) && (provider == SubscriptionProvider::ChatGpt
-                || connected
-                || crate::llm::copilot::can_sign_in());
+            );
         let chatgpt_models = std::mem::take(&mut app.settings.settings_window.chatgpt_models);
         let connection_clicked = subscription_provider(
             ui,
@@ -168,12 +166,7 @@ pub(super) fn ai_page(
                 .subscription_provider
             {
                 SubscriptionProvider::ChatGpt => branding::SIGN_IN_CHATGPT,
-                SubscriptionProvider::Copilot if crate::llm::copilot::can_sign_in() => {
-                    branding::SIGN_IN_COPILOT
-                }
-                SubscriptionProvider::Copilot => {
-                    &crate::i18n::tr_msg("GitHub Copilot sign-in is unavailable in this build.")
-                }
+                SubscriptionProvider::Copilot => branding::SIGN_IN_COPILOT,
             };
             ai_sign_in_banner(ui, palette, instructions);
         }
@@ -287,12 +280,7 @@ pub(super) fn subscription_provider(
                         .width(ui.available_width())
                         .selected_text(label(config.subscription_provider))
                         .show_ui(ui, |ui| {
-                            let providers: &[_] = if crate::llm::copilot::can_sign_in() {
-                                &[ChatGpt, Copilot]
-                            } else {
-                                &[ChatGpt]
-                            };
-                            for &provider in providers {
+                            for provider in [ChatGpt, Copilot] {
                                 if ui
                                     .selectable_value(
                                         &mut config.subscription_provider,

@@ -52,26 +52,13 @@ fn request_sends_instructions_and_the_diff_without_streaming() {
 }
 
 #[test]
-fn client_id_uses_the_default_unless_an_override_is_set() {
-    assert_eq!(resolve_client_id(None).as_deref(), Some(DEFAULT_CLIENT_ID));
-    assert_eq!(
-        resolve_client_id(Some("  ")).as_deref(),
-        Some(DEFAULT_CLIENT_ID)
-    );
-    assert_eq!(
-        resolve_client_id(Some(" test_client ")).as_deref(),
-        Some("test_client")
-    );
-    assert_eq!(resolve_client_id(Some("invalid/id")), None);
-}
-
-#[test]
 fn saved_tokens_keep_expiry_and_legacy_tokens_remain_readable() {
     let credential = Credential::from_response(
         serde_json::from_str(r#"{"access_token":"gho_example","expires_in":100,"refresh_token":"ghr_example","refresh_token_expires_in":200}"#).unwrap(),
-        "test-client", 1000,
+        1000,
     ).unwrap();
     let stored = Credential::decode(serde_json::to_string(&credential).unwrap()).unwrap();
+    assert_eq!(stored.client_id.as_deref(), Some(DEFAULT_CLIENT_ID));
     assert!(!stored.needs_refresh(1039));
     assert!(stored.needs_refresh(1040));
     assert_eq!(stored.refresh_expires_at, Some(1200));
@@ -103,7 +90,9 @@ async fn refresh_exchanges_and_rotates_both_tokens() {
         reader.read_exact(&mut body).await.unwrap();
         assert_eq!(
             String::from_utf8(body).unwrap(),
-            "client_id=test_client&grant_type=refresh_token&refresh_token=ghr_previous"
+            format!(
+                "client_id={DEFAULT_CLIENT_ID}&grant_type=refresh_token&refresh_token=ghr_previous"
+            )
         );
         let reply = r#"{"access_token":"gho_new","expires_in":3600,"refresh_token":"ghr_new","refresh_token_expires_in":7200}"#;
         stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).as_bytes()).await.unwrap();
@@ -118,7 +107,7 @@ async fn refresh_exchanges_and_rotates_both_tokens() {
         .build()
         .unwrap();
     let url = format!("http://{addr}/");
-    let rotated = refresh_token(&client, &url, "test_client", &previous, now, None)
+    let rotated = refresh_token(&client, &url, &previous, now, None)
         .await
         .unwrap();
     server.await.unwrap();
@@ -127,21 +116,12 @@ async fn refresh_exchanges_and_rotates_both_tokens() {
     assert!(rotated.expires_at.unwrap() >= now + 3600);
     assert!(rotated.refresh_expires_at.unwrap() >= now + 7200);
     assert_eq!(
-        refresh_token(&client, &url, "test_client", &previous, now + 1, None)
+        refresh_token(&client, &url, &previous, now + 1, None)
             .await
             .err()
             .as_deref(),
         Some(SIGN_IN_AGAIN)
     );
-}
-
-#[test]
-fn build_client_id_accepts_github_ids_and_rejects_missing_or_invalid_values() {
-    assert!(valid_client_id("012345abcdef01234567"));
-    assert!(valid_client_id("Iv1_example"));
-    assert!(!valid_client_id(""));
-    assert!(!valid_client_id("https://github.com"));
-    assert!(can_sign_in());
 }
 
 #[test]
@@ -177,7 +157,10 @@ async fn request_device_code_posts_only_client_id_and_parses_prompt() {
         }
         let mut body = vec![0; length];
         reader.read_exact(&mut body).await.unwrap();
-        assert_eq!(String::from_utf8(body).unwrap(), "client_id=test_client");
+        assert_eq!(
+            String::from_utf8(body).unwrap(),
+            format!("client_id={DEFAULT_CLIENT_ID}")
+        );
         let reply = r#"{"device_code":"dev-code","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#;
         stream
             .write_all(
@@ -195,7 +178,7 @@ async fn request_device_code_posts_only_client_id_and_parses_prompt() {
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
-    let response = request_device_code(&client, &format!("http://{addr}/"), "test_client")
+    let response = request_device_code(&client, &format!("http://{addr}/"))
         .await
         .unwrap();
     server.await.unwrap();
@@ -233,7 +216,7 @@ async fn poll_device_token_waits_for_pending_and_exchanges_without_secret() {
             reader.read_exact(&mut body).await.unwrap();
             assert_eq!(
                 String::from_utf8(body).unwrap(),
-                "client_id=test_client&device_code=dev-code&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"
+                format!("client_id={DEFAULT_CLIENT_ID}&device_code=dev-code&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code")
             );
             stream
                 .write_all(
@@ -256,7 +239,6 @@ async fn poll_device_token_waits_for_pending_and_exchanges_without_secret() {
     let credential = poll_device_token(
         &client,
         &format!("http://{addr}/"),
-        "test_client",
         "dev-code",
         Duration::from_millis(10),
         Instant::now() + Duration::from_secs(5),
@@ -281,7 +263,6 @@ async fn poll_device_token_stops_when_canceled_or_denied() {
     let err = poll_device_token(
         &client,
         "http://127.0.0.1:1/",
-        "test_client",
         "dev-code",
         Duration::from_millis(10),
         Instant::now() + Duration::from_secs(5),
@@ -326,7 +307,6 @@ async fn poll_device_token_stops_when_canceled_or_denied() {
     let err = poll_device_token(
         &client,
         &format!("http://{addr}/"),
-        "test_client",
         "dev-code",
         Duration::from_millis(10),
         Instant::now() + Duration::from_secs(5),

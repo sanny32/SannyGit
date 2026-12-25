@@ -1,6 +1,6 @@
 use super::{
-    unix_time, Credential, TokenReply, DEVICE_CODE_URL, DEVICE_GRANT_TYPE, MAX_LOGIN_TIME,
-    OAUTH_TOKEN_URL, SIGN_IN_CANCELED,
+    unix_time, Credential, TokenReply, DEFAULT_CLIENT_ID, DEVICE_CODE_URL, DEVICE_GRANT_TYPE,
+    MAX_LOGIN_TIME, OAUTH_TOKEN_URL, SIGN_IN_CANCELED,
 };
 use serde::Deserialize;
 use std::{
@@ -43,7 +43,6 @@ pub(super) fn github_client() -> Result<reqwest::Client, String> {
 }
 
 pub(super) async fn connect(
-    client_id: &str,
     on_prompt: impl FnOnce(DevicePrompt),
     cancel: Arc<AtomicBool>,
 ) -> Result<Credential, String> {
@@ -51,7 +50,7 @@ pub(super) async fn connect(
         return Err(SIGN_IN_CANCELED.into());
     }
     let client = github_client()?;
-    let device = request_device_code(&client, DEVICE_CODE_URL, client_id).await?;
+    let device = request_device_code(&client, DEVICE_CODE_URL).await?;
     let prompt = DevicePrompt {
         user_code: device.user_code,
         verification_uri: device.verification_uri,
@@ -70,7 +69,6 @@ pub(super) async fn connect(
     let credential = poll_device_token(
         &client,
         OAUTH_TOKEN_URL,
-        client_id,
         &device.device_code,
         interval,
         Instant::now() + lifetime,
@@ -84,10 +82,9 @@ pub(super) async fn connect(
 pub(super) async fn request_device_code(
     client: &reqwest::Client,
     url: &str,
-    client_id: &str,
 ) -> Result<DeviceCodeResponse, String> {
     let response: DeviceCodeResponse =
-        github_post(client, url, &[("client_id", client_id)]).await?;
+        github_post(client, url, &[("client_id", DEFAULT_CLIENT_ID)]).await?;
     if response.device_code.trim().is_empty()
         || response.user_code.trim().is_empty()
         || !valid_verification_uri(&response.verification_uri)
@@ -109,7 +106,6 @@ pub(super) fn valid_verification_uri(uri: &str) -> bool {
 pub(super) async fn poll_device_token(
     client: &reqwest::Client,
     url: &str,
-    client_id: &str,
     device_code: &str,
     initial_interval: Duration,
     deadline: Instant,
@@ -117,7 +113,7 @@ pub(super) async fn poll_device_token(
 ) -> Result<Credential, String> {
     let mut interval = initial_interval.clamp(Duration::from_millis(10), MAX_POLL_INTERVAL);
     let params = [
-        ("client_id", client_id),
+        ("client_id", DEFAULT_CLIENT_ID),
         ("device_code", device_code),
         ("grant_type", DEVICE_GRANT_TYPE),
     ];
@@ -133,7 +129,7 @@ pub(super) async fn poll_device_token(
         }
         match github_post::<TokenReply>(client, url, &params).await? {
             TokenReply::Token(response) => {
-                return Credential::from_response(response, client_id, unix_time()?);
+                return Credential::from_response(response, unix_time()?);
             }
             TokenReply::Error { error, .. } if error == "authorization_pending" => continue,
             TokenReply::Error {

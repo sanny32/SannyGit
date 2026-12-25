@@ -278,11 +278,7 @@ impl Drop for Credential {
 }
 
 impl Credential {
-    fn from_response(
-        response: AccessTokenResponse,
-        client_id: &str,
-        now: u64,
-    ) -> Result<Self, String> {
+    fn from_response(response: AccessTokenResponse, now: u64) -> Result<Self, String> {
         if !valid_access_token(&response.access_token) {
             return Err("GitHub returned an invalid access token.".into());
         }
@@ -293,7 +289,7 @@ impl Credential {
             refresh_expires_at: response
                 .refresh_token_expires_in
                 .map(|ttl| now.saturating_add(ttl)),
-            client_id: Some(client_id.into()),
+            client_id: Some(DEFAULT_CLIENT_ID.into()),
         })
     }
 
@@ -350,7 +346,6 @@ fn unix_time() -> Result<u64, String> {
 async fn refresh_token(
     client: &reqwest::Client,
     url: &str,
-    client_id: &str,
     credential: &Credential,
     now: u64,
     secret: Option<&str>,
@@ -365,7 +360,7 @@ async fn refresh_token(
         })
         .ok_or(SIGN_IN_AGAIN)?;
     let mut params = vec![
-        ("client_id", client_id),
+        ("client_id", DEFAULT_CLIENT_ID),
         ("grant_type", "refresh_token"),
         ("refresh_token", refresh),
     ];
@@ -375,7 +370,7 @@ async fn refresh_token(
     let reply = github_post(client, url, &params).await?;
     match reply {
         TokenReply::Token(response) => {
-            let rotated = Credential::from_response(response, client_id, unix_time()?)?;
+            let rotated = Credential::from_response(response, unix_time()?)?;
             if rotated.refresh_token.is_none() || rotated.expires_at.is_none() {
                 return Err("GitHub returned incomplete refreshed credentials.".into());
             }
@@ -399,35 +394,6 @@ async fn refresh_token(
     }
 }
 
-fn client_id() -> Option<String> {
-    let from_env = std::env::var("SANNYGIT_GITHUB_CLIENT_ID").ok();
-    resolve_client_id(
-        from_env
-            .as_deref()
-            .or(option_env!("SANNYGIT_GITHUB_CLIENT_ID")),
-    )
-}
-
-fn resolve_client_id(override_id: Option<&str>) -> Option<String> {
-    let id = override_id
-        .map(str::trim)
-        .filter(|id| !id.is_empty())
-        .unwrap_or(DEFAULT_CLIENT_ID);
-    valid_client_id(id).then(|| id.to_string())
-}
-
-fn valid_client_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 128
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-}
-
-pub fn can_sign_in() -> bool {
-    client_id().is_some()
-}
-
 pub fn has_saved_session() -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     return super::macos_credentials::has_protected_or_login_entry(COPILOT_KEYRING_USER);
@@ -439,14 +405,13 @@ pub fn sign_in(
     on_prompt: impl FnOnce(DevicePrompt),
     cancel: Arc<AtomicBool>,
 ) -> Result<String, String> {
-    let client_id = client_id().ok_or("GitHub Copilot sign-in is unavailable in this build.")?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|_| "Cannot initialize GitHub sign-in.")?
         .block_on(async {
             let mut session = SESSION.lock().await;
-            let credential = connect(&client_id, on_prompt, cancel).await?;
+            let credential = connect(on_prompt, cancel).await?;
             *session = Some(credential);
             Ok("GitHub Copilot connected".into())
         })

@@ -30,8 +30,6 @@ jobs:
       - uses: ./.github/actions/project-version
         id: version
       - name: Build and stage package root
-        env:
-          SANNYGIT_GITHUB_CLIENT_ID: ${{ vars.SANNYGIT_GITHUB_CLIENT_ID }}
         run: ./build.sh --install="$GITHUB_WORKSPACE/target/deb-root/usr"
       - name: Build and verify DEB
         env:

@@ -26,8 +26,6 @@ jobs:
       - uses: ./.github/actions/project-version
         id: version
       - name: Build and stage application
-        env:
-          SANNYGIT_GITHUB_CLIENT_ID: ${{ vars.SANNYGIT_GITHUB_CLIENT_ID }}
         run: .\build.ps1 -InstallPrefix "$env:GITHUB_WORKSPACE\target\ci-stage"
       - name: Install NSIS
         run: |
