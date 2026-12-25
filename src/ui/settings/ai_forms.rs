@@ -189,11 +189,7 @@ pub(super) fn llm_api_form(
                     store_api_key(ui, &mut draft.config.store_api_key);
                 });
             }
-            let models = catalog.entry(&draft.config, repository);
-            if models.loading() {
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(50));
-            }
+            let _ = catalog.entry(&draft.config, repository);
         });
     });
 }

@@ -113,6 +113,24 @@ impl SannyGitApp {
         }
     }
 
+    pub(in crate::app) fn next_repository_branches_wakeup(&self, focused: bool) -> Option<Instant> {
+        let interval = if focused {
+            REPOSITORY_BRANCH_REFRESH
+        } else {
+            Duration::from_secs(60)
+        };
+        self.repository_list
+            .repositories
+            .iter()
+            .map(|repository| {
+                self.manager
+                    .repository_branches_checked
+                    .get(&repository.path)
+                    .map_or_else(Instant::now, |checked| *checked + interval)
+            })
+            .min()
+    }
+
     pub(in crate::app) fn update_repository_branches(&mut self, context: &eframe::egui::Context) {
         if let Some(receiver) = &self.manager.repository_branches_receiver {
             match receiver.poll_next() {
@@ -128,8 +146,16 @@ impl SannyGitApp {
                 }
             }
         }
+        let focused = context
+            .input(|input| input.viewport().focused)
+            .unwrap_or(true);
+        let interval = if focused {
+            REPOSITORY_BRANCH_REFRESH
+        } else {
+            Duration::from_secs(60)
+        };
         let now = Instant::now();
-        let stale: Vec<(String, u64)> = self
+        let stale: Vec<(String, u64, Option<String>)> = self
             .repository_list
             .repositories
             .iter()
@@ -137,7 +163,7 @@ impl SannyGitApp {
                 self.manager
                     .repository_branches_checked
                     .get(&repository.path)
-                    .is_none_or(|checked| checked.elapsed() >= REPOSITORY_BRANCH_REFRESH)
+                    .is_none_or(|checked| checked.elapsed() >= interval)
             })
             .map(|repository| {
                 (
@@ -147,13 +173,17 @@ impl SannyGitApp {
                         .get(&repository.path)
                         .copied()
                         .unwrap_or(0),
+                    self.manager
+                        .repository_branches
+                        .get(&repository.path)
+                        .cloned(),
                 )
             })
             .collect();
         if stale.is_empty() {
             return;
         }
-        for (path, _) in &stale {
+        for (path, _, _) in &stale {
             self.manager
                 .repository_branches_checked
                 .insert(path.clone(), now);
@@ -168,16 +198,25 @@ impl SannyGitApp {
             move |sender, task_cancel| {
                 let git_context = git_context.with_cancel(task_cancel);
                 let git = &git_context;
+                let mut changed = false;
                 let updates = stale
                     .into_iter()
-                    .map(|(path, generation)| BranchRead {
-                        branch: git::head_branch(git, std::path::Path::new(&path)),
-                        path,
-                        generation,
+                    .map(|(path, generation, previous)| {
+                        let branch = git::head_branch(git, std::path::Path::new(&path));
+                        if branch.as_ref().ok() != previous.as_ref() {
+                            changed = true;
+                        }
+                        BranchRead {
+                            branch,
+                            path,
+                            generation,
+                        }
                     })
                     .collect();
                 let _ = sender.send(updates);
-                context.request_repaint();
+                if changed {
+                    context.request_repaint();
+                }
             },
         ) {
             self.manager.repository_branches_receiver = Some(receiver);

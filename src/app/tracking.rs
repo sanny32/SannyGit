@@ -82,6 +82,10 @@ impl Monitor {
     pub(super) fn recount_pending(&self) -> bool {
         self.recount_pending
     }
+
+    pub(super) fn next_wakeup(&self) -> Option<Instant> {
+        self.root.is_some().then_some(self.next_read)
+    }
     /// Counts read at the end of a commit, push, or sync.
     /// `mark_checked` is set only when the operation talked to the remote.
     pub(super) fn accept_counts(&mut self, status: Status, mark_checked: bool) {
@@ -245,7 +249,21 @@ impl Monitor {
             return recovered;
         };
         let fetch = !fast && self.auto_fetch && Instant::now() >= self.next_fetch;
-        self.next_read = Instant::now() + Duration::from_secs(5);
+        let focused = context
+            .input(|input| input.viewport().focused)
+            .unwrap_or(true);
+        let software = crate::render_mode::is_software_renderer(context);
+        let read_interval = match (focused, software) {
+            (true, false) => Duration::from_secs(5),
+            (true, true) => Duration::from_secs(15),
+            (false, _) => Duration::from_secs(30),
+        };
+        let previous_status = if fetch || fast || self.error.is_some() || self.recount_pending {
+            None
+        } else {
+            self.status.clone()
+        };
+        self.next_read = Instant::now() + read_interval;
         if fetch {
             self.next_fetch = Instant::now() + Duration::from_secs(60);
         }
@@ -282,8 +300,14 @@ impl Monitor {
                         }
                     })
                 };
+                let unchanged = !fetched
+                    && error.is_none()
+                    && previous_status.is_some()
+                    && result.as_ref().ok() == previous_status.as_ref();
                 let _ = sender.send((result, error, fetched));
-                context.request_repaint();
+                if !unchanged {
+                    context.request_repaint();
+                }
             },
         ) {
             Ok(receiver) => {

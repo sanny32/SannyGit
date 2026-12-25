@@ -79,6 +79,26 @@ impl InactiveMonitor {
         }
     }
 
+    pub(super) fn next_wakeup(
+        &self,
+        repositories: &[String],
+        active: Option<&str>,
+        auto_fetch: bool,
+    ) -> Option<Instant> {
+        if !auto_fetch || self.receiver.is_some() {
+            return None;
+        }
+        repositories
+            .iter()
+            .filter(|path| !active.is_some_and(|a| crate::repository::same_path(a, path)))
+            .map(|path| {
+                self.last_checked
+                    .get(path)
+                    .map_or_else(Instant::now, |checked| *checked + INACTIVE_FETCH_INTERVAL)
+            })
+            .min()
+    }
+
     pub fn update(
         &mut self,
         repositories: &[String],

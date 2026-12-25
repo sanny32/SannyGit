@@ -316,8 +316,12 @@ pub(crate) fn draw_generation_animation(ui: &Ui, rect: Rect, time: f64, palette:
     if !ui.is_rect_visible(rect) || rect.width() < 8.0 || rect.height() < 8.0 {
         return;
     }
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(16));
+    let frame_delay = if crate::render_mode::is_software_renderer(ui.ctx()) {
+        std::time::Duration::from_millis(125)
+    } else {
+        std::time::Duration::from_millis(16)
+    };
+    ui.ctx().request_repaint_after(frame_delay);
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let outline = rect.shrink(1.5);
     let radius = 3.0_f32.min(outline.height() / 2.0);

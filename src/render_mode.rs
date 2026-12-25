@@ -1,0 +1,96 @@
+use eframe::egui::{Context, Id, Theme};
+
+fn software_renderer_key() -> Id {
+    Id::unique("sannygit.software_renderer")
+}
+
+pub(crate) fn is_software_renderer(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(software_renderer_key()))
+        .unwrap_or(false)
+}
+
+pub(crate) fn set_software_renderer(ctx: &Context, software: bool) {
+    ctx.data_mut(|data| data.insert_temp(software_renderer_key(), software));
+    apply_style(ctx);
+}
+
+pub(crate) fn apply_style(ctx: &Context) {
+    if !is_software_renderer(ctx) {
+        return;
+    }
+    for theme in [Theme::Light, Theme::Dark] {
+        ctx.style_mut_of(theme, |style| {
+            style.animation_time = 0.0;
+        });
+    }
+}
+
+pub(crate) fn is_software_renderer_name(renderer: &str) -> bool {
+    let lower = renderer.to_ascii_lowercase();
+    lower.contains("llvmpipe")
+        || lower.contains("softpipe")
+        || lower.contains("swrast")
+        || lower.contains("swiftshader")
+        || lower.contains("microsoft basic render driver")
+        || lower.contains("gdi generic")
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn detect_gl(ctx: &Context, gl: &eframe::glow::Context) {
+    use eframe::glow::HasContext;
+
+    // SAFETY: `gl` is a live OpenGL context created by eframe on the UI thread.
+    let renderer = unsafe { gl.get_parameter_string(eframe::glow::RENDERER) };
+    let software = is_software_renderer_name(&renderer);
+    set_software_renderer(ctx, software);
+    crate::logging::emit(
+        crate::logging::Event::new(
+            crate::logging::Level::Info,
+            crate::logging::Category::App,
+            if software {
+                "app.renderer.software"
+            } else {
+                "app.renderer.hardware"
+            },
+        )
+        .outcome(crate::logging::Outcome::Ok)
+        .detail(renderer),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_common_software_gl_renderers() {
+        for name in [
+            "llvmpipe (LLVM 15.0.6, 256 bits)",
+            "softpipe",
+            "Mesa DRI swrast",
+            "Google SwiftShader",
+            "Microsoft Basic Render Driver",
+            "GDI Generic",
+        ] {
+            assert!(is_software_renderer_name(name), "{name}");
+        }
+        for name in [
+            "AMD Radeon RX 6800 XT",
+            "NVIDIA GeForce RTX 4070",
+            "Mesa Intel(R) UHD Graphics 630",
+            "SVGA3D; build: RELEASE; LLVM;",
+        ] {
+            assert!(!is_software_renderer_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn software_renderer_disables_egui_animations() {
+        let ctx = Context::default();
+        assert!(!is_software_renderer(&ctx));
+        set_software_renderer(&ctx, true);
+        assert!(is_software_renderer(&ctx));
+        assert_eq!(ctx.style_of(Theme::Light).animation_time, 0.0);
+        assert_eq!(ctx.style_of(Theme::Dark).animation_time, 0.0);
+    }
+}

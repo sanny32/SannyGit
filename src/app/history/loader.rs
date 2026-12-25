@@ -279,10 +279,19 @@ impl SannyGitApp {
                     self.clear_commit_preview();
                     self.workspace.history.automatic_preview =
                         self.workspace.history.automatic_read;
-                    self.workspace.history.selected_commit = tag_commit.clone();
-                    self.workspace.history.reveal_commit = tag_commit;
+                    let fallback = tag_commit.or_else(|| {
+                        self.workspace
+                            .history
+                            .tag
+                            .as_ref()
+                            .and_then(|_| self.workspace.history.commits.first())
+                            .map(|commit| commit.hash.clone())
+                    });
+                    self.workspace.history.selected_commit = fallback.clone();
+                    self.workspace.history.reveal_commit = fallback;
                     self.workspace.history.commit_details_open =
-                        self.workspace.history.selected_commit.is_some();
+                        self.workspace.history.tag.is_some()
+                            || self.workspace.history.selected_commit.is_some();
                 }
             }
             Err(error) => self.workspace.history.history_error = Some(error),

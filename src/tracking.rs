@@ -3,7 +3,7 @@ use crate::git;
 use crate::git::GitContext;
 use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub branch: String,
     pub upstream: Option<String>,

@@ -1,8 +1,67 @@
 //! Notice index writes and window focus so status reloads without waiting out
 //! the idle interval or requiring Refresh.
-use super::SannyGitApp;
+use super::{SannyGitApp, Update};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+pub(super) fn check_interval(focused: bool, software_renderer: bool) -> Duration {
+    match (focused, software_renderer) {
+        (true, false) => Duration::from_secs(2),
+        (true, true) => Duration::from_secs(5),
+        (false, false) => Duration::from_secs(10),
+        (false, true) => Duration::from_secs(15),
+    }
+}
+
+pub(super) fn update_fingerprint(update: &Update) -> Option<u64> {
+    let snapshot = update.snapshot.as_ref().ok()?;
+    let mut hasher = DefaultHasher::new();
+    snapshot.branch.hash(&mut hasher);
+    snapshot.head.hash(&mut hasher);
+    std::mem::discriminant(&snapshot.sequencing).hash(&mut hasher);
+    snapshot.merging.hash(&mut hasher);
+    snapshot.merge_message.hash(&mut hasher);
+    snapshot
+        .bisect
+        .as_ref()
+        .map(|b| (&b.start, &b.current_short, b.has_bad, b.good_count))
+        .hash(&mut hasher);
+    snapshot
+        .rebase_progress
+        .as_ref()
+        .map(|r| (&r.branch, &r.onto, r.step, r.total, &r.stopped_commit))
+        .hash(&mut hasher);
+    snapshot.changes.len().hash(&mut hasher);
+    for change in &snapshot.changes {
+        change.path.hash(&mut hasher);
+        change.original_path.hash(&mut hasher);
+        change.staged.hash(&mut hasher);
+        change.unstaged.hash(&mut hasher);
+        std::mem::discriminant(&change.kind).hash(&mut hasher);
+    }
+    update.ignored.len().hash(&mut hasher);
+    for change in &update.ignored {
+        change.path.hash(&mut hasher);
+    }
+    update.refs.hash(&mut hasher);
+    if let Some(diff) = &update.diff {
+        let (patch, _) = diff.result.as_ref().ok()?;
+        diff.path.hash(&mut hasher);
+        patch.hash(&mut hasher);
+    }
+    if let Some(index_files) = &update.index_files {
+        let files = index_files.as_ref().ok()?;
+        files.len().hash(&mut hasher);
+        for (path, flags) in files {
+            path.hash(&mut hasher);
+            flags.assume_unchanged.hash(&mut hasher);
+            flags.skip_worktree.hash(&mut hasher);
+        }
+    }
+    Some(hasher.finish())
+}
 
 #[derive(Default)]
 pub(super) struct IndexWatch {

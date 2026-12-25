@@ -40,6 +40,7 @@ mod preferences;
 mod rebase;
 mod remote_config;
 mod remotes;
+mod render_mode;
 mod repository;
 mod revert;
 mod review;
@@ -113,6 +114,7 @@ fn main() -> eframe::Result<()> {
         renderer: eframe::Renderer::Wgpu,
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         renderer: eframe::Renderer::Glow,
+        dithering: false,
         persist_window: true,
         persistence_path: if std::env::var_os("SANNYGIT_SECONDARY_WINDOW").is_some() {
             Some(std::env::temp_dir().join(format!(
@@ -137,6 +139,10 @@ fn main() -> eframe::Result<()> {
         branding::APP_NAME,
         options,
         Box::new(|creation_context| {
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            if let Some(gl) = creation_context.gl.as_deref() {
+                render_mode::detect_gl(&creation_context.egui_ctx, gl);
+            }
             #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
             native_window::remember_owner(creation_context)?;
             #[cfg(target_os = "linux")]

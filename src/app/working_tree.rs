@@ -161,6 +161,7 @@ pub(super) struct Monitor {
     receiver: Option<TaskHandle<Update>>,
     next_read: Instant,
     refresh_requested: Option<bool>,
+    last_fingerprint: Option<u64>,
     /// Last full ref identity. Not cleared when a read is cancelled.
     pub(super) refs_token: Option<Vec<u8>>,
     pub(super) error: Option<String>,
@@ -173,6 +174,7 @@ impl Default for Monitor {
             receiver: None,
             next_read: Instant::now() + CHECK_INTERVAL,
             refresh_requested: None,
+            last_fingerprint: None,
             refs_token: None,
             error: None,
             index_watch: external::IndexWatch::default(),
@@ -185,10 +187,15 @@ impl Monitor {
         self.receiver = None;
         self.next_read = Instant::now() + CHECK_INTERVAL;
         self.refresh_requested = None;
+        self.last_fingerprint = None;
     }
 
     pub(super) fn read_soon(&mut self) {
         self.next_read = Instant::now();
+    }
+
+    pub(super) fn next_read(&self) -> Instant {
+        self.next_read
     }
 }
 
@@ -285,7 +292,20 @@ impl SannyGitApp {
             .get(self.workspace.selection.active)
             .map(|c| c.path.clone());
         let context = context.clone();
-        self.workspace.working_tree.next_read = Instant::now() + CHECK_INTERVAL;
+        let focused = context
+            .input(|input| input.viewport().focused)
+            .unwrap_or(true);
+        let software = crate::render_mode::is_software_renderer(&context);
+        let interval = external::check_interval(focused, software);
+        let previous_fingerprint = if self.workspace.working_tree.refresh_requested.is_some()
+            || self.workspace.working_tree.error.is_some()
+            || self.status_degraded_summary(&path).is_some()
+        {
+            None
+        } else {
+            self.workspace.working_tree.last_fingerprint
+        };
+        self.workspace.working_tree.next_read = Instant::now() + interval;
         let git_context = crate::git::GitContext::from_preferences(&self.settings.preferences);
         let ignore_whitespace = self.settings.preferences.diff_ignore_whitespace;
         let show_ignored = self.settings.preferences.show_ignored_files;
@@ -304,8 +324,12 @@ impl SannyGitApp {
                     update.index_files =
                         Some(git::index_files::index_files(git, Path::new(&update.path)));
                 }
+                let changed = previous_fingerprint.is_none()
+                    || external::update_fingerprint(&update) != previous_fingerprint;
                 let _ = sender.send(update);
-                context.request_repaint();
+                if changed {
+                    context.request_repaint();
+                }
             },
         ) {
             Ok(receiver) => self.workspace.working_tree.receiver = Some(receiver),
@@ -403,7 +427,13 @@ impl SannyGitApp {
             }
         };
         let refresh_requested = self.workspace.working_tree.refresh_requested == Some(true);
-        self.workspace.working_tree.invalidate();
+        let fingerprint = external::update_fingerprint(&update);
+        self.workspace.working_tree.receiver = None;
+        self.workspace.working_tree.refresh_requested = None;
+        if refresh_requested {
+            self.workspace.working_tree.next_read = Instant::now() + CHECK_INTERVAL;
+        }
+        self.workspace.working_tree.last_fingerprint = fingerprint;
         self.remember_index_stamp();
         if !self
             .repository_list

@@ -28,6 +28,7 @@ const COLOR_SCHEME: &str = "color-scheme";
 pub fn install_system_theme(context: &Context) {
     let theme = Arc::new(Mutex::new(None));
     let worker_theme = Arc::downgrade(&theme);
+    let repaint = context.clone();
     let worker = std::thread::Builder::new()
         .name("linux-system-theme".into())
         .spawn(move || -> Result<(), dbus::Error> {
@@ -38,10 +39,18 @@ pub fn install_system_theme(context: &Context) {
                 .with_path(PORTAL_PATH);
             let cache = worker_theme.clone();
             let save_theme = move |value: &(dyn RefArg + 'static)| {
+                let next = portal_color_scheme(value);
+                let mut changed = false;
                 if let Some(theme) = cache.upgrade() {
                     if let Ok(mut theme) = theme.lock() {
-                        *theme = portal_color_scheme(value);
+                        if *theme != next {
+                            *theme = next;
+                            changed = true;
+                        }
                     }
+                }
+                if changed {
+                    repaint.request_repaint();
                 }
             };
             let save_signal_theme = save_theme.clone();

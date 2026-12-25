@@ -28,6 +28,9 @@ impl eframe::App for SannyGitApp {
 
 impl SannyGitApp {
     pub(super) fn window_ui(&mut self, ui: &mut eframe::egui::Ui) {
+        if self.tasks.index_repaint.is_none() {
+            self.tasks.index_repaint = Some(ui.ctx().clone());
+        }
         crate::i18n::activate(self.settings.preferences.language);
         self.settings.llm_models.update();
         if self.settings.preferences.follow_system_theme {
@@ -35,6 +38,7 @@ impl SannyGitApp {
         }
         if self.settings.applied_interface_style != self.settings.interface_style {
             self.settings.interface_style.apply(ui.ctx());
+            crate::render_mode::apply_style(ui.ctx());
             self.settings.applied_interface_style = self.settings.interface_style;
         }
         crate::theme::typography::apply(ui.ctx(), self.settings.preferences.ui_font_size);
@@ -130,8 +134,6 @@ impl SannyGitApp {
                 self.queue_history_read(true);
             }
         }
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs(1));
         #[cfg(target_os = "macos")]
         {
             let actions = self
@@ -190,19 +192,59 @@ impl SannyGitApp {
         if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
             self.workspace.error = Some(error.to_string());
         }
-        if self.busy()
-            || self.tasks.external_reader.is_some()
-            || self.branches.worker.is_some()
-            || self.workspace.history.history_worker.is_some()
-            || self.tasks.diff_worker.is_some()
-            || self.workspace.history.commit_preview_worker.is_some()
-            || self.workspace.tag_log.as_ref().is_some_and(|view| {
-                view.history_worker.is_some() || view.commit_preview_worker.is_some()
-            })
+        if let Some(delay) =
+            self.next_idle_repaint_after(ui.ctx(), &repository_paths, allow_tracking)
         {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(50));
+            ui.ctx().request_repaint_after(delay);
         }
+    }
+
+    pub(super) fn next_idle_repaint_after(
+        &self,
+        ctx: &eframe::egui::Context,
+        repository_paths: &[String],
+        allow_tracking: bool,
+    ) -> Option<std::time::Duration> {
+        let now = std::time::Instant::now();
+        let focused = ctx.input(|input| input.viewport().focused).unwrap_or(true);
+        let mut earliest: Option<std::time::Instant> = None;
+        let mut consider = |instant: std::time::Instant| {
+            earliest = Some(match earliest {
+                Some(current) => current.min(instant),
+                None => instant,
+            });
+        };
+        let active_path = self
+            .repository_list
+            .repositories
+            .get(self.repository_list.selected_repository)
+            .map(|r| r.path.as_str());
+        if active_path.is_some() && !self.blocks_reads() {
+            consider(self.workspace.working_tree.next_read());
+        }
+        if allow_tracking {
+            if let Some(next) = self.tracking.next_wakeup() {
+                consider(next);
+            }
+            if let Some(next) = self.inactive_tracking.next_wakeup(
+                repository_paths,
+                active_path,
+                self.settings.preferences.auto_fetch_inactive_repositories,
+            ) {
+                consider(next);
+            }
+        }
+        if let Some(next) = self.next_repository_branches_wakeup(focused) {
+            consider(next);
+        }
+        if let Some(next) = self.workspace.submodule_changes.next_wakeup() {
+            consider(next);
+        }
+        earliest.map(|instant| {
+            instant
+                .saturating_duration_since(now)
+                .max(std::time::Duration::from_millis(250))
+        })
     }
 
     pub(super) fn stop_window(&mut self) {

@@ -199,3 +199,43 @@ fn compare_file_log_and_tool_path_helpers_cover_all_branches() {
     app.branches.entries.clear();
     app.open_repository_log(&ctx);
 }
+
+#[test]
+fn file_log_stays_open_after_loading_commits_or_empty_history() {
+    let repo = TempRepo::new();
+    repo.write("tracked.txt", "v1\n");
+    repo.git(&["add", "tracked.txt"]);
+    repo.git(&["commit", "-m", "add tracked"]);
+    let head = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    repo.write("untracked.txt", "new\n");
+
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
+    app.repository_list.repositories = vec![Repository {
+        name: "demo".into(),
+        path: repo.0.to_string_lossy().into_owned(),
+    }];
+    app.repository_list.selected_repository = 0;
+
+    let load_and_wait = |app: &mut SannyGitApp, file: &str| {
+        app.open_file_log(file.into());
+        app.with_history_window(|app| app.load_history());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.history_window().history_loading {
+            assert!(std::time::Instant::now() < deadline, "file log timed out");
+            app.poll_view_reads();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+
+    load_and_wait(&mut app, "tracked.txt");
+    assert!(app.history_window().commit_details_open);
+    assert_eq!(
+        app.history_window().selected_commit.as_deref(),
+        Some(head.as_str())
+    );
+
+    load_and_wait(&mut app, "untracked.txt");
+    assert!(app.history_window().commit_details_open);
+    assert!(app.history_window().commits.is_empty());
+    app.close_tag_log();
+}

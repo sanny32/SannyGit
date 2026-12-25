@@ -107,18 +107,35 @@ pub(super) fn toolbar_button(
         )
     });
 
-    let hover_progress = ui.ctx().animate_bool_with_time_and_easing(
-        response.id.with("hover"),
-        enabled && response.hovered(),
-        HOVER_ANIMATION_TIME,
-        eframe::egui::emath::easing::quadratic_out,
-    );
-    let press_progress = ui.ctx().animate_bool_with_time_and_easing(
-        response.id.with("press"),
-        enabled && response.is_pointer_button_down_on(),
-        PRESS_ANIMATION_TIME,
-        eframe::egui::emath::easing::quadratic_out,
-    );
+    let (hover_progress, press_progress) = if crate::render_mode::is_software_renderer(ui.ctx()) {
+        (
+            if enabled && response.hovered() {
+                1.0
+            } else {
+                0.0
+            },
+            if enabled && response.is_pointer_button_down_on() {
+                1.0
+            } else {
+                0.0
+            },
+        )
+    } else {
+        (
+            ui.ctx().animate_bool_with_time_and_easing(
+                response.id.with("hover"),
+                enabled && response.hovered(),
+                HOVER_ANIMATION_TIME,
+                eframe::egui::emath::easing::quadratic_out,
+            ),
+            ui.ctx().animate_bool_with_time_and_easing(
+                response.id.with("press"),
+                enabled && response.is_pointer_button_down_on(),
+                PRESS_ANIMATION_TIME,
+                eframe::egui::emath::easing::quadratic_out,
+            ),
+        )
+    };
 
     if selected || hover_progress > 0.0 || press_progress > 0.0 || response.has_focus() {
         let rect = response.rect.shrink(1.0);

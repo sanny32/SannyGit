@@ -43,6 +43,9 @@ pub(crate) struct View {
 }
 
 impl View {
+    pub(super) fn next_wakeup(&self) -> Option<Instant> {
+        self.root.as_ref().and(self.next)
+    }
     fn read_soon(&mut self) {
         self.task = None;
         self.next = None;
