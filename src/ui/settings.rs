@@ -1,4 +1,5 @@
 mod ai;
+mod ai_banners;
 mod ai_forms;
 mod ai_generation;
 mod ai_usage;

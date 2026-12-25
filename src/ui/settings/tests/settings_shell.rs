@@ -260,6 +260,25 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
                     filled_rect_count(&output.shapes, app.palette().selection.gamma_multiply(0.4));
                 assert_eq!(banner_count > 0, shows_banner);
             }
+            app.settings.settings_window.copilot_status =
+                AiConnectionStatus::ChangingSession { sign_in: true };
+            app.settings.settings_window.copilot_device_prompt =
+                Some(crate::llm::copilot::DevicePrompt {
+                    user_code: "WDJB-MJHT".into(),
+                    verification_uri: "https://github.com/login/device".into(),
+                });
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, &mut app),
+            );
+            output.textures_delta.clear();
+            assert!(visible_text(&output.shapes, "WDJB-MJHT"));
+            assert!(visible_text(&output.shapes, "Copy code"));
+            assert!(visible_text(&output.shapes, "Open GitHub"));
+            app.settings.settings_window.copilot_device_prompt = None;
         }
     }
 }

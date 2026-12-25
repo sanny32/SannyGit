@@ -11,7 +11,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=locales");
     println!("cargo:rerun-if-env-changed=SANNYGIT_GITHUB_CLIENT_ID");
-    println!("cargo:rerun-if-env-changed=SANNYGIT_GITHUB_CLIENT_SECRET");
     println!("cargo:rerun-if-changed=assets/app/sannygit.ico");
     watch_git_head(&manifest_dir);
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {

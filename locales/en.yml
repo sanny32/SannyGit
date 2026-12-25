@@ -2255,3 +2255,7 @@ hosting:
 'Configure external applications for viewing diffs, resolving merges, and editing files.': 'Configure external applications for viewing diffs, resolving merges, and editing files.'
 'Command timeout (seconds):': 'Command timeout (seconds):'
 'Applies to local and status Git commands. Cancellable network transfers wait until they finish or are cancelled.': 'Applies to local and status Git commands. Cancellable network transfers wait until they finish or are cancelled.'
+'Enter this code on GitHub to finish signing in:': 'Enter this code on GitHub to finish signing in:'
+'Requesting a sign-in code from GitHub…': 'Requesting a sign-in code from GitHub…'
+'Copy code': 'Copy code'
+'Open GitHub': 'Open GitHub'

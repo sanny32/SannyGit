@@ -95,22 +95,91 @@ impl SannyGitApp {
         }
     }
 
+    pub fn change_copilot_connection(&mut self, ctx: &eframe::egui::Context, sign_in: bool) {
+        if !sign_in {
+            self.start_ai_connection(
+                ctx,
+                crate::llm::SubscriptionProvider::Copilot,
+                false,
+                crate::llm::copilot::sign_out,
+            );
+            return;
+        }
+        let (prompt_tx, prompt_rx) = std::sync::mpsc::channel();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let prompt_ctx = ctx.clone();
+        let job = move || {
+            crate::llm::copilot::sign_in(
+                move |prompt| {
+                    let _ = prompt_tx.send(prompt);
+                    prompt_ctx.request_repaint();
+                },
+                worker_cancel,
+            )
+        };
+        if self.start_ai_connection(ctx, crate::llm::SubscriptionProvider::Copilot, true, job) {
+            let window = &mut self.settings.settings_window;
+            window.copilot_device_prompt = None;
+            window.copilot_device_prompt_rx = Some(prompt_rx);
+            window.copilot_sign_in_cancel = Some(cancel);
+            window.copilot_code_copied = false;
+        }
+    }
+
+    pub fn cancel_copilot_sign_in(&mut self) {
+        let window = &mut self.settings.settings_window;
+        if let Some(cancel) = window.copilot_sign_in_cancel.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        window.copilot_device_prompt = None;
+        window.copilot_device_prompt_rx = None;
+        window.copilot_code_copied = false;
+    }
+
+    pub fn poll_copilot_device_prompt(&mut self) {
+        let window = &mut self.settings.settings_window;
+        let Some(rx) = window.copilot_device_prompt_rx.as_ref() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(prompt) => {
+                window.copilot_device_prompt = Some(prompt);
+                window.copilot_device_prompt_rx = None;
+                window.copilot_code_copied = false;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                window.copilot_device_prompt_rx = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
     pub(in crate::app) fn apply_copilot_connection_result(
         &mut self,
         sign_in: bool,
         result: Result<String, String>,
     ) {
+        let window = &mut self.settings.settings_window;
+        window.copilot_device_prompt = None;
+        window.copilot_device_prompt_rx = None;
+        window.copilot_sign_in_cancel = None;
+        window.copilot_code_copied = false;
         match result {
             Ok(status) => {
-                self.settings.settings_window.copilot_status = if sign_in {
+                window.copilot_status = if sign_in {
                     AiConnectionStatus::Connected
                 } else {
                     AiConnectionStatus::SignedOut
                 };
                 self.workspace.status = status;
             }
+            Err(error) if sign_in && error == crate::llm::copilot::SIGN_IN_CANCELED => {
+                window.copilot_status = AiConnectionStatus::SignedOut;
+                self.workspace.status = error;
+            }
             Err(error) => {
-                self.settings.settings_window.copilot_status = AiConnectionStatus::Unknown;
+                window.copilot_status = AiConnectionStatus::Unknown;
                 self.workspace.error = Some(error);
                 self.workspace.status = "GitHub Copilot connection failed".into();
             }

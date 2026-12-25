@@ -29,8 +29,7 @@ class BuildScriptTests(unittest.TestCase):
         self.prefix = self.root / "install with spaces"
         self.log = self.root / "commands.jsonl"
         self.env = dict(os.environ, PATH=f"{self.tools}{os.pathsep}{os.environ['PATH']}",
-                        TEST_BINARY=str(self.binary), TEST_LOG=str(self.log), TEST_OS="Linux",
-                        SANNYGIT_GITHUB_CLIENT_SECRET="test-client-secret")
+                        TEST_BINARY=str(self.binary), TEST_LOG=str(self.log), TEST_OS="Linux")
         for name in ["cargo", "rustc", "uname", "pkg-config", "xcode-select", "codesign"]:
             tool = self.tools / name
             tool.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''\
@@ -73,24 +72,6 @@ class BuildScriptTests(unittest.TestCase):
             result = self.run_build(*args)
             self.assertEqual(result.returncode, expected, result.stderr)
             self.assertEqual(self.commands(), [])
-
-    def test_release_build_accepts_missing_or_empty_github_client_secret(self):
-        for secret in (None, ""):
-            with self.subTest(secret=secret):
-                if secret is None:
-                    self.env.pop("SANNYGIT_GITHUB_CLIENT_SECRET", None)
-                else:
-                    self.env["SANNYGIT_GITHUB_CLIENT_SECRET"] = secret
-                result = self.run_build()
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(f"Built: {self.binary}", result.stdout)
-
-    def test_release_build_rejects_invalid_github_client_secret(self):
-        self.env["SANNYGIT_GITHUB_CLIENT_SECRET"] = "invalid secret"
-        result = self.run_build()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("SANNYGIT_GITHUB_CLIENT_SECRET", result.stderr)
-        self.assertEqual(self.commands(), [])
 
     def test_default_build_does_not_install_and_honors_cargo_executable_path(self):
         result = self.run_build()

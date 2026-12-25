@@ -124,6 +124,11 @@ pub struct SettingsWindow {
     pub(super) chatgpt_status_reader: Option<TaskHandle<Result<bool, String>>>,
     pub copilot_status: AiConnectionStatus,
     pub(super) copilot_status_reader: Option<TaskHandle<Result<bool, String>>>,
+    pub copilot_device_prompt: Option<crate::llm::copilot::DevicePrompt>,
+    pub(super) copilot_device_prompt_rx:
+        Option<std::sync::mpsc::Receiver<crate::llm::copilot::DevicePrompt>>,
+    pub(super) copilot_sign_in_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    pub copilot_code_copied: bool,
     pub chatgpt_models: Vec<crate::llm::chatgpt::Model>,
     pub(super) chatgpt_models_reader:
         Option<TaskHandle<Result<Vec<crate::llm::chatgpt::Model>, String>>>,
@@ -176,6 +181,10 @@ impl SettingsWindow {
             chatgpt_status_reader: None,
             copilot_status: AiConnectionStatus::Unknown,
             copilot_status_reader: None,
+            copilot_device_prompt: None,
+            copilot_device_prompt_rx: None,
+            copilot_sign_in_cancel: None,
+            copilot_code_copied: false,
             chatgpt_models: Vec::new(),
             chatgpt_models_reader: None,
             chatgpt_models_attempted: false,

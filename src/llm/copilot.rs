@@ -3,13 +3,12 @@ mod keychain;
 mod oauth;
 mod session;
 
+pub use self::oauth::DevicePrompt;
+use self::oauth::{connect, github_client, github_post};
 #[cfg(test)]
-use self::oauth::{
-    authorize_url, callback_url, classify_callback, exchange_code, receive_authorization,
-    result_page, valid_auth_code, valid_client_secret, Callback,
-};
-use self::oauth::{client_secret, connect, github_client, github_post};
+use self::oauth::{poll_device_token, request_device_code, valid_verification_uri};
 pub(super) use self::session::access_token;
+use std::sync::{atomic::AtomicBool, Arc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -28,13 +27,11 @@ use super::generation_user_content;
 use super::load_secret;
 use super::{save_secret, token_usage_from_json, Config, GenerationResult, COPILOT_KEYRING_USER};
 
-const AUTHORIZE_URL: &str = "https://github.com/login/oauth/authorize";
+const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
 const OAUTH_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
+const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const SESSION_TOKEN_URL: &str = "https://api.github.com/copilot_internal/v2/token";
 const DEFAULT_CHAT_URL: &str = "https://api.githubcopilot.com/chat/completions";
-const CALLBACK: &str = "/callback";
-/// GitHub Apps match the callback port exactly. Register this URL on the app.
-const CALLBACK_PORT: u16 = 53617;
 const DEFAULT_CLIENT_ID: &str = "Ov23litfi6abHvriXjB1";
 const MAX_LOGIN_TIME: Duration = Duration::from_secs(900);
 pub(super) const MODEL: &str = "gpt-4.1";
@@ -43,6 +40,7 @@ const CLIENT_IDENTITY: &str = "copilot/1.0.114";
 static SESSION: tokio::sync::Mutex<Option<Credential>> = tokio::sync::Mutex::const_new(None);
 
 const SIGN_IN_AGAIN: &str = "Sign in to GitHub Copilot again in Settings → AI.";
+pub(crate) const SIGN_IN_CANCELED: &str = "GitHub Copilot sign-in canceled";
 
 pub(super) async fn complete_prompt(
     config: &Config,
@@ -246,7 +244,10 @@ fn api_client(connect_timeout: Duration) -> Result<reqwest::Client, String> {
 #[serde(untagged)]
 enum TokenReply {
     Token(AccessTokenResponse),
-    Error { error: String },
+    Error {
+        error: String,
+        interval: Option<u64>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -380,7 +381,7 @@ async fn refresh_token(
             }
             Ok(rotated)
         }
-        TokenReply::Error { error }
+        TokenReply::Error { error, .. }
             if matches!(
                 error.as_str(),
                 "bad_refresh_token"
@@ -424,7 +425,7 @@ fn valid_client_id(id: &str) -> bool {
 }
 
 pub fn can_sign_in() -> bool {
-    client_id().is_some() && client_secret().is_some()
+    client_id().is_some()
 }
 
 pub fn has_saved_session() -> Result<bool, String> {
@@ -434,7 +435,10 @@ pub fn has_saved_session() -> Result<bool, String> {
     Ok(load_secret(COPILOT_KEYRING_USER, false)?.is_some_and(|secret| !secret.is_empty()))
 }
 
-pub fn sign_in() -> Result<String, String> {
+pub fn sign_in(
+    on_prompt: impl FnOnce(DevicePrompt),
+    cancel: Arc<AtomicBool>,
+) -> Result<String, String> {
     let client_id = client_id().ok_or("GitHub Copilot sign-in is unavailable in this build.")?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -442,7 +446,7 @@ pub fn sign_in() -> Result<String, String> {
         .map_err(|_| "Cannot initialize GitHub sign-in.")?
         .block_on(async {
             let mut session = SESSION.lock().await;
-            let credential = connect(&client_id).await?;
+            let credential = connect(&client_id, on_prompt, cancel).await?;
             *session = Some(credential);
             Ok("GitHub Copilot connected".into())
         })

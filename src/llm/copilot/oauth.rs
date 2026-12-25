@@ -1,18 +1,39 @@
 use super::{
-    unix_time, Credential, TokenReply, AUTHORIZE_URL, CALLBACK, CALLBACK_PORT, MAX_LOGIN_TIME,
-    OAUTH_TOKEN_URL,
+    unix_time, Credential, TokenReply, DEVICE_CODE_URL, DEVICE_GRANT_TYPE, MAX_LOGIN_TIME,
+    OAUTH_TOKEN_URL, SIGN_IN_CANCELED,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use ring::{
-    digest,
-    rand::{SecureRandom, SystemRandom},
+use serde::Deserialize;
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
 };
-use std::{io, time::Duration};
-use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::{TcpListener, TcpStream},
-    time::{timeout, Instant},
-};
+use tokio::time::{sleep, Instant};
+
+const MAX_OAUTH_RESPONSE_BYTES: usize = 256 * 1024;
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
+const MIN_POLL_INTERVAL: Duration = Duration::from_secs(1);
+const MAX_POLL_INTERVAL: Duration = Duration::from_secs(60);
+const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
+const CANCEL_CHECK_STEP: Duration = Duration::from_millis(100);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DevicePrompt {
+    pub user_code: String,
+    pub verification_uri: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct DeviceCodeResponse {
+    pub(super) device_code: String,
+    pub(super) user_code: String,
+    pub(super) verification_uri: String,
+    pub(super) expires_in: Option<u64>,
+    pub(super) interval: Option<u64>,
+}
+
 pub(super) fn github_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -21,92 +42,150 @@ pub(super) fn github_client() -> Result<reqwest::Client, String> {
         .map_err(|_| "Cannot initialize the GitHub sign-in connection.".into())
 }
 
-pub(super) fn client_secret() -> Option<String> {
-    std::env::var("SANNYGIT_GITHUB_CLIENT_SECRET")
-        .ok()
-        .map(|secret| secret.trim().to_string())
-        .filter(|secret| valid_client_secret(secret))
-        .or_else(|| {
-            option_env!("SANNYGIT_GITHUB_CLIENT_SECRET")
-                .map(str::trim)
-                .filter(|secret| valid_client_secret(secret))
-                .map(str::to_string)
-        })
-}
-
-pub(super) fn valid_client_secret(secret: &str) -> bool {
-    !secret.is_empty() && secret.len() <= 256 && secret.bytes().all(|byte| byte.is_ascii_graphic())
-}
-
-pub(super) fn callback_url() -> String {
-    format!("http://127.0.0.1:{CALLBACK_PORT}{CALLBACK}")
-}
-
-pub(super) async fn connect(client_id: &str) -> Result<Credential, String> {
-    let secret = client_secret().ok_or(
-        "GitHub Copilot sign-in needs the app client secret. Set SANNYGIT_GITHUB_CLIENT_SECRET and try again.",
-    )?;
+pub(super) async fn connect(
+    client_id: &str,
+    on_prompt: impl FnOnce(DevicePrompt),
+    cancel: Arc<AtomicBool>,
+) -> Result<Credential, String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(SIGN_IN_CANCELED.into());
+    }
     let client = github_client()?;
-    let listener = TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
-        .await
-        .map_err(|_| format!("Cannot listen for GitHub sign-in on {}.", callback_url()))?;
-    let redirect = callback_url();
-    let state = random_token()?;
-    let verifier = random_token()?;
-    let url = authorize_url(client_id, &redirect, &state, &pkce_challenge(&verifier))?;
-    webbrowser::open(&url).map_err(|_| "Cannot open the browser for GitHub sign-in.")?;
-    let pending = receive_authorization(listener, &state, Instant::now() + MAX_LOGIN_TIME).await?;
-    let saved = exchange_code(
+    let device = request_device_code(&client, DEVICE_CODE_URL, client_id).await?;
+    let prompt = DevicePrompt {
+        user_code: device.user_code,
+        verification_uri: device.verification_uri,
+    };
+    let verification_uri = prompt.verification_uri.clone();
+    on_prompt(prompt);
+    let _ = webbrowser::open(&verification_uri);
+    let interval = device
+        .interval
+        .map(Duration::from_secs)
+        .unwrap_or(DEFAULT_POLL_INTERVAL)
+        .clamp(MIN_POLL_INTERVAL, MAX_POLL_INTERVAL);
+    let lifetime = device
+        .expires_in
+        .map(Duration::from_secs)
+        .unwrap_or(MAX_LOGIN_TIME)
+        .min(MAX_LOGIN_TIME);
+    let credential = poll_device_token(
         &client,
         OAUTH_TOKEN_URL,
         client_id,
-        &pending.code,
-        &redirect,
-        &verifier,
-        Some(&secret),
+        &device.device_code,
+        interval,
+        Instant::now() + lifetime,
+        &cancel,
     )
-    .await
-    .and_then(|credential| {
-        credential.save()?;
-        Ok(credential)
-    });
-    let connected = saved.is_ok();
-    pending.finish(connected).await;
-    saved
+    .await?;
+    credential.save()?;
+    Ok(credential)
 }
 
-pub(super) fn authorize_url(
+pub(super) async fn request_device_code(
+    client: &reqwest::Client,
+    url: &str,
     client_id: &str,
-    redirect: &str,
-    state: &str,
-    challenge: &str,
-) -> Result<String, String> {
-    let mut url = reqwest::Url::parse(AUTHORIZE_URL)
-        .map_err(|_| "Cannot build the GitHub sign-in URL.".to_owned())?;
-    url.query_pairs_mut().extend_pairs([
+) -> Result<DeviceCodeResponse, String> {
+    let response: DeviceCodeResponse =
+        github_post(client, url, &[("client_id", client_id)]).await?;
+    if response.device_code.trim().is_empty()
+        || response.user_code.trim().is_empty()
+        || !valid_verification_uri(&response.verification_uri)
+    {
+        return Err("GitHub returned an invalid device sign-in response.".into());
+    }
+    Ok(response)
+}
+
+pub(super) fn valid_verification_uri(uri: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(uri.trim()) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let allowed_host = host == "github.com" || host.ends_with(".github.com");
+    url.scheme() == "https" && allowed_host && url.username().is_empty() && url.password().is_none()
+}
+
+pub(super) async fn poll_device_token(
+    client: &reqwest::Client,
+    url: &str,
+    client_id: &str,
+    device_code: &str,
+    initial_interval: Duration,
+    deadline: Instant,
+    cancel: &AtomicBool,
+) -> Result<Credential, String> {
+    let mut interval = initial_interval.clamp(Duration::from_millis(10), MAX_POLL_INTERVAL);
+    let params = [
         ("client_id", client_id),
-        ("redirect_uri", redirect),
-        ("state", state),
-        ("code_challenge", challenge),
-        ("code_challenge_method", "S256"),
-        ("prompt", "select_account"),
-    ]);
-    Ok(url.into())
+        ("device_code", device_code),
+        ("grant_type", DEVICE_GRANT_TYPE),
+    ];
+    loop {
+        if !sleep_or_cancel(interval, deadline, cancel).await {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(SIGN_IN_CANCELED.into());
+            }
+            return Err("GitHub sign-in expired. Start it again in SannyGit.".into());
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(SIGN_IN_CANCELED.into());
+        }
+        match github_post::<TokenReply>(client, url, &params).await? {
+            TokenReply::Token(response) => {
+                return Credential::from_response(response, client_id, unix_time()?);
+            }
+            TokenReply::Error { error, .. } if error == "authorization_pending" => continue,
+            TokenReply::Error {
+                error,
+                interval: suggested,
+            } if error == "slow_down" => {
+                interval = suggested
+                    .map(Duration::from_secs)
+                    .unwrap_or_else(|| interval.saturating_add(SLOW_DOWN_STEP))
+                    .clamp(MIN_POLL_INTERVAL, MAX_POLL_INTERVAL);
+            }
+            TokenReply::Error { error, .. } if error == "access_denied" => {
+                return Err("GitHub sign-in was declined.".into());
+            }
+            TokenReply::Error { error, .. } if error == "expired_token" => {
+                return Err("GitHub sign-in expired. Start it again in SannyGit.".into());
+            }
+            TokenReply::Error { error, .. }
+                if matches!(
+                    error.as_str(),
+                    "device_flow_disabled"
+                        | "unsupported_grant_type"
+                        | "incorrect_client_credentials"
+                ) =>
+            {
+                return Err("GitHub Device Flow is not enabled for this app.".into());
+            }
+            TokenReply::Error { .. } => {
+                return Err("GitHub could not authorize this app. Try again.".into());
+            }
+        }
+    }
 }
 
-pub(super) fn pkce_challenge(verifier: &str) -> String {
-    URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, verifier.as_bytes()))
+async fn sleep_or_cancel(duration: Duration, deadline: Instant, cancel: &AtomicBool) -> bool {
+    let target = (Instant::now() + duration).min(deadline);
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return false;
+        }
+        if now >= target {
+            return true;
+        }
+        sleep((target - now).min(CANCEL_CHECK_STEP)).await;
+    }
 }
-
-fn random_token() -> Result<String, String> {
-    let mut bytes = [0; 32];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .map_err(|_| "Cannot secure the GitHub sign-in request.")?;
-    Ok(URL_SAFE_NO_PAD.encode(bytes))
-}
-
-const MAX_OAUTH_RESPONSE_BYTES: usize = 256 * 1024;
 
 pub(super) async fn read_bounded_bytes(
     response: &mut reqwest::Response,
@@ -146,207 +225,4 @@ pub(super) async fn github_post<T: serde::de::DeserializeOwned>(
         .map_err(|_| "GitHub returned an invalid sign-in response.".to_owned())?;
     serde_json::from_slice(&bytes)
         .map_err(|_| "GitHub returned an invalid sign-in response.".into())
-}
-
-pub(super) async fn exchange_code(
-    client: &reqwest::Client,
-    url: &str,
-    client_id: &str,
-    code: &str,
-    redirect: &str,
-    verifier: &str,
-    secret: Option<&str>,
-) -> Result<Credential, String> {
-    let mut params = vec![
-        ("client_id", client_id),
-        ("grant_type", "authorization_code"),
-        ("code", code),
-        ("redirect_uri", redirect),
-        ("code_verifier", verifier),
-    ];
-    if let Some(secret) = secret {
-        params.push(("client_secret", secret));
-    }
-    match github_post(client, url, &params).await? {
-        TokenReply::Token(response) => Credential::from_response(response, client_id, unix_time()?),
-        TokenReply::Error { error } if error == "incorrect_client_credentials" => Err(
-            "GitHub rejected the Copilot app credentials. Set SANNYGIT_GITHUB_CLIENT_SECRET and sign in again.".into(),
-        ),
-        TokenReply::Error { error }
-            if matches!(error.as_str(), "bad_verification_code" | "expired_token") =>
-        {
-            Err("GitHub sign-in expired. Start it again in SannyGit.".into())
-        }
-        TokenReply::Error { .. } => {
-            Err("GitHub could not authorize this app. Check its callback URL.".into())
-        }
-    }
-}
-
-pub(super) enum Callback {
-    Ignore,
-    Reject,
-    Denied,
-    Code(String),
-}
-
-pub(super) struct PendingAuthorization {
-    stream: TcpStream,
-    pub(super) code: String,
-}
-
-impl PendingAuthorization {
-    pub(super) async fn finish(mut self, connected: bool) {
-        let _ = write_html(&mut self.stream, "200 OK", &result_page(connected)).await;
-    }
-}
-
-pub(super) async fn receive_authorization(
-    listener: TcpListener,
-    state: &str,
-    deadline: Instant,
-) -> Result<PendingAuthorization, String> {
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err("GitHub sign-in expired. Start it again in SannyGit.".into());
-        }
-        let mut stream = match timeout(remaining, listener.accept()).await {
-            Ok(Ok((stream, _))) => stream,
-            Ok(Err(_)) => return Err("Cannot listen for GitHub sign-in on this computer.".into()),
-            Err(_) => return Err("GitHub sign-in expired. Start it again in SannyGit.".into()),
-        };
-        let line = match timeout(Duration::from_secs(2), read_request_line(&mut stream)).await {
-            Ok(Ok(line)) => line,
-            _ => continue,
-        };
-        match classify_callback(&line, state) {
-            Callback::Ignore => {
-                let _ = write_html(&mut stream, "404 Not Found", "").await;
-            }
-            Callback::Reject => {
-                let _ = write_html(&mut stream, "400 Bad Request", &result_page(false)).await;
-            }
-            Callback::Denied => {
-                let _ = write_html(&mut stream, "200 OK", &result_page(false)).await;
-                return Err("GitHub sign-in was declined.".into());
-            }
-            Callback::Code(code) => return Ok(PendingAuthorization { stream, code }),
-        }
-    }
-}
-
-async fn read_request_line(stream: &mut TcpStream) -> io::Result<String> {
-    let mut request = BufReader::new((&mut *stream).take(8192));
-    let mut line = String::new();
-    request.read_line(&mut line).await?;
-    loop {
-        let mut header = String::new();
-        if request.read_line(&mut header).await? == 0 || header == "\r\n" {
-            break;
-        }
-    }
-    Ok(line)
-}
-
-pub(super) fn classify_callback(line: &str, expected_state: &str) -> Callback {
-    let Some(target) = request_target(line) else {
-        return Callback::Ignore;
-    };
-    let Some(query) = target
-        .strip_prefix(CALLBACK)
-        .and_then(|rest| rest.strip_prefix('?'))
-    else {
-        return Callback::Ignore;
-    };
-    let Ok(url) = reqwest::Url::parse(&format!("http://127.0.0.1{CALLBACK}?{query}")) else {
-        return Callback::Reject;
-    };
-    let mut code = None;
-    let mut state = None;
-    let mut denied = false;
-    for (name, value) in url.query_pairs() {
-        match name.as_ref() {
-            "code" => {
-                if code.is_some() {
-                    return Callback::Reject;
-                }
-                code = Some(value.into_owned());
-            }
-            "state" => {
-                if state.is_some() {
-                    return Callback::Reject;
-                }
-                state = Some(value.into_owned());
-            }
-            "error" => denied = true,
-            _ => {}
-        }
-    }
-    if state.as_deref() != Some(expected_state) {
-        return Callback::Reject;
-    }
-    if denied {
-        return Callback::Denied;
-    }
-    match code {
-        Some(code) if valid_auth_code(&code) => Callback::Code(code),
-        _ => Callback::Reject,
-    }
-}
-
-fn request_target(line: &str) -> Option<&str> {
-    let mut parts = line.strip_suffix("\r\n")?.split(' ');
-    if parts.next()? != "GET" {
-        return None;
-    }
-    let target = parts.next()?;
-    if !matches!(parts.next()?, "HTTP/1.1" | "HTTP/1.0") || parts.next().is_some() {
-        return None;
-    }
-    Some(target)
-}
-
-pub(super) fn valid_auth_code(code: &str) -> bool {
-    !code.is_empty()
-        && code.len() <= 256
-        && code
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-}
-
-pub(super) fn result_page(connected: bool) -> String {
-    let (tone, heading, message, note) = if connected {
-        (
-            "ok",
-            "GitHub Copilot connected",
-            "Return to SannyGit to generate commit messages with Copilot.",
-            "You can close this tab.",
-        )
-    } else {
-        (
-            "bad",
-            "GitHub sign-in did not complete",
-            "Return to SannyGit to see the error or start again.",
-            "You can close this tab.",
-        )
-    };
-    include_str!("../../../assets/oauth-callback.html")
-        .replace("__TONE__", tone)
-        .replace("__HEADING__", heading)
-        .replace("__MESSAGE__", message)
-        .replace("__NOTE__", note)
-}
-
-async fn write_html(stream: &mut TcpStream, status: &str, body: &str) -> io::Result<()> {
-    let response = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n\
-         Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\
-         X-Content-Type-Options: nosniff\r\n\
-         Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'\r\n\
-         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len(),
-    );
-    stream.write_all(response.as_bytes()).await?;
-    stream.shutdown().await
 }

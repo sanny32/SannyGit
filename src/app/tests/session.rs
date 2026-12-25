@@ -344,6 +344,24 @@ fn subscription_sign_in_and_sign_out_record_the_session_state() {
 
     app.settings.settings_window.copilot_status =
         AiConnectionStatus::ChangingSession { sign_in: true };
+    app.settings.settings_window.copilot_device_prompt = Some(crate::llm::copilot::DevicePrompt {
+        user_code: "WDJB-MJHT".into(),
+        verification_uri: "https://github.com/login/device".into(),
+    });
+    app.apply_worker_result(WorkerResult::CopilotConnection {
+        sign_in: true,
+        result: Err(crate::llm::copilot::SIGN_IN_CANCELED.into()),
+    });
+    assert!(matches!(
+        app.settings.settings_window.copilot_status,
+        AiConnectionStatus::SignedOut
+    ));
+    assert!(app.settings.settings_window.copilot_device_prompt.is_none());
+    assert!(app.workspace.error.is_none());
+    assert_eq!(app.workspace.status, crate::llm::copilot::SIGN_IN_CANCELED);
+
+    app.settings.settings_window.copilot_status =
+        AiConnectionStatus::ChangingSession { sign_in: true };
     app.apply_worker_result(WorkerResult::CopilotConnection {
         sign_in: true,
         result: Ok("GitHub Copilot connected".into()),

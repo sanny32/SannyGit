@@ -287,15 +287,6 @@ impl SannyGitApp {
         self.settings.llm_usage.clear_repository(path);
     }
 
-    pub fn change_copilot_connection(&mut self, ctx: &eframe::egui::Context, sign_in: bool) {
-        let job = if sign_in {
-            crate::llm::copilot::sign_in
-        } else {
-            crate::llm::copilot::sign_out
-        };
-        self.start_ai_connection(ctx, crate::llm::SubscriptionProvider::Copilot, sign_in, job);
-    }
-
     pub fn change_chatgpt_connection(&mut self, ctx: &eframe::egui::Context, sign_in: bool) {
         let job = if sign_in {
             crate::llm::chatgpt::sign_in
@@ -311,11 +302,11 @@ impl SannyGitApp {
         provider: crate::llm::SubscriptionProvider,
         sign_in: bool,
         job: impl FnOnce() -> Result<String, String> + Send + 'static,
-    ) {
+    ) -> bool {
         use crate::llm::SubscriptionProvider::{ChatGpt, Copilot};
 
         if self.busy() {
-            return;
+            return false;
         }
         let ctx = ctx.clone();
         if self.start_worker(move |_| {
@@ -347,7 +338,9 @@ impl SannyGitApp {
                 (Copilot, false) => "Disconnecting GitHub Copilot…",
             }
             .into();
+            return true;
         }
+        false
     }
 
     /// Start one background session check when the saved subscription mode has

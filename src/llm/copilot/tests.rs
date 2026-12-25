@@ -141,113 +141,24 @@ fn build_client_id_accepts_github_ids_and_rejects_missing_or_invalid_values() {
     assert!(valid_client_id("Iv1_example"));
     assert!(!valid_client_id(""));
     assert!(!valid_client_id("https://github.com"));
+    assert!(can_sign_in());
 }
 
 #[test]
-fn authorize_url_opens_the_github_account_page() {
-    let url = authorize_url(
-        "Ov23li_test",
-        "http://127.0.0.1:9/callback",
-        "state-value",
-        "challenge-value",
-    )
-    .unwrap();
-    assert!(url.starts_with("https://github.com/login/oauth/authorize?"));
-    assert!(url.contains("client_id=Ov23li_test"));
-    assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A9%2Fcallback"));
-    assert!(url.contains("state=state-value"));
-    assert!(url.contains("code_challenge=challenge-value"));
-    assert!(url.contains("code_challenge_method=S256"));
-    assert!(url.contains("prompt=select_account"));
-    assert_eq!(callback_url(), "http://127.0.0.1:53617/callback");
-    assert!(!url.contains("/login/device"));
-    let connected = result_page(true);
-    let failed = result_page(false);
-    assert!(connected.contains("class=\"ok\""));
-    assert!(connected.contains("GitHub Copilot connected"));
-    assert!(failed.contains("class=\"bad\""));
-    assert!(!connected.contains("__") && !failed.contains("__"));
-    assert!(!connected.contains("https://"));
-}
-
-#[test]
-fn callback_accepts_one_matching_code_and_rejects_anything_else() {
-    let line = |query: &str| format!("GET /callback?{query} HTTP/1.1\r\n");
-    assert!(matches!(
-        classify_callback(&line("code=abc&state=good"), "good"),
-        Callback::Code(code) if code == "abc"
+fn verification_uri_allows_only_https_github_hosts_without_credentials() {
+    assert!(valid_verification_uri("https://github.com/login/device"));
+    assert!(valid_verification_uri(
+        "https://enterprise.github.com/login/device"
     ));
-    assert!(matches!(
-        classify_callback(&line("error=access_denied&state=good"), "good"),
-        Callback::Denied
+    assert!(!valid_verification_uri("http://github.com/login/device"));
+    assert!(!valid_verification_uri("https://evil.example/login/device"));
+    assert!(!valid_verification_uri(
+        "https://user:pass@github.com/login/device"
     ));
-    assert!(matches!(
-        classify_callback(&line("code=abc&state=bad"), "good"),
-        Callback::Reject
-    ));
-    assert!(matches!(
-        classify_callback(&line("code=abc&code=def&state=good"), "good"),
-        Callback::Reject
-    ));
-    assert!(matches!(
-        classify_callback("GET / HTTP/1.1\r\n", "good"),
-        Callback::Ignore
-    ));
-    assert!(!valid_auth_code("") && !valid_auth_code("code with space"));
-    assert!(!valid_client_secret("") && !valid_client_secret("secret with space"));
 }
 
 #[tokio::test]
-async fn callback_returns_only_the_code_for_the_pending_sign_in() {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        let pending = receive_authorization(
-            listener,
-            "expected-state",
-            Instant::now() + Duration::from_secs(5),
-        )
-        .await
-        .unwrap();
-        assert_eq!(pending.code, "auth-code");
-        pending.finish(true).await;
-    });
-    let client = reqwest::Client::builder().no_proxy().build().unwrap();
-    assert_eq!(
-        client
-            .get(format!("http://{addr}/"))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        reqwest::StatusCode::NOT_FOUND
-    );
-    assert_eq!(
-        client
-            .get(format!("http://{addr}/callback?code=auth-code&state=other"))
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        reqwest::StatusCode::BAD_REQUEST
-    );
-    let page = client
-        .get(format!(
-            "http://{addr}/callback?code=auth-code&state=expected-state"
-        ))
-        .send()
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
-    assert!(page.contains("GitHub Copilot connected"));
-    assert!(!page.contains("auth-code"));
-    server.await.unwrap();
-}
-
-#[tokio::test]
-async fn code_exchange_posts_the_verifier_and_optional_secret() {
+async fn request_device_code_posts_only_client_id_and_parses_prompt() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
@@ -266,26 +177,90 @@ async fn code_exchange_posts_the_verifier_and_optional_secret() {
         }
         let mut body = vec![0; length];
         reader.read_exact(&mut body).await.unwrap();
-        assert_eq!(
-            String::from_utf8(body).unwrap(),
-            "client_id=test_client&grant_type=authorization_code&code=auth-code&redirect_uri=http%3A%2F%2F127.0.0.1%3A53617%2Fcallback&code_verifier=verifier&client_secret=secret"
-        );
-        let reply = r#"{"access_token":"ghu_new","expires_in":28800,"refresh_token":"ghr_new","refresh_token_expires_in":15897600}"#;
-        stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).as_bytes()).await.unwrap();
+        assert_eq!(String::from_utf8(body).unwrap(), "client_id=test_client");
+        let reply = r#"{"device_code":"dev-code","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#;
+        stream
+            .write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
     });
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
-    let credential = exchange_code(
+    let response = request_device_code(&client, &format!("http://{addr}/"), "test_client")
+        .await
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(response.device_code, "dev-code");
+    assert_eq!(response.user_code, "WDJB-MJHT");
+    assert_eq!(response.verification_uri, "https://github.com/login/device");
+    assert_eq!(response.expires_in, Some(900));
+    assert_eq!(response.interval, Some(5));
+}
+
+#[tokio::test]
+async fn poll_device_token_waits_for_pending_and_exchanges_without_secret() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let replies = [
+            r#"{"error":"authorization_pending"}"#,
+            r#"{"access_token":"ghu_new","expires_in":28800,"refresh_token":"ghr_new","refresh_token_expires_in":15897600}"#,
+        ];
+        for reply in replies {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                assert!(reader.read_line(&mut line).await.unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).await.unwrap();
+            assert_eq!(
+                String::from_utf8(body).unwrap(),
+                "client_id=test_client&device_code=dev-code&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"
+            );
+            stream
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                        reply.len()
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+        }
+    });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let cancel = AtomicBool::new(false);
+    let credential = poll_device_token(
         &client,
         &format!("http://{addr}/"),
         "test_client",
-        "auth-code",
-        &callback_url(),
-        "verifier",
-        Some("secret"),
+        "dev-code",
+        Duration::from_millis(10),
+        Instant::now() + Duration::from_secs(5),
+        &cancel,
     )
     .await
     .unwrap();
@@ -293,6 +268,75 @@ async fn code_exchange_posts_the_verifier_and_optional_secret() {
     assert_eq!(credential.access_token, "ghu_new");
     assert_eq!(credential.refresh_token.as_deref(), Some("ghr_new"));
     assert!(credential.expires_at.is_some());
+}
+
+#[tokio::test]
+async fn poll_device_token_stops_when_canceled_or_denied() {
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let canceled = AtomicBool::new(true);
+    let err = poll_device_token(
+        &client,
+        "http://127.0.0.1:1/",
+        "test_client",
+        "dev-code",
+        Duration::from_millis(10),
+        Instant::now() + Duration::from_secs(5),
+        &canceled,
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(err, SIGN_IN_CANCELED);
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut reader = BufReader::new(&mut stream);
+        let mut length = 0;
+        loop {
+            let mut line = String::new();
+            assert!(reader.read_line(&mut line).await.unwrap() > 0);
+            if line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).await.unwrap();
+        let reply = r#"{"error":"access_denied"}"#;
+        stream
+            .write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+    });
+    let active = AtomicBool::new(false);
+    let err = poll_device_token(
+        &client,
+        &format!("http://{addr}/"),
+        "test_client",
+        "dev-code",
+        Duration::from_millis(10),
+        Instant::now() + Duration::from_secs(5),
+        &active,
+    )
+    .await
+    .err()
+    .unwrap();
+    server.await.unwrap();
+    assert_eq!(err, "GitHub sign-in was declined.");
 }
 
 #[test]

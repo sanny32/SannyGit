@@ -20,9 +20,6 @@ Missing build dependencies are installed automatically (sudo may be required).
 
 Default install location: ~/Applications on macOS, ~/.local on Linux.
 Distribution packages are produced by CI.
-
-Set SANNYGIT_GITHUB_CLIENT_SECRET to enable GitHub Copilot.
-When provided, the build compiles the GitHub App client secret into SannyGit.
 HELP
 }
 
@@ -71,13 +68,6 @@ fi
 if [ -n "$keychain_profile" ] && [ -z "$signing_identity" ]; then
     echo 'Error: --keychain-profile requires --sign with the certificate authorized by the profile.' >&2
     exit 1
-fi
-if [ "$debug_build" -eq 0 ]; then
-    secret="${SANNYGIT_GITHUB_CLIENT_SECRET-}"
-    if [ -n "$secret" ] && { [ "${#secret}" -gt 256 ] || printf '%s' "$secret" | LC_ALL=C grep -q '[^!-~]'; }; then
-        echo 'Error: SANNYGIT_GITHUB_CLIENT_SECRET must be a valid GitHub App client secret or empty.' >&2
-        exit 1
-    fi
 fi
 
 run_as_root() {

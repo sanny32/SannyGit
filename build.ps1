@@ -21,15 +21,8 @@ Missing tools are installed with winget (elevation may be requested).
 
 Default install location: %LOCALAPPDATA%\Programs\SannyGit.
 Distribution packages are produced by CI.
-
-Set SANNYGIT_GITHUB_CLIENT_SECRET to enable GitHub Copilot.
-When provided, the build compiles the GitHub App client secret into SannyGit.
 "@
     exit 0
-}
-
-function Test-GitHubClientSecret([string]$Secret) {
-    return -not [string]::IsNullOrEmpty($Secret) -and $Secret.Length -le 256 -and $Secret -cmatch '^[\x21-\x7E]+$'
 }
 
 function Update-SessionPath {
@@ -114,9 +107,6 @@ try {
         if ($line -match '^([^=]+)=(.*)$') { Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2] }
     }
 
-    if ($env:SANNYGIT_GITHUB_CLIENT_SECRET -and -not (Test-GitHubClientSecret $env:SANNYGIT_GITHUB_CLIENT_SECRET)) {
-        throw "SANNYGIT_GITHUB_CLIENT_SECRET must be a valid GitHub App client secret or empty."
-    }
     Push-Location $PSScriptRoot
     try {
         $cargoBuildCommand = @('build')

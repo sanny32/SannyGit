@@ -2255,3 +2255,7 @@ hosting:
 'Configure external applications for viewing diffs, resolving merges, and editing files.': 'Настройте внешние программы для сравнения, слияния и редактирования файлов.'
 'Command timeout (seconds):': 'Таймаут команд (секунды):'
 'Applies to local and status Git commands. Cancellable network transfers wait until they finish or are cancelled.': 'Применяется к локальным командам Git и обновлению статуса. Сетевые операции с кнопкой отмены выполняются до завершения или отмены.'
+'Enter this code on GitHub to finish signing in:': 'Введите этот код на GitHub для завершения входа:'
+'Requesting a sign-in code from GitHub…': 'Запрос кода входа у GitHub…'
+'Copy code': 'Копировать код'
+'Open GitHub': 'Открыть GitHub'

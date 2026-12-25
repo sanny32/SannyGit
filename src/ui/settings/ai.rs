@@ -1,4 +1,5 @@
 use super::{
+    ai_banners::{ai_sign_in_banner, copilot_device_banner},
     ai_forms::{llm_api_form, timeout_settings},
     ai_generation::generation_settings_field,
     form_label, group, heading,
@@ -118,6 +119,7 @@ pub(super) fn ai_page(
             }
             SubscriptionProvider::Copilot => {
                 app.update_ai_connection_status(ui.ctx(), provider);
+                app.poll_copilot_device_prompt();
                 app.settings.settings_window.copilot_status
             }
         };
@@ -152,7 +154,14 @@ pub(super) fn ai_page(
             }
         }
         ui.add_space(section_gap);
-        if matches!(
+        if provider == SubscriptionProvider::Copilot
+            && matches!(
+                status,
+                AiConnectionStatus::ChangingSession { sign_in: true }
+            )
+        {
+            copilot_device_banner(ui, app, palette);
+        } else if matches!(
             status,
             AiConnectionStatus::SignedOut
                 | AiConnectionStatus::Failed
@@ -371,20 +380,6 @@ fn ai_provider_field_row(
             field(ui);
         });
     });
-}
-
-fn ai_sign_in_banner(ui: &mut Ui, palette: Palette, instructions: &str) {
-    Frame::new()
-        .fill(palette.selection.gamma_multiply(0.4))
-        .corner_radius(6)
-        .inner_margin(Margin::symmetric(6, 6))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                icons::paint(ui, Icon::Info, palette.accent, 17.0);
-                ui.label(RichText::new(instructions).color(palette.muted));
-            });
-        });
 }
 
 fn connection_choice(
