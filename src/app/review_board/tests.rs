@@ -65,15 +65,13 @@ fn open_select_reload_and_close_review_board_state_transitions() {
     assert!(!board.loading_comments());
     assert!(!board.running_action());
 
-    // Reload resets pending_list and clears status.
+    // Reload requests the list again.
     if let Some(board) = app.dialogs.review_board.as_mut() {
         board.pending_list = false;
-        board.status_message = Some("old".into());
     }
     app.review_board_reload();
     let board = app.dialogs.review_board.as_ref().unwrap();
     assert!(board.pending_list);
-    assert!(board.status_message.is_none());
 
     // Populate PRs and test selection switching.
     if let Some(board) = app.dialogs.review_board.as_mut() {

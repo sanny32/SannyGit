@@ -94,7 +94,6 @@ fn review_board_renders_all_states_and_styles() {
         // 1. Loading list state.
         let mut board = make_board();
         board.pending_list = true;
-        board.status_message = Some("Loading...".into());
         app.dialogs.review_board = Some(board);
         run_frame(&ctx, &mut app);
 

@@ -24,7 +24,6 @@ pub(crate) struct ReviewBoardWindow {
     pub comments_for: Option<u64>,
     pub comment_draft: String,
     pub merge_method: MergeMethod,
-    pub status_message: Option<String>,
     pub initial_window_geometry: Option<WindowGeometry>,
     pub focused: bool,
     pub revealed: bool,
@@ -68,7 +67,6 @@ impl SannyGitApp {
             comments_for: None,
             comment_draft: String::new(),
             merge_method: MergeMethod::Merge,
-            status_message: None,
             initial_window_geometry: None,
             focused: false,
             revealed: false,
@@ -98,7 +96,6 @@ impl SannyGitApp {
         if let Some(board) = &mut self.dialogs.review_board {
             board.list_reader = None;
             board.pending_list = true;
-            board.status_message = None;
         }
     }
 
@@ -138,7 +135,6 @@ impl SannyGitApp {
         else {
             return;
         };
-        board.status_message = Some(i18n::tr_key("review.posting_comment"));
         match TaskHandle::spawn(
             "sannygit-review-comment",
             Some(ctx.clone()),
@@ -172,7 +168,6 @@ impl SannyGitApp {
             return;
         };
         let method = board.merge_method;
-        board.status_message = Some(i18n::tr_key("review.merging_pr"));
         match TaskHandle::spawn(
             "sannygit-review-merge",
             Some(ctx.clone()),
@@ -196,7 +191,6 @@ impl SannyGitApp {
         if let Some(res) = TaskHandle::poll(&mut board.action_worker) {
             match res.and_then(|r| r) {
                 Ok(key) => {
-                    board.status_message = Some(i18n::tr_key(key));
                     if key == "review.comment_posted" {
                         board.comment_draft.clear();
                         if let Some(pr) = board.selected.and_then(|i| board.pulls.get(i)) {
@@ -207,7 +201,6 @@ impl SannyGitApp {
                     }
                 }
                 Err(error) => {
-                    board.status_message = None;
                     let msg = if error.starts_with("review.") {
                         i18n::tr_key(&error)
                     } else {

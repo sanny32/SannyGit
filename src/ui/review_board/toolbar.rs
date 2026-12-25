@@ -9,7 +9,7 @@ use crate::{
         tooltips::TooltipResponse,
     },
 };
-use eframe::egui::{Align, Frame, Label, Layout, Margin, Panel, RichText, Stroke, TextStyle, Ui};
+use eframe::egui::{Align, Frame, Layout, Margin, Panel, Stroke, TextStyle, Ui};
 
 pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, action: &mut BoardAction) {
     let modern = app.settings.interface_style == crate::theme::InterfaceStyle::Modern;
@@ -98,14 +98,6 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, action:
                                     15.0,
                                 ))
                                 .help_text(target.provider_name());
-                            }
-                            if let Some(status) = &board.status_message {
-                                ui.add_space(6.0);
-                                ui.add(
-                                    Label::new(RichText::new(status).color(palette.muted))
-                                        .truncate()
-                                        .show_tooltip_when_elided(true),
-                                );
                             }
                         });
                     });
