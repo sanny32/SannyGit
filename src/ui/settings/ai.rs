@@ -267,11 +267,11 @@ pub(super) fn subscription_provider(
         use crate::llm::SubscriptionProvider::{ChatGpt, Copilot};
         let label = |provider| match provider {
             ChatGpt => (
-                icons::image(Icon::OpenAi, palette.text, 20.0),
+                icons::image(Icon::OpenAi, palette.text, 15.0),
                 "OpenAI (ChatGPT)",
             ),
             Copilot => (
-                icons::image(Icon::GitHub, palette.text, 20.0),
+                icons::image(Icon::GitHub, palette.text, 15.0),
                 "GitHub Copilot",
             ),
         };
