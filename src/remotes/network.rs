@@ -485,10 +485,19 @@ pub fn fetch_all(git: &GitContext, root: &Path, cancel: &AtomicBool) -> Result<(
     } else {
         "--no-prune"
     };
+    // `git fetch --all` prunes the shared tag namespace once per remote.
+    // With `fetch.pruneTags`, that deletes a tag still published on another
+    // remote, and a local-only tag. Explicit tag refspecs stay on `fetch_tags`.
     git::run_without_timeout(
         git,
         root,
-        &["fetch", "--all", prune_arg, "--no-recurse-submodules"],
+        &[
+            "fetch",
+            "--all",
+            prune_arg,
+            "--no-prune-tags",
+            "--no-recurse-submodules",
+        ],
         Some(cancel),
         None,
     )?;
