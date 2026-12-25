@@ -435,13 +435,8 @@ impl SannyGitApp {
                 Err(error) => self.workspace.error = Some(error),
             }
         } else if !self.settings.settings_window.chatgpt_models_attempted {
-            let Some(token) = crate::llm::chatgpt::cached_access_token() else {
-                return;
-            };
             self.settings.settings_window.chatgpt_models_attempted = true;
-            match self.spawn_reader(Some(ctx.clone()), move |_| {
-                crate::llm::chatgpt::list_models(&token)
-            }) {
+            match self.spawn_reader(Some(ctx.clone()), |_| crate::llm::chatgpt::list_models()) {
                 Ok(reader) => self.settings.settings_window.chatgpt_models_reader = Some(reader),
                 Err(error) => self.workspace.error = Some(error),
             }

@@ -364,16 +364,6 @@ impl Access {
     }
 }
 
-pub(crate) fn cached_access_token() -> Option<String> {
-    SESSION
-        .try_lock()
-        .ok()?
-        .access
-        .as_ref()?
-        .valid_token()
-        .map(str::to_owned)
-}
-
 pub fn sign_out() -> Result<String, String> {
     let mut session = SESSION
         .lock()

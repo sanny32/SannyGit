@@ -26,9 +26,10 @@ const EFFORT_COST_ORDER: &[&str] = &[
     "max",
 ];
 
-pub fn list_models(token: &str) -> Result<Vec<Model>, String> {
+pub fn list_models() -> Result<Vec<Model>, String> {
     let runtime = runtime()?;
-    runtime.block_on(async { fetch_models(&client()?, token).await })
+    let token = super::access_token(&runtime)?;
+    runtime.block_on(async { fetch_models(&client()?, &token).await })
 }
 
 async fn fetch_models(client: &Client, token: &str) -> Result<Vec<Model>, String> {
