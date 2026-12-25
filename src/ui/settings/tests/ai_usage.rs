@@ -124,6 +124,21 @@ fn token_usage_page_renders_summary_and_model_table_widgets_in_both_themes() {
             let clear_rect =
                 text_rect(&output.shapes, "Clear statistics").expect("Clear statistics button");
             let summary_rect = text_rect(&output.shapes, "Summary").expect("Summary heading");
+            let has_summary_line = output.shapes.iter().any(|shape| {
+                let egui::Shape::LineSegment { points, stroke } = &shape.shape else {
+                    return false;
+                };
+                stroke.color == palette.border
+                    && (points[0].y - points[1].y).abs() < 0.5
+                    && points[0].y >= summary_rect.top()
+                    && points[0].y <= summary_rect.bottom()
+                    && points[0].x > summary_rect.right()
+                    && (points[1].x - points[0].x).abs() > 100.0
+            });
+            assert!(
+                has_summary_line,
+                "Expected horizontal divider line next to Summary header ({theme:?}, {size:?})"
+            );
             let clear_button_rect = output
                 .shapes
                 .iter()

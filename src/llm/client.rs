@@ -188,7 +188,7 @@ pub fn list_models(config: &Config) -> Result<Vec<String>, String> {
         .map_err(|error| format!("Cannot initialize the LLM runtime: {error}"))?;
     runtime.block_on(async {
         let client = api_client(config)?;
-        let request = client.get(endpoint).timeout(Duration::from_secs(20));
+        let request = client.get(endpoint).timeout(config.response_timeout());
         let request = if config.api_key.trim().is_empty() {
             request
         } else {

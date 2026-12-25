@@ -228,6 +228,42 @@ fn models_are_loaded_with_optional_auth_and_bounded_responses() {
     }
 }
 
+#[test]
+fn list_models_respects_configured_response_timeout() {
+    use std::io::{BufRead, BufReader};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let server = std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let _ = socket.set_read_timeout(Some(Duration::from_secs(5)));
+        let mut reader = BufReader::new(&mut socket);
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap_or(0) > 0 {
+            if line == "\r\n" {
+                break;
+            }
+            line.clear();
+        }
+        let _ = done_rx.recv_timeout(Duration::from_secs(5));
+    });
+    let config = Config {
+        endpoint: format!("http://{address}/v1"),
+        response_timeout_seconds: 1,
+        ..Default::default()
+    };
+    let start = std::time::Instant::now();
+    let error = list_models(&config).unwrap_err();
+    let elapsed = start.elapsed();
+    let _ = done_tx.send(());
+    server.join().unwrap();
+    assert!(error.starts_with("Cannot load models:"), "{error}");
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "list_models should use configured 1s response timeout, took {elapsed:?}"
+    );
+}
+
 fn stalled_request_is_closed(cancel_request: bool) {
     use std::{
         io::{BufRead, BufReader, Read, Write},
