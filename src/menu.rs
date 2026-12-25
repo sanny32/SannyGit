@@ -213,6 +213,8 @@ pub struct MenuItem {
     pub action: Option<MenuAction>,
     pub children: &'static [MenuItem],
     pub separator: bool,
+    /// Opens a page outside the app. The row draws the external-link mark after the label.
+    pub external: bool,
 }
 
 #[cfg(not(target_os = "macos"))]

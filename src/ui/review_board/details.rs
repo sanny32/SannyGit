@@ -89,10 +89,11 @@ fn detail_header(
                         },
                         |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            let open_btn = egui::Button::image_and_text(
-                                icons::image(Icon::ExternalLink, palette.text, 13.0),
+                            let open_btn = egui::Button::new((
                                 i18n::tr_key("review.open_browser"),
-                            );
+                                icons::image(Icon::ExternalLink, palette.text, 13.0),
+                            ))
+                            .gap(6.0);
                             if ui.add(open_btn).clicked() {
                                 *action = BoardAction::OpenUrl(pr.html_url.clone());
                             }

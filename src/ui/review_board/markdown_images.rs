@@ -120,10 +120,11 @@ pub(super) fn render_inline_image(
             }
             let resp = ui
                 .add(
-                    egui::Button::image_and_text(
-                        icons::image(Icon::ExternalLink, palette.accent, 12.0),
+                    egui::Button::new((
                         RichText::new(label).small().color(palette.accent),
-                    )
+                        icons::image(Icon::ExternalLink, palette.accent, 12.0),
+                    ))
+                    .gap(6.0)
                     .fill(palette.panel)
                     .stroke(Stroke::new(1.0, palette.border))
                     .corner_radius(CornerRadius::same(4)),

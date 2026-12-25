@@ -20,6 +20,14 @@ const fn action(label_key: &'static str, action: MenuAction) -> MenuItem {
         action: Some(action),
         children: &[],
         separator: false,
+        external: false,
+    }
+}
+
+const fn external(label_key: &'static str, command: MenuAction) -> MenuItem {
+    MenuItem {
+        external: true,
+        ..action(label_key, command)
     }
 }
 
@@ -29,6 +37,7 @@ const fn separator() -> MenuItem {
         action: None,
         children: &[],
         separator: true,
+        external: false,
     }
 }
 
@@ -38,6 +47,7 @@ const fn submenu(label_key: &'static str, children: &'static [MenuItem]) -> Menu
         action: None,
         children,
         separator: false,
+        external: false,
     }
 }
 
@@ -397,7 +407,7 @@ pub const MENUS: &[Menu] = &[
         title_key: "menu_title.review",
         items: &[
             action("review.pull_requests", MenuAction::ReviewPullRequests),
-            action("review.create", MenuAction::ReviewCreatePullRequest),
+            external("review.create", MenuAction::ReviewCreatePullRequest),
             separator(),
             action("review.sync", MenuAction::ReviewSync),
             separator(),

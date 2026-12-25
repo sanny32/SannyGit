@@ -67,13 +67,23 @@ fn menu_items(ui: &mut Ui, app: &mut SannyGitApp, items: &[crate::menu::MenuItem
             let shortcut = item
                 .action
                 .and_then(|action| action.shortcut(&app.settings.preferences.shortcuts));
-            let response = menu_rows::row(
-                ui,
-                &item.label(),
-                enabled,
-                checked == Some(true),
-                shortcut.as_ref(),
-            );
+            let response = if item.external {
+                menu_rows::external_row(
+                    ui,
+                    &item.label(),
+                    enabled,
+                    checked == Some(true),
+                    shortcut.as_ref(),
+                )
+            } else {
+                menu_rows::row(
+                    ui,
+                    &item.label(),
+                    enabled,
+                    checked == Some(true),
+                    shortcut.as_ref(),
+                )
+            };
             if let Some(action) = item.action {
                 if response.clicked() {
                     app.handle_menu_action(action, ui.ctx());

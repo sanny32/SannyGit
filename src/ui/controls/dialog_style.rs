@@ -625,7 +625,7 @@ pub struct PrimaryButton {
 }
 
 impl PrimaryButton {
-    /// Paint an icon to the left of the label, in the same color as the text.
+    /// Paint an icon to the right of the label, in the same color as the text.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
         self
@@ -653,8 +653,7 @@ impl egui::Widget for PrimaryButton {
         let text = RichText::new(self.label).color(self.palette.on_accent);
         let button = match self.icon {
             Some(icon) => {
-                Button::image_and_text(icons::image(icon, self.palette.on_accent, 14.0), text)
-                    .gap(6.0)
+                Button::new((text, icons::image(icon, self.palette.on_accent, 14.0))).gap(6.0)
             }
             None => Button::new(text),
         };

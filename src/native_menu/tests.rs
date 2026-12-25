@@ -27,6 +27,14 @@ fn assert_menu_tree_matches_language(root: &NSMenu, language: Language, app_menu
             }
             let expected = crate::i18n::tr_key_for(language, definition.label_key);
             assert_eq!(item.title().to_string(), expected);
+            if definition.external {
+                let mark = item
+                    .attributedTitle()
+                    .expect("external item keeps the link mark");
+                assert!(mark.length() > item.title().length());
+            } else if !definition.separator {
+                assert!(item.attributedTitle().is_none());
+            }
             if !definition.children.is_empty() {
                 let child = item.submenu().expect("expected child submenu");
                 assert_eq!(child.title().to_string(), expected);

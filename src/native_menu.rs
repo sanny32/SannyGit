@@ -1,8 +1,14 @@
 //! macOS menu bar. AppKit callbacks enqueue actions instead of borrowing the egui app.
 use eframe::egui;
-use objc2::{define_class, msg_send, rc::Retained, sel, DefinedClass, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
-use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSProcessInfo, NSString};
+use objc2::{define_class, msg_send, rc::Retained, sel, AnyThread, DefinedClass, MainThreadOnly};
+use objc2_app_kit::{
+    NSApplication, NSAttributedStringAttachmentConveniences, NSImage, NSMenu, NSMenuItem,
+    NSTextAttachment,
+};
+use objc2_foundation::{
+    MainThreadMarker, NSAttributedString, NSCopying, NSMutableAttributedString, NSObject,
+    NSObjectProtocol, NSPoint, NSProcessInfo, NSRect, NSSize, NSString,
+};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use crate::menu::{MenuAction, MENUS};
@@ -62,6 +68,7 @@ enum LocalizedEntry {
     Item {
         key: &'static str,
         item: Retained<NSMenuItem>,
+        external: bool,
     },
 }
 
@@ -145,9 +152,12 @@ impl NativeMenu {
                     item.setTitle(&title);
                     menu.setTitle(&title);
                 }
-                LocalizedEntry::Item { key, item } => {
-                    let title = NSString::from_str(&crate::i18n::tr_key_for(language, key));
-                    item.setTitle(&title);
+                LocalizedEntry::Item {
+                    key,
+                    item,
+                    external,
+                } => {
+                    apply_menu_title(item, &crate::i18n::tr_key_for(language, key), *external);
                 }
             }
         }
@@ -319,16 +329,60 @@ fn append_items(
             localized.push(LocalizedEntry::Item {
                 key: definition.label_key,
                 item: item.clone(),
+                external: definition.external,
             });
         } else {
             item.setEnabled(false);
             localized.push(LocalizedEntry::Item {
                 key: definition.label_key,
                 item: item.clone(),
+                external: false,
             });
+        }
+        if definition.external {
+            apply_menu_title(&item, &label, true);
         }
         menu.addItem(&item);
     }
+}
+
+fn apply_menu_title(item: &NSMenuItem, title: &str, external: bool) {
+    let title = NSString::from_str(title);
+    item.setTitle(&title);
+    let mark = external.then(|| external_link_title(&title)).flatten();
+    item.setAttributedTitle(mark.as_deref());
+}
+
+/// Title plus the external-link mark. The plain `title` stays unchanged for shortcuts
+/// and for tests; AppKit draws this attributed string instead.
+fn external_link_title(title: &NSString) -> Option<Retained<NSAttributedString>> {
+    let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+        &NSString::from_str("arrow.up.forward.square"),
+        None,
+    )?;
+    image.setSize(NSSize {
+        width: 12.0,
+        height: 12.0,
+    });
+    image.setTemplate(true);
+    let attachment = NSTextAttachment::new();
+    attachment.setImage(Some(&image));
+    attachment.setBounds(NSRect {
+        origin: NSPoint { x: 0.0, y: -2.0 },
+        size: NSSize {
+            width: 12.0,
+            height: 12.0,
+        },
+    });
+    let text = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), title);
+    text.appendAttributedString(&NSAttributedString::initWithString(
+        NSAttributedString::alloc(),
+        &NSString::from_str("\u{2004}"),
+    ));
+    text.appendAttributedString(&NSAttributedString::attributedStringWithAttachment(
+        &attachment,
+    ));
+    Some(text.copy())
 }
 
 fn menu_key_equivalent(

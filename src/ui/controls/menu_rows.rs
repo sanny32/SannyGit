@@ -49,7 +49,42 @@ pub(crate) fn row(
     checked: bool,
     shortcut: Option<&eframe::egui::KeyboardShortcut>,
 ) -> Response {
-    let mut button = Button::new(label);
+    command_row(ui, label, enabled, checked, shortcut, false)
+}
+
+/// Same row as [`row`], with the external-link mark immediately after the label.
+/// macOS draws this mark in the native menu instead.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn external_row(
+    ui: &mut Ui,
+    label: &str,
+    enabled: bool,
+    checked: bool,
+    shortcut: Option<&eframe::egui::KeyboardShortcut>,
+) -> Response {
+    command_row(ui, label, enabled, checked, shortcut, true)
+}
+
+fn command_row(
+    ui: &mut Ui,
+    label: &str,
+    enabled: bool,
+    checked: bool,
+    shortcut: Option<&eframe::egui::KeyboardShortcut>,
+    external: bool,
+) -> Response {
+    let mut button = if external {
+        let mark = super::icons::image(
+            super::icons::Icon::ExternalLink,
+            eframe::egui::Color32::WHITE,
+            12.0,
+        );
+        Button::new((label, mark))
+            .gap(6.0)
+            .image_tint_follows_text_color(true)
+    } else {
+        Button::new(label)
+    };
     if let Some(shortcut) = shortcut {
         button = button.shortcut_text(crate::shortcuts::format_shortcut_text(ui.ctx(), *shortcut));
     }

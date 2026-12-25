@@ -335,10 +335,10 @@ fn ai_provider_field_row(
                     }))
                 }
                 AiConnectionStatus::Connected => egui::Button::new(crate::i18n::tr_msg("Sign out")),
-                _ => egui::Button::image_and_text(
-                    icons::image(Icon::ExternalLink, palette.text, 18.0),
+                _ => egui::Button::new((
                     crate::i18n::tr_msg("Sign in"),
-                )
+                    icons::image(Icon::ExternalLink, palette.text, 18.0),
+                ))
                 .gap(6.0),
             };
             *clicked |= ui

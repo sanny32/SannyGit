@@ -198,6 +198,16 @@ pub(super) struct FileHeaderAction {
     pub(super) explain_diff: bool,
 }
 
+fn labeled_icon_button<'a>(icon: Icon, label: &'a str, color: eframe::egui::Color32) -> Button<'a> {
+    let glyph = icons::image(icon, color, 14.0);
+    // The external-link mark follows the label. Other glyphs stay leading action icons.
+    if icon == Icon::ExternalLink {
+        Button::new((label, glyph))
+    } else {
+        Button::image_and_text(glyph, label)
+    }
+}
+
 fn header_tool_button(
     ui: &mut Ui,
     icon: Icon,
@@ -210,15 +220,12 @@ fn header_tool_button(
     let response = ui
         .add_enabled_ui(enabled, |ui| {
             ui.add(
-                Button::image_and_text(
-                    icons::image(icon, ui.visuals().text_color(), 14.0),
-                    label.as_str(),
-                )
-                .gap(4.0)
-                .frame(true)
-                .frame_when_inactive(false)
-                .min_size(Vec2::new(0.0, icons::BUTTON_SIZE))
-                .wrap_mode(TextWrapMode::Extend),
+                labeled_icon_button(icon, label.as_str(), ui.visuals().text_color())
+                    .gap(4.0)
+                    .frame(true)
+                    .frame_when_inactive(false)
+                    .min_size(Vec2::new(0.0, icons::BUTTON_SIZE))
+                    .wrap_mode(TextWrapMode::Extend),
             )
         })
         .inner;
