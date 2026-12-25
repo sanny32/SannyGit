@@ -2,6 +2,76 @@ use super::*;
 use reqwest::StatusCode;
 
 #[test]
+fn github_failure_names_the_missing_token_permission() {
+    crate::i18n::activate_english();
+    let merge = github_failure_text(
+        403,
+        Some("contents=write"),
+        None,
+        None,
+        Some("Resource not accessible by personal access token"),
+        true,
+    );
+    assert_eq!(
+        merge,
+        "Merging writes a commit on the base branch. This token needs Contents: Read and write."
+    );
+    let comment = github_failure_text(
+        403,
+        Some("pull_requests=write, metadata=read"),
+        None,
+        None,
+        None,
+        false,
+    );
+    assert_eq!(
+        comment,
+        "The token cannot do this. GitHub requires Pull requests: Read and write, Metadata: Read."
+    );
+    assert_eq!(
+        github_failure_text(403, None, None, None, None, true),
+        "review.access_error"
+    );
+    assert_eq!(
+        github_failure_text(429, Some("contents=write"), None, None, None, true),
+        "review.rate_limited"
+    );
+    assert_eq!(
+        github_failure_text(403, None, Some("repo"), Some("public_repo"), None, true),
+        "The token cannot do this. GitHub requires the repo scope."
+    );
+    // An empty classic-scope grant is a fine-grained token, not a missing `repo` scope.
+    assert_eq!(
+        github_failure_text(403, None, Some("repo"), Some(""), None, true),
+        "review.access_error"
+    );
+    assert_eq!(
+        github_failure_text(
+            405,
+            None,
+            None,
+            None,
+            Some("Repository rule violations found\n\nCodeQL code scanning is required."),
+            true,
+        ),
+        "GitHub refused the request: Repository rule violations found CodeQL code scanning is required."
+    );
+}
+
+#[test]
+fn github_api_host_matches_github_and_enterprise_cloud_only() {
+    assert!(super::github_api_host("api.github.com"));
+    assert!(super::github_api_host("GitHub.com"));
+    assert!(super::github_api_host("uploads.github.com"));
+    assert!(super::github_api_host("acme.ghe.com"));
+    assert!(!super::github_api_host("gitlab.com"));
+    assert!(!super::github_api_host("github.com.evil.test"));
+    assert!(!super::github_api_host("notgithub.com"));
+    assert!(!super::github_api_host("git.company.example"));
+    assert!(!super::github_api_host("ghe.com"));
+}
+
+#[test]
 fn review_api_status_codes_project_id_and_payload_conversions() {
     assert!(check_status(StatusCode::OK).is_ok());
     assert!(check_status(StatusCode::CREATED).is_ok());

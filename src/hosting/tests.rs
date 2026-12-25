@@ -189,3 +189,44 @@ fn test_connection_against_local_mock_server() {
             || req.contains("Authorization: token secret-tok")
     );
 }
+
+#[test]
+fn github_connection_test_names_a_missing_permission_and_keeps_generic_errors() {
+    crate::i18n::activate_english();
+    let permission = github_connection_response(
+        "403 Forbidden",
+        "x-accepted-github-permissions: contents=write\r\n",
+        r#"{"message":"Resource not accessible by personal access token"}"#,
+    );
+    assert_eq!(
+        permission,
+        "The token cannot do this. GitHub requires Contents: Read and write."
+    );
+    let unauthorized = github_connection_response("401 Unauthorized", "", "{}");
+    assert_eq!(unauthorized, "hosting.auth_error");
+}
+
+fn github_connection_response(status_line: &str, extra_headers: &str, body: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let response = format!(
+        "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\n{extra_headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buf = [0u8; 2048];
+        let _ = stream.read(&mut buf);
+        stream.write_all(response.as_bytes()).unwrap();
+    });
+    let server = HostingServer {
+        id: "server-1".into(),
+        name: "GitHub".into(),
+        provider: HostingProviderKind::GitHub,
+        base_url: format!("http://{addr}"),
+        username: String::new(),
+    };
+    let result = test_connection(&server, Some("secret-tok"));
+    handle.join().unwrap();
+    result.expect_err("GitHub returned an error status")
+}

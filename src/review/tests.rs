@@ -273,6 +273,56 @@ fn review_api_deserializers_status_codes_and_browser_only_errors() {
 }
 
 #[test]
+fn github_fetch_explains_permission_rate_limit_and_server_reason() {
+    crate::i18n::activate_english();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let client = reqwest::Client::new();
+    let cases = [
+        (
+            "403 Forbidden",
+            "x-accepted-github-permissions: contents=write\r\n",
+            r#"{"message":"Resource not accessible by personal access token"}"#,
+            "The token cannot do this. GitHub requires Contents: Read and write.",
+        ),
+        (
+            "429 Too Many Requests",
+            "x-github-request-id: ABCD\r\n",
+            "{}",
+            "review.rate_limited",
+        ),
+        (
+            "403 Forbidden",
+            "x-github-request-id: ABCD\r\n",
+            r#"{"message":"Repository rule violations found"}"#,
+            "GitHub refused the request: Repository rule violations found",
+        ),
+    ];
+    for (status_line, extra_headers, body, expected) in cases {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let response = format!(
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\n{extra_headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let server = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                use std::io::{Read, Write};
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        let req = client.get(format!("http://{addr}/repos/o/r/pulls"));
+        let res: Result<Runs, String> = rt.block_on(fetch(req));
+        let _ = server.join();
+        assert_eq!(res.err().as_deref(), Some(expected), "{status_line}");
+    }
+}
+
+#[test]
 fn open_url_rejects_non_http_schemes() {
     assert!(is_safe_browser_url("https://github.com/org/repo/pull/1"));
     assert!(is_safe_browser_url(

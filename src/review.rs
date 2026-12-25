@@ -13,6 +13,7 @@ use crate::{
 mod api;
 mod credential;
 
+pub(crate) use api::explain_github_read_failure;
 pub(crate) use credential::{load_token, token_source, update_token, TokenSource};
 
 pub(crate) const UNSUPPORTED: &str = "review.unsupported";
@@ -425,6 +426,9 @@ pub(super) async fn fetch<T: serde::de::DeserializeOwned>(
 ) -> Result<T, String> {
     let mut response = request.send().await.map_err(|_| "review.network_error")?;
     if !response.status().is_success() {
+        if api::response_is_github(&response) {
+            return Err(api::explain_github_read_failure(response).await);
+        }
         let key = match response.status().as_u16() {
             401 => "review.auth_error",
             403 | 429 => "review.access_error",

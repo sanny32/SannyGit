@@ -77,13 +77,7 @@ async fn fetch_paginated_github<T: DeserializeOwned>(
         }
         let response = req.send().await.map_err(|_| "review.network_error")?;
         if !response.status().is_success() {
-            let key = match response.status().as_u16() {
-                401 => "review.auth_error",
-                403 | 429 => "review.access_error",
-                404 => "review.not_found",
-                _ => "review.network_error",
-            };
-            return Err(key.into());
+            return Err(super::explain_github_read_failure(response).await);
         }
         next_url = response
             .headers()

@@ -232,7 +232,7 @@ pub(super) async fn post_comment(
         }
         _ => return Err("review.api_browser_only".into()),
     };
-    check_status(response.status())
+    finish_write(target, response, false).await
 }
 
 pub(super) async fn merge_pull_request(
@@ -287,7 +287,223 @@ pub(super) async fn merge_pull_request(
         }
         _ => return Err("review.api_browser_only".into()),
     };
-    check_status(response.status())
+    finish_write(target, response, true).await
+}
+
+async fn finish_write(
+    target: &Target,
+    response: reqwest::Response,
+    merge: bool,
+) -> Result<(), String> {
+    if !matches!(
+        target.provider,
+        Provider::GitHub | Provider::GitHubEnterprise
+    ) {
+        return check_status(response.status());
+    }
+    if response.status().is_success() {
+        return Ok(());
+    }
+    Err(explain_github_failure(response, merge).await)
+}
+
+/// True for github.com and for GitHub Enterprise responses, which carry these headers
+/// even when the host is a company domain. Other forges do not.
+pub(super) fn response_is_github(response: &reqwest::Response) -> bool {
+    response.url().host_str().is_some_and(github_api_host)
+        || response.headers().contains_key("x-github-request-id")
+        || response.headers().contains_key("x-github-media-type")
+        || response
+            .headers()
+            .contains_key("x-accepted-github-permissions")
+        || response.headers().contains_key("x-accepted-oauth-scopes")
+}
+
+fn github_api_host(host: &str) -> bool {
+    let host = host.trim_end_matches('.');
+    if host.eq_ignore_ascii_case("github.com")
+        || host.eq_ignore_ascii_case("api.github.com")
+        || host.eq_ignore_ascii_case("uploads.github.com")
+    {
+        return true;
+    }
+    [".github.com", ".ghe.com"].into_iter().any(|suffix| {
+        let Some(split) = host.len().checked_sub(suffix.len()) else {
+            return false;
+        };
+        split > 0 && host.is_char_boundary(split) && host[split..].eq_ignore_ascii_case(suffix)
+    })
+}
+
+/// GitHub sends the missing fine-grained permission in `x-accepted-github-permissions`
+/// and the missing classic scope in `x-accepted-oauth-scopes`.
+async fn explain_github_failure(response: reqwest::Response, merge: bool) -> String {
+    let status = response.status().as_u16();
+    let permissions = header_value(&response, "x-accepted-github-permissions");
+    let accepted_scopes = header_value(&response, "x-accepted-oauth-scopes");
+    let granted_scopes = header_value(&response, "x-oauth-scopes");
+    let message = github_error_message(response).await;
+    github_failure_text(
+        status,
+        permissions.as_deref(),
+        accepted_scopes.as_deref(),
+        granted_scopes.as_deref(),
+        message.as_deref(),
+        merge,
+    )
+}
+
+/// Read failures share the permission and rate-limit text. A status that only means
+/// "this merge is blocked" stays a network error, because nothing was being merged.
+pub(crate) async fn explain_github_read_failure(response: reqwest::Response) -> String {
+    let text = explain_github_failure(response, false).await;
+    if text == "review.merge_conflict" {
+        "review.network_error".into()
+    } else {
+        text
+    }
+}
+
+pub(super) fn github_failure_text(
+    status: u16,
+    permissions: Option<&str>,
+    accepted_scopes: Option<&str>,
+    granted_scopes: Option<&str>,
+    message: Option<&str>,
+    merge: bool,
+) -> String {
+    use crate::i18n::tr_args;
+
+    if status == 401 {
+        return "review.auth_error".into();
+    }
+    if status == 404 {
+        return "review.not_found".into();
+    }
+    if status == 429 {
+        return "review.rate_limited".into();
+    }
+    if let Some(header) = permissions.filter(|value| !value.trim().is_empty()) {
+        let specs = permission_specs(header);
+        let label = specs
+            .iter()
+            .map(|spec| permission_label(spec))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if merge && specs.contains(&"contents=write") {
+            return tr_args(
+                "review.token_needs_contents_write",
+                &[("permission", &label)],
+            );
+        }
+        return tr_args("review.token_missing_permission", &[("permission", &label)]);
+    }
+    if let Some(scope) = missing_classic_scope(accepted_scopes, granted_scopes) {
+        return tr_args("review.token_missing_scope", &[("scope", &scope)]);
+    }
+    if matches!(status, 403 | 405 | 409 | 422) {
+        if let Some(reason) = message.and_then(useful_github_message) {
+            return tr_args("review.server_reason", &[("reason", &reason)]);
+        }
+    }
+    match status {
+        403 => "review.access_error".into(),
+        405 | 409 | 422 => "review.merge_conflict".into(),
+        _ => "review.network_error".into(),
+    }
+}
+
+fn header_value(response: &reqwest::Response, name: &str) -> Option<String> {
+    response
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
+fn permission_specs(header: &str) -> Vec<&str> {
+    header
+        .split([',', ';'])
+        .map(str::trim)
+        .filter(|spec| !spec.is_empty())
+        .collect()
+}
+
+fn permission_label(spec: &str) -> String {
+    let key = match spec {
+        "contents=write" => "review.perm_contents_write",
+        "contents=read" => "review.perm_contents_read",
+        "pull_requests=write" => "review.perm_pull_requests_write",
+        "pull_requests=read" => "review.perm_pull_requests_read",
+        "metadata=read" => "review.perm_metadata_read",
+        "actions=write" => "review.perm_actions_write",
+        "actions=read" => "review.perm_actions_read",
+        _ => return spec.to_owned(),
+    };
+    crate::i18n::tr_key(key)
+}
+
+/// Classic tokens list granted scopes. An empty grant is a fine-grained token, which
+/// does not use this header, so it must not be reported as a missing `repo` scope.
+fn missing_classic_scope(accepted: Option<&str>, granted: Option<&str>) -> Option<String> {
+    let granted = granted?;
+    let accepted = accepted?;
+    let granted: Vec<&str> = permission_specs(granted);
+    if granted.is_empty() {
+        return None;
+    }
+    let missing: Vec<&str> = permission_specs(accepted)
+        .into_iter()
+        .filter(|scope| !granted.contains(scope))
+        .collect();
+    if missing.is_empty() {
+        None
+    } else {
+        Some(missing.join(", "))
+    }
+}
+
+fn useful_github_message(message: &str) -> Option<String> {
+    let collapsed = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    let reason = collapsed.trim();
+    if reason.is_empty()
+        || reason.eq_ignore_ascii_case("Resource not accessible by personal access token")
+        || reason.contains("ghp_")
+        || reason.contains("github_pat_")
+    {
+        return None;
+    }
+    let mut text: String = reason.chars().take(300).collect();
+    if reason.chars().count() > 300 {
+        text.push('…');
+    }
+    Some(text)
+}
+
+async fn github_error_message(mut response: reqwest::Response) -> Option<String> {
+    const MAX: usize = 8 * 1024;
+    let mut bytes = Vec::new();
+    loop {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            _ => break,
+        };
+        let room = MAX.saturating_sub(bytes.len());
+        if room == 0 {
+            break;
+        }
+        let take = chunk.len().min(room);
+        bytes.extend_from_slice(&chunk[..take]);
+        if take < chunk.len() {
+            break;
+        }
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|value| value.get("message")?.as_str().map(str::to_owned))
 }
 
 pub(super) fn check_status(status: reqwest::StatusCode) -> Result<(), String> {

@@ -368,6 +368,10 @@ async fn test_connection_async(
         .await
         .map_err(|_| "hosting.network_error".to_owned())?;
     if !response.status().is_success() {
+        if server.provider == HostingProviderKind::GitHub {
+            let explained = crate::review::explain_github_read_failure(response).await;
+            return Err(hosting_github_error(explained));
+        }
         let key = match response.status().as_u16() {
             401 => "hosting.auth_error",
             403 | 429 => "hosting.access_error",
@@ -404,6 +408,19 @@ async fn test_connection_async(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "OK".into());
     Ok(name)
+}
+
+/// Keep the connection-test wording when GitHub does not name a cause. A named
+/// permission, scope, rate limit, or server message is already a finished sentence
+/// or the `review.rate_limited` key, and the settings window translates both.
+fn hosting_github_error(explained: String) -> String {
+    match explained.as_str() {
+        "review.auth_error" => "hosting.auth_error".into(),
+        "review.not_found" => "hosting.not_found".into(),
+        "review.access_error" => "hosting.access_error".into(),
+        "review.network_error" => "hosting.network_error".into(),
+        _ => explained,
+    }
 }
 
 #[derive(Deserialize)]
