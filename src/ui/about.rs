@@ -9,7 +9,7 @@ use crate::{
 use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, Ui, Vec2, ViewportCommand};
 
 const TITLE: &str = "About SannyGit";
-const SIZE: Vec2 = egui::vec2(620.0, 305.0);
+const SIZE: Vec2 = egui::vec2(640.0, 305.0);
 const BODY_HEIGHT: f32 = 224.0;
 const COPYRIGHT: &str = concat!("© ", env!("SANNYGIT_BUILD_YEAR"), " Alexandr Ananev");
 
