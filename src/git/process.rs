@@ -34,7 +34,7 @@ pub(super) fn find_executable_in(
 }
 
 pub(crate) fn run(git: &GitContext, path: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    run_controlled(git, path, args, TIMEOUT, None)
+    run_controlled(git, path, args, git.timeout(), None)
 }
 
 /// Typed command boundary. Expected exit codes, cancellation and timeouts must
@@ -70,7 +70,7 @@ pub(crate) fn is_ancestor(
         path,
         &["merge-base", "--is-ancestor", ancestor, descendant],
         None,
-        Some(TIMEOUT),
+        Some(git.timeout()),
         None,
         CommandMode::Normal,
     ) {
@@ -157,7 +157,7 @@ pub(crate) fn run_with_input(
     args: &[&str],
     input: Option<&[u8]>,
 ) -> Result<Vec<u8>, String> {
-    run_checked(git, path, args, input, TIMEOUT, None).map_err(|error| error.to_string())
+    run_checked(git, path, args, input, git.timeout(), None).map_err(|error| error.to_string())
 }
 
 pub(crate) fn refresh_checkout_line_endings(
@@ -211,7 +211,7 @@ pub(crate) fn refresh_checkout_line_endings(
                 target,
             ],
             None,
-            Some(TIMEOUT),
+            Some(git.timeout()),
             None,
             CommandMode::AlternateIndex(&index),
         )?;
@@ -220,7 +220,7 @@ pub(crate) fn refresh_checkout_line_endings(
             root,
             &["checkout-index", "--force", "--stdin", "-z"],
             Some(&paths),
-            Some(TIMEOUT),
+            Some(git.timeout()),
             None,
             CommandMode::AlternateIndex(&index),
         )?;
@@ -245,7 +245,7 @@ pub(crate) fn run_with_input_controlled(
         path,
         args,
         Some(input),
-        Some(TIMEOUT),
+        Some(git.timeout()),
         Some(cancel),
         CommandMode::Normal,
     )
@@ -264,7 +264,7 @@ pub(crate) fn run_diagnostic(
         path,
         args,
         None,
-        Some(TIMEOUT),
+        Some(git.timeout()),
         None,
         CommandMode::Diagnostic,
     )
@@ -282,7 +282,7 @@ pub(crate) fn run_stash(git: &GitContext, path: &Path, args: &[&str]) -> Result<
         path,
         &command,
         None,
-        Some(TIMEOUT),
+        Some(git.timeout()),
         None,
         CommandMode::Stash,
     )

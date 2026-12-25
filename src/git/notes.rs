@@ -1,4 +1,4 @@
-use super::{run_checked, run_controlled, FailureKind, GitContext, TIMEOUT};
+use super::{run_checked, run_controlled, FailureKind, GitContext};
 use std::path::Path;
 
 pub(crate) fn read_note(
@@ -9,7 +9,14 @@ pub(crate) fn read_note(
     if !super::is_object_id(commit) {
         return Err("Invalid commit object ID.".to_owned());
     }
-    match run_checked(git, root, &["notes", "show", commit], None, TIMEOUT, None) {
+    match run_checked(
+        git,
+        root,
+        &["notes", "show", commit],
+        None,
+        git.timeout(),
+        None,
+    ) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes)
                 .trim_end_matches(['\r', '\n'])
@@ -38,7 +45,7 @@ pub(crate) fn save_note(
         git,
         root,
         &["notes", "add", "-f", "-m", trimmed, commit],
-        TIMEOUT,
+        git.timeout(),
         None,
     )?;
     Ok(())
@@ -48,7 +55,7 @@ pub(crate) fn remove_note(git: &GitContext, root: &Path, commit: &str) -> Result
     if !super::is_object_id(commit) {
         return Err("Invalid commit object ID.".to_owned());
     }
-    run_controlled(git, root, &["notes", "remove", commit], TIMEOUT, None)?;
+    run_controlled(git, root, &["notes", "remove", commit], git.timeout(), None)?;
     Ok(())
 }
 

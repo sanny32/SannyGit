@@ -3,6 +3,7 @@ mod ai_forms;
 mod ai_generation;
 mod ai_usage;
 mod general;
+mod git;
 mod hosting;
 mod navigation;
 mod pages;
@@ -36,7 +37,7 @@ use eframe::egui::{
     self, Align, CentralPanel, Frame, Key, Label, Layout, Margin, Popup, Pos2, Rect, RichText,
     ScrollArea, Sense, TextWrapMode, Ui, Vec2, ViewportCommand, ViewportId,
 };
-const PREFERENCES_SIZE: Vec2 = egui::vec2(880.0, 520.0);
+const PREFERENCES_SIZE: Vec2 = egui::vec2(880.0, 600.0);
 const PREFERENCES_MIN_SIZE: Vec2 = egui::vec2(710.0, 380.0);
 
 pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
@@ -342,6 +343,15 @@ fn heading(ui: &mut Ui, title: &str) {
     ui.add_space(8.0);
 }
 
+fn subtitle(ui: &mut Ui, palette: Palette, text: &str) {
+    ui.label(
+        RichText::new(crate::i18n::tr_msg(text))
+            .small()
+            .color(palette.muted),
+    );
+    ui.add_space(6.0);
+}
+
 fn group(ui: &mut Ui, palette: Palette, title: &str, contents: impl FnOnce(&mut Ui)) {
     if title.is_empty() {
         contents(ui);
@@ -361,6 +371,45 @@ fn group(ui: &mut Ui, palette: Palette, title: &str, contents: impl FnOnce(&mut 
             ui.set_width(ui.available_width());
             contents(ui);
         });
+}
+
+fn collapsible_group(
+    ui: &mut Ui,
+    palette: Palette,
+    id_salt: impl egui::AsIdSalt,
+    title: &str,
+    contents: impl FnOnce(&mut Ui),
+) {
+    let id = ui.make_persistent_id(id_salt);
+    let mut state =
+        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
+    ui.horizontal(|ui| {
+        let original_gap = ui.spacing().item_spacing.x;
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let _ = state.show_toggle_button(ui, crate::ui::controls::icons::collapsing_icon);
+        let label = ui.add(
+            Label::new(RichText::new(crate::i18n::tr_msg(title)).family(semibold_family()))
+                .sense(Sense::click()),
+        );
+        if label.clicked() {
+            state.toggle(ui);
+        }
+        ui.spacing_mut().item_spacing.x = original_gap;
+        ui.add_space(4.0);
+        let (rect, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        ui.painter()
+            .hline(rect.x_range(), rect.center().y, (1.0, palette.border));
+    });
+    state.show_body_unindented(ui, |ui| {
+        ui.add_space(6.0);
+        Frame::new()
+            .inner_margin(Margin::symmetric(6, 0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                contents(ui);
+            });
+    });
 }
 
 #[cfg(test)]

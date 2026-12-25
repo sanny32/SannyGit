@@ -157,10 +157,8 @@ impl SannyGitApp {
             .detail(&self.workspace.status),
         );
         let worker_operation = operation.clone();
-        let git_context =
-            crate::git::GitContext::new(self.settings.preferences.git_executable.clone())
-                .with_proxy(self.settings.preferences.proxy.clone())
-                .with_operation(operation.clone());
+        let git_context = crate::git::GitContext::from_preferences(&self.settings.preferences)
+            .with_operation(operation.clone());
         match TaskHandle::spawn(
             "sannygit-worker",
             self.tasks.index_repaint.clone(),
@@ -212,9 +210,7 @@ impl SannyGitApp {
         job: impl FnOnce(&GitContext) -> T + Send + 'static,
     ) -> Result<TaskHandle<T>, String> {
         let operation = crate::logging::current_operation();
-        let mut git_context =
-            crate::git::GitContext::new(self.settings.preferences.git_executable.clone())
-                .with_proxy(self.settings.preferences.proxy.clone());
+        let mut git_context = crate::git::GitContext::from_preferences(&self.settings.preferences);
         if let Some(op) = operation.clone() {
             git_context = git_context.with_operation(op);
         }

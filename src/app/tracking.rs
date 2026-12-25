@@ -153,7 +153,7 @@ impl Monitor {
         root: Option<PathBuf>,
         allow_start: bool,
         allow_fast: bool,
-        git_executable: &str,
+        git_context: &crate::git::GitContext,
         context: &eframe::egui::Context,
     ) -> bool {
         let mut recovered = false;
@@ -252,7 +252,7 @@ impl Monitor {
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
         let context = context.clone();
-        let git_context = crate::git::GitContext::new(git_executable.to_owned());
+        let git_context = git_context.clone();
         match TaskHandle::spawn_channel(
             "sannygit-upstream",
             None,
@@ -320,7 +320,7 @@ mod tests {
             monitor.root.clone(),
             false,
             false,
-            "",
+            &SYSTEM_GIT,
             &eframe::egui::Context::default(),
         );
     }
@@ -370,7 +370,7 @@ mod tests {
             Some(PathBuf::from("/other-repository")),
             false,
             false,
-            "",
+            &SYSTEM_GIT,
             &eframe::egui::Context::default(),
         );
         assert!(monitor.status.is_none());
@@ -404,7 +404,13 @@ mod tests {
             ..Default::default()
         };
         let context = eframe::egui::Context::default();
-        monitor.update(Some(PathBuf::from("/repo")), false, false, "", &context);
+        monitor.update(
+            Some(PathBuf::from("/repo")),
+            false,
+            false,
+            &SYSTEM_GIT,
+            &context,
+        );
         assert!(monitor.receiver.is_none());
         assert!(
             monitor.fast_pending,
@@ -461,11 +467,11 @@ mod tests {
                 "refresh must retain the previous badge"
             );
             // History and ref loading may still be active; only the fast read is allowed.
-            monitor.update(Some(repo.0.clone()), false, true, "", &ctx);
+            monitor.update(Some(repo.0.clone()), false, true, &SYSTEM_GIT, &ctx);
             assert!(monitor.fast_worker && !monitor.checking);
             let deadline = Instant::now() + Duration::from_secs(10);
             while monitor.receiver.is_some() && Instant::now() < deadline {
-                monitor.update(Some(repo.0.clone()), false, false, "", &ctx);
+                monitor.update(Some(repo.0.clone()), false, false, &SYSTEM_GIT, &ctx);
                 std::thread::sleep(Duration::from_millis(10));
             }
             assert!(monitor.receiver.is_none(), "local counts did not finish");

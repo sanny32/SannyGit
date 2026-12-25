@@ -243,7 +243,7 @@ impl SannyGitApp {
             .find(|change| change.path == path && change.staged)
             .and_then(|change| change.original_path.clone())
             .unwrap_or_else(|| path.clone());
-        let git = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git = git::GitContext::from_preferences(&self.settings.preferences);
         editor.pending = false;
         match TaskHandle::spawn(
             "sannygit-index-editor",

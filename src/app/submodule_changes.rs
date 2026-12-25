@@ -355,7 +355,7 @@ impl SannyGitApp {
             return;
         };
         let selected = view.selected.as_ref().map(|(key, _)| key.clone());
-        let git = GitContext::new(self.settings.preferences.git_executable.clone());
+        let git = GitContext::from_preferences(&self.settings.preferences);
         view.next = Some(Instant::now() + Duration::from_secs(3));
         match TaskHandle::spawn(
             "sannygit-submodule-files",

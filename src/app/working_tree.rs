@@ -286,8 +286,7 @@ impl SannyGitApp {
             .map(|c| c.path.clone());
         let context = context.clone();
         self.workspace.working_tree.next_read = Instant::now() + CHECK_INTERVAL;
-        let git_context =
-            crate::git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git_context = crate::git::GitContext::from_preferences(&self.settings.preferences);
         let ignore_whitespace = self.settings.preferences.diff_ignore_whitespace;
         let show_ignored = self.settings.preferences.show_ignored_files;
         let show_index_files = self.settings.preferences.shows_index_files();

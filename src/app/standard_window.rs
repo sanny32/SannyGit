@@ -46,7 +46,7 @@ impl SannyGitApp {
                 defaults.insert(entry.name.clone());
             }
         }
-        let git = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git = git::GitContext::from_preferences(&self.settings.preferences);
         let root_clone = root.clone();
         let identity_reader = TaskHandle::spawn(
             "sannygit-standard-identity",

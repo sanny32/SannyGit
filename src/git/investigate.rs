@@ -1,4 +1,4 @@
-use super::{run_controlled, GitContext, TIMEOUT};
+use super::{run_controlled, GitContext};
 use std::path::Path;
 
 const RECORD_SEP: char = '\x1e';
@@ -135,7 +135,7 @@ pub(crate) fn run_investigate(
     }
 
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    let output = run_controlled(git, root, &arg_refs, TIMEOUT, None)?;
+    let output = run_controlled(git, root, &arg_refs, git.timeout(), None)?;
     let text = String::from_utf8_lossy(&output);
     let entries = parse_investigate_output(&text);
     Ok(InvestigateResult {

@@ -1,9 +1,14 @@
-use super::{form_label, group, heading};
+use super::{form_label, group, heading, subtitle};
 use crate::{app::SannyGitApp, preferences::ProxyMode, theme::Palette, ui::controls::singleline};
 use eframe::egui::{self, RichText, Ui};
 
 pub(super) fn proxy_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     heading(ui, &crate::i18n::tr_msg("Proxy"));
+    subtitle(
+        ui,
+        palette,
+        "Configure HTTP and HTTPS proxy settings for Git network operations.",
+    );
     let proxy = &mut app.settings.settings_window.preferences.proxy;
     group(ui, palette, &crate::i18n::tr_msg("Network Proxy"), |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;

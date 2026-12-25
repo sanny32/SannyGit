@@ -259,3 +259,26 @@ fn configured_executable_supports_spaces_and_preserves_arguments() {
     .join()
     .unwrap();
 }
+
+#[test]
+fn git_context_from_preferences_applies_clamped_timeout() {
+    let mut preferences = crate::preferences::Preferences::default();
+    assert_eq!(
+        GitContext::from_preferences(&preferences).timeout(),
+        Duration::from_secs(u64::from(
+            crate::preferences::Preferences::DEFAULT_GIT_TIMEOUT_SECONDS
+        ))
+    );
+    preferences.git_timeout_seconds = 60;
+    assert_eq!(
+        GitContext::from_preferences(&preferences).timeout(),
+        Duration::from_secs(60)
+    );
+    preferences.git_timeout_seconds = 1;
+    assert_eq!(
+        GitContext::from_preferences(&preferences).timeout(),
+        Duration::from_secs(u64::from(
+            *crate::preferences::Preferences::GIT_TIMEOUT_RANGE.start()
+        ))
+    );
+}

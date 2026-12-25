@@ -280,8 +280,7 @@ impl SannyGitApp {
                 return;
             }
         }
-        let git = GitContext::new(self.settings.preferences.git_executable.clone())
-            .with_proxy(self.settings.preferences.proxy.clone());
+        let git = GitContext::from_preferences(&self.settings.preferences);
         let root = PathBuf::from(&repo_path);
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = Arc::clone(&cancel);

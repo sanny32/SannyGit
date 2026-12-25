@@ -1,8 +1,9 @@
 use super::{
     ai_forms::{llm_api_form, timeout_settings},
     ai_generation::generation_settings_field,
-    form_label, heading,
+    form_label, group, heading,
     navigation::insert_repository_llm_draft,
+    subtitle,
 };
 use crate::{
     app::{AiConnectionStatus, SannyGitApp},
@@ -231,12 +232,7 @@ pub(super) fn timeouts_page(
     } else {
         "How long to wait when connecting to the AI service and for its response."
     };
-    ui.label(
-        RichText::new(crate::i18n::tr_msg(description))
-            .small()
-            .color(palette.muted),
-    );
-    ui.add_space(8.0);
+    subtitle(ui, palette, description);
     if let Some(path) = repository {
         ensure_repository_model_draft(app, path);
     }
@@ -251,7 +247,9 @@ pub(super) fn timeouts_page(
         }
         None => &mut window.llm.config,
     };
-    timeout_settings(ui, config);
+    group(ui, palette, "Request timeouts", |ui| {
+        timeout_settings(ui, config);
+    });
 }
 
 pub(super) fn subscription_provider(

@@ -83,11 +83,12 @@ impl SannyGitApp {
             && !self.workspace.history.history_loading
             && self.view_is_current()
             && !self.tracking_blocked_by_dialog();
+        let git_context = crate::git::GitContext::from_preferences(&self.settings.preferences);
         let tracking_recovered = self.tracking.update(
             root,
             allow_tracking,
             self.allows(Action::MutateCurrent),
-            &self.settings.preferences.git_executable,
+            &git_context,
             ui.ctx(),
         );
         if !self.tracking.recount_pending() {
@@ -113,7 +114,7 @@ impl SannyGitApp {
             active_path,
             self.settings.preferences.auto_fetch_inactive_repositories,
             allow_tracking,
-            &self.settings.preferences.git_executable,
+            &git_context,
             ui.ctx(),
         );
         if tracking_recovered {

@@ -65,7 +65,7 @@ impl SannyGitApp {
             return;
         };
         let path = repository.path.clone();
-        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git_context = git::GitContext::from_preferences(&self.settings.preferences);
         let context = context.clone();
         self.manager.availability_checked = Some(Instant::now());
         match TaskHandle::spawn_channel(
@@ -151,7 +151,7 @@ impl SannyGitApp {
             return;
         };
         let path = repository.path.clone();
-        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git_context = git::GitContext::from_preferences(&self.settings.preferences);
         let context = context.clone();
         self.manager.gitflow_availability_checked = Some(Instant::now());
         if let Ok(receiver) = TaskHandle::spawn_channel(
@@ -232,7 +232,7 @@ impl SannyGitApp {
             return;
         };
         let path = repository.path.clone();
-        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git_context = git::GitContext::from_preferences(&self.settings.preferences);
         let context = context.clone();
         self.manager.lfs_availability_checked = Some(Instant::now());
         if let Ok(receiver) = TaskHandle::spawn_channel(
@@ -415,7 +415,7 @@ impl SannyGitApp {
             return;
         };
         let path = repository.path.clone();
-        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git_context = git::GitContext::from_preferences(&self.settings.preferences);
         let context = context.clone();
         self.manager.subtree_availability_checked = Some(Instant::now());
         if let Ok(receiver) = TaskHandle::spawn_channel(

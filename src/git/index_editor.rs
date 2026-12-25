@@ -1,4 +1,4 @@
-use super::{run, run_checked, GitContext, TIMEOUT};
+use super::{run, run_checked, GitContext};
 use crate::discard::{file_state, safe_path, Contents};
 use std::path::Path;
 
@@ -124,7 +124,14 @@ fn blob(git: &GitContext, root: &Path, listing: &[u8], index: bool) -> Result<Ve
         (true, Some(id), Some("0")) | (false, Some("blob"), Some(id)) => id,
         _ => return Ok(Version::Unsupported),
     };
-    match run_checked(git, root, &["cat-file", "blob", id], None, TIMEOUT, None) {
+    match run_checked(
+        git,
+        root,
+        &["cat-file", "blob", id],
+        None,
+        git.timeout(),
+        None,
+    ) {
         Ok(bytes) => Ok(preview(bytes)),
         Err(error) if error.kind == super::FailureKind::OutputLimit => Ok(Version::Unsupported),
         Err(error) => Err(error.to_string()),

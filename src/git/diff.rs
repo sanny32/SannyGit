@@ -100,7 +100,7 @@ impl From<String> for FileDiffError {
 }
 
 fn read_patch(git: &GitContext, root: &Path, args: &[&str]) -> Result<String, FileDiffError> {
-    let output = run_checked(git, root, args, None, TIMEOUT, None).map_err(|error| {
+    let output = run_checked(git, root, args, None, git.timeout(), None).map_err(|error| {
         if error.kind == FailureKind::OutputLimit {
             FileDiffError::Limit(error.to_string())
         } else {

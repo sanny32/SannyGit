@@ -210,7 +210,7 @@ impl SannyGitApp {
             ignore_whitespace: window.ignore_whitespace,
             detect_moves: window.detect_moves,
         };
-        let git = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git = git::GitContext::from_preferences(&self.settings.preferences);
         window.pending = false;
         match TaskHandle::spawn("sannygit-blame", Some(ctx.clone()), None, move |cancel| {
             git::blame::run_blame(&git.with_cancel(cancel), Path::new(&root), &path, &options)

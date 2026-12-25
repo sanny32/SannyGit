@@ -62,8 +62,7 @@ impl SannyGitApp {
         let generation = self.history_search.generation.wrapping_add(1);
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = Arc::clone(&cancel);
-        let git = GitContext::new(self.settings.preferences.git_executable.clone())
-            .with_proxy(self.settings.preferences.proxy.clone());
+        let git = GitContext::from_preferences(&self.settings.preferences);
         let root = PathBuf::from(repo_path);
         let all_branches = self.workspace.history.history_all_branches;
         let repaint = self.tasks.index_repaint.clone();

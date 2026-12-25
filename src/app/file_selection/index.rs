@@ -135,7 +135,7 @@ impl SannyGitApp {
         // The file list already shows this HEAD. Unstage does not ask Git again.
         let has_head = !self.branches.head_commit.is_empty();
         let rows = index_rows(&self.workspace.changes, &paths);
-        let git = GitContext::new(self.settings.preferences.git_executable.clone());
+        let git = GitContext::from_preferences(&self.settings.preferences);
         let repaint = self.tasks.index_repaint.clone();
         let worker = TaskHandle::spawn_channel(
             "sannygit-index",

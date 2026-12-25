@@ -85,7 +85,7 @@ impl InactiveMonitor {
         active: Option<&str>,
         auto_fetch: bool,
         allow_start: bool,
-        git_executable: &str,
+        git_context: &crate::git::GitContext,
         context: &eframe::egui::Context,
     ) {
         self.statuses.retain(|path, _| {
@@ -174,7 +174,7 @@ impl InactiveMonitor {
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
         let context = context.clone();
-        let git_context = crate::git::GitContext::new(git_executable.to_owned());
+        let git_context = git_context.clone();
         let worker_path = path.clone();
 
         if let Ok(receiver) = TaskHandle::spawn_channel(
@@ -271,7 +271,7 @@ mod tests {
         .unwrap();
         monitor.receiver = Some(rx.into());
         monitor.in_flight = Some("/repo-b".into());
-        monitor.update(&repos, Some("/repo-a"), true, false, "", &ctx);
+        monitor.update(&repos, Some("/repo-a"), true, false, &SYSTEM_GIT, &ctx);
 
         let status = monitor.status("/repo-b").expect("status should be stored");
         assert_eq!(tracking::format_marks(&status.marks()), "↑1 ↓2");
@@ -284,7 +284,7 @@ mod tests {
         .unwrap();
         monitor.receiver = Some(rx.into());
         monitor.in_flight = Some("/repo-b".into());
-        monitor.update(&repos, Some("/repo-a"), true, false, "", &ctx);
+        monitor.update(&repos, Some("/repo-a"), true, false, &SYSTEM_GIT, &ctx);
 
         assert!(monitor.status("/repo-b").is_none());
 
@@ -304,7 +304,7 @@ mod tests {
         monitor.receiver = Some(rx.into());
         monitor.in_flight = Some("/repo-b".into());
 
-        monitor.update(&repos, Some("/repo-b"), true, false, "", &ctx);
+        monitor.update(&repos, Some("/repo-b"), true, false, &SYSTEM_GIT, &ctx);
         assert!(monitor.receiver.is_none());
         assert!(monitor.in_flight.is_none());
     }
@@ -354,12 +354,12 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         let mut monitor = InactiveMonitor::default();
 
-        monitor.update(&repos, Some(&active_path), true, true, "", &ctx);
+        monitor.update(&repos, Some(&active_path), true, true, &SYSTEM_GIT, &ctx);
         assert!(monitor.receiver.is_some());
 
         let deadline = Instant::now() + Duration::from_secs(10);
         while monitor.receiver.is_some() && Instant::now() < deadline {
-            monitor.update(&repos, Some(&active_path), true, false, "", &ctx);
+            monitor.update(&repos, Some(&active_path), true, false, &SYSTEM_GIT, &ctx);
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(monitor.receiver.is_none(), "inactive fetch did not finish");

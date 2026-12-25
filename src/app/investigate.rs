@@ -215,7 +215,7 @@ impl SannyGitApp {
             }
         };
         let root = window.root.clone();
-        let git = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git = git::GitContext::from_preferences(&self.settings.preferences);
         window.pending = false;
         match TaskHandle::spawn(
             "sannygit-investigate",

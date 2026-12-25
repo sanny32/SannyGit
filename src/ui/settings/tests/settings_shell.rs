@@ -482,6 +482,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::Logging, "Log level:"),
             (SettingsPage::Git, "Path to Git executable:"),
             (SettingsPage::Remote, "Automatic fetch"),
+            (SettingsPage::Proxy, "Network Proxy"),
             (SettingsPage::Hosting, "Configured Servers"),
             (SettingsPage::ExternalTools, "External diff tool"),
             (SettingsPage::Llm, "Endpoint:"),
@@ -505,6 +506,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             assert!(visible_text(&output.shapes, "OK"));
             if page == SettingsPage::General {
                 for label in [
+                    "Configure language, working tree behavior, confirmations, and updates.",
                     "Language:",
                     "English",
                     "Use Staged only when opening or staging files",
@@ -517,17 +519,61 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 }
             }
             if page == SettingsPage::Appearance {
+                assert!(visible_text(
+                    &output.shapes,
+                    "Customize the interface style, color theme, typography, and repository list.",
+                ));
                 for label in ["Interface style:", "Color theme:", "Font:"] {
                     assert_eq!(text_rows(&output.shapes, label), Some(1));
                 }
             }
             if page == SettingsPage::DateTime {
+                assert!(visible_text(
+                    &output.shapes,
+                    "Choose how commit dates and times are formatted across the interface.",
+                ));
                 for label in ["Date format:", "Time format:"] {
                     assert_eq!(text_rows(&output.shapes, label), Some(1));
                 }
             }
+            if page == SettingsPage::Logging {
+                assert!(visible_text(
+                    &output.shapes,
+                    "Control diagnostic log verbosity and locate the application log file.",
+                ));
+            }
+            if page == SettingsPage::Proxy {
+                assert!(visible_text(
+                    &output.shapes,
+                    "Configure HTTP and HTTPS proxy settings for Git network operations.",
+                ));
+            }
+            if page == SettingsPage::Git {
+                for label in [
+                    "Select the Git executable used to run repository commands.",
+                    "Timeouts",
+                    "Command timeout (seconds):",
+                    "Applies to local and status Git commands. Cancellable network transfers wait until they finish or are cancelled.",
+                ] {
+                    assert!(
+                        visible_text(&output.shapes, label),
+                        "Missing {label} on Git page in {theme:?}"
+                    );
+                }
+                assert_eq!(
+                    text_rows(&output.shapes, "Command timeout (seconds):"),
+                    Some(1)
+                );
+            }
+            if page == SettingsPage::Remote {
+                assert!(visible_text(
+                    &output.shapes,
+                    "Configure automatic background fetching and rules for modifying published commits.",
+                ));
+            }
             if page == SettingsPage::ExternalTools {
                 for label in [
+                    "Configure external applications for viewing diffs, resolving merges, and editing files.",
                     "External diff tool",
                     "External merge tool",
                     "Command:",
@@ -541,6 +587,82 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 for label in ["Command:", "Arguments:"] {
                     assert_eq!(text_rows(&output.shapes, label), Some(1));
                 }
+                let mut default_size = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
+                        ..Default::default()
+                    },
+                    |ui| window_contents(ui, &mut app),
+                );
+                default_size.textures_delta.clear();
+                assert!(
+                    !visible_text(
+                        &default_size.shapes,
+                        "Placeholders: ${leftFile}, ${rightFile}"
+                    ),
+                    "Placeholders should be a tooltip rather than inline text in {theme:?}"
+                );
+                let visible_arguments = |shapes: &[ClippedShape]| {
+                    shapes
+                        .iter()
+                        .filter(|shape| {
+                            let egui::Shape::Text(text) = &shape.shape else {
+                                return false;
+                            };
+                            if text.galley.job.text != "Arguments:" {
+                                return false;
+                            }
+                            let rect = text.galley.rect.translate(text.pos.to_vec2());
+                            rect.top() >= shape.clip_rect.top()
+                                && rect.bottom() <= shape.clip_rect.bottom()
+                        })
+                        .count()
+                };
+                assert_eq!(
+                    visible_arguments(&default_size.shapes),
+                    3,
+                    "All three external tool sections should fit unclipped at default size in {theme:?}"
+                );
+                let header_center = text_rect(&default_size.shapes, "External diff tool")
+                    .unwrap()
+                    .center();
+                let mut collapsed = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
+                        events: vec![
+                            Event::PointerMoved(header_center),
+                            Event::PointerButton {
+                                pos: header_center,
+                                button: PointerButton::Primary,
+                                pressed: true,
+                                modifiers: Modifiers::NONE,
+                            },
+                            Event::PointerButton {
+                                pos: header_center,
+                                button: PointerButton::Primary,
+                                pressed: false,
+                                modifiers: Modifiers::NONE,
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                    |ui| window_contents(ui, &mut app),
+                );
+                collapsed.textures_delta.clear();
+                // Step one more frame for the collapsing animation/state update.
+                let mut settled = context.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
+                        ..Default::default()
+                    },
+                    |ui| window_contents(ui, &mut app),
+                );
+                settled.textures_delta.clear();
+                assert_eq!(
+                    visible_arguments(&settled.shapes),
+                    2,
+                    "External diff tool should collapse while other tools remain expanded in {theme:?}"
+                );
             }
             if page == SettingsPage::Llm {
                 assert!(!visible_text(&output.shapes, "Generation instructions"));
@@ -626,6 +748,31 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                     (text_left(&output.shapes, "Response timeout (seconds):").unwrap() - left)
                         .abs()
                         < 0.5
+                );
+                let description_rect = text_rect(
+                    &output.shapes,
+                    "How long to wait when connecting to the AI service and for its response.",
+                )
+                .unwrap();
+                let group_rect = text_rect(&output.shapes, "Request timeouts").unwrap();
+                let timeout_rect =
+                    text_rect(&output.shapes, "Connection timeout (seconds):").unwrap();
+                assert!(group_rect.top() > description_rect.bottom());
+                assert!(group_rect.bottom() < timeout_rect.top());
+                let has_group_line = output.shapes.iter().any(|shape| {
+                    let egui::Shape::LineSegment { points, stroke } = &shape.shape else {
+                        return false;
+                    };
+                    stroke.color == app.palette().border
+                        && (points[0].y - points[1].y).abs() < 0.5
+                        && points[0].y >= group_rect.top()
+                        && points[0].y <= group_rect.bottom()
+                        && points[0].x > group_rect.right()
+                        && (points[1].x - points[0].x).abs() > 100.0
+                });
+                assert!(
+                    has_group_line,
+                    "Missing group divider line on Timeouts page in {theme:?}"
                 );
                 assert!(!visible_text(&output.shapes, "Endpoint:"));
             }

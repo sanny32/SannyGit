@@ -17,7 +17,7 @@ pub(crate) fn head_branch_name(git: &GitContext, root: &Path) -> Result<Option<S
         root,
         &["symbolic-ref", "--quiet", "HEAD"],
         None,
-        TIMEOUT,
+        git.timeout(),
         None,
     ) {
         Ok(output) => text(output).and_then(|name| {

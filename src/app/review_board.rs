@@ -262,7 +262,7 @@ impl SannyGitApp {
             board.pending_list = false;
             let root = board.root.clone();
             let filter = board.filter;
-            let git = git::GitContext::new(self.settings.preferences.git_executable.clone());
+            let git = git::GitContext::from_preferences(&self.settings.preferences);
             let servers = self.settings.preferences.hosting_servers.clone();
             match TaskHandle::spawn(
                 "sannygit-review-list",

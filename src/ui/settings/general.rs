@@ -1,10 +1,15 @@
-use super::{form_label, group, heading};
+use super::{form_label, group, heading, subtitle};
 use crate::{app::SannyGitApp, i18n, theme::Palette, ui::controls::tooltips::TooltipResponse};
 use eframe::egui::{self, RichText, Ui};
 
 pub(super) fn general_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
-    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.spacing_mut().item_spacing.y = 3.0;
     heading(ui, &i18n::tr_msg("User Interface"));
+    subtitle(
+        ui,
+        palette,
+        "Configure language, working tree behavior, confirmations, and updates.",
+    );
     ui.horizontal(|ui| {
         form_label(ui, "Language:");
         egui::ComboBox::from_id_salt("preferences.language")
@@ -26,8 +31,8 @@ pub(super) fn general_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
     });
     // Keep the remaining checkbox and radio sections compact; the language
     // field above uses the application's shared input height.
-    ui.spacing_mut().interact_size.y = 20.0;
-    ui.add_space(4.0);
+    ui.spacing_mut().interact_size.y = 18.0;
+    ui.add_space(2.0);
     group(ui, palette, &i18n::tr_msg("Behavior"), |ui| {
         ui.checkbox(
             &mut app.settings.settings_window.preferences.show_welcome,
@@ -43,7 +48,7 @@ pub(super) fn general_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
         )
         .help_text(i18n::tr_msg("Use only staged changes for commits and message generation when opening a repository with staged files or after staging a file. Switch back to All changes when the index is empty."));
     });
-    ui.add_space(4.0);
+    ui.add_space(2.0);
     group(
         ui,
         palette,
@@ -61,7 +66,7 @@ pub(super) fn general_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette)
             );
         },
     );
-    ui.add_space(4.0);
+    ui.add_space(2.0);
     group(ui, palette, &i18n::tr_msg("Confirmations"), |ui| {
         ui.checkbox(
             &mut app

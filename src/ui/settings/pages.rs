@@ -2,10 +2,11 @@ use super::{
     ai::{ai_page, timeouts_page},
     ai_forms::{commit_context_page, instructions_form},
     ai_usage::ai_usage_page,
-    form_label,
+    collapsible_group, form_label,
     general::general_page,
     group, heading,
     shortcuts::keyboard_shortcuts_page,
+    subtitle,
 };
 use crate::{
     app::{SannyGitApp, SettingsPage},
@@ -27,6 +28,11 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         SettingsPage::Appearance => {
             const COMBO_WIDTH: f32 = 300.0;
             heading(ui, &crate::i18n::tr_msg("Appearance"));
+            subtitle(
+                ui,
+                palette,
+                "Customize the interface style, color theme, typography, and repository list.",
+            );
             group(ui, palette, &crate::i18n::tr_msg("Interface"), |ui| {
                 egui::Grid::new("preferences.appearance")
                     .spacing([12.0, 6.0])
@@ -119,6 +125,11 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         SettingsPage::DateTime => {
             use crate::preferences::{DateFormat, TimeFormat};
             heading(ui, &crate::i18n::tr_msg("Date & Time"));
+            subtitle(
+                ui,
+                palette,
+                "Choose how commit dates and times are formatted across the interface.",
+            );
             group(ui, palette, &crate::i18n::tr_msg("Commit dates"), |ui| {
                 let preferences = &mut app.settings.settings_window.preferences;
                 egui::Grid::new("preferences.date_time")
@@ -179,6 +190,11 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         }
         SettingsPage::Logging => {
             heading(ui, &crate::i18n::tr_msg("Logging"));
+            subtitle(
+                ui,
+                palette,
+                "Control diagnostic log verbosity and locate the application log file.",
+            );
             group(ui, palette, &crate::i18n::tr_msg("Application log"), |ui| {
                 let label = |ui: &mut Ui, text| {
                     ui.horizontal(|ui| {
@@ -227,33 +243,14 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                 }
             });
         }
-        SettingsPage::Git => {
-            heading(ui, &crate::i18n::tr_msg("Git executable"));
-            group(ui, palette, &crate::i18n::tr_msg("Command"), |ui| {
-                ui.label(crate::i18n::tr_msg("Path to Git executable:"));
-                ui.horizontal(|ui| {
-                    let value = &mut app.settings.settings_window.preferences.git_executable;
-                    ui.add_sized(
-                        [ui.available_width() - 34.0, ui.spacing().interact_size.y],
-                        singleline(value),
-                    );
-                    if icons::button(ui, Icon::Folder, "Choose Git executable").clicked() {
-                        let mut picker = rfd::FileDialog::new()
-                            .set_title(crate::i18n::tr_msg("Choose Git executable"));
-                        if let Some(parent) =
-                            std::path::Path::new(value).parent().filter(|p| p.is_dir())
-                        {
-                            picker = picker.set_directory(parent);
-                        }
-                        if let Some(path) = picker.pick_file() {
-                            *value = path.to_string_lossy().into_owned();
-                        }
-                    }
-                });
-            });
-        }
+        SettingsPage::Git => super::git::git_page(ui, app, palette),
         SettingsPage::Remote => {
             heading(ui, &crate::i18n::tr_msg("Remote"));
+            subtitle(
+                ui,
+                palette,
+                "Configure automatic background fetching and rules for modifying published commits.",
+            );
             group(ui, palette, &crate::i18n::tr_msg("Automatic fetch"), |ui| {
                 ui.checkbox(
                     &mut app.settings.settings_window.auto_fetch,
@@ -299,6 +296,11 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         }
         SettingsPage::ExternalTools => {
             heading(ui, &crate::i18n::tr_msg("External Tools"));
+            subtitle(
+                ui,
+                palette,
+                "Configure external applications for viewing diffs, resolving merges, and editing files.",
+            );
             external_tool_group(
                 ui,
                 palette,
@@ -384,46 +386,48 @@ fn external_tool_group(
     placeholders: &str,
     default_arguments: &str,
 ) {
-    group(ui, palette, &crate::i18n::tr_msg(title), |ui| {
-        let field_width = (ui.available_width() - 82.0 - icons::BUTTON_SIZE - 24.0).max(80.0);
-        egui::Grid::new(("preferences.external_tool", title))
-            .num_columns(3)
-            .min_col_width(icons::BUTTON_SIZE)
-            .spacing([12.0, 6.0])
-            .show(ui, |ui| {
-                form_label(ui, "Command:");
-                ui.add_sized(
-                    [field_width, ui.spacing().interact_size.y],
-                    singleline(&mut tool.command),
-                );
-                if icons::button(ui, Icon::Folder, picker_title).clicked() {
-                    let mut picker =
-                        rfd::FileDialog::new().set_title(crate::i18n::tr_msg(picker_title));
-                    if let Some(parent) = std::path::Path::new(&tool.command)
-                        .parent()
-                        .filter(|parent| parent.is_dir())
-                    {
-                        picker = picker.set_directory(parent);
+    collapsible_group(
+        ui,
+        palette,
+        ("preferences.external_tool.section", title),
+        &crate::i18n::tr_msg(title),
+        |ui| {
+            let field_width = (ui.available_width() - 82.0 - icons::BUTTON_SIZE - 24.0).max(80.0);
+            egui::Grid::new(("preferences.external_tool", title))
+                .num_columns(3)
+                .min_col_width(icons::BUTTON_SIZE)
+                .spacing([12.0, 6.0])
+                .show(ui, |ui| {
+                    form_label(ui, "Command:");
+                    ui.add_sized(
+                        [field_width, ui.spacing().interact_size.y],
+                        singleline(&mut tool.command),
+                    );
+                    if icons::button(ui, Icon::Folder, picker_title).clicked() {
+                        let mut picker =
+                            rfd::FileDialog::new().set_title(crate::i18n::tr_msg(picker_title));
+                        if let Some(parent) = std::path::Path::new(&tool.command)
+                            .parent()
+                            .filter(|parent| parent.is_dir())
+                        {
+                            picker = picker.set_directory(parent);
+                        }
+                        if let Some(path) = picker.pick_file() {
+                            tool.command = path.to_string_lossy().into_owned();
+                        }
                     }
-                    if let Some(path) = picker.pick_file() {
-                        tool.command = path.to_string_lossy().into_owned();
-                    }
-                }
-                ui.end_row();
-                form_label(ui, "Arguments:");
-                ui.add_sized(
-                    [field_width, ui.spacing().interact_size.y],
-                    singleline(&mut tool.arguments).hint_text(default_arguments),
-                );
-                ui.label("");
-                ui.end_row();
-            });
-        ui.label(
-            RichText::new(crate::i18n::tr_msg(placeholders))
-                .small()
-                .color(palette.muted),
-        );
-    });
+                    ui.end_row();
+                    form_label(ui, "Arguments:");
+                    ui.add_sized(
+                        [field_width, ui.spacing().interact_size.y],
+                        singleline(&mut tool.arguments).hint_text(default_arguments),
+                    )
+                    .help_text(crate::i18n::tr_msg(placeholders));
+                    ui.label("");
+                    ui.end_row();
+                });
+        },
+    );
 }
 
 /// Text-edit buffer that keeps the caret, selection, and I-beam, and ignores edits.

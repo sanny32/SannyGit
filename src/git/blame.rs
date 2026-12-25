@@ -1,4 +1,4 @@
-use super::{run_controlled, GitContext, TIMEOUT};
+use super::{run_controlled, GitContext};
 use std::{collections::BTreeMap, path::Path};
 
 const ZERO_OID: &str = "0000000000000000000000000000000000000000";
@@ -88,7 +88,7 @@ pub(crate) fn run_blame(
     args.push("--");
     args.push(path);
 
-    let output = run_controlled(git, root, &args, TIMEOUT, None)?;
+    let output = run_controlled(git, root, &args, git.timeout(), None)?;
     let text = String::from_utf8_lossy(&output);
     parse_porcelain(path, options.revision.clone(), &text)
 }

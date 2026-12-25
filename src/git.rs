@@ -144,6 +144,7 @@ impl std::fmt::Debug for CommandOutput {
 #[derive(Clone, Debug)]
 pub(crate) struct GitContext {
     executable: String,
+    timeout: Duration,
     cancel: Option<Arc<AtomicBool>>,
     operation: Option<logging::OperationContext>,
     proxy: crate::preferences::ProxySettings,
@@ -152,6 +153,7 @@ pub(crate) struct GitContext {
 impl GitContext {
     pub(crate) fn new(executable: String) -> Self {
         Self {
+            timeout: TIMEOUT,
             cancel: None,
             operation: None,
             proxy: crate::preferences::ProxySettings::default(),
@@ -161,6 +163,21 @@ impl GitContext {
                 executable
             },
         }
+    }
+
+    pub(crate) fn from_preferences(preferences: &crate::preferences::Preferences) -> Self {
+        Self::new(preferences.git_executable.clone())
+            .with_proxy(preferences.proxy.clone())
+            .with_timeout(preferences.git_timeout())
+    }
+
+    pub(crate) fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    pub(crate) fn timeout(&self) -> Duration {
+        self.timeout
     }
 
     pub(crate) fn with_proxy(mut self, proxy: crate::preferences::ProxySettings) -> Self {

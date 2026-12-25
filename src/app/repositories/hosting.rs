@@ -70,7 +70,7 @@ impl SannyGitApp {
         self.manager
             .hosting_checked
             .insert(path.clone(), Instant::now());
-        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git_context = git::GitContext::from_preferences(&self.settings.preferences);
         let servers = self.settings.preferences.hosting_servers.clone();
         let probe_cache: HashMap<String, crate::hosting::probe::ProbeCacheEntry> = self
             .manager
@@ -159,7 +159,7 @@ impl SannyGitApp {
                 .insert(path.clone(), now);
         }
         let context = context.clone();
-        let git_context = git::GitContext::new(self.settings.preferences.git_executable.clone());
+        let git_context = git::GitContext::from_preferences(&self.settings.preferences);
         if let Ok(receiver) = TaskHandle::spawn_channel(
             "sannygit-repository-branches",
             None,
