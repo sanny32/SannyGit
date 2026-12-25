@@ -78,9 +78,10 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             }
             let mut dismiss = false;
             let mut check_updates = false;
+            let mut opened = None;
             if class == egui::ViewportClass::EmbeddedWindow {
                 ui.set_width(SIZE.x);
-                (dismiss, check_updates) = contents(ui, app.palette());
+                (dismiss, check_updates, opened) = contents(ui, app.palette());
             } else {
                 if app.has_error_dialog() {
                     ui.disable();
@@ -88,9 +89,14 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                 egui::CentralPanel::default()
                     .frame(Frame::new().fill(app.palette().panel))
                     .show(ui, |ui| {
-                        (dismiss, check_updates) = contents(ui, app.palette())
+                        (dismiss, check_updates, opened) = contents(ui, app.palette())
                     });
                 super::show_errors(ui, app);
+            }
+            if let Some(url) = opened {
+                if let Err(err) = crate::review::Target::open_url(&url) {
+                    app.workspace.error = Some(crate::i18n::tr_key(&err));
+                }
             }
             if check_updates {
                 close(ui.ctx(), app);
@@ -126,14 +132,15 @@ fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 }
 
-fn contents(ui: &mut Ui, palette: Palette) -> (bool, bool) {
+fn contents(ui: &mut Ui, palette: Palette) -> (bool, bool, Option<String>) {
     dialog_style::setup(ui);
     ui.spacing_mut().item_spacing.y = 0.0;
-    Frame::new()
+    let opened = Frame::new()
         .fill(palette.editor)
         .inner_margin(Margin::symmetric(24, 16))
-        .show(ui, |ui| body(ui, palette));
-    dialog_style::footer(ui, palette, |ui| {
+        .show(ui, |ui| body(ui, palette))
+        .inner;
+    let (dismiss, check_updates) = dialog_style::footer(ui, palette, |ui| {
         let dismiss = ui.add(dialog_style::primary("OK", palette)).dialog_close();
         let check_updates = ui
             .add(dialog_style::button(&crate::i18n::tr_key(
@@ -144,10 +151,12 @@ fn contents(ui: &mut Ui, palette: Palette) -> (bool, bool) {
             ui.label(RichText::new(COPYRIGHT).color(palette.muted));
         });
         (dismiss, check_updates)
-    })
+    });
+    (dismiss, check_updates, opened)
 }
 
-fn body(ui: &mut Ui, palette: Palette) {
+fn body(ui: &mut Ui, palette: Palette) -> Option<String> {
+    let mut opened = None;
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(
             egui::vec2(214.0, BODY_HEIGHT),
@@ -194,19 +203,30 @@ fn body(ui: &mut Ui, palette: Palette) {
                 ui.label(crate::i18n::tr_msg("MIT"));
             });
             detail_row(ui, palette, Icon::CodeFile, "Source code:", |ui| {
-                ui.hyperlink_to(
+                if super::controls::external_link(
+                    ui,
                     "github.com/sanny32/sannygit",
                     "https://github.com/sanny32/sannygit",
-                );
+                )
+                .clicked()
+                {
+                    opened = Some("https://github.com/sanny32/sannygit".to_owned());
+                }
             });
             detail_row(ui, palette, Icon::Globe, "Website:", |ui| {
-                ui.hyperlink_to(
+                if super::controls::external_link(
+                    ui,
                     "sanny32.github.io/SannyGit",
                     "https://sanny32.github.io/SannyGit",
-                );
+                )
+                .clicked()
+                {
+                    opened = Some("https://sanny32.github.io/SannyGit".to_owned());
+                }
             });
         });
     });
+    opened
 }
 
 fn brand_caption(ui: &mut Ui, palette: Palette) {
@@ -282,7 +302,10 @@ mod tests {
                                 .frame(Frame::new())
                                 .show(ui, |ui| {
                                     let available = ui.max_rect();
-                                    assert_eq!(contents(ui, style.palette(theme)), (false, false));
+                                    assert_eq!(
+                                        contents(ui, style.palette(theme)),
+                                        (false, false, None)
+                                    );
                                     assert!(
                                         available.expand(0.1).contains_rect(ui.min_rect()),
                                         "About content overflows: {:?} outside {available:?}",

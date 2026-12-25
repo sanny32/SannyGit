@@ -221,6 +221,28 @@ pub fn selectable_row_with_outset(
     response
 }
 
+/// Hyperlink with the external-link mark on the right. The caller opens `url`.
+pub(super) fn external_link(ui: &mut Ui, label: &str, url: &str) -> Response {
+    let color = ui.visuals().hyperlink_color;
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = Vec2::ZERO;
+        ui.style_mut().wrap_mode = Some(eframe::egui::TextWrapMode::Extend);
+        ui.add(
+            eframe::egui::Button::new((
+                eframe::egui::RichText::new(label).color(color).underline(),
+                icons::image(icons::Icon::ExternalLink, color, 13.0),
+            ))
+            .frame(false)
+            .gap(4.0)
+            .min_size(Vec2::ZERO)
+            .wrap_mode(eframe::egui::TextWrapMode::Extend),
+        )
+    })
+    .inner
+    .on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
+    .on_hover_text(url)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

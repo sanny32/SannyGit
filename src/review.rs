@@ -238,6 +238,30 @@ impl Target {
         }
     }
 
+    /// Browser page that lists this repository's pull requests.
+    pub(crate) fn pulls_url(&self) -> String {
+        let web = self.web_url();
+        match self.provider {
+            Provider::GitHub
+            | Provider::GitHubEnterprise
+            | Provider::Codeberg
+            | Provider::Gitea => format!("{web}/pulls"),
+            Provider::GitLab | Provider::GitLabSelfHosted => format!("{web}/-/merge_requests"),
+            Provider::Bitbucket | Provider::BitbucketServer => format!("{web}/pull-requests"),
+            Provider::Azure | Provider::AzureServer => format!("{web}/pullrequests"),
+            Provider::Url => web,
+        }
+    }
+
+    /// Visible path of [`Self::pulls_url`], without the scheme and host.
+    pub(crate) fn pulls_label(&self) -> String {
+        self.pulls_url()
+            .strip_prefix(&self.web_base_url())
+            .unwrap_or_default()
+            .trim_start_matches('/')
+            .to_owned()
+    }
+
     pub(crate) fn compare_url(&self, branch: &str) -> String {
         let encoded = url_encode_segment(branch);
         match self.provider {

@@ -12,6 +12,8 @@ fn detects_github_remote_and_builds_browser_link_without_credentials() {
     repo.git(&["remote", "add", "origin", "work:Owner/project.git"]);
     let target = Target::discover(&SYSTEM_GIT, &repo.0).unwrap();
     assert_eq!(target.web_url(), "https://github.com/Owner/project");
+    assert_eq!(target.pulls_url(), "https://github.com/Owner/project/pulls");
+    assert_eq!(target.pulls_label(), "Owner/project/pulls");
     assert_eq!(
         target.compare_url("feature/fix#42+é"),
         "https://github.com/Owner/project/compare/feature%2Ffix%2342%2B%C3%A9?expand=1"
@@ -31,6 +33,11 @@ fn detects_github_remote_and_builds_browser_link_without_credentials() {
     assert_eq!(gl.provider, Provider::GitLab);
     assert_eq!(gl.web_url(), "https://gitlab.com/group/project");
     assert_eq!(
+        gl.pulls_url(),
+        "https://gitlab.com/group/project/-/merge_requests"
+    );
+    assert_eq!(gl.pulls_label(), "group/project/-/merge_requests");
+    assert_eq!(
         gl.compare_url("feat/login"),
         "https://gitlab.com/group/project/-/merge_requests/new?merge_request[source_branch]=feat%2Flogin"
     );
@@ -44,6 +51,11 @@ fn detects_github_remote_and_builds_browser_link_without_credentials() {
     let bb = Target::discover(&SYSTEM_GIT, &repo.0).unwrap();
     assert_eq!(bb.provider, Provider::Bitbucket);
     assert_eq!(bb.web_url(), "https://bitbucket.org/team/repo");
+    assert_eq!(
+        bb.pulls_url(),
+        "https://bitbucket.org/team/repo/pull-requests"
+    );
+    assert_eq!(bb.pulls_label(), "team/repo/pull-requests");
 
     repo.git(&[
         "remote",
@@ -122,6 +134,11 @@ fn target_provider_names_urls_and_azure_remote_parsing() {
         azure.web_url(),
         "https://dev.azure.com/myorg/myproj/_git/myrepo"
     );
+    assert_eq!(
+        azure.pulls_url(),
+        "https://dev.azure.com/myorg/myproj/_git/myrepo/pullrequests"
+    );
+    assert_eq!(azure.pulls_label(), "myorg/myproj/_git/myrepo/pullrequests");
     assert!(azure.compare_url("feat/x").contains("sourceRef=feat%2Fx"));
 
     for (provider, expected_name, api) in [
@@ -147,6 +164,7 @@ fn target_provider_names_urls_and_azure_remote_parsing() {
         assert_eq!(target.provider_name(), expected_name);
         assert_eq!(target.supports_integrated_api(), api);
         assert!(!target.web_url().is_empty());
+        assert!(target.pulls_url().starts_with(&target.web_url()));
         assert!(!target.compare_url("main").is_empty());
     }
 }
@@ -156,6 +174,8 @@ fn parses_codeberg_nested_gitlab_and_configured_self_hosted_servers() {
     let cb = Target::from_remote("https://codeberg.org/alice/demo.git").unwrap();
     assert_eq!(cb.provider, Provider::Codeberg);
     assert_eq!(cb.web_url(), "https://codeberg.org/alice/demo");
+    assert_eq!(cb.pulls_url(), "https://codeberg.org/alice/demo/pulls");
+    assert_eq!(cb.pulls_label(), "alice/demo/pulls");
     assert_eq!(cb.api_base_url(), "https://codeberg.org/api/v1");
     assert!(cb.supports_integrated_api());
 
@@ -185,6 +205,8 @@ fn parses_codeberg_nested_gitlab_and_configured_self_hosted_servers() {
     assert_eq!(gitea.provider, Provider::Gitea);
     assert_eq!(gitea.server_id.as_deref(), Some("s-gitea"));
     assert_eq!(gitea.web_url(), "https://git.corp.local/dev/tool");
+    assert_eq!(gitea.pulls_url(), "https://git.corp.local/dev/tool/pulls");
+    assert_eq!(gitea.pulls_label(), "dev/tool/pulls");
     assert_eq!(gitea.api_base_url(), "https://git.corp.local/api/v1");
 
     let self_gl =

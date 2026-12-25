@@ -333,7 +333,7 @@ fn review_board_keeps_columns_header_and_composer_free_of_overlap_or_clipping() 
         assert!(branch.pos.x + branch.galley.size().x <= list_title.pos.x + 0.5);
 
         // 1b. Toolbar repo link stays right-aligned near the right edge.
-        let repo_link = find_all("sanny32/SannyGit")
+        let repo_link = find_all("sanny32/SannyGit/pulls")
             .into_iter()
             .next()
             .expect("toolbar repo link");

@@ -88,10 +88,12 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette, action:
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             if let Some(target) = &board.target {
-                                ui.hyperlink_to(
-                                    format!("{}/{}", target.owner, target.repo),
-                                    target.web_url(),
-                                );
+                                let label = target.pulls_label();
+                                let url = target.pulls_url();
+                                if super::super::controls::external_link(ui, &label, &url).clicked()
+                                {
+                                    *action = BoardAction::OpenUrl(url);
+                                }
                                 ui.add(icons::image(
                                     Icon::for_provider(target.provider),
                                     palette.text,
