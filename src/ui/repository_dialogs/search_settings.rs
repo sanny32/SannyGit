@@ -166,7 +166,7 @@ pub(super) fn settings_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                         });
                     } else if app.workspace.error.is_none() {
                         ui.horizontal(|ui| {
-                            ui.spinner();
+                            crate::ui::controls::spinner::show(ui);
                             ui.label(crate::i18n::tr_msg("Loading repository settings…"));
                         });
                     }

@@ -127,7 +127,7 @@ pub(super) fn start_dialog(ctx: &egui::Context, app: &mut SannyGitApp, kind: Flo
                 .add_enabled(!busy, style::button("Cancel"))
                 .dialog_cancel();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
         });
     });
@@ -198,7 +198,7 @@ pub(super) fn integrate_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .add_enabled(!busy, style::button("Cancel"))
                 .dialog_cancel();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
         });
     });
@@ -377,7 +377,7 @@ pub(super) fn finish_dialog(ctx: &egui::Context, app: &mut SannyGitApp, kind: Fl
                 .add_enabled(!busy, style::button("Cancel"))
                 .dialog_cancel();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
         });
     });

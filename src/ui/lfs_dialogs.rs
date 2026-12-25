@@ -119,7 +119,7 @@ fn install_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .add_enabled(!busy, style::button("Cancel"))
                 .dialog_cancel();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
         });
     });
@@ -242,7 +242,7 @@ fn prune_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .add_enabled(!busy, style::button("Cancel"))
                 .dialog_cancel();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
         });
     });

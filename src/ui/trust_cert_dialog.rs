@@ -64,7 +64,7 @@ pub(super) fn show(ctx: &Context, app: &mut SannyGitApp) {
                         match &state {
                             TrustCertState::Loading => {
                                 ui.horizontal(|ui| {
-                                    ui.spinner();
+                                    crate::ui::controls::spinner::show(ui);
                                     ui.label(format!(
                                         "{} {}",
                                         crate::i18n::tr_msg("Fetching certificate from"),

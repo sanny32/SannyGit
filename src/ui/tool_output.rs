@@ -150,7 +150,7 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
                                                 height,
                                             ));
                                             ui.horizontal(|ui| {
-                                                ui.spinner();
+                                                crate::ui::controls::spinner::show(ui);
                                                 ui.add(
                                                     Label::new(
                                                         RichText::new(status).color(palette.muted),

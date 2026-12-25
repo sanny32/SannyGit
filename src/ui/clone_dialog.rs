@@ -279,7 +279,7 @@ fn show_progress(ui: &mut Ui, app: &SannyGitApp) {
     let status = app.status_bar_message();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        ui.add(egui::Spinner::new().size(16.0));
+        ui.add(crate::ui::controls::spinner::Spinner::new().size(16.0));
         ui.add(
             egui::Label::new(status.clone())
                 .truncate()

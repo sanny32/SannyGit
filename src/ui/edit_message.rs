@@ -50,7 +50,7 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                 {
                                     cancel_reword = true;
                                 }
-                                ui.spinner();
+                                crate::ui::controls::spinner::show(ui);
                             } else {
                                 let button = ui.add_enabled(
                                     reword_blocker.is_none(),

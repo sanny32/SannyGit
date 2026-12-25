@@ -71,6 +71,13 @@ const WINDOW_HORIZONTAL_CHROME: f32 = 16.0;
 fn main() -> eframe::Result<()> {
     // `git credential` invokes this binary. Exit before any window is created.
     git::run_cli();
+    // Cap Mesa llvmpipe worker threads when running without 3D acceleration
+    // unless the user explicitly configured LP_NUM_THREADS. Hardware drivers
+    // ignore this variable.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("LP_NUM_THREADS").is_none() {
+        std::env::set_var("LP_NUM_THREADS", "2");
+    }
     #[cfg(target_os = "macos")]
     native_menu::set_application_name();
     #[cfg(target_os = "windows")]

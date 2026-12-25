@@ -181,7 +181,7 @@ pub(super) fn overview_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                         .add_enabled(!busy, style::button("Close"))
                         .dialog_cancel();
                     if busy {
-                        ui.spinner();
+                        crate::ui::controls::spinner::show(ui);
                     }
                 });
             });

@@ -91,7 +91,11 @@ pub(super) fn render_inline_image(
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
             );
             child.spacing_mut().item_spacing.x = 6.0;
-            child.add(egui::Spinner::new().size(13.0).color(palette.accent));
+            child.add(
+                crate::ui::controls::spinner::Spinner::new()
+                    .size(13.0)
+                    .color(palette.accent),
+            );
             let label = if img.alt.is_empty() {
                 i18n::tr_key("review.image_loading")
             } else {

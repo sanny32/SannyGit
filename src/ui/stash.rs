@@ -51,7 +51,7 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                             {
                                 cancel_desc = true;
                             }
-                            ui.spinner();
+                            crate::ui::controls::spinner::show(ui);
                         } else {
                             let button = ui.add_enabled(
                                 !busy && desc_blocker.is_none(),

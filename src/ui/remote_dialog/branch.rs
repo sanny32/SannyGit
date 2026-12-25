@@ -141,7 +141,7 @@ pub(super) fn branch_confirmation(
             ui.horizontal(|ui| {
                 ui.set_height(crate::theme::CONTROL_HEIGHT);
                 if spinning {
-                    ui.add(egui::Spinner::new().size(18.0));
+                    ui.add(crate::ui::controls::spinner::Spinner::new().size(18.0));
                 }
                 ui.add(
                     egui::Label::new(RichText::new(&message).color(color))

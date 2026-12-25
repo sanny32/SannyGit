@@ -106,7 +106,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                                 ui.set_min_height(inner_height);
                                 if loading {
                                     ui.horizontal(|ui| {
-                                        ui.spinner();
+                                        crate::ui::controls::spinner::show(ui);
                                         ui.label(crate::i18n::tr_msg(
                                             "Generating explanation with AI…",
                                         ));

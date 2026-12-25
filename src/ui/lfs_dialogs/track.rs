@@ -244,7 +244,7 @@ pub(super) fn track_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .add_enabled(!busy, style::button("Cancel"))
                 .dialog_cancel();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
         });
     });

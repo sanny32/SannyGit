@@ -100,7 +100,7 @@ fn render_body(
             ui.allocate_ui_with_layout(size, Layout::top_down(Align::Center), |ui| {
                 ui.set_min_size(size);
                 ui.add_space(6.0);
-                ui.add(egui::Spinner::new().size(18.0));
+                ui.add(crate::ui::controls::spinner::Spinner::new().size(18.0));
                 ui.label(RichText::new(i18n::tr_key("updates.checking")).family(semibold_family()));
                 ui.label(
                     RichText::new(i18n::tr_args(

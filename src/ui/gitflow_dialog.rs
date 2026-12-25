@@ -310,7 +310,7 @@ fn configure_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 .add_enabled(!busy, style::button("Cancel"))
                 .dialog_cancel();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if ui

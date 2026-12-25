@@ -10,7 +10,7 @@ pub(super) fn show(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
     super::super::header(ui, 24.0, palette, |ui| {
         ui.spacing_mut().interact_size.y = 18.0;
         if app.history_search.loading {
-            ui.spinner();
+            crate::ui::controls::spinner::show(ui);
             ui.label(
                 RichText::new(crate::i18n::tr_msg("Searching full Git history…"))
                     .small()

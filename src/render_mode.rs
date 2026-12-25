@@ -1,4 +1,4 @@
-use eframe::egui::{Context, Id, Theme};
+use eframe::egui::{Context, Id, Shadow, Theme};
 
 fn software_renderer_key() -> Id {
     Id::unique("sannygit.software_renderer")
@@ -22,6 +22,9 @@ pub(crate) fn apply_style(ctx: &Context) {
     for theme in [Theme::Light, Theme::Dark] {
         ctx.style_mut_of(theme, |style| {
             style.animation_time = 0.0;
+            style.visuals.window_shadow = Shadow::NONE;
+            style.visuals.popup_shadow = Shadow::NONE;
+            style.visuals.text_cursor.blink = false;
         });
     }
 }
@@ -92,7 +95,12 @@ mod tests {
         assert!(!is_software_renderer(&ctx));
         set_software_renderer(&ctx, true);
         assert!(is_software_renderer(&ctx));
-        assert_eq!(ctx.style_of(Theme::Light).animation_time, 0.0);
-        assert_eq!(ctx.style_of(Theme::Dark).animation_time, 0.0);
+        for theme in [Theme::Light, Theme::Dark] {
+            let style = ctx.style_of(theme);
+            assert_eq!(style.animation_time, 0.0);
+            assert_eq!(style.visuals.window_shadow, Shadow::NONE);
+            assert_eq!(style.visuals.popup_shadow, Shadow::NONE);
+            assert!(!style.visuals.text_cursor.blink);
+        }
     }
 }

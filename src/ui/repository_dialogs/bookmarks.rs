@@ -99,7 +99,7 @@ pub(super) fn add_worktree_dialog(ctx: &egui::Context, app: &mut SannyGitApp) {
                 )
                 .dialog_accept();
             if busy {
-                ui.spinner();
+                crate::ui::controls::spinner::show(ui);
             }
         });
     });

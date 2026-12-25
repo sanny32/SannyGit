@@ -10,6 +10,7 @@ pub(super) mod focus;
 pub(super) mod icons;
 pub(super) mod menu_rows;
 pub(super) mod popup_menu;
+pub(in crate::ui) mod spinner;
 pub(super) mod tooltips;
 
 use eframe::egui::{Align, Layout, Response, Sense, Ui, UiBuilder, Vec2};

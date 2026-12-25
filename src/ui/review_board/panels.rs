@@ -147,7 +147,7 @@ pub(super) fn pr_list(
                 );
                 child.spacing_mut().item_spacing.x = gap;
                 child.add(
-                    egui::Spinner::new()
+                    crate::ui::controls::spinner::Spinner::new()
                         .size(spinner_size)
                         .color(palette.accent),
                 );

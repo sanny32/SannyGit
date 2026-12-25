@@ -66,13 +66,15 @@ pub(super) fn graph(
                     fill,
                 );
             }
-            egui::Spinner::new().color(palette.accent).paint_at(
-                ui,
-                egui::Rect::from_center_size(
-                    rect.center() - egui::vec2(0.0, 15.0),
-                    egui::Vec2::splat(24.0),
-                ),
-            );
+            crate::ui::controls::spinner::Spinner::new()
+                .color(palette.accent)
+                .paint_at(
+                    ui,
+                    egui::Rect::from_center_size(
+                        rect.center() - egui::vec2(0.0, 15.0),
+                        egui::Vec2::splat(24.0),
+                    ),
+                );
             painter.text(
                 rect.center() + egui::vec2(0.0, 19.0),
                 egui::Align2::CENTER_CENTER,

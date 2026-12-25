@@ -399,7 +399,11 @@ fn body_and_comments(
                                 );
                                 badges::count_badge(ui, &format!("{comments_count}"), palette);
                                 if loading_comments {
-                                    ui.add(egui::Spinner::new().size(13.0).color(palette.accent));
+                                    ui.add(
+                                        crate::ui::controls::spinner::Spinner::new()
+                                            .size(13.0)
+                                            .color(palette.accent),
+                                    );
                                 }
                             });
 
