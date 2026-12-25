@@ -86,7 +86,7 @@ Behavior: 'Поведение'
 Branches: Ветки
 Branches…: 'Ветки…'
 Browse commits, changed files and their diffs.: 'Просмотр коммитов, изменённых файлов и различий.'
-Builds with Keychain entitlements use Touch ID. Other builds use the login Keychain and may ask for your macOS password.: 'Сборки с разрешениями Keychain используют Touch ID. Остальные используют связку ключей входа и могут запросить пароль macOS.'
+Stored in the macOS Keychain for SannyGit. Other applications cannot read it.: 'Хранится в Связке ключей macOS для SannyGit. Другие приложения прочитать его не могут.'
 Cancel: Отмена
 Cancel commit message generation: 'Отменить генерацию сообщения коммита'
 Cancel generation: 'Отменить генерацию'

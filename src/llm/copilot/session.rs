@@ -9,15 +9,9 @@ use super::{load_secret, COPILOT_KEYRING_USER};
 
 pub(in crate::llm) async fn access_token() -> Result<String, String> {
     let mut session = SESSION.lock().await;
-    #[cfg(target_os = "macos")]
-    let mut authorization = None;
     if session.is_none() {
         #[cfg(target_os = "macos")]
-        let (secret, context) = keychain::Authorization::load()?;
-        #[cfg(target_os = "macos")]
-        {
-            authorization = context;
-        }
+        let secret = keychain::load()?;
         #[cfg(not(target_os = "macos"))]
         let secret = load_secret(COPILOT_KEYRING_USER, false)?;
         let secret = secret
@@ -34,13 +28,6 @@ pub(in crate::llm) async fn access_token() -> Result<String, String> {
         return Err(SIGN_IN_AGAIN.into());
     }
     let rotated = refresh_token(&github_client()?, OAUTH_TOKEN_URL, credential, now, None).await?;
-    #[cfg(target_os = "macos")]
-    if let Some(authorization) = authorization {
-        authorization.update(&rotated)?;
-    } else {
-        rotated.save()?;
-    }
-    #[cfg(not(target_os = "macos"))]
     rotated.save()?;
     let token = rotated.access_token.clone();
     *session = Some(rotated);

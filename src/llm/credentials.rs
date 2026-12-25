@@ -52,7 +52,7 @@ pub(super) mod macos_credentials {
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::passwords::{
         delete_generic_password_options, generic_password, set_generic_password_options,
-        AccessControlOptions, PasswordOptions,
+        PasswordOptions,
     };
 
     use super::{
@@ -169,18 +169,14 @@ pub(super) mod macos_credentials {
         with_keychain_fallback(
             || {
                 let mut options = options(user);
-                // Keychain itself authenticates the read; a separate LAContext policy
-                // evaluation cannot authorize access to a login-keychain ACL.
-                let access = SecAccessControl::create_with_protection(
+                // Same gate as a hosting token: this signed app can read the item
+                // while this Mac is unlocked. No Touch ID or password prompt.
+                if let Ok(access) = SecAccessControl::create_with_protection(
                     Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
-                    AccessControlOptions::BIOMETRY_CURRENT_SET.bits(),
-                )
-                .map_err(|error| {
-                    ProtectedKeychainError::Failed(format!(
-                        "Cannot configure Touch ID protection: {error}"
-                    ))
-                })?;
-                options.set_access_control(access);
+                    0,
+                ) {
+                    options.set_access_control(access);
+                }
                 options.set_label("SannyGit LLM API key");
                 set_generic_password_options(secret.as_bytes(), options)
                     .map_err(|error| protected_error(error, "save"))?;
@@ -209,31 +205,115 @@ pub(super) mod macos_credentials {
             ProtectedKeychainError::Unavailable
         } else {
             ProtectedKeychainError::Failed(format!(
-                "Cannot {action} the LLM API key with Touch ID protection: {error}"
+                "Cannot {action} the LLM API key in the macOS Keychain: {error}"
             ))
         }
     }
 
+    fn options_without_prompt(user: &str) -> PasswordOptions {
+        use core_foundation::base::TCFType;
+        use core_foundation::string::CFString;
+        use security_framework_sys::item::kSecUseAuthenticationUI;
+
+        #[link(name = "Security", kind = "framework")]
+        unsafe extern "C" {
+            static kSecUseAuthenticationUIFail: core_foundation::string::CFStringRef;
+        }
+
+        let mut options = options(user);
+        // Refuse a biometric or password dialog. An older item still reports
+        // that interaction is required, and the caller rewrites it below.
+        #[allow(deprecated)]
+        unsafe {
+            options.query.push((
+                CFString::wrap_under_get_rule(kSecUseAuthenticationUI),
+                CFString::wrap_under_get_rule(kSecUseAuthenticationUIFail).into_CFType(),
+            ));
+        }
+        options
+    }
+
+    fn secret_from_bytes(secret: Vec<u8>) -> Result<String, String> {
+        String::from_utf8(secret).map_err(|_| "The saved LLM API key is not valid UTF-8".to_owned())
+    }
+
+    fn unlock_error(error: security_framework::base::Error) -> Result<Option<String>, String> {
+        match protected_error(error, "unlock") {
+            ProtectedKeychainError::Unavailable => Ok(None),
+            ProtectedKeychainError::Failed(message) => Err(message),
+        }
+    }
+
     pub fn load(user: &str) -> Result<Option<String>, String> {
-        with_keychain_fallback(
-            || match generic_password(options(user)) {
-                Ok(secret) => String::from_utf8(secret).map(Some).map_err(|_| {
-                    ProtectedKeychainError::Failed(
-                        "The saved LLM API key is not valid UTF-8".into(),
-                    )
-                }),
-                Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
-                Err(error) => Err(protected_error(error, "unlock")),
-            },
-            // Let the caller try the login entry exactly once. Reading here as
-            // well would duplicate access when the entry is absent. Cancellation
-            // and authentication errors must stop the lookup.
-            || Ok(None),
-        )
+        const INTERACTION_NOT_ALLOWED: i32 = -25_308;
+
+        match generic_password(options_without_prompt(user)) {
+            Ok(secret) => secret_from_bytes(secret).map(Some),
+            Err(error) if matches!(error.code(), ITEM_NOT_FOUND | MISSING_ENTITLEMENT) => Ok(None),
+            Err(error) if error.code() == INTERACTION_NOT_ALLOWED => {
+                // Touch ID is part of the old item, so reading it always shows
+                // the dialog. The secret cannot be copied out without that
+                // approval. Drop the item instead; the next save has no prompt.
+                delete_without_prompt(user)?;
+                Ok(None)
+            }
+            Err(error) => unlock_error(error),
+        }
+    }
+
+    fn delete_without_prompt(user: &str) -> Result<(), String> {
+        use core_foundation::base::{CFType, TCFType};
+        use core_foundation::boolean::CFBoolean;
+        use core_foundation::dictionary::CFDictionary;
+        use core_foundation::string::CFString;
+        use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
+        use security_framework_sys::item::{
+            kSecAttrAccount, kSecAttrService, kSecClass, kSecClassGenericPassword,
+            kSecUseAuthenticationContext, kSecUseDataProtectionKeychain,
+        };
+        use security_framework_sys::keychain_item::SecItemDelete;
+
+        #[link(name = "LocalAuthentication", kind = "framework")]
+        unsafe extern "C" {}
+
+        let context: Option<Retained<AnyObject>> = unsafe { msg_send![class!(LAContext), new] };
+        let context =
+            context.ok_or_else(|| "Cannot create a Keychain authentication context".to_owned())?;
+        let _: () = unsafe { msg_send![&*context, setInteractionNotAllowed: true] };
+        // SAFETY: LAContext is an NSObject and Keychain retains it for the call.
+        // Security's attribute keys are process-lifetime CFStrings.
+        let status = unsafe {
+            let key = |value| CFString::wrap_under_get_rule(value);
+            let query = CFDictionary::from_CFType_pairs(&[
+                (key(kSecClass), key(kSecClassGenericPassword).into_CFType()),
+                (
+                    key(kSecAttrService),
+                    CFString::new(PROTECTED_KEYRING_SERVICE).into_CFType(),
+                ),
+                (key(kSecAttrAccount), CFString::new(user).into_CFType()),
+                (
+                    key(kSecUseDataProtectionKeychain),
+                    CFBoolean::true_value().into_CFType(),
+                ),
+                (
+                    key(kSecUseAuthenticationContext),
+                    CFType::wrap_under_get_rule(Retained::as_ptr(&context).cast()),
+                ),
+            ]);
+            SecItemDelete(query.as_concrete_TypeRef())
+        };
+        if status == 0 || status == ITEM_NOT_FOUND || status == MISSING_ENTITLEMENT {
+            Ok(())
+        } else {
+            let error = security_framework::base::Error::from_code(status);
+            Err(format!(
+                "Cannot remove the LLM API key from the macOS Keychain: {error}"
+            ))
+        }
     }
 
     pub fn delete(user: &str) -> Result<(), String> {
-        delete_password(options(user))
+        delete_without_prompt(user)
     }
 
     fn delete_password(options: PasswordOptions) -> Result<(), String> {

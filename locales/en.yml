@@ -86,7 +86,7 @@ Behavior: Behavior
 Branches: Branches
 Branches…: Branches…
 Browse commits, changed files and their diffs.: Browse commits, changed files and their diffs.
-Builds with Keychain entitlements use Touch ID. Other builds use the login Keychain and may ask for your macOS password.: Builds with Keychain entitlements use Touch ID. Other builds use the login Keychain and may ask for your macOS password.
+Stored in the macOS Keychain for SannyGit. Other applications cannot read it.: Stored in the macOS Keychain for SannyGit. Other applications cannot read it.
 Cancel: Cancel
 Cancel commit message generation: Cancel commit message generation
 Cancel generation: Cancel generation

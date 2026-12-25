@@ -200,7 +200,7 @@ pub(super) fn store_api_key(ui: &mut Ui, enabled: &mut bool) {
         crate::i18n::tr_msg("Store API key and model securely"),
     )
     .help_text(crate::i18n::tr_msg(if cfg!(target_os = "macos") {
-        "Builds with Keychain entitlements use Touch ID. Other builds use the login Keychain and may ask for your macOS password."
+        "Stored in the macOS Keychain for SannyGit. Other applications cannot read it."
     } else {
         "Save the API key and model in the OS credential manager"
     }));
