@@ -9,6 +9,7 @@ pub(crate) fn is_software_renderer(ctx: &Context) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub(crate) fn set_software_renderer(ctx: &Context, software: bool) {
     ctx.data_mut(|data| data.insert_temp(software_renderer_key(), software));
     apply_style(ctx);
@@ -25,6 +26,7 @@ pub(crate) fn apply_style(ctx: &Context) {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub(crate) fn is_software_renderer_name(renderer: &str) -> bool {
     let lower = renderer.to_ascii_lowercase();
     lower.contains("llvmpipe")
