@@ -81,8 +81,8 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         ui.separator();
                     }
                     if let Some((icon, tooltip)) = connection_indicator(app) {
-                        let (_, rect) = ui.allocate_space(Vec2::splat(14.0));
-                        icons::image(icon, palette.text, 14.0).paint_at(ui, rect);
+                        let (_, rect) = ui.allocate_space(Vec2::splat(16.0));
+                        icons::image(icon.with_ai_badge(), palette.text, 16.0).paint_at(ui, rect);
                         if ui
                             .interact(rect, Id::unique("status.provider"), Sense::CLICK)
                             .on_hover_cursor(CursorIcon::PointingHand)

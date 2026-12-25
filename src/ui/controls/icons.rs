@@ -4,6 +4,7 @@ use eframe::egui::{Button, Color32, Image, Rect, Response, Sense, Ui, Vec2};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     GitHub,
+    GitHubAi,
     GitLab,
     Bitbucket,
     AzureDevOps,
@@ -22,9 +23,11 @@ pub enum Icon {
     Copy,
     CodeFile,
     Code,
+    CodeAi,
     ExternalLink,
     Info,
     OpenAi,
+    OpenAiAi,
     TextFile,
     Folder,
     ImageFile,
@@ -61,6 +64,15 @@ pub enum Icon {
 }
 
 impl Icon {
+    pub fn with_ai_badge(self) -> Self {
+        match self {
+            Self::GitHub => Self::GitHubAi,
+            Self::OpenAi => Self::OpenAiAi,
+            Self::Code => Self::CodeAi,
+            other => other,
+        }
+    }
+
     pub fn for_provider(provider: crate::clone_source::Provider) -> Self {
         use crate::clone_source::Provider;
         match provider {
@@ -120,6 +132,7 @@ impl Icon {
         }
         match self {
             Self::GitHub => svg!("github"),
+            Self::GitHubAi => svg!("github-ai"),
             Self::GitLab => svg!("gitlab"),
             Self::Bitbucket => svg!("bitbucket"),
             Self::AzureDevOps => svg!("azure-devops"),
@@ -142,9 +155,11 @@ impl Icon {
             Self::Copy => svg!("copy"),
             Self::CodeFile => svg!("code-file"),
             Self::Code => svg!("code"),
+            Self::CodeAi => svg!("code-ai"),
             Self::ExternalLink => svg!("external-link"),
             Self::Info => svg!("info"),
             Self::OpenAi => svg!("openai"),
+            Self::OpenAiAi => svg!("openai-ai"),
             Self::TextFile => svg!("text-file"),
             Self::Folder => svg!("folder"),
             Self::ImageFile => svg!("image-file"),

@@ -313,6 +313,11 @@ fn saved_provider_icon_sits_to_the_right_of_the_path() {
             "{theme:?}: icon {:?} should follow path {path_rect:?}",
             icon.rect
         );
+        assert!(
+            (icon.rect.width() - 16.0).abs() < 0.5 && (icon.rect.height() - 16.0).abs() < 0.5,
+            "{theme:?}: provider indicator should be a single unified icon with AI badge: {:?}",
+            icon.rect
+        );
         assert!(icon.rect.center().y > size.y - 26.0);
         output.textures_delta.clear();
     }
@@ -676,7 +681,9 @@ fn repository_path_and_folder_icon_are_vertically_centered_on_the_right() {
             folder_icon.left() > status_rect.right(),
             "{theme:?}: repository chip ({folder_icon:?}) should sit right of status ({status_rect:?})"
         );
-        let right_edge = icons.get(2).map_or(size.x, |provider| provider.left());
+        let right_edge = context
+            .read_response(egui::Id::unique("status.provider"))
+            .map_or(size.x, |provider| provider.rect.left());
         assert!(
             right_edge - path_rect.right() < 24.0,
             "{theme:?}: path {path_rect:?} should sit near the right edge {right_edge}"
