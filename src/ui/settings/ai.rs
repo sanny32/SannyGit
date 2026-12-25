@@ -1,5 +1,5 @@
 use super::{
-    ai_banners::{ai_sign_in_banner, copilot_device_banner},
+    ai_banners::ai_sign_in_banner,
     ai_forms::{llm_api_form, timeout_settings},
     ai_generation::generation_settings_field,
     form_label, group, heading,
@@ -154,14 +154,7 @@ pub(super) fn ai_page(
             }
         }
         ui.add_space(section_gap);
-        if provider == SubscriptionProvider::Copilot
-            && matches!(
-                status,
-                AiConnectionStatus::ChangingSession { sign_in: true }
-            )
-        {
-            copilot_device_banner(ui, app, palette);
-        } else if matches!(
+        if matches!(
             status,
             AiConnectionStatus::SignedOut
                 | AiConnectionStatus::Failed

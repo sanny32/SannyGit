@@ -3,6 +3,7 @@ mod ai_banners;
 mod ai_forms;
 mod ai_generation;
 mod ai_usage;
+mod copilot_dialog;
 mod general;
 mod git;
 mod hosting;
@@ -184,6 +185,7 @@ fn settings_viewport(
 fn escape_pressed(ctx: &egui::Context, app: &SannyGitApp) -> bool {
     app.workspace.error_dialogs.pending.is_empty()
         && app.settings.settings_window.hosting_dialog.is_none()
+        && !copilot_dialog::is_open(app)
         && !Popup::is_any_open(ctx)
         && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape))
 }
@@ -292,7 +294,10 @@ fn settings_page_panel(
 pub(crate) fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     dialog_style::prepare_keyboard(ui);
-    if app.has_error_dialog() || app.settings.settings_window.hosting_dialog.is_some() {
+    if app.has_error_dialog()
+        || app.settings.settings_window.hosting_dialog.is_some()
+        || copilot_dialog::is_open(app)
+    {
         ui.disable();
     }
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
@@ -306,13 +311,14 @@ pub(crate) fn window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
         |ui| page(ui, app, palette),
     );
     hosting::show_dialog(ui.ctx(), app);
+    copilot_dialog::show(ui.ctx(), app);
     super::show_errors(ui, app);
 }
 
 fn repository_window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     let palette = app.palette();
     dialog_style::prepare_keyboard(ui);
-    if app.has_error_dialog() {
+    if app.has_error_dialog() || copilot_dialog::is_open(app) {
         ui.disable();
     }
     ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
@@ -321,6 +327,7 @@ fn repository_window_contents(ui: &mut Ui, app: &mut SannyGitApp) {
     settings_page_panel(ui, palette, app.settings.settings_window.page, true, |ui| {
         repository_page(ui, app, palette)
     });
+    copilot_dialog::show(ui.ctx(), app);
     super::show_errors(ui, app);
 }
 

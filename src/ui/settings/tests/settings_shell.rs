@@ -231,7 +231,7 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
                     AiConnectionStatus::ChangingSession { sign_in: true },
                     "Signing in…",
                     "Sign in",
-                    true,
+                    false,
                 ),
                 (
                     AiConnectionStatus::ChangingSession { sign_in: false },
@@ -262,6 +262,23 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
             }
             app.settings.settings_window.copilot_status =
                 AiConnectionStatus::ChangingSession { sign_in: true };
+            app.settings.settings_window.copilot_sign_in_canceling = false;
+            app.settings.settings_window.copilot_device_prompt = None;
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    ..Default::default()
+                },
+                |ui| window_contents(ui, &mut app),
+            );
+            output.textures_delta.clear();
+            assert!(visible_text(&output.shapes, "Sign in to GitHub Copilot"));
+            assert!(visible_text(
+                &output.shapes,
+                "Requesting a sign-in code from GitHub…"
+            ));
+            assert!(visible_text(&output.shapes, "Cancel"));
+
             app.settings.settings_window.copilot_device_prompt =
                 Some(crate::llm::copilot::DevicePrompt {
                     user_code: "WDJB-MJHT".into(),
@@ -275,10 +292,44 @@ fn copilot_sign_in_controls_fit_in_both_themes() {
                 |ui| window_contents(ui, &mut app),
             );
             output.textures_delta.clear();
+            assert!(visible_text(&output.shapes, "Sign in to GitHub Copilot"));
             assert!(visible_text(&output.shapes, "WDJB-MJHT"));
-            assert!(visible_text(&output.shapes, "Copy code"));
-            assert!(visible_text(&output.shapes, "Open GitHub"));
-            app.settings.settings_window.copilot_device_prompt = None;
+            assert!(!visible_text(&output.shapes, "Copy"));
+            assert!(visible_text(&output.shapes, "Copy code & Open GitHub"));
+            assert!(visible_text(&output.shapes, "Waiting for GitHub…"));
+            assert!(!visible_text(&output.shapes, "github.com/login/device"));
+
+            // Escape cancels the Copilot modal instead of closing Preferences.
+            let mut output = context.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    events: vec![
+                        Event::Key {
+                            key: egui::Key::Escape,
+                            physical_key: None,
+                            pressed: true,
+                            repeat: false,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                        Event::Key {
+                            key: egui::Key::Escape,
+                            physical_key: None,
+                            pressed: false,
+                            repeat: false,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    ..Default::default()
+                },
+                |ui| {
+                    assert!(!escape_pressed(ui.ctx(), &app));
+                    window_contents(ui, &mut app);
+                },
+            );
+            output.textures_delta.clear();
+            assert!(app.settings.settings_window.copilot_sign_in_canceling);
+            assert!(app.settings.settings_window.copilot_device_prompt.is_none());
+            app.settings.settings_window.copilot_sign_in_canceling = false;
         }
     }
 }

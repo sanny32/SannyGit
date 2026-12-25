@@ -2259,3 +2259,7 @@ hosting:
 'Requesting a sign-in code from GitHub…': 'Requesting a sign-in code from GitHub…'
 'Copy code': 'Copy code'
 'Open GitHub': 'Open GitHub'
+'Sign in to GitHub Copilot': 'Sign in to GitHub Copilot'
+'Enter this one-time code on GitHub.': 'Enter this one-time code on GitHub.'
+'Copy code & Open GitHub': 'Copy code & Open GitHub'
+'Waiting for GitHub…': 'Waiting for GitHub…'

@@ -128,6 +128,7 @@ pub struct SettingsWindow {
     pub(super) copilot_device_prompt_rx:
         Option<std::sync::mpsc::Receiver<crate::llm::copilot::DevicePrompt>>,
     pub(super) copilot_sign_in_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    pub copilot_sign_in_canceling: bool,
     pub copilot_code_copied: bool,
     pub chatgpt_models: Vec<crate::llm::chatgpt::Model>,
     pub(super) chatgpt_models_reader:
@@ -184,6 +185,7 @@ impl SettingsWindow {
             copilot_device_prompt: None,
             copilot_device_prompt_rx: None,
             copilot_sign_in_cancel: None,
+            copilot_sign_in_canceling: false,
             copilot_code_copied: false,
             chatgpt_models: Vec::new(),
             chatgpt_models_reader: None,

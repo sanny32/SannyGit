@@ -56,9 +56,7 @@ pub(super) async fn connect(
         user_code: device.user_code,
         verification_uri: device.verification_uri,
     };
-    let verification_uri = prompt.verification_uri.clone();
     on_prompt(prompt);
-    let _ = webbrowser::open(&verification_uri);
     let interval = device
         .interval
         .map(Duration::from_secs)

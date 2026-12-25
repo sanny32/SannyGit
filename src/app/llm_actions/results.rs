@@ -123,6 +123,7 @@ impl SannyGitApp {
             window.copilot_device_prompt = None;
             window.copilot_device_prompt_rx = Some(prompt_rx);
             window.copilot_sign_in_cancel = Some(cancel);
+            window.copilot_sign_in_canceling = false;
             window.copilot_code_copied = false;
         }
     }
@@ -134,6 +135,7 @@ impl SannyGitApp {
         }
         window.copilot_device_prompt = None;
         window.copilot_device_prompt_rx = None;
+        window.copilot_sign_in_canceling = true;
         window.copilot_code_copied = false;
     }
 
@@ -164,6 +166,7 @@ impl SannyGitApp {
         window.copilot_device_prompt = None;
         window.copilot_device_prompt_rx = None;
         window.copilot_sign_in_cancel = None;
+        window.copilot_sign_in_canceling = false;
         window.copilot_code_copied = false;
         match result {
             Ok(status) => {
