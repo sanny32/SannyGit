@@ -259,6 +259,7 @@ fn repository_error_retains_view_and_refresh_preserves_selection() {
             name: app.repository_list.repositories[0].name.clone(),
             path: app.repository_list.repositories[0].path.clone(),
         },
+        resolved_path: String::new(),
         branch: "real-branch".into(),
         head: String::new(),
         changes,

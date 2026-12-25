@@ -1,5 +1,5 @@
 use super::{
-    ai::ai_page,
+    ai::{ai_page, timeouts_page},
     ai_forms::{commit_context_page, instructions_form},
     ai_usage::ai_usage_page,
     form_label,
@@ -331,6 +331,9 @@ pub(super) fn page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         }
         SettingsPage::Llm => {
             ai_page(ui, app, palette, true, None);
+        }
+        SettingsPage::Timeouts => {
+            timeouts_page(ui, app, palette, None);
         }
         SettingsPage::CommitMessages => {
             heading(ui, &crate::i18n::tr_msg("Commit messages"));

@@ -45,6 +45,9 @@ impl Sequencing {
 
 pub struct Snapshot {
     pub repository: Repository,
+    /// Git's resolved toplevel when `repository.path` is another spelling of it.
+    /// Bookmark lookup accepts either spelling. Empty when they already match.
+    pub resolved_path: String,
     pub branch: String,
     /// Full HEAD commit id. Empty when the branch has no commits yet.
     pub head: String,
@@ -54,6 +57,15 @@ pub struct Snapshot {
     pub merge_message: Option<String>,
     pub bisect: Option<crate::bisect::BisectState>,
     pub rebase_progress: Option<Box<crate::rebase::RebaseProgress>>,
+}
+
+impl Snapshot {
+    /// True when `path` names this work tree, including Git's other spelling.
+    pub(crate) fn names_repository(&self, path: &str) -> bool {
+        crate::repository::same_path(path, &self.repository.path)
+            || (!self.resolved_path.is_empty()
+                && crate::repository::same_path(path, &self.resolved_path))
+    }
 }
 
 /// Resolve markers through Git so linked worktrees use their own operation state.
@@ -191,7 +203,7 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
     // Git reports the resolved directory. A clone or bookmark may use another
     // spelling of that same directory (`/var` vs `/private/var`, or an 8.3 name).
     // Keep the caller's absolute path so the open row stays the one the UI created.
-    let (path, root) = preferred_repository_path(path, &root);
+    let (path, root, resolved_path) = preferred_repository_path(path, &root);
     let branch = head_branch(git, &path)?;
     // The branch name does not change when another program commits on this branch.
     let head = text(run(git, &path, &["rev-parse", "--revs-only", "HEAD"])?)?
@@ -218,6 +230,7 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
         .unwrap_or_else(|| root.clone());
     Ok(Snapshot {
         repository: Repository { name, path: root },
+        resolved_path,
         branch,
         head,
         changes,
@@ -229,18 +242,25 @@ pub fn load(git: &GitContext, path: &Path) -> Result<Snapshot, String> {
     })
 }
 
-fn preferred_repository_path(requested: &Path, reported: &str) -> (PathBuf, String) {
+/// Returns the path to keep, its string, and Git's spelling when that string differs.
+fn preferred_repository_path(requested: &Path, reported: &str) -> (PathBuf, String, String) {
     // Preserve spaces in directory names. Drop only the line ending Git adds,
     // including a CR when a Windows pipe delivers CRLF.
     let reported = reported.trim_end_matches(['\r', '\n']);
     let reported_path = PathBuf::from(reported);
     if requested.is_absolute() && same_directory(requested, &reported_path) {
-        return (
-            requested.to_path_buf(),
-            requested.to_string_lossy().into_owned(),
-        );
+        let requested_path = requested.to_string_lossy().into_owned();
+        // `C:\Users\RUNNER~1\...` and `\\?\C:\Users\runneradmin\...` are one
+        // directory. The open row keeps the caller's spelling. Bookmark lookup
+        // still needs the spelling Git resolved.
+        let resolved = if requested_path == reported {
+            String::new()
+        } else {
+            reported.to_owned()
+        };
+        return (requested.to_path_buf(), requested_path, resolved);
     }
-    (reported_path, reported.to_owned())
+    (reported_path, reported.to_owned(), String::new())
 }
 
 /// True when both paths name one directory. Used from Git workers, not the UI thread.

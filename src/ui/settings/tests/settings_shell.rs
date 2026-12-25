@@ -304,11 +304,13 @@ fn settings_pages_share_shell_geometry_and_background() {
                 (false, SettingsPage::Remote, "Remote"),
                 (false, SettingsPage::ExternalTools, "External Tools"),
                 (false, SettingsPage::Llm, "AI"),
+                (false, SettingsPage::Timeouts, "Timeouts"),
                 (false, SettingsPage::CommitMessages, "Commit messages"),
                 (false, SettingsPage::CommitContext, "Context"),
                 (false, SettingsPage::AiUsage, "Token usage"),
                 (false, SettingsPage::KeyboardShortcuts, "Keyboard Shortcuts"),
                 (true, SettingsPage::Llm, "AI"),
+                (true, SettingsPage::Timeouts, "Timeouts"),
                 (true, SettingsPage::CommitMessages, "Commit messages"),
                 (true, SettingsPage::CommitContext, "Context"),
                 (true, SettingsPage::AiUsage, "Token usage"),
@@ -483,6 +485,7 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
             (SettingsPage::Hosting, "Configured Servers"),
             (SettingsPage::ExternalTools, "External diff tool"),
             (SettingsPage::Llm, "Endpoint:"),
+            (SettingsPage::Timeouts, "Connection timeout (seconds):"),
             (SettingsPage::CommitMessages, "Generation instructions"),
             (SettingsPage::CommitContext, "Patch size:"),
             (SettingsPage::AiUsage, "Clear statistics"),
@@ -553,59 +556,15 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                 for label in ["Model:", "API key:"] {
                     assert!((text_left(&output.shapes, label).unwrap() - left).abs() < 0.5);
                 }
-                let timeouts = context.run_ui(
-                    RawInput {
-                        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), PREFERENCES_SIZE)),
-                        ..Default::default()
-                    },
-                    |ui| window_contents(ui, &mut app),
-                );
                 for label in [
                     "Connection timeout (seconds):",
                     "Response timeout (seconds):",
+                    "How long to wait when connecting to the AI service and for its response.",
                 ] {
-                    assert_eq!(text_rows(&timeouts.shapes, label), Some(1), "{label}");
-                    assert!(visible_text(&timeouts.shapes, label));
-                }
-                let title = text_position(&timeouts.shapes, "Timeouts").unwrap() + Vec2::splat(4.0);
-                assert!(
-                    timeouts.shapes.iter().any(|shape| {
-                        matches!(
-                            &shape.shape,
-                            egui::Shape::LineSegment { points: [start, end], stroke }
-                                if stroke.color == app.palette().border
-                                    && start.x > title.x
-                                    && (start.y - title.y).abs() < 12.0
-                                    && start.y == end.y
-                                    && end.x - start.x > 100.0
-                        )
-                    }),
-                    "Missing the line to the right of Timeouts"
-                );
-                for pressed in [true, false] {
-                    let output = context.run_ui(
-                        RawInput {
-                            screen_rect: Some(Rect::from_min_size(
-                                pos2(0.0, 0.0),
-                                PREFERENCES_SIZE,
-                            )),
-                            events: vec![
-                                Event::PointerMoved(title),
-                                Event::PointerButton {
-                                    pos: title,
-                                    button: PointerButton::Primary,
-                                    pressed,
-                                    modifiers: Modifiers::NONE,
-                                },
-                            ],
-                            ..Default::default()
-                        },
-                        |ui| window_contents(ui, &mut app),
+                    assert!(
+                        !visible_text(&output.shapes, label),
+                        "Unexpected {label} on the AI page"
                     );
-                    assert!(visible_text(
-                        &output.shapes,
-                        "Connection timeout (seconds):"
-                    ));
                 }
                 app.settings.settings_window.llm.config.chatgpt_subscription = true;
                 app.settings.settings_window.chatgpt_models = vec![crate::llm::chatgpt::Model {
@@ -647,6 +606,28 @@ fn preferences_pages_fit_at_the_minimum_size_in_both_themes() {
                         );
                     }
                 }
+            }
+            if page == SettingsPage::Timeouts {
+                for label in [
+                    "Connection timeout (seconds):",
+                    "Response timeout (seconds):",
+                    "How long to wait when connecting to the AI service and for its response.",
+                ] {
+                    assert!(visible_text(&output.shapes, label), "Missing {label}");
+                }
+                for label in [
+                    "Connection timeout (seconds):",
+                    "Response timeout (seconds):",
+                ] {
+                    assert_eq!(text_rows(&output.shapes, label), Some(1), "{label}");
+                }
+                let left = text_left(&output.shapes, "Connection timeout (seconds):").unwrap();
+                assert!(
+                    (text_left(&output.shapes, "Response timeout (seconds):").unwrap() - left)
+                        .abs()
+                        < 0.5
+                );
+                assert!(!visible_text(&output.shapes, "Endpoint:"));
             }
             if page == SettingsPage::CommitMessages {
                 assert!(!visible_text(&output.shapes, "Endpoint:"));
@@ -825,6 +806,7 @@ fn settings_pages_render_all_variants_without_panicking() {
         SettingsPage::Remote,
         SettingsPage::ExternalTools,
         SettingsPage::CommitMessages,
+        SettingsPage::Timeouts,
         SettingsPage::CommitContext,
         SettingsPage::AiUsage,
         SettingsPage::Logging,
@@ -860,6 +842,7 @@ fn preferences_navigation_and_page_options_fit_on_one_line_in_all_languages() {
         "Proxy",
         "External Tools",
         "AI",
+        "Timeouts",
         "Context",
         "Commit messages",
         "Token usage",

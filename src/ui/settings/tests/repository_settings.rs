@@ -311,7 +311,14 @@ fn repository_overrides_can_be_enabled_saved_cancelled_and_reset_in_both_themes(
             );
             let mut output = render(&mut app, vec![]);
             output.textures_delta.clear();
-            for label in ["AI", "Commit messages", "Endpoint:", "OK", "Cancel"] {
+            for label in [
+                "AI",
+                "Timeouts",
+                "Commit messages",
+                "Endpoint:",
+                "OK",
+                "Cancel",
+            ] {
                 assert!(
                     visible_text(&output.shapes, label),
                     "Missing {label} at {size:?} {theme:?}"

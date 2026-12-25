@@ -19,6 +19,7 @@ pub enum SettingsPage {
     Proxy,
     ExternalTools,
     Llm,
+    Timeouts,
     CommitMessages,
     CommitContext,
     AiUsage,

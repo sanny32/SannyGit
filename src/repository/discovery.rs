@@ -390,6 +390,9 @@ pub fn clone_with_options_and_progress(
     if fs::symlink_metadata(path.join(".git")).is_ok() {
         let requested = path.to_string_lossy();
         if snapshot.repository.path != requested {
+            if snapshot.resolved_path.is_empty() {
+                snapshot.resolved_path = snapshot.repository.path.clone();
+            }
             if let Some(name) = path.file_name() {
                 let name = name.to_string_lossy();
                 if !name.is_empty() {

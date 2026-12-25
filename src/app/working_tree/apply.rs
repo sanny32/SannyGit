@@ -97,7 +97,7 @@ impl SannyGitApp {
                 .repository_list
                 .repositories
                 .get(self.repository_list.selected_repository)
-                .is_some_and(|r| crate::repository::same_path(&r.path, &snapshot.repository.path))
+                .is_some_and(|r| snapshot.names_repository(&r.path))
         {
             self.apply_snapshot_with_origin(snapshot, automatic);
             return false;

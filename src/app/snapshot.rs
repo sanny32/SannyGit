@@ -46,15 +46,13 @@ impl SannyGitApp {
             .manager
             .pending_clone_path
             .as_deref()
-            .is_some_and(|path| crate::repository::same_path(path, &snapshot.repository.path));
+            .is_some_and(|path| snapshot.names_repository(path));
         let same_repository = !pending_clone
             && self
                 .repository_list
                 .repositories
                 .get(self.repository_list.selected_repository)
-                .is_some_and(|repository| {
-                    crate::repository::same_path(&repository.path, &snapshot.repository.path)
-                });
+                .is_some_and(|repository| snapshot.names_repository(&repository.path));
         if !same_repository {
             if !pending_clone {
                 // The open repository's badge is about to be cleared. Keep its latest
@@ -79,7 +77,7 @@ impl SannyGitApp {
             .repository_list
             .repositories
             .iter()
-            .position(|r| crate::repository::same_path(&r.path, &snapshot.repository.path));
+            .position(|r| snapshot.names_repository(&r.path));
         let new_repository = existing_repository.is_none() || pending_clone;
         let index = existing_repository.unwrap_or_else(|| {
             self.repository_list.repositories.push(snapshot.repository);

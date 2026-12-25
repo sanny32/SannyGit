@@ -315,6 +315,7 @@ fn clicking_tree_labels_and_row_backgrounds_selects_the_page() {
                 (SettingsPage::Logging, "Logging"),
                 (SettingsPage::KeyboardShortcuts, "Keyboard Shortcuts"),
                 (SettingsPage::Llm, "AI"),
+                (SettingsPage::Timeouts, "Timeouts"),
                 (SettingsPage::CommitMessages, "Commit messages"),
                 (SettingsPage::CommitContext, "Context"),
                 (SettingsPage::AiUsage, "Token usage"),

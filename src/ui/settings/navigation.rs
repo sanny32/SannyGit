@@ -1,5 +1,5 @@
 use super::{
-    ai::repository_ai_page,
+    ai::{repository_ai_page, timeouts_page},
     ai_forms::{commit_context_page, repository_llm_prompt_tab},
     ai_usage::repository_ai_usage_page,
     close_after_save, close_without_saving, heading,
@@ -53,6 +53,12 @@ pub(super) fn repository_navigation(ui: &mut Ui, app: &mut SannyGitApp, palette:
                                     entry(
                                         ui,
                                         app,
+                                        SettingsPage::Timeouts,
+                                        &crate::i18n::tr_msg("Timeouts"),
+                                    );
+                                    entry(
+                                        ui,
+                                        app,
                                         SettingsPage::CommitContext,
                                         &crate::i18n::tr_msg("Context"),
                                     );
@@ -82,6 +88,7 @@ pub(super) fn repository_page(ui: &mut Ui, app: &mut SannyGitApp, palette: Palet
     };
     match app.settings.settings_window.page {
         SettingsPage::Llm => repository_ai_page(ui, app, palette, &path),
+        SettingsPage::Timeouts => timeouts_page(ui, app, palette, Some(&path)),
         SettingsPage::CommitMessages => {
             heading(ui, &crate::i18n::tr_msg("Commit messages"));
             ui.label(
@@ -297,6 +304,12 @@ pub(super) fn navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
                                     entry(
                                         ui,
                                         app,
+                                        SettingsPage::Timeouts,
+                                        &crate::i18n::tr_msg("Timeouts"),
+                                    );
+                                    entry(
+                                        ui,
+                                        app,
                                         SettingsPage::CommitContext,
                                         &crate::i18n::tr_msg("Context"),
                                     );
@@ -340,7 +353,7 @@ fn nav_icon(page: SettingsPage) -> Icon {
         SettingsPage::ExternalTools => Icon::ExternalLink,
         SettingsPage::CommitMessages => Icon::TextFile,
         SettingsPage::CommitContext => Icon::Code,
-        SettingsPage::AiUsage => Icon::Info,
+        SettingsPage::Timeouts | SettingsPage::AiUsage => Icon::Info,
     }
 }
 

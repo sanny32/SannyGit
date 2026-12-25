@@ -217,6 +217,29 @@ pub(super) fn ai_page(
             }
         }
     }
+}
+
+pub(super) fn timeouts_page(
+    ui: &mut Ui,
+    app: &mut SannyGitApp,
+    palette: Palette,
+    repository: Option<&str>,
+) {
+    heading(ui, &crate::i18n::tr_msg("Timeouts"));
+    let description = if repository.is_some() {
+        "Override how long this repository waits for the AI service to connect and respond."
+    } else {
+        "How long to wait when connecting to the AI service and for its response."
+    };
+    ui.label(
+        RichText::new(crate::i18n::tr_msg(description))
+            .small()
+            .color(palette.muted),
+    );
+    ui.add_space(8.0);
+    if let Some(path) = repository {
+        ensure_repository_model_draft(app, path);
+    }
     let window = &mut app.settings.settings_window;
     let config = match repository {
         Some(path) => {
@@ -228,8 +251,7 @@ pub(super) fn ai_page(
         }
         None => &mut window.llm.config,
     };
-    ui.add_space(section_gap);
-    timeout_settings(ui, palette, config);
+    timeout_settings(ui, config);
 }
 
 pub(super) fn subscription_provider(
