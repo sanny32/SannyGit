@@ -23,7 +23,7 @@ Supports:
 - Pull requests on GitHub, GitLab, Bitbucket Cloud, Codeberg, and Gitea/Forgejo
 - English and Russian
 
-History loads in pages of 500 commits, up to 10,000. The journal filter covers loaded commits. Search Git looks through the full history and returns up to 500 commits. Azure DevOps and Bitbucket Server pull requests open in the browser.
+History loads in pages of 500 commits, up to 10,000.
 
 ## Build
 
