@@ -50,8 +50,6 @@ On macOS, sign each build with the same Keychain certificate so access survives 
 ./build.sh --sign="Certificate name or SHA-1 identity" --install
 ```
 
-Touch ID also needs `--keychain-profile=/path/SannyGit.provisionprofile`: a provisioning profile for `io.github.sanny32.SannyGit` that allows Keychain access.
-
 ## MIT License
 
 Copyright 2026 Alexandr Ananev [mail@ananev.org]
