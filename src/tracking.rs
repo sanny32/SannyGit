@@ -49,16 +49,6 @@ impl Status {
             _ => Vec::new(),
         }
     }
-
-    pub fn description(&self) -> String {
-        let Some(upstream) = &self.upstream else {
-            return "No upstream branch. Select ‘Set as upstream’ when pushing to track a remote branch.".into();
-        };
-        match (self.ahead, self.behind) {
-            (Some(a), Some(b)) => format!("Upstream: {upstream}\nPush: {a} commits, {} files\nPull: {b} commits, {} files", self.outgoing_files.map(|n| n.to_string()).unwrap_or_else(|| "unknown".into()), self.incoming_files.map(|n| n.to_string()).unwrap_or_else(|| "unknown".into())),
-            _ => format!("Upstream: {upstream}\nUpstream is missing or unavailable; push/pull counts are unknown."),
-        }
-    }
 }
 
 fn counts(output: &str) -> Result<(u64, u64), String> {

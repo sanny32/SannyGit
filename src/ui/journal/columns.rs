@@ -1,6 +1,10 @@
 use super::{avatar::draw_avatar_initial, details::graph};
-use crate::{app::SannyGitApp, theme::Palette, ui::controls::tooltips::TooltipResponse};
-use eframe::egui::{Color32, Label, RichText, Sense, Ui, Vec2};
+use crate::{
+    app::SannyGitApp,
+    theme::Palette,
+    ui::controls::tooltips::{HelpBlock, HelpCard, TooltipResponse},
+};
+use eframe::egui::{Color32, Label, Response, RichText, Role, Sense, Ui, Vec2, WidgetInfo};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -206,6 +210,11 @@ fn message_cell(ui: &mut Ui, app: &SannyGitApp, index: usize) {
         }
         CommitRelation::Normal => {}
     }
+    // A trailing newline is how Git stores a one-line message. That still repeats
+    // the subject. A body after the subject is extra text and keeps its tooltip.
+    let body = commit.message.split_once('\n').map_or("", |(_, body)| {
+        body.trim_end().trim_start_matches(['\r', '\n'])
+    });
     let subject = match commit.relation {
         CommitRelation::Rewritten | CommitRelation::Recyclable => RichText::new(commit.subject())
             .italics()
@@ -214,8 +223,28 @@ fn message_cell(ui: &mut Ui, app: &SannyGitApp, index: usize) {
             RichText::new(commit.subject())
         }
     };
-    ui.add(Label::new(subject).show_tooltip_when_elided(false))
-        .help_text(&commit.message);
+    let (response, elided) = subject_label(ui, subject);
+    if elided || !body.is_empty() {
+        response.help_card(HelpCard {
+            title: commit.subject().to_owned(),
+            blocks: body.lines().map(|line| HelpBlock::text(line, 0)).collect(),
+            ..HelpCard::default()
+        });
+    }
+}
+
+fn subject_label(ui: &mut Ui, subject: RichText) -> (Response, bool) {
+    let (pos, galley, response) = Label::new(subject)
+        .truncate()
+        .show_tooltip_when_elided(false)
+        .layout_in_ui(ui);
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), galley.text()));
+    let elided = galley.elided;
+    if ui.is_rect_visible(response.rect) {
+        ui.painter()
+            .galley(pos, galley, ui.style().visuals.text_color());
+    }
+    (response, elided)
 }
 
 fn avatar(ui: &mut Ui, author: &str, email: &str) {

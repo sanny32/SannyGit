@@ -49,7 +49,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                         eframe::egui::Label::new(super::sync_badge(ui, &marks, palette))
                             .selectable(false),
                     )
-                    .help_text(app.tracking.description());
+                    .help_card(super::upstream_tip::card(
+                        app.tracking.status.as_ref(),
+                        app.tracking.error.is_some(),
+                        app.tracking.checked,
+                        app.tracking.checking,
+                    ));
                 }
                 ui.separator();
                 ui.label(crate::i18n::tr_args(

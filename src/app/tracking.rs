@@ -135,22 +135,6 @@ impl Monitor {
     pub fn badge(&self) -> String {
         crate::tracking::format_marks(&self.marks())
     }
-    pub fn description(&self) -> String {
-        let mut text = self
-            .status
-            .as_ref()
-            .map(Status::description)
-            .unwrap_or_else(|| "Checking upstream status…".into());
-        if self.error.is_some() {
-            text.push_str("\nCounts use the last fetched refs; retry with Fetch.");
-        } else if !self.checked {
-            text.push_str("\nRemote not checked yet. Counts use cached refs; use Fetch or enable automatic fetch.");
-        }
-        if self.checking {
-            text.push_str("\nChecking remote…");
-        }
-        text
-    }
     /// Returns whether this call finished a read that did not fail.
     pub fn update(
         &mut self,

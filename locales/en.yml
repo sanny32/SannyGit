@@ -1075,6 +1075,7 @@ Start the merge and leave it open. Review changes and resolve conflicts before c
 Stash: Stash
 Stash Selection…: Stash Selection…
 Stash operation in progress…: Stash operation in progress…
+Up to date: Up to date
 Status: Status
 Stop: Stop
 Stop Tracking…: Stop Tracking…
@@ -1167,6 +1168,7 @@ What do you want to do?: What do you want to do?
 What is sent when you generate a commit message.: What is sent when you generate a commit message.
 Working Tree: Working Tree
 'Worktree:': 'Worktree:'
+Worktree: Worktree
 'Worktree: %{path}': 'Worktree: %{path}'
 Worktrees updated: Worktrees updated
 Yesterday: Yesterday
@@ -1900,6 +1902,7 @@ Stashes: Stashes
 'Save Stash…': 'Save Stash…'
 'Saved Stashes…': 'Saved Stashes…'
 'Object: %{object}': 'Object: %{object}'
+Object: Object
 'Double-click to manage stash': 'Double-click to manage stash'
 'Branch / State': 'Branch / State'
 URL: URL

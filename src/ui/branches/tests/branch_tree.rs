@@ -259,8 +259,9 @@ fn worktree_branch_row_marks_worktree_in_tooltip_menu_and_layout() {
     let branch = make_branch();
 
     let tip = branch_tooltip(&branch, RefKind::Local);
-    assert!(tip.contains("Worktree: /work/repos/linked-topic"), "{tip}");
-    assert!(tip.contains("Double-click to open worktree"), "{tip}");
+    assert!(tip.contains("Worktree"), "{tip:?}");
+    assert!(tip.contains("/work/repos/linked-topic"), "{tip:?}");
+    assert!(tip.contains("Double-click to open worktree"), "{tip:?}");
 
     let shortcuts = crate::shortcuts::ShortcutBindings::default();
     let requested = BranchRequests {
@@ -354,4 +355,24 @@ fn branch_panel_keeps_only_the_header_without_a_selected_repository() {
         assert!(painted(&output, "Branches"));
         assert!(!painted(&output, "Tags"));
     }
+}
+
+#[test]
+fn branch_tip_abbreviates_objects_and_distinguishes_tracking_states() {
+    let mut branch = branch_ref("main", RefKind::Local);
+    branch.hash = "8cc234257fcf4aab26e74a17d74e36c6ed600f6e".into();
+    branch.upstream = Some("origin/main".into());
+    branch.upstream_delta = Some((0, 0));
+    let tip = branch_tooltip(&branch, RefKind::Local);
+    assert!(tip.contains("8cc234257fcf"));
+    assert!(!tip.contains("8cc234257fcf4"));
+    assert!(tip.contains("✓ Up to date"));
+    branch.upstream_delta = Some((2, 1));
+    let tip = branch_tooltip(&branch, RefKind::Local);
+    assert!(tip.contains("↑2") && tip.contains("↓1"));
+    branch.upstream_delta = None;
+    assert!(!branch_tooltip(&branch, RefKind::Local).contains("Status"));
+    branch.upstream_gone = true;
+    let tip = branch_tooltip(&branch, RefKind::Local);
+    assert!(tip.contains("gone") && !tip.contains("Up to date"));
 }

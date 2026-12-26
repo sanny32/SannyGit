@@ -1,7 +1,11 @@
 use eframe::egui::{self, Color32, Context, FontFamily, Stroke, Style, Visuals};
 use serde::{Deserialize, Serialize};
 
+mod palette;
+pub use palette::Palette;
 pub(crate) mod typography;
+
+pub(crate) const TOOLTIP_WIDTH: f32 = 400.0;
 
 pub const INTERFACE_STYLE_STORAGE_KEY: &str = "sannygit.interface_style";
 pub const DIALOG_TITLE_FONT_SIZE: f32 = 16.0;
@@ -308,6 +312,15 @@ impl ThemeChoice {
 
         visuals.panel_fill = palette.panel;
         visuals.window_fill = palette.panel;
+        // egui uses the popup frame for explicit and automatic hover text alike.
+        visuals.window_stroke = Stroke::new(1.0, palette.border);
+        visuals.menu_corner_radius = egui::CornerRadius::same(6);
+        visuals.popup_shadow = egui::epaint::Shadow {
+            offset: [0, 3],
+            blur: 10,
+            spread: 0,
+            color: palette.drag_shadow,
+        };
         visuals.extreme_bg_color = palette.background;
         visuals.text_edit_bg_color = Some(palette.editor);
         visuals.faint_bg_color = palette.panel_alt;
@@ -350,6 +363,7 @@ impl ThemeChoice {
             style.interaction.selectable_labels = false;
             style.spacing.item_spacing = egui::vec2(4.0, 2.0);
             style.spacing.button_padding = egui::vec2(5.0, 2.0);
+            style.spacing.tooltip_width = TOOLTIP_WIDTH;
             style.spacing.menu_margin = egui::Margin::symmetric(10, 6);
             style.spacing.icon_width = 14.0;
             style.spacing.icon_spacing = 4.0;
@@ -374,130 +388,6 @@ impl ThemeChoice {
             style.wrap_mode = Some(egui::TextWrapMode::Wrap);
             style.interaction.resize_grab_radius_side = 5.0;
         });
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct Palette {
-    pub panel_radius: u8,
-    pub brand: Color32,
-    pub background: Color32,
-    pub panel: Color32,
-    pub panel_alt: Color32,
-    pub header: Color32,
-    pub dialog_header: Color32,
-    pub dialog_footer: Color32,
-    pub menu_background: Color32,
-    pub editor: Color32,
-    pub border: Color32,
-    pub text: Color32,
-    pub muted: Color32,
-    pub accent: Color32,
-    pub accent_hover: Color32,
-    pub accent_active: Color32,
-    pub warning: Color32,
-    pub warning_background: Color32,
-    pub on_accent: Color32,
-    pub drag_shadow: Color32,
-    pub outgoing: Color32,
-    pub incoming: Color32,
-    pub selection: Color32,
-    pub hover: Color32,
-    pub added_background: Color32,
-    pub added_text: Color32,
-    pub removed_background: Color32,
-    pub removed_text: Color32,
-    pub status_added: Color32,
-    pub status_removed: Color32,
-    pub modified: Color32,
-    pub modified_background: Color32,
-    pub hunk_background: Color32,
-    pub graph_main: Color32,
-    pub graph_branch: Color32,
-    pub graph_root: Color32,
-}
-
-impl Palette {
-    fn dark() -> Self {
-        Self {
-            panel_radius: 0,
-            brand: Color32::from_rgb(244, 91, 53),
-            background: Color32::from_gray(34),
-            panel: Color32::from_gray(39),
-            panel_alt: Color32::from_gray(43),
-            header: Color32::from_gray(40),
-            dialog_header: Color32::from_gray(39),
-            dialog_footer: Color32::from_gray(39),
-            menu_background: Color32::from_gray(31),
-            editor: Color32::from_gray(34),
-            border: Color32::from_gray(58),
-            text: Color32::from_gray(224),
-            muted: Color32::from_gray(151),
-            accent: Color32::from_rgb(28, 131, 242),
-            accent_hover: Color32::from_rgb(47, 144, 248),
-            accent_active: Color32::from_rgb(21, 108, 207),
-            warning: Color32::from_rgb(245, 193, 38),
-            warning_background: Color32::from_rgb(76, 55, 37),
-            outgoing: Color32::from_rgb(245, 177, 87),
-            incoming: Color32::from_rgb(126, 214, 160),
-            on_accent: Color32::WHITE,
-            drag_shadow: Color32::from_black_alpha(48),
-            selection: Color32::from_gray(72),
-            hover: Color32::from_gray(53),
-            added_background: Color32::from_rgb(23, 55, 34),
-            added_text: Color32::from_rgb(151, 234, 139),
-            removed_background: Color32::from_rgb(62, 30, 36),
-            removed_text: Color32::from_rgb(244, 106, 111),
-            status_added: Color32::from_rgb(46, 103, 58),
-            status_removed: Color32::from_rgb(147, 65, 75),
-            modified: Color32::from_rgb(236, 190, 82),
-            modified_background: Color32::from_rgb(113, 87, 41),
-            hunk_background: Color32::from_gray(45),
-            graph_main: Color32::from_rgb(39, 190, 226),
-            graph_branch: Color32::from_rgb(248, 82, 76),
-            graph_root: Color32::from_rgb(79, 196, 72),
-        }
-    }
-
-    fn light() -> Self {
-        Self {
-            panel_radius: 0,
-            brand: Color32::from_rgb(244, 91, 53),
-            background: Color32::from_rgb(236, 236, 236),
-            panel: Color32::from_rgb(255, 255, 255),
-            panel_alt: Color32::from_rgb(246, 246, 246),
-            header: Color32::from_rgb(236, 236, 236),
-            dialog_header: Color32::WHITE,
-            dialog_footer: Color32::WHITE,
-            menu_background: Color32::WHITE,
-            editor: Color32::from_rgb(255, 255, 255),
-            border: Color32::from_rgb(202, 202, 202),
-            text: Color32::from_rgb(32, 32, 32),
-            muted: Color32::from_rgb(120, 120, 124),
-            accent: Color32::from_rgb(28, 126, 235),
-            accent_hover: Color32::from_rgb(20, 107, 210),
-            accent_active: Color32::from_rgb(14, 88, 178),
-            warning: Color32::from_rgb(224, 167, 0),
-            warning_background: Color32::from_rgb(249, 227, 205),
-            outgoing: Color32::from_rgb(156, 88, 0),
-            incoming: Color32::from_rgb(23, 118, 55),
-            on_accent: Color32::WHITE,
-            drag_shadow: Color32::from_black_alpha(48),
-            selection: Color32::from_rgb(222, 228, 243),
-            hover: Color32::from_rgb(234, 240, 249),
-            added_background: Color32::from_rgb(232, 252, 230),
-            added_text: Color32::from_rgb(0, 128, 24),
-            removed_background: Color32::from_rgb(254, 235, 238),
-            removed_text: Color32::from_rgb(215, 40, 53),
-            status_added: Color32::from_rgb(189, 238, 182),
-            status_removed: Color32::from_rgb(255, 194, 194),
-            modified: Color32::from_rgb(174, 119, 12),
-            modified_background: Color32::from_rgb(255, 225, 161),
-            hunk_background: Color32::from_rgb(232, 240, 254),
-            graph_main: Color32::from_rgb(0, 130, 167),
-            graph_branch: Color32::from_rgb(230, 63, 54),
-            graph_root: Color32::from_rgb(16, 153, 46),
-        }
     }
 }
 

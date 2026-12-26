@@ -9,7 +9,7 @@ use crate::{
     ui::controls::{
         icons::{self, Icon},
         popup_menu,
-        tooltips::TooltipResponse,
+        tooltips::{HelpBlock, HelpCard, TooltipResponse},
     },
 };
 use eframe::egui::{Align, Layout, RichText, TextStyle, Ui};
@@ -121,7 +121,11 @@ pub(super) fn repository_row(
     selected: usize,
     merging: bool,
     conflicted: bool,
-    branch_status: Option<(&str, &str, &[crate::tracking::SyncMark])>,
+    branch_status: Option<(
+        &str,
+        &crate::ui::controls::tooltips::HelpCard,
+        &[crate::tracking::SyncMark],
+    )>,
     highlighted: &mut Option<String>,
     palette: crate::theme::Palette,
     groups: &[String],
@@ -170,7 +174,11 @@ pub(super) fn repository_row_with_pending_clone(
     selected: usize,
     merging: bool,
     conflicted: bool,
-    branch_status: Option<(&str, &str, &[crate::tracking::SyncMark])>,
+    branch_status: Option<(
+        &str,
+        &crate::ui::controls::tooltips::HelpCard,
+        &[crate::tracking::SyncMark],
+    )>,
     highlighted: &mut Option<String>,
     palette: crate::theme::Palette,
     groups: &[String],
@@ -220,7 +228,11 @@ pub(super) fn repository_row_in_section(
     selected: usize,
     merging: bool,
     conflicted: bool,
-    branch_status: Option<(&str, &str, &[crate::tracking::SyncMark])>,
+    branch_status: Option<(
+        &str,
+        &crate::ui::controls::tooltips::HelpCard,
+        &[crate::tracking::SyncMark],
+    )>,
     highlighted: &mut Option<String>,
     palette: crate::theme::Palette,
     groups: &[String],
@@ -261,7 +273,8 @@ pub(super) fn repository_row_in_section(
     } else {
         inactive_repository_icon_color(palette)
     };
-    let (badge, _, marks) = branch_status.unwrap_or(("", "", &[][..]));
+    let badge = branch_status.map(|(badge, _, _)| badge).unwrap_or("");
+    let marks = branch_status.map(|(_, _, marks)| marks).unwrap_or(&[]);
     let suffix = badge.to_owned();
     let suffix_width = ui
         .painter()
@@ -406,38 +419,19 @@ pub(super) fn repository_row_in_section(
             label,
         )
     });
-    let mut tip = if show_path {
-        if path_elided {
-            repository.path.clone()
-        } else {
-            String::new()
-        }
-    } else if let Some((_, help, _)) = branch_status {
-        if help.is_empty() {
-            repository.path.clone()
-        } else {
-            format!("{}\n{help}", repository.path)
-        }
-    } else {
-        repository.path.clone()
-    };
-    if name_elided {
-        if tip.is_empty() {
-            tip = label.to_owned();
-        } else {
-            tip = format!("{label}\n{tip}");
-        }
-    }
-    if let Some(error) = status_error {
-        if !tip.is_empty() {
-            tip.push('\n');
-        }
-        tip.push_str(error);
-    }
+    let tip = repository_help(
+        show_path,
+        path_elided,
+        name_elided,
+        label,
+        &repository.path,
+        branch_status.map(|(_, help, _)| help),
+        status_error,
+    );
     let response = if tip.is_empty() {
         response
     } else {
-        response.help_text(tip)
+        response.help_card(tip)
     };
     let response = if pending_clone {
         response
@@ -482,4 +476,37 @@ pub(super) fn repository_row_in_section(
         *requested = Some(repository.path.clone());
     }
     action
+}
+
+fn repository_help(
+    show_path: bool,
+    path_elided: bool,
+    name_elided: bool,
+    label: &str,
+    path: &str,
+    tracking: Option<&HelpCard>,
+    status_error: Option<&str>,
+) -> HelpCard {
+    let mut card = HelpCard::default();
+    if name_elided {
+        card.title = label.to_owned();
+    }
+    if !show_path || path_elided {
+        if card.title.is_empty() {
+            card.title = path.to_owned();
+        } else if card.title != path {
+            card.blocks.push(HelpBlock::text(path, 0));
+        }
+    }
+    // A visible path already names the repository, so the tracking card is the
+    // hover content only while the path itself is hidden.
+    if !show_path {
+        if let Some(tracking) = tracking {
+            card.append(tracking);
+        }
+    }
+    if let Some(error) = status_error.filter(|error| !error.is_empty()) {
+        card.notes.push(error.to_owned());
+    }
+    card
 }

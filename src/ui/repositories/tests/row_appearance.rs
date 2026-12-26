@@ -415,7 +415,7 @@ fn name_stays_next_to_icon_with_tracking_counts() {
                                 true,
                                 Some((
                                     "↑1 ↓1",
-                                    "Upstream: origin/main",
+                                    &crate::ui::controls::tooltips::HelpCard::default(),
                                     &[
                                         crate::tracking::SyncMark::Outgoing(1),
                                         crate::tracking::SyncMark::Incoming(1),

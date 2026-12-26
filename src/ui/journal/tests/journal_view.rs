@@ -240,3 +240,112 @@ fn renders_commit_relation_markers_comparison_chip_and_reveal_and_drop_dialogs()
     let output = render(&mut app);
     assert!(painted(&output, "Merge or Rebase"));
 }
+
+#[test]
+fn message_tooltip_hides_when_the_subject_fits_and_keeps_a_body_or_elision() {
+    use eframe::egui::{Event, Pos2, RawInput, Rect, Shape, TextStyle, Vec2};
+
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    crate::theme::ThemeChoice::Light.apply(&ctx);
+    ctx.all_styles_mut(|style| {
+        style.text_styles.get_mut(&TextStyle::Body).unwrap().size = 14.0;
+    });
+
+    let mut time = 0.0_f64;
+    let mut render = |app: &mut SannyGitApp, width: f32, events: Vec<Event>, dt: f64| {
+        time += dt;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 420.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| rows(ui, app, false),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    let texts = |output: &egui::FullOutput| {
+        output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text) => Some((text.galley.job.text.clone(), text.galley.elided)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let subject_hit = |output: &egui::FullOutput, subject: &str| {
+        output.shapes.iter().find_map(|shape| match &shape.shape {
+            Shape::Text(text) if text.galley.job.text == subject => Some((
+                Pos2::new(text.pos.x + 8.0, text.pos.y + text.galley.size().y * 0.5),
+                text.galley.elided,
+            )),
+            _ => None,
+        })
+    };
+    let mut hover = |app: &mut SannyGitApp, width: f32, subject: &str| {
+        render(app, width, vec![], 0.1);
+        let painted = render(app, width, vec![], 0.1);
+        let (pos, elided) =
+            subject_hit(&painted, subject).unwrap_or_else(|| panic!("missing subject {subject}"));
+        render(app, width, vec![Event::PointerMoved(pos)], 0.1);
+        render(app, width, vec![], 1.0);
+        let hovered = render(app, width, vec![], 0.1);
+        (elided, texts(&hovered))
+    };
+    let copies = |texts: &[(String, bool)], message: &str| {
+        texts.iter().filter(|(text, _)| text == message).count()
+    };
+
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.dialogs.welcome_open = false;
+    app.settings.preferences.journal_show_branch_labels = false;
+    app.settings.preferences.journal_column_author = false;
+    app.settings.preferences.journal_column_date = false;
+    app.settings.preferences.journal_column_hash = false;
+
+    app.workspace.history.commits = vec![sample("a".repeat(40).as_str(), "Fits", "Quill")];
+    let (elided, hovered) = hover(&mut app, 900.0, "Fits");
+    assert!(!elided, "short subject should fit");
+    assert_eq!(
+        copies(&hovered, "Fits"),
+        1,
+        "fitted subject repeats no tooltip"
+    );
+
+    app.workspace.history.commits = vec![sample("b".repeat(40).as_str(), "Fits\n", "Quill")];
+    let (elided, hovered) = hover(&mut app, 900.0, "Fits");
+    assert!(!elided);
+    assert_eq!(
+        copies(&hovered, "Fits\n"),
+        0,
+        "a trailing newline is not a commit body"
+    );
+
+    let body = "Fits\n\nExplains the change in a second paragraph.";
+    app.workspace.history.commits = vec![sample("c".repeat(40).as_str(), body, "Quill")];
+    let (elided, hovered) = hover(&mut app, 900.0, "Fits");
+    assert!(!elided, "subject still fits when a body is hidden");
+    assert_eq!(
+        copies(&hovered, "Explains the change in a second paragraph."),
+        1,
+        "a commit body stays available in the tooltip"
+    );
+
+    let long = "Remove obsolete note about Touch ID and provisioning profile in README";
+    app.workspace.history.commits = vec![sample("d".repeat(40).as_str(), long, "Quill")];
+    let (elided, hovered) = hover(&mut app, 280.0, long);
+    assert!(elided, "long subject should be cut off in a narrow journal");
+    assert_eq!(
+        hovered
+            .iter()
+            .filter(|(text, is_elided)| text == long && !is_elided)
+            .count(),
+        1,
+        "elided subject keeps a tooltip with the full line"
+    );
+}

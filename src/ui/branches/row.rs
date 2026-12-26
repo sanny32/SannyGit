@@ -8,7 +8,7 @@ use crate::{
     ui::controls::{
         icons::{self, Icon},
         popup_menu,
-        tooltips::TooltipResponse,
+        tooltips::{HelpBlock, HelpCard, HelpSpan, HelpTone, HelpValue, TooltipResponse},
     },
 };
 use eframe::egui::{self, text::LayoutJob, Align, FontSelection, Layout, RichText, Ui, Vec2};
@@ -39,7 +39,7 @@ pub(super) fn branch_row(
             eframe::egui::Sense::click_and_drag(),
             |ui| branch_row_contents(ui, branch, display_name, kind, indent, ctx.palette),
         )
-        .help_text(branch_tooltip(branch, kind));
+        .help_card(branch_tooltip(branch, kind));
         if response.clicked() || response.secondary_clicked() {
             *ctx.selected_group = None;
             *ctx.selected = branch.full_name.clone();
@@ -215,38 +215,63 @@ fn branch_row_contents(
     }
 }
 
-pub(super) fn branch_tooltip(branch: &BranchRef, kind: RefKind) -> String {
-    let upstream = branch
-        .upstream
-        .as_ref()
-        .map(|upstream| {
-            let state = if let Some((ahead, behind)) = branch.upstream_delta {
-                format!(" (+{ahead} / -{behind})")
-            } else if !branch.upstream_gone {
-                String::new()
-            } else if let Some(remote) = &branch.upstream_remote {
-                crate::i18n::tr_args(" (gone on %{remote})", &[("remote", remote)])
-            } else {
-                crate::i18n::tr_msg(" (gone)")
-            };
-            crate::i18n::tr_args(
-                "\nUpstream: %{upstream}%{state}",
-                &[("upstream", upstream), ("state", &state)],
-            )
-        })
-        .unwrap_or_default();
-    let worktree = branch
-        .worktree_path
-        .as_ref()
-        .map(|path| {
-            format!(
-                "\n{}",
-                crate::i18n::tr_args("Worktree: %{path}", &[("path", path)])
-            )
-        })
-        .unwrap_or_default();
-    let action = if kind == RefKind::Local && branch.worktree_path.is_some() {
-        format!("\n{}", crate::i18n::tr_msg("Double-click to open worktree"))
+pub(super) fn branch_tooltip(branch: &BranchRef, kind: RefKind) -> HelpCard {
+    let mut blocks = vec![HelpBlock::field(
+        crate::i18n::tr_msg("Object"),
+        HelpValue::Mono(branch.hash.chars().take(12).collect()),
+        0,
+    )];
+    if let Some(upstream) = &branch.upstream {
+        blocks.push(HelpBlock::field(
+            crate::i18n::tr_msg("Upstream"),
+            upstream_value(branch, upstream),
+            0,
+        ));
+        if let Some((ahead, behind)) = branch.upstream_delta.filter(|_| !branch.upstream_gone) {
+            blocks.push(HelpBlock::field(
+                crate::i18n::tr_msg("Status"),
+                crate::ui::upstream_tip::ahead_behind(ahead, behind),
+                0,
+            ));
+        }
+    }
+    if let Some(path) = &branch.worktree_path {
+        blocks.push(HelpBlock::field(
+            crate::i18n::tr_msg("Worktree"),
+            HelpValue::Plain(path.clone()),
+            2,
+        ));
+    }
+    if let Some(subject) = &branch.tag_subject {
+        blocks.push(HelpBlock::text(subject.clone(), 3));
+    }
+    HelpCard {
+        title: branch.full_name.clone(),
+        blocks,
+        notes: vec![checkout_hint(branch, kind)],
+    }
+}
+
+fn upstream_value(branch: &BranchRef, name: &str) -> HelpValue {
+    let mut spans = vec![HelpSpan::new(name, HelpTone::Text)];
+    if branch.upstream_gone {
+        let gone = if let Some(remote) = &branch.upstream_remote {
+            crate::i18n::tr_args(" (gone on %{remote})", &[("remote", remote)])
+        } else {
+            crate::i18n::tr_msg(" (gone)")
+        };
+        let gone = gone.trim();
+        if !gone.is_empty() {
+            spans.push(HelpSpan::new(" ", HelpTone::Muted));
+            spans.push(HelpSpan::new(gone, HelpTone::Warning));
+        }
+    }
+    HelpValue::Spans(spans)
+}
+
+fn checkout_hint(branch: &BranchRef, kind: RefKind) -> String {
+    let hint = if kind == RefKind::Local && branch.worktree_path.is_some() {
+        crate::i18n::tr_msg("Double-click to open worktree")
     } else {
         crate::i18n::tr_msg(match kind {
             RefKind::Local => "\nDouble-click to switch",
@@ -256,21 +281,5 @@ pub(super) fn branch_tooltip(branch: &BranchRef, kind: RefKind) -> String {
             RefKind::Tag => "\nDouble-click to check out a detached HEAD",
         })
     };
-    crate::i18n::tr_args(
-        "%{name}\nObject: %{object}%{upstream}%{subject}%{action}",
-        &[
-            ("name", &branch.full_name),
-            ("object", &branch.hash),
-            ("upstream", &format!("{upstream}{worktree}")),
-            (
-                "subject",
-                &branch
-                    .tag_subject
-                    .as_ref()
-                    .map(|subject| crate::i18n::tr_args("\n%{subject}", &[("subject", subject)]))
-                    .unwrap_or_default(),
-            ),
-            ("action", &action),
-        ],
-    )
+    hint.trim().to_owned()
 }

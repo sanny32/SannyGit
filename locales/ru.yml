@@ -1075,6 +1075,7 @@ Start the merge and leave it open. Review changes and resolve conflicts before c
 Stash: Отложить
 Stash Selection…: 'Выбранное в стэш…'
 Stash operation in progress…: 'Операция с отложенными изменениями…'
+Up to date: Синхронизировано
 Status: 'Статус'
 Stop: 'Стоп'
 Stop Tracking…: 'Не отслеживать…'
@@ -1167,6 +1168,7 @@ What do you want to do?: 'Что вы хотите сделать?'
 What is sent when you generate a commit message.: 'Какие данные отправляются при генерации сообщения коммита.'
 Working Tree: Рабочая копия
 'Worktree:': 'Рабочая копия:'
+Worktree: 'Рабочая копия'
 'Worktree: %{path}': 'Рабочая копия: %{path}'
 Worktrees updated: 'Рабочие копии обновлены'
 Yesterday: 'Вчера'
@@ -1900,6 +1902,7 @@ Stashes: 'Стэши'
 'Save Stash…': 'В стэш…'
 'Saved Stashes…': 'Стэши…'
 'Object: %{object}': 'Объект: %{object}'
+Object: Объект
 'Double-click to manage stash': 'Двойной щелчок — открыть стэш'
 'Branch / State': 'Ветка / Состояние'
 URL: URL

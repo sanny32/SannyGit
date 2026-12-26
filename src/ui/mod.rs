@@ -58,6 +58,7 @@ mod tool_output;
 mod toolbar;
 mod trust_cert_dialog;
 mod updates;
+mod upstream_tip;
 mod workspace;
 
 use controls::dialog_style;
