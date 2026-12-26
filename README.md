@@ -8,23 +8,22 @@ Requires Rust 1.95+ and Git 2.36+ on `PATH`.
 
 Supports:
 
-- Repository creation and cloning
-- Status and diff
-- Staging/unstaging
-- Single-file discard
-- Stash save/apply/pop/drop
-- Commit/amend
-- AI commit messages
-- History
-- Branches and tags
-- Merged-branch deletion
-- Worktrees
-- Remote URL management
-- Fetch
-- Fast-forward-only pull
-- Branch/tag push
+- Repository creation, cloning, groups, and worktrees
+- Status, diff, staging, and the index editor
+- Discard and clean
+- Stash save, apply, pop, drop, and rename
+- Commit, amend, and undo
+- AI commit messages, explanations, conflict solving, and tag suggestions (OpenAI-compatible providers, ChatGPT, or GitHub Copilot)
+- History, blame, and investigate
+- Branches, tags, merge, rebase, cherry-pick, revert, and bisect
+- History rewrite: edit the message and author, modify, split, squash, and interactive rebase
+- Git Flow
+- Fetch, pull, push, and synchronize
+- Submodules, subtrees, and Git LFS
+- Pull requests on GitHub, GitLab, Bitbucket Cloud, Codeberg, and Gitea/Forgejo
+- English and Russian
 
-History loads in pages of 500 commits, up to 10,000. Search covers loaded history.
+History loads in pages of 500 commits, up to 10,000. The journal filter covers loaded commits. Search Git looks through the full history and returns up to 500 commits. Azure DevOps and Bitbucket Server pull requests open in the browser.
 
 ## Build
 
