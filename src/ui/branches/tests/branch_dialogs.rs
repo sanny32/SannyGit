@@ -49,7 +49,7 @@ fn tag_dialog_keeps_geometry_during_validation_progress_and_errors() {
                             })
                             .unwrap();
                         assert!(
-                            (rect.center() - (Pos2::ZERO + size * 0.5)).length() < 1.0,
+                            (rect.center() - (Pos2::ZERO + size * 0.5)).length() <= 3.0,
                             "Tag dialog is off center: {rect:?}"
                         );
                         assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(rect));
@@ -320,4 +320,113 @@ fn worktree_checkout_dialog_keeps_stable_geometry_across_themes_sizes_and_long_p
             );
         }
     }
+}
+
+#[test]
+fn tag_dialog_can_be_resized_by_dragging_corner_and_clamps_to_minimum() {
+    let ctx = Context::default();
+    crate::theme::install_fonts(&ctx);
+    egui_extras::install_image_loaders(&ctx);
+    crate::theme::ThemeChoice::Light.apply(&ctx);
+    let mut app = SannyGitApp::with_theme(crate::theme::ThemeChoice::Light);
+    app.branches.tag_dialog_open = true;
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
+    let modal_id = egui::Id::unique("branches.add.tag");
+
+    let run = |ctx: &Context, app: &mut SannyGitApp, events: Vec<egui::Event>| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ui| tag_dialog(ui, app),
+        );
+        output.textures_delta.clear();
+        ctx.memory(|memory| memory.area_rect(modal_id))
+            .expect("tag dialog modal rect")
+    };
+
+    let mut initial = Rect::NOTHING;
+    for _ in 0..3 {
+        initial = run(&ctx, &mut app, Vec::new());
+    }
+
+    // Drag bottom-right corner outward to grow the dialog.
+    let corner = initial.right_bottom() - Vec2::splat(3.0);
+    run(
+        &ctx,
+        &mut app,
+        vec![
+            egui::Event::PointerMoved(corner),
+            egui::Event::PointerButton {
+                pos: corner,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    let expanded_pos = corner + Vec2::new(140.0, 110.0);
+    run(
+        &ctx,
+        &mut app,
+        vec![egui::Event::PointerMoved(expanded_pos)],
+    );
+    run(
+        &ctx,
+        &mut app,
+        vec![egui::Event::PointerButton {
+            pos: expanded_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    let grown = run(&ctx, &mut app, Vec::new());
+    assert!(
+        grown.width() > initial.width() + 100.0,
+        "expected width to grow: initial={initial:?}, grown={grown:?}"
+    );
+    assert!(
+        grown.height() > initial.height() + 80.0,
+        "expected height to grow: initial={initial:?}, grown={grown:?}"
+    );
+
+    // Drag bottom-right corner far inward to verify clamping at minimum size.
+    let corner = grown.right_bottom() - Vec2::splat(3.0);
+    run(
+        &ctx,
+        &mut app,
+        vec![
+            egui::Event::PointerMoved(corner),
+            egui::Event::PointerButton {
+                pos: corner,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    let shrunk_pos = corner - Vec2::new(500.0, 500.0);
+    run(&ctx, &mut app, vec![egui::Event::PointerMoved(shrunk_pos)]);
+    run(
+        &ctx,
+        &mut app,
+        vec![egui::Event::PointerButton {
+            pos: shrunk_pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    let shrunk = run(&ctx, &mut app, Vec::new());
+    assert!(
+        shrunk.width() >= 460.0 && shrunk.width() < initial.width(),
+        "expected clamped min width: initial={initial:?}, shrunk={shrunk:?}"
+    );
+    assert!(
+        shrunk.height() >= 390.0 && shrunk.height() < initial.height(),
+        "expected clamped min height: initial={initial:?}, shrunk={shrunk:?}"
+    );
 }

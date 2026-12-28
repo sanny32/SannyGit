@@ -9,6 +9,13 @@ use crate::{
 use eframe::egui::{
     Align, Button, Frame, Layout, Margin, RichText, ScrollArea, StrokeKind, TextEdit, Ui, Vec2,
 };
+const TAG_DIALOG_DEFAULT_SIZE: Vec2 = Vec2::new(500.0, 434.0);
+const TAG_DIALOG_MIN_SIZE: Vec2 = Vec2::new(460.0, 390.0);
+/// Footer bar: vertical margin 10 + 10 and a 28px action row.
+const TAG_FOOTER_HEIGHT: f32 = 48.0;
+const TAG_BODY_MIN_HEIGHT: f32 = 220.0;
+const TAG_EDITOR_MIN_HEIGHT: f32 = 60.0;
+
 pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     if !app.branches.tag_dialog_open {
         return;
@@ -25,18 +32,28 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
     } else {
         "Add tag to current branch (HEAD)"
     };
-    crate::ui::controls::dialog_style::DialogScaffold::new("branches.add.tag", 500.0)
-        .header(
-            title,
-            "Enter the name of the tag to create. If entering a message, an annotated tag is created.",
-            Icon::Tag,
-        )
-        .show(&ctx, palette, |ui| {
-            crate::ui::controls::dialog_style::section(
-                ui,
-                palette.header,
-                Margin::same(18),
-                |ui| {
+    crate::ui::controls::dialog_style::DialogScaffold::new(
+        "branches.add.tag",
+        TAG_DIALOG_DEFAULT_SIZE.x,
+    )
+    .resizable(TAG_DIALOG_DEFAULT_SIZE, TAG_DIALOG_MIN_SIZE)
+    .header(
+        title,
+        "Enter the name of the tag to create. If entering a message, an annotated tag is created.",
+        Icon::Tag,
+    )
+    .show(&ctx, palette, |ui| {
+        let body_height = (ui.available_height() - TAG_FOOTER_HEIGHT).max(TAG_BODY_MIN_HEIGHT);
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), body_height),
+            Layout::top_down(Align::Min),
+            |ui| {
+                ui.set_min_height(body_height);
+                crate::ui::controls::dialog_style::section(
+                    ui,
+                    palette.header,
+                    Margin::same(18),
+                    |ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
                     if let Some(hash) = &app.branches.tag_from_commit {
                         ui.label(RichText::new(&hash[..12]).monospace())
@@ -74,7 +91,13 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     }
                     ui.label(crate::i18n::tr_msg("Annotated Tag Message:"));
                     let editor_width = ui.available_width();
-                    let editor_height = 120.0;
+                    let spacing_y = ui.spacing().item_spacing.y;
+                    let below_editor = spacing_y
+                        + ui.spacing().interact_size.y
+                        + spacing_y
+                        + crate::theme::CONTROL_HEIGHT;
+                    let editor_height =
+                        (ui.available_height() - below_editor).max(TAG_EDITOR_MIN_HEIGHT);
                     let corner_radius = ui.visuals().widgets.inactive.corner_radius;
                     let editor = ui
                         .add_enabled_ui(inputs_enabled, |ui| {
@@ -163,7 +186,9 @@ pub(super) fn tag_dialog(ui: &mut Ui, app: &mut SannyGitApp) {
                     });
                 },
             );
-            crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
+            },
+        );
+        crate::ui::controls::dialog_style::footer(ui, palette, |ui| {
                 let blocker = app.create_tag_blocker();
                         if ui
                             .add_enabled(
