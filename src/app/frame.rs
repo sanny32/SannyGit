@@ -220,7 +220,16 @@ impl SannyGitApp {
             .get(self.repository_list.selected_repository)
             .map(|r| r.path.as_str());
         if active_path.is_some() && !self.blocks_reads() {
-            consider(self.workspace.working_tree.next_read());
+            if let Some(next) = self
+                .workspace
+                .working_tree
+                .next_read(self.view_is_current())
+            {
+                consider(next);
+            }
+            if let Some(next) = self.workspace.submodule_changes.next_wakeup(focused) {
+                consider(next);
+            }
         }
         if allow_tracking {
             if let Some(next) = self.tracking.next_wakeup() {
@@ -235,9 +244,6 @@ impl SannyGitApp {
             }
         }
         if let Some(next) = self.next_repository_branches_wakeup(focused) {
-            consider(next);
-        }
-        if let Some(next) = self.workspace.submodule_changes.next_wakeup() {
             consider(next);
         }
         earliest.map(|instant| {

@@ -4,10 +4,9 @@ use eframe::egui::{
     self, Color32, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, Widget, WidgetInfo,
 };
 
-const SOFTWARE_FRAME_DELAY: Duration = Duration::from_millis(200);
+const THROTTLED_FRAME_DELAY: Duration = Duration::from_millis(200);
 
-/// Drop-in wrapper around `egui::Spinner` that throttles repaints when running
-/// on a software renderer instead of spinning at 60+ FPS.
+/// Throttle spinner repaints in background windows and on software renderers.
 #[must_use]
 #[derive(Default)]
 pub(in crate::ui) struct Spinner {
@@ -31,7 +30,7 @@ impl Spinner {
     }
 
     pub(in crate::ui) fn paint_at(&self, ui: &Ui, rect: Rect) {
-        if !crate::render_mode::is_software_renderer(ui.ctx()) {
+        if !crate::render_mode::throttle_animations(ui.ctx()) {
             let mut inner = egui::Spinner::new();
             if let Some(size) = self.size {
                 inner = inner.size(size);
@@ -45,7 +44,7 @@ impl Spinner {
         if !ui.is_rect_visible(rect) {
             return;
         }
-        ui.ctx().request_repaint_after(SOFTWARE_FRAME_DELAY);
+        ui.ctx().request_repaint_after(THROTTLED_FRAME_DELAY);
         let radius = (rect.height().min(rect.width()) * 0.5) - 2.0;
         if radius <= 0.5 {
             return;
@@ -93,12 +92,26 @@ mod tests {
         let ctx = Context::default();
         crate::render_mode::set_software_renderer(&ctx, true);
 
+        assert_throttled(&ctx, true);
+    }
+
+    #[test]
+    fn unfocused_window_throttles_even_with_hardware_rendering() {
+        assert_throttled(&Context::default(), false);
+    }
+
+    fn assert_throttled(ctx: &Context, focused: bool) {
         let mut repaint_after = Duration::ZERO;
         for step in 0..4 {
-            let input = RawInput {
+            let mut input = RawInput {
                 time: Some(f64::from(step) * 0.25),
                 ..RawInput::default()
             };
+            input
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .focused = Some(focused);
             let mut output = ctx.run_ui(input, |ui| {
                 let response = show(ui);
                 assert!(response.rect.width() > 0.0);
@@ -111,8 +124,8 @@ mod tests {
                 .unwrap_or(Duration::ZERO);
         }
         assert!(
-            repaint_after >= Duration::from_millis(150) && repaint_after <= SOFTWARE_FRAME_DELAY,
-            "software spinner should throttle repaints, got {repaint_after:?}"
+            repaint_after >= Duration::from_millis(150) && repaint_after <= THROTTLED_FRAME_DELAY,
+            "spinner should throttle repaints, got {repaint_after:?}"
         );
     }
 }

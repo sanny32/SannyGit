@@ -262,7 +262,7 @@ impl SannyGitApp {
                         self.workspace.history.history_session.anchor.clone();
                 }
                 self.workspace.history.commits = page.history.commits;
-                self.workspace.history.history_edges = page.history.edges;
+                self.workspace.history.history_edges = page.history.edges.into();
                 self.workspace.history.history_max_lane = page.history.max_lane;
                 self.workspace.history.history_truncated = page.history.truncated;
                 let tag_commit = page.cursor.tag_commit().map(str::to_owned);

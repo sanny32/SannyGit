@@ -316,7 +316,7 @@ pub(crate) fn draw_generation_animation(ui: &Ui, rect: Rect, time: f64, palette:
     if !ui.is_rect_visible(rect) || rect.width() < 8.0 || rect.height() < 8.0 {
         return;
     }
-    let frame_delay = if crate::render_mode::is_software_renderer(ui.ctx()) {
+    let frame_delay = if crate::render_mode::throttle_animations(ui.ctx()) {
         std::time::Duration::from_millis(125)
     } else {
         std::time::Duration::from_millis(16)

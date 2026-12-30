@@ -194,8 +194,8 @@ impl Monitor {
         self.next_read = Instant::now();
     }
 
-    pub(super) fn next_read(&self) -> Instant {
-        self.next_read
+    pub(super) fn next_read(&self, current: bool) -> Option<Instant> {
+        (current || self.refresh_requested.is_some()).then_some(self.next_read)
     }
 }
 
@@ -268,9 +268,10 @@ impl SannyGitApp {
     }
 
     pub(super) fn check_working_tree(&mut self, context: &eframe::egui::Context) {
+        let monitor = &self.workspace.working_tree;
         if self.blocks_reads()
-            || (!self.view_is_current() && self.workspace.working_tree.refresh_requested.is_none())
-            || self.workspace.working_tree.receiver.is_some()
+            || monitor.receiver.is_some()
+            || monitor.next_read(self.view_is_current()).is_none()
         {
             return;
         }
@@ -278,14 +279,9 @@ impl SannyGitApp {
         if Instant::now() < self.workspace.working_tree.next_read {
             return;
         }
-        let Some(repository) = self
-            .repository_list
-            .repositories
-            .get(self.repository_list.selected_repository)
-        else {
+        let Some(path) = self.current_repo_path().map(str::to_owned) else {
             return;
         };
-        let path = repository.path.clone();
         let selected = self
             .workspace
             .changes

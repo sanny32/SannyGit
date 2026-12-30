@@ -203,7 +203,7 @@ impl SannyGitApp {
             .clear_for_repository_change(keep_conflict_solver);
         self.workspace.history.commits.clear();
         self.workspace.history.history_session.clear_view();
-        self.workspace.history.history_edges.clear();
+        self.workspace.history.history_edges = Default::default();
         self.workspace.history.history_max_lane = 0;
         self.workspace.history.history_truncated = false;
         self.workspace.history.selected_commit = None;

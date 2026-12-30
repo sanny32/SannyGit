@@ -23,20 +23,14 @@ pub(super) fn branch_group(
         RefKind::Tag => "Tags",
     };
     let localized_title = crate::i18n::tr_msg(title);
-    let mut matching: Vec<_> = refs.iter().filter(|r| r.kind == kind).collect();
-    if kind == RefKind::Tag {
-        matching.sort_by(|left, right| crate::branches::compare_tags_newest_first(left, right));
-    }
-    if matching.is_empty() && kind != RefKind::Tag {
-        return false;
-    }
+    let matching = refs.iter().filter(|r| r.kind == kind);
     // Folder groups are top-level sections, so this header keeps only the
     // branches that sit directly under refs/heads.
     let owned = (kind == RefKind::Local && local_tree.is_none())
-        .then(|| LocalTree::build(matching.iter().copied()));
+        .then(|| LocalTree::build(matching.clone()));
     let tree = local_tree.or(owned.as_ref());
-    let shown = tree.map_or(matching.len(), |tree| tree.leaves.len());
-    if kind == RefKind::Local && shown == 0 {
+    let shown = tree.map_or_else(|| matching.clone().count(), |tree| tree.leaves.len());
+    if shown == 0 && kind != RefKind::Tag {
         return false;
     }
     let mut add_tag_requested = false;
@@ -58,8 +52,14 @@ pub(super) fn branch_group(
                 for branch in &tree.leaves {
                     branch_row(ui, branch, &branch.name, RefKind::Local, indent, ctx);
                 }
+            } else if kind == RefKind::Tag {
+                let mut tags: Vec<_> = matching.clone().collect();
+                tags.sort_by(|left, right| crate::branches::compare_tags_newest_first(left, right));
+                for branch in tags {
+                    branch_row(ui, branch, &branch.name, kind, indent, ctx);
+                }
             } else {
-                for branch in &matching {
+                for branch in matching.clone() {
                     branch_row(ui, branch, &branch.name, kind, indent, ctx);
                 }
             }
@@ -69,30 +69,29 @@ pub(super) fn branch_group(
         *ctx.selected_group = Some(kind);
         ctx.selected.clear();
     }
-    if kind == RefKind::Remote {
-        let names = remote_names(&matching);
-        if !names.is_empty() {
-            if let Some(action) = popup_menu::context(&group.header_response, ctx.palette, || {
-                let remotes: Vec<(String, Option<String>)> = names
-                    .iter()
-                    .map(|name| {
-                        (
-                            name.clone(),
-                            crate::app::configured_remote_url(
-                                std::path::Path::new(ctx.repository_path),
-                                name,
-                            ),
-                        )
-                    })
-                    .collect();
-                let view: Vec<(&str, Option<&str>)> = remotes
-                    .iter()
-                    .map(|(name, url)| (name.as_str(), url.as_deref()))
-                    .collect();
-                remote_header_menu(&view, ctx.requested)
-            }) {
-                ctx.requested.action = Some(action);
-            }
+    if kind == RefKind::Remote && matching.clone().any(|branch| remote_name(branch).is_some()) {
+        if let Some(action) = popup_menu::context(&group.header_response, ctx.palette, || {
+            let remotes: Vec<_> = matching
+                .filter_map(remote_name)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .map(|name| {
+                    (
+                        name,
+                        crate::app::configured_remote_url(
+                            std::path::Path::new(ctx.repository_path),
+                            name,
+                        ),
+                    )
+                })
+                .collect();
+            let view: Vec<(&str, Option<&str>)> = remotes
+                .iter()
+                .map(|(name, url)| (*name, url.as_deref()))
+                .collect();
+            remote_header_menu(&view, ctx.requested)
+        }) {
+            ctx.requested.action = Some(action);
         }
     }
     if kind == RefKind::Local
@@ -157,20 +156,9 @@ fn show_section(
     response
 }
 
-/// First path segment of each `remote/branch` name, in alphabetical order.
-fn remote_names(refs: &[&BranchRef]) -> Vec<String> {
-    let mut names = Vec::new();
-    for branch in refs {
-        let Some((remote, branch_name)) = branch.name.split_once('/') else {
-            continue;
-        };
-        if remote.is_empty() || branch_name.is_empty() || names.iter().any(|name| name == remote) {
-            continue;
-        }
-        names.push(remote.to_owned());
-    }
-    names.sort();
-    names
+fn remote_name(branch: &BranchRef) -> Option<&str> {
+    let (remote, name) = branch.name.split_once('/')?;
+    (!remote.is_empty() && !name.is_empty()).then_some(remote)
 }
 
 /// Slash-separated local feature branches, nested by path segment.

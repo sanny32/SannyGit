@@ -10,8 +10,7 @@ pub(super) fn check_interval(focused: bool, software_renderer: bool) -> Duration
     match (focused, software_renderer) {
         (true, false) => Duration::from_secs(2),
         (true, true) => Duration::from_secs(5),
-        (false, false) => Duration::from_secs(10),
-        (false, true) => Duration::from_secs(15),
+        (false, _) => Duration::from_secs(30),
     }
 }
 

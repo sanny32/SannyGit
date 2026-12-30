@@ -69,14 +69,12 @@ pub(super) fn graph(
             parent,
             child_lane,
             parent_lane,
-        } in &app.workspace.history.history_edges
+        } in app.workspace.history.history_edges.at_row(index)
         {
-            if *child <= index && *parent >= index {
-                let color = edge_color(*child, *child_lane);
-                let bend = position(child + 1, *parent_lane);
-                painter.line_segment([position(*child, *child_lane), bend], (1.25, color));
-                painter.line_segment([bend, position(*parent, *parent_lane)], (1.25, color));
-            }
+            let color = edge_color(*child, *child_lane);
+            let bend = position(child + 1, *parent_lane);
+            painter.line_segment([position(*child, *child_lane), bend], (1.25, color));
+            painter.line_segment([bend, position(*parent, *parent_lane)], (1.25, color));
         }
     }
     let commit = &app.workspace.history.commits[index];

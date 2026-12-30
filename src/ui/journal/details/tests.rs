@@ -48,7 +48,8 @@ fn journal_graph_and_details_render_embedded_and_native_viewports() {
             child_lane: 1,
             parent_lane: 0,
         },
-    ];
+    ]
+    .into();
     app.workspace.history.history_max_lane = 8;
 
     let ctx = egui::Context::default();

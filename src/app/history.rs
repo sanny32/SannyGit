@@ -13,10 +13,43 @@ pub use reveal::{GraphDropDialog, GraphDropTarget, RevealCommitDialog};
 pub(crate) use search::HistorySearchState;
 use std::sync::{atomic::AtomicBool, Arc};
 
+/// Edges arrive in child row order from history::prepare. The running maximum
+/// lets a row skip earlier edges without losing long merge connections.
+#[derive(Default)]
+pub struct GraphEdges {
+    edges: Vec<HistoryEdge>,
+    max_parent: Vec<usize>,
+}
+
+impl From<Vec<HistoryEdge>> for GraphEdges {
+    fn from(edges: Vec<HistoryEdge>) -> Self {
+        debug_assert!(edges.is_sorted_by_key(|edge| edge.child));
+        let mut last = 0;
+        let max_parent = edges
+            .iter()
+            .map(|edge| {
+                last = last.max(edge.parent);
+                last
+            })
+            .collect();
+        Self { edges, max_parent }
+    }
+}
+
+impl GraphEdges {
+    pub fn at_row(&self, row: usize) -> impl Iterator<Item = &HistoryEdge> {
+        let start = self.max_parent.partition_point(|&parent| parent < row);
+        self.edges[start..]
+            .iter()
+            .take_while(move |edge| edge.child <= row)
+            .filter(move |edge| edge.parent >= row)
+    }
+}
+
 #[derive(Default)]
 pub struct View {
     pub commits: Vec<Commit>,
-    pub history_edges: Vec<HistoryEdge>,
+    pub history_edges: GraphEdges,
     pub history_max_lane: usize,
     pub history_truncated: bool,
     pub history_loading: bool,

@@ -118,8 +118,27 @@ fn idle_repaint_is_none_without_repositories_and_backs_off_when_unfocused() {
         .next_idle_repaint_after(&ctx, &[path], true)
         .expect("open repo should schedule a background wakeup");
     assert!(
-        delay >= std::time::Duration::from_secs(10),
+        delay >= std::time::Duration::from_secs(25),
         "unfocused software renderer should back off idle repaints, got {delay:?}"
     );
     app.stop_window();
+}
+
+#[test]
+fn stale_view_does_not_schedule_a_continuous_working_tree_retry() {
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Dark);
+    app.set_view_current(false);
+    app.workspace.working_tree.read_soon();
+    assert_eq!(
+        app.workspace.working_tree.next_read(app.view_is_current()),
+        None
+    );
+    app.repository_list.repositories = crate::mock_data::repositories();
+    app.repository_list.selected_repository = 0;
+    app.refresh_working_tree();
+    assert!(app
+        .workspace
+        .working_tree
+        .next_read(app.view_is_current())
+        .is_some());
 }

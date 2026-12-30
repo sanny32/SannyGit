@@ -268,7 +268,7 @@ fn appending_preserves_loaded_rows_selection_preview_draft_and_scroll_anchor() {
         .workspace
         .history
         .history_edges
-        .iter()
+        .at_row(500)
         .any(|edge| edge.child == 499 && edge.parent == 500));
 }
 
@@ -613,4 +613,32 @@ fn journal_commit_log_replaces_a_ref_log_and_reveals_that_commit() {
         app.workspace.history.reveal_commit.as_deref(),
         Some(hash.as_str())
     );
+}
+
+#[test]
+fn graph_row_lookup_matches_full_scan_across_merges_and_gaps() {
+    let endpoints = [(0, 1), (0, 7), (1, 2), (3, 5), (4, 5), (7, 8), (10, 11)];
+    let edges = GraphEdges::from(
+        endpoints
+            .map(|(child, parent)| HistoryEdge {
+                child,
+                parent,
+                child_lane: 0,
+                parent_lane: 0,
+            })
+            .into_iter()
+            .collect::<Vec<_>>(),
+    );
+    for row in 0..=12 {
+        let expected: Vec<_> = endpoints
+            .iter()
+            .copied()
+            .filter(|&(child, parent)| child <= row && row <= parent)
+            .collect();
+        let actual: Vec<_> = edges
+            .at_row(row)
+            .map(|edge| (edge.child, edge.parent))
+            .collect();
+        assert_eq!(actual, expected, "row {row}");
+    }
 }

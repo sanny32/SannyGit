@@ -12,6 +12,15 @@ use crate::{
     logging, repository,
 };
 
+// Initial and explicitly invalidated probes still run in the background.
+// Periodic menu availability checks can wait until the window regains focus.
+fn probe_due(checked: Option<Instant>, context: &eframe::egui::Context) -> bool {
+    checked.is_none_or(|last| {
+        last.elapsed() >= Duration::from_secs(30)
+            && context.input(|input| input.viewport().focused != Some(false))
+    })
+}
+
 impl SannyGitApp {
     pub(in crate::app) fn invalidate_worktree_availability(&mut self) {
         self.manager.availability_receiver = None;
@@ -49,12 +58,7 @@ impl SannyGitApp {
                 }
             }
         }
-        if self.busy()
-            || self
-                .manager
-                .availability_checked
-                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
-        {
+        if self.busy() || !probe_due(self.manager.availability_checked, context) {
             return;
         }
         let Some(repository) = self
@@ -135,12 +139,7 @@ impl SannyGitApp {
                 }
             }
         }
-        if self.busy()
-            || self
-                .manager
-                .gitflow_availability_checked
-                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
-        {
+        if self.busy() || !probe_due(self.manager.gitflow_availability_checked, context) {
             return;
         }
         let Some(repository) = self
@@ -216,12 +215,7 @@ impl SannyGitApp {
                 }
             }
         }
-        if self.busy()
-            || self
-                .manager
-                .lfs_availability_checked
-                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
-        {
+        if self.busy() || !probe_due(self.manager.lfs_availability_checked, context) {
             return;
         }
         let Some(repository) = self
@@ -399,12 +393,7 @@ impl SannyGitApp {
                 }
             }
         }
-        if self.busy()
-            || self
-                .manager
-                .subtree_availability_checked
-                .is_some_and(|time| time.elapsed() < Duration::from_secs(30))
-        {
+        if self.busy() || !probe_due(self.manager.subtree_availability_checked, context) {
             return;
         }
         let Some(repository) = self

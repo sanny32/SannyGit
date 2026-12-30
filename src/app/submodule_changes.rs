@@ -31,7 +31,7 @@ struct Read {
 pub(crate) struct View {
     root: Option<String>,
     task: Option<TaskHandle<Result<Read, String>>>,
-    next: Option<Instant>,
+    last_read: Option<Instant>,
     options: (bool, bool),
     error: Option<String>,
     explicit_read: bool,
@@ -43,12 +43,17 @@ pub(crate) struct View {
 }
 
 impl View {
-    pub(super) fn next_wakeup(&self) -> Option<Instant> {
-        self.root.as_ref().and(self.next)
+    pub(super) fn next_wakeup(&self, focused: bool) -> Option<Instant> {
+        // The task wakes the UI on completion, even if it runs past the deadline.
+        if self.task.is_some() {
+            return None;
+        }
+        let interval = Duration::from_secs(if focused { 3 } else { 30 });
+        self.last_read.map(|last| last + interval)
     }
     fn read_soon(&mut self) {
         self.task = None;
-        self.next = None;
+        self.last_read = None;
     }
 
     fn finish_read(&mut self, error: Option<String>) -> Option<String> {
@@ -351,7 +356,12 @@ impl SannyGitApp {
             }
             ctx.request_repaint();
         }
-        if view.task.is_some() || view.next.is_some_and(|next| Instant::now() < next) {
+        let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
+        if view.task.is_some()
+            || view
+                .next_wakeup(focused)
+                .is_some_and(|next| Instant::now() < next)
+        {
             return;
         }
         let Some(root) = view.root.clone() else {
@@ -359,7 +369,7 @@ impl SannyGitApp {
         };
         let selected = view.selected.as_ref().map(|(key, _)| key.clone());
         let git = GitContext::from_preferences(&self.settings.preferences);
-        view.next = Some(Instant::now() + Duration::from_secs(3));
+        view.last_read = Some(Instant::now());
         match TaskHandle::spawn(
             "sannygit-submodule-files",
             Some(ctx.clone()),

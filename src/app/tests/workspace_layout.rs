@@ -378,7 +378,7 @@ fn all_changed_files_fit_at_reference_and_small_window_sizes() {
             app.workspace.changes = crate::mock_data::changes();
             let history = crate::history::prepare(crate::mock_data::commits(), false);
             app.workspace.history.commits = history.commits;
-            app.workspace.history.history_edges = history.edges;
+            app.workspace.history.history_edges = history.edges.into();
             app.workspace.history.history_max_lane = history.max_lane;
             app.branches.entries = crate::mock_data::refs();
             app.branches.current = true;

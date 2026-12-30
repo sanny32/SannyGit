@@ -24,7 +24,7 @@ fn background_submodule_read_timeout_does_not_open_an_error_dialog() {
         app.settings.preferences.diff_ignore_whitespace,
     );
     view.task = Some(receiver.into());
-    view.next = Some(Instant::now() + Duration::from_secs(30));
+    view.last_read = Some(Instant::now());
 
     app.update_submodule_files(&Context::default());
 
@@ -39,7 +39,7 @@ fn background_submodule_read_timeout_does_not_open_an_error_dialog() {
     sender.send(Err(error.into())).unwrap();
     let view = &mut app.workspace.submodule_changes;
     view.task = Some(receiver.into());
-    view.next = Some(Instant::now() + Duration::from_secs(30));
+    view.last_read = Some(Instant::now());
     app.update_submodule_files(&Context::default());
     app.collect_errors();
     assert!(app.workspace.error_dialogs.pending[0].contains(error));
@@ -229,4 +229,18 @@ fn context_action_keeps_the_parent_selected_and_changes_only_the_child_index_fla
         git::run(&git, &child, &["ls-files", "-v", "--", "file.txt"]).unwrap(),
         b"h file.txt\n"
     );
+}
+
+#[test]
+fn submodule_deadline_follows_focus_and_waits_for_an_in_flight_read() {
+    let now = Instant::now();
+    let mut view = View {
+        last_read: Some(now),
+        ..Default::default()
+    };
+    assert_eq!(view.next_wakeup(false), Some(now + Duration::from_secs(30)));
+    assert_eq!(view.next_wakeup(true), Some(now + Duration::from_secs(3)));
+    let (_sender, receiver) = std::sync::mpsc::channel();
+    view.task = Some(receiver.into());
+    assert_eq!(view.next_wakeup(false), None);
 }

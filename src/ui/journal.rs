@@ -211,17 +211,21 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         return;
     }
     let filter = app.workspace.history.journal_filter.trim().to_lowercase();
-    let visible: Vec<_> = app
-        .workspace
-        .history
-        .commits
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| c.matches(&filter))
-        .collect();
-    if visible.is_empty() {
+    let commits = &app.workspace.history.commits;
+    // Without a filter, the table row is already the commit index.
+    let filtered = (!filter.is_empty()).then(|| {
+        commits
+            .iter()
+            .enumerate()
+            .filter_map(|(index, commit)| commit.matches(&filter).then_some(index))
+            .collect::<Vec<_>>()
+    });
+    let row_count = filtered.as_ref().map_or(commits.len(), Vec::len);
+    if row_count == 0 {
         return;
     }
+    let commit_index = |row: usize| filtered.as_ref().map_or(row, |indices| indices[row]);
+    let find_row = |hash: &str| (0..row_count).find(|&row| commits[commit_index(row)].hash == hash);
     let mut selected = None;
     let mut open_details = false;
     let mut menu_action = None;
@@ -241,12 +245,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         + 8.0;
     // Table row backgrounds expand into cell spacing; keep them inside the panel.
     ui.shrink_clip_rect(ui.available_rect_before_wrap());
-    let offset = restore.and_then(|(hash, offset)| {
-        visible
-            .iter()
-            .position(|(_, commit)| commit.hash == hash)
-            .map(|index| (index, offset))
-    });
+    let offset = restore.and_then(|(hash, offset)| find_row(&hash).map(|index| (index, offset)));
     if offset.is_some() {
         ui.style_mut().scroll_animation = eframe::egui::style::ScrollAnimation::none();
     }
@@ -317,7 +316,7 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         table = table.scroll_to_row(row, Some(Align::Min));
     }
     if let Some(hash) = reveal {
-        if let Some(index) = visible.iter().position(|(_, commit)| commit.hash == hash) {
+        if let Some(index) = find_row(&hash) {
             table = table.scroll_to_row(index, Some(Align::Center));
         }
     }
@@ -359,8 +358,9 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
         // The table row handles selection, including clicks on cell text.
         body.ui_mut().style_mut().interaction.selectable_labels = false;
         let row_painter = body.ui_mut().painter().clone();
-        body.rows(20.0, visible.len(), |mut row| {
-            let (original, commit) = visible[row.index()];
+        body.rows(20.0, row_count, |mut row| {
+            let original = commit_index(row.index());
+            let commit = &commits[original];
             row.set_selected(app.workspace.history.selected_commit.as_ref() == Some(&commit.hash));
             for kind in &columns {
                 row.col(|ui| {
@@ -442,13 +442,10 @@ fn rows(ui: &mut Ui, app: &mut SannyGitApp, history_window: bool) {
             .request_discard("restore history viewport after reload");
     }
     let offset = output.state.unclamped_offset().y.max(0.0);
-    let anchor = visible
-        .get((offset / 20.0).floor() as usize)
-        .map(|(_, commit)| commit.hash.clone());
-    if !history_window {
-        if let Some(hash) = anchor {
-            app.remember_history_scroll(hash, offset % 20.0);
-        }
+    let first_row = (offset / 20.0).floor() as usize;
+    if !history_window && first_row < row_count {
+        let hash = commits[commit_index(first_row)].hash.clone();
+        app.remember_history_scroll(hash, offset % 20.0);
     }
     if let Some(hash) = selected {
         if open_details && !history_window {

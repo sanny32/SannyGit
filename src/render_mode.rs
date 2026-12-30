@@ -1,5 +1,9 @@
 use eframe::egui::{Context, Id, Shadow, Theme};
 
+pub(crate) fn throttle_animations(ctx: &Context) -> bool {
+    ctx.input(|input| input.viewport().focused == Some(false)) || is_software_renderer(ctx)
+}
+
 fn software_renderer_key() -> Id {
     Id::unique("sannygit.software_renderer")
 }
