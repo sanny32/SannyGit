@@ -227,11 +227,26 @@ impl SannyGitApp {
         } else {
             dialog.operation
         };
-        let update_tags = dialog.operation == Operation::Pull && dialog.pull.update_tags;
-        let prune_tags = update_tags && dialog.pull.prune_tags;
+        let (tag_policy, prune_tags) = match dialog.operation {
+            Operation::Pull => (Some(dialog.pull.update_tags), dialog.pull.prune_tags),
+            Operation::Sync => {
+                let path = &self.repository_list.repositories
+                    [self.repository_list.selected_repository]
+                    .path;
+                match self.manager.preferences.pull_defaults.get(path) {
+                    Some(defaults) if defaults.remote == dialog.remote => {
+                        (Some(defaults.update_tags), defaults.prune_tags)
+                    }
+                    // Pull also honors Repository Settings without a remembered dialog.
+                    _ if state.prune_tags => (Some(true), true),
+                    _ => (None, false),
+                }
+            }
+            _ => (None, false),
+        };
+        let prune_tags = tag_policy == Some(true) && prune_tags;
         let recurse_submodules = matches!(dialog.operation, Operation::Fetch | Operation::Pull)
             && dialog.pull.recurse_submodules;
-        let tag_policy = (dialog.operation == Operation::Pull).then_some(dialog.pull.update_tags);
         let pull_strategy =
             (dialog.operation == Operation::Pull).then_some(if dialog.pull.rebase {
                 remotes::PullStrategy::Rebase
@@ -296,7 +311,7 @@ impl SannyGitApp {
                     path,
                     crate::repository::PullDefaults {
                         remote: remote.clone(),
-                        update_tags,
+                        update_tags: dialog.pull.update_tags,
                         prune_tags: dialog.pull.prune_tags,
                         rebase: dialog.pull.rebase,
                     },

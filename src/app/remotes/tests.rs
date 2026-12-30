@@ -58,6 +58,58 @@ fn pull_fetches_tags_and_refreshes_the_list_without_a_branch_update() {
 }
 
 #[test]
+fn sync_applies_saved_pull_tag_settings_only_for_the_selected_remote() {
+    let source = crate::test_support::TempRepo::new();
+    source.git(&["commit", "--allow-empty", "-m", "Initial"]);
+    source.git(&["tag", "obsolete"]);
+    let repo = crate::test_support::TempRepo::new();
+    repo.git(&["remote", "add", "origin", source.0.to_str().unwrap()]);
+    repo.git(&["pull", "--ff-only", "--tags", "origin", "main"]);
+    repo.git(&["branch", "--set-upstream-to=origin/main"]);
+    source.git(&["tag", "-d", "obsolete"]);
+    source.git(&["tag", "release"]);
+    let path = repo.0.to_string_lossy().into_owned();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.repository_list
+        .repositories
+        .push(crate::models::Repository {
+            name: "Test".into(),
+            path: path.clone(),
+        });
+    app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
+    app.settings.preferences.skip_sync_confirmation = true;
+    for (remote, update_tags, prune_tags, expected) in [
+        ("team", true, true, "obsolete"),
+        ("origin", false, true, "obsolete"),
+        ("origin", true, false, "obsolete\nrelease"),
+        ("origin", true, true, "release"),
+    ] {
+        app.manager.preferences.pull_defaults.insert(
+            path.clone(),
+            crate::repository::PullDefaults {
+                remote: remote.into(),
+                update_tags,
+                prune_tags,
+                rebase: false,
+            },
+        );
+        app.open_remote(Operation::Sync);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while app.busy() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            app.poll_worker();
+        }
+        assert_eq!(
+            app.workspace.status, "Sync complete",
+            "{:?}",
+            app.workspace.error
+        );
+        assert_eq!(repo.git(&["tag", "--list"]).trim(), expected);
+    }
+}
+
+#[test]
 fn pull_defaults_survive_restart_and_restore_the_remote_without_starting_an_operation() {
     let repo = crate::test_support::TempRepo::new();
     repo.git(&["remote", "add", "origin", "https://example.test/repo"]);
@@ -596,6 +648,15 @@ fn pull_refreshes_remote_branches_list_in_app() {
 
 #[test]
 fn pull_prunes_deleted_tags_and_refreshes_tag_list_in_app() {
+    check_repository_tag_pruning(Operation::Pull, "Pull complete");
+}
+
+#[test]
+fn sync_prunes_deleted_tags_from_repository_settings_without_remembered_pull_options() {
+    check_repository_tag_pruning(Operation::Sync, "Sync complete");
+}
+
+fn check_repository_tag_pruning(operation: Operation, expected_status: &str) {
     let source = crate::test_support::TempRepo::new();
     source.git(&["commit", "--allow-empty", "-m", "Initial commit"]);
     source.git(&["tag", "stale-tag"]);
@@ -605,6 +666,7 @@ fn pull_prunes_deleted_tags_and_refreshes_tag_list_in_app() {
     repo.git(&["fetch", "origin", "--tags"]);
     repo.git(&["checkout", "-b", "main", "--track", "origin/main"]);
     repo.git(&["config", "fetch.pruneTags", "true"]);
+    repo.git(&["config", "fetch.prune", "false"]);
 
     source.git(&["tag", "-d", "stale-tag"]);
     source.git(&["tag", "new-tag"]);
@@ -617,23 +679,26 @@ fn pull_prunes_deleted_tags_and_refreshes_tag_list_in_app() {
             path: repo.0.to_string_lossy().into_owned(),
         });
     app.apply_snapshot(crate::git::load(&SYSTEM_GIT, &repo.0).unwrap());
-    app.open_remote(Operation::Pull);
+    app.open_remote(operation);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while app.busy() {
         assert!(std::time::Instant::now() < deadline);
         std::thread::sleep(std::time::Duration::from_millis(5));
         app.poll_worker();
     }
-    let dialog = app.dialogs.network_dialog.as_ref().unwrap();
-    assert!(dialog.pull.update_tags);
-    assert!(dialog.pull.prune_tags);
+    if operation == Operation::Pull {
+        let dialog = app.dialogs.network_dialog.as_ref().unwrap();
+        assert!(dialog.pull.update_tags);
+        assert!(dialog.pull.prune_tags);
+    }
     app.run_remote();
     while app.busy() {
         assert!(std::time::Instant::now() < deadline);
         std::thread::sleep(std::time::Duration::from_millis(5));
         app.poll_worker();
     }
-    assert_eq!(app.workspace.status, "Pull complete");
+    assert_eq!(app.workspace.status, expected_status);
+    assert!(repo.git(&["tag", "--list", "stale-tag"]).is_empty());
     assert!(app.branches.pending);
     app.load_history();
     app.load_refs();

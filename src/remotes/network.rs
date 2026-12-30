@@ -78,16 +78,11 @@ pub fn run_with_options(
     if !state.remotes.iter().any(|name| name == remote) {
         return Err("Choose a configured remote, then refresh before retrying.".into());
     }
-    let branch_prune_arg = if state.prune_branches {
-        "--prune"
-    } else {
-        "--no-prune"
-    };
     if operation == Operation::Fetch {
         if update_tags == Some(true) {
             fetch_tags(git, root, remote, prune_tags, cancel)?;
         }
-        let mut args = vec!["fetch", fetch_recurse_arg, branch_prune_arg];
+        let mut args = vec!["fetch", fetch_recurse_arg, state.branch_prune_arg()];
         if update_tags.is_some() {
             args.extend(["--no-tags", "--no-prune-tags"]);
         }
@@ -185,7 +180,9 @@ pub fn run_with_options(
             }
             let mut fetch_args = vec!["fetch", fetch_recurse_arg, "--no-tags"];
             if operation == Operation::Pull {
-                fetch_args.extend([branch_prune_arg, "--no-prune-tags"]);
+                fetch_args.extend([state.branch_prune_arg(), "--no-prune-tags"]);
+            } else if update_tags.is_some() {
+                fetch_args.push("--no-prune-tags");
             }
             fetch_args.extend(["--", remote, &destination]);
             if operation == Operation::Pull {
@@ -480,11 +477,6 @@ pub fn fetch_all(git: &GitContext, root: &Path, cancel: &AtomicBool) -> Result<(
     if state.remotes.is_empty() {
         return Err("No configured remotes.".into());
     }
-    let prune_arg = if state.prune_branches {
-        "--prune"
-    } else {
-        "--no-prune"
-    };
     // `git fetch --all` prunes the shared tag namespace once per remote.
     // With `fetch.pruneTags`, that deletes a tag still published on another
     // remote, and a local-only tag. Explicit tag refspecs stay on `fetch_tags`.
@@ -494,7 +486,7 @@ pub fn fetch_all(git: &GitContext, root: &Path, cancel: &AtomicBool) -> Result<(
         &[
             "fetch",
             "--all",
-            prune_arg,
+            state.branch_prune_arg(),
             "--no-prune-tags",
             "--no-recurse-submodules",
         ],

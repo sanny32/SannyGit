@@ -51,7 +51,7 @@ impl SyncOrder {
 #[derive(Default)]
 pub struct RunOptions<'a> {
     pub expected_branch: Option<&'a str>,
-    /// `None` preserves normal Fetch behavior; Pull supplies an explicit tag choice.
+    /// Pull and Sync with saved Pull settings supply an explicit tag choice.
     pub update_tags: Option<bool>,
     /// When `update_tags` is `Some(true)`, deletes local tags missing on the remote.
     pub prune_tags: bool,
@@ -100,6 +100,14 @@ pub struct State {
 }
 
 impl State {
+    pub(super) fn branch_prune_arg(&self) -> &'static str {
+        if self.prune_branches {
+            "--prune"
+        } else {
+            "--no-prune"
+        }
+    }
+
     pub fn upstream_or_origin(&self) -> Option<&str> {
         self.upstream_remote
             .as_ref()
