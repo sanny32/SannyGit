@@ -4,7 +4,7 @@ use super::{SannyGitApp, Update};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 pub(super) fn check_interval(focused: bool, software_renderer: bool) -> Duration {
     match (focused, software_renderer) {
@@ -66,6 +66,7 @@ pub(super) fn update_fingerprint(update: &Update) -> Option<u64> {
 #[derive(Default)]
 pub(super) struct IndexWatch {
     stamp: Option<IndexStamp>,
+    last_probe: Option<Instant>,
     focused: Option<bool>,
 }
 
@@ -77,13 +78,7 @@ struct IndexStamp {
 
 impl SannyGitApp {
     pub(super) fn note_external_repository_changes(&mut self, context: &eframe::egui::Context) {
-        let Some(root) = self.current_repo_path().map(PathBuf::from) else {
-            return;
-        };
         let watch = &mut self.workspace.working_tree.index_watch;
-        let stamp = index_stamp(&root);
-        let index_changed = watch.stamp.is_some() && watch.stamp != Some(stamp);
-        watch.stamp = Some(stamp);
         let focused = context.input(|input| input.viewport().focused);
         let focus_gained = match focused {
             Some(focused) => {
@@ -93,7 +88,25 @@ impl SannyGitApp {
             }
             None => false,
         };
-        if index_changed || focus_gained {
+        // Pointer events can produce hundreds of frames per second.
+        if focus_gained {
+            self.workspace.working_tree.read_soon();
+            return;
+        }
+        let now = Instant::now();
+        if watch
+            .last_probe
+            .is_some_and(|last| now.duration_since(last) < Duration::from_millis(100))
+        {
+            return;
+        }
+        let Some(root) = self.current_repo_path() else {
+            return;
+        };
+        let stamp = index_stamp(Path::new(root));
+        let watch = &mut self.workspace.working_tree.index_watch;
+        watch.last_probe = Some(now);
+        if watch.stamp.replace(stamp).is_some_and(|old| old != stamp) {
             self.workspace.working_tree.read_soon();
         }
     }
@@ -101,10 +114,11 @@ impl SannyGitApp {
     /// Our own `git status` rewrites the index. Sample it again after that read
     /// so the next frame does not treat the rewrite as an external change.
     pub(super) fn remember_index_stamp(&mut self) {
-        let Some(root) = self.current_repo_path().map(PathBuf::from) else {
+        let Some(root) = self.current_repo_path() else {
             return;
         };
-        self.workspace.working_tree.index_watch.stamp = Some(index_stamp(&root));
+        self.workspace.working_tree.index_watch.stamp = Some(index_stamp(Path::new(root)));
+        self.workspace.working_tree.index_watch.last_probe = None;
     }
 }
 

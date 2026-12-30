@@ -33,24 +33,19 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
     let index_sort_id = eframe::egui::Id::unique("files.index_sort");
     let status_sort = ui.data(|data| data.get_temp::<bool>(sort_id));
     let index_sort = ui.data(|data| data.get_temp::<bool>(index_sort_id));
-    let display_order = sync_display_order(ui, app);
-    let mut rank = std::collections::HashMap::<&str, usize>::with_capacity(display_order.len());
-    for (position, path) in display_order.iter().enumerate() {
-        rank.entry(path.as_str()).or_insert(position);
-    }
-    let path_rank = |index: usize| {
-        rank.get(app.workspace.changes[index].path.as_str())
-            .copied()
-            .unwrap_or(usize::MAX)
-    };
     let mut visible = app.visible_change_indices();
+    sync_display_order(ui, app, &mut visible);
+    // Stable sorts keep the display order within each group.
     if let Some(ascending) = index_sort {
         visible.sort_by(|&left, &right| {
             let order = app.workspace.changes[left]
                 .staged
                 .cmp(&app.workspace.changes[right].staged);
-            let order = if ascending { order } else { order.reverse() };
-            order.then_with(|| path_rank(left).cmp(&path_rank(right)))
+            if ascending {
+                order
+            } else {
+                order.reverse()
+            }
         });
     } else if let Some(ascending) = status_sort {
         visible.sort_by(|&left, &right| {
@@ -58,11 +53,12 @@ pub fn show(ui: &mut Ui, app: &mut SannyGitApp) {
                 .kind
                 .code()
                 .cmp(app.workspace.changes[right].kind.code());
-            let order = if ascending { order } else { order.reverse() };
-            order.then_with(|| path_rank(left).cmp(&path_rank(right)))
+            if ascending {
+                order
+            } else {
+                order.reverse()
+            }
         });
-    } else {
-        visible.sort_by_key(|&index| path_rank(index));
     }
     let list_region_id = eframe::egui::Id::unique("files.list.region");
     app.sync_submodule_file_selection();

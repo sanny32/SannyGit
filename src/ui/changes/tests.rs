@@ -890,3 +890,22 @@ fn directory_groups_start_left_of_files_and_collapse() {
         .contains("crates/sannygit/src/app.rs"));
     assert!(!app.workspace.selection.paths.contains(nested_path));
 }
+
+#[test]
+fn display_order_keeps_surviving_paths_and_appends_new_ones() {
+    let ctx = Context::default();
+    let mut app = SannyGitApp::with_theme(ThemeChoice::Light);
+    app.workspace.changes = crate::mock_data::changes();
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
+        let sync = |ui: &mut Ui, mut indices: [usize; 3]| {
+            sync_display_order(ui, &app, &mut indices);
+            indices
+        };
+        assert_eq!(sync(ui, [2, 0, 1]), [2, 0, 1]);
+        assert_eq!(sync(ui, [0, 1, 2]), [2, 0, 1]);
+        sync_display_order(ui, &app, &mut [1, 2]);
+        assert_eq!(sync(ui, [0, 1, 2]), [2, 1, 0]);
+        assert_eq!(sync(ui, [2, 1, 0]), [2, 1, 0]);
+    });
+    output.textures_delta.clear();
+}

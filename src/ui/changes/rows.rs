@@ -217,41 +217,38 @@ pub(super) fn directory_key(path: &str) -> String {
 }
 
 /// Preserve row order while the working tree refreshes after staging or unstaging.
-pub(super) fn sync_display_order(ui: &mut Ui, app: &SannyGitApp) -> Vec<String> {
+pub(super) fn sync_display_order(ui: &mut Ui, app: &SannyGitApp, visible: &mut [usize]) {
     let order_id = ui.make_persistent_id((
         app.repository_list.selected_repository,
         "files.display_order",
     ));
-    let visible_paths: Vec<String> = app
-        .workspace
-        .changes
-        .iter()
-        .filter(|change| app.change_matches_filter(change))
-        .map(|change| change.path.clone())
-        .collect();
-    let stored: Vec<String> = ui.data_mut(|data| data.get_persisted(order_id).unwrap_or_default());
-    let mut order = stored.clone();
-    if order.is_empty() {
-        order.clone_from(&visible_paths);
-    } else {
-        let extra: Vec<String> = {
-            let mut seen: std::collections::HashSet<&str> =
-                order.iter().map(String::as_str).collect();
-            visible_paths
-                .iter()
-                .filter(|path| seen.insert(path.as_str()))
-                .cloned()
-                .collect()
+    let path = |index: usize| app.workspace.changes[index].path.as_str();
+    ui.data_mut(|data| {
+        let order = data.get_persisted_mut_or_default::<Vec<String>>(order_id);
+        let matches_order = |indices: &[usize]| {
+            order.len() == indices.len()
+                && order
+                    .iter()
+                    .zip(indices)
+                    .all(|(name, &index)| name == path(index))
         };
-        order.extend(extra);
-    }
-    let visible: std::collections::HashSet<&str> =
-        visible_paths.iter().map(String::as_str).collect();
-    order.retain(|path| visible.contains(path.as_str()));
-    if order != stored {
-        ui.data_mut(|data| data.insert_persisted(order_id, order.clone()));
-    }
-    order
+        if matches_order(visible) {
+            return;
+        }
+        if !order.is_empty() {
+            // New paths sort last, in their original order.
+            let mut rank = std::collections::HashMap::with_capacity(order.len());
+            for (position, name) in order.iter().enumerate() {
+                rank.entry(name.as_str()).or_insert(position);
+            }
+            visible
+                .sort_by_cached_key(|&index| rank.get(path(index)).copied().unwrap_or(usize::MAX));
+        }
+        if !matches_order(visible) {
+            order.clear();
+            order.extend(visible.iter().map(|&index| path(index).to_owned()));
+        }
+    });
 }
 
 pub(super) fn change_rows(

@@ -9,6 +9,7 @@ use objc2_foundation::{
     MainThreadMarker, NSAttributedString, NSCopying, NSMutableAttributedString, NSObject,
     NSObjectProtocol, NSPoint, NSProcessInfo, NSRect, NSSize, NSString,
 };
+use std::cell::Cell;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use crate::menu::{MenuAction, MENUS};
@@ -72,7 +73,15 @@ enum LocalizedEntry {
     },
 }
 
+#[derive(Default, Clone)]
+struct ItemState {
+    enabled: Cell<Option<bool>>,
+    tooltip: Cell<Option<(Language, &'static str)>>,
+    checked: Cell<Option<bool>>,
+}
+
 pub struct NativeMenu {
+    states: Vec<ItemState>,
     _handler: Retained<MenuHandler>,
     language: Language,
     items: Vec<(MenuAction, Retained<NSMenuItem>)>,
@@ -132,6 +141,7 @@ impl NativeMenu {
             }
         }
         Self {
+            states: vec![ItemState::default(); items.len()],
             _handler: handler,
             language,
             items,
@@ -168,17 +178,26 @@ impl NativeMenu {
         enabled: impl Fn(MenuAction) -> bool,
         review_blocker: impl Fn(MenuAction) -> Option<&'static str>,
     ) {
-        for (action, item) in &self.items {
-            item.setEnabled(enabled(*action));
-            let tooltip = review_blocker(*action)
-                .map(|key| NSString::from_str(&crate::i18n::tr_key_for(self.language, key)));
-            item.setToolTip(tooltip.as_deref());
+        for ((action, item), previous) in self.items.iter().zip(&self.states) {
+            let enabled = enabled(*action);
+            if previous.enabled.replace(Some(enabled)) != Some(enabled) {
+                item.setEnabled(enabled);
+            }
+            let tooltip = review_blocker(*action).map(|key| (self.language, key));
+            if previous.tooltip.replace(tooltip) != tooltip {
+                let text = tooltip.map(|(language, key)| {
+                    NSString::from_str(&crate::i18n::tr_key_for(language, key))
+                });
+                item.setToolTip(text.as_deref());
+            }
         }
     }
     pub fn update_checked(&self, checked: impl Fn(MenuAction) -> Option<bool>) {
-        for (action, item) in &self.items {
+        for ((action, item), previous) in self.items.iter().zip(&self.states) {
             if let Some(state) = checked(*action) {
-                item.setState(if state { 1 } else { 0 });
+                if previous.checked.replace(Some(state)) != Some(state) {
+                    item.setState(if state { 1 } else { 0 });
+                }
             }
         }
     }
