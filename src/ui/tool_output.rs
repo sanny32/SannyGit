@@ -100,6 +100,17 @@ pub(super) fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
 fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
     let dialog = app.dialogs.tool_output.clone()?;
     let palette = app.palette();
+    let mut dialog_palette = palette;
+    let section_fill = if app.settings.interface_style == crate::theme::InterfaceStyle::Classic {
+        // Use the dialog surface directly, without a rounded panel behind the output.
+        dialog_palette.header = match app.settings.theme {
+            crate::theme::ThemeChoice::Light => palette.panel_alt,
+            crate::theme::ThemeChoice::Dark => palette.panel,
+        };
+        egui::Color32::TRANSPARENT
+    } else {
+        palette.panel
+    };
     let title = crate::i18n::tr_key(dialog.title_key);
     let description = crate::i18n::tr_key(dialog.description_key);
 
@@ -119,7 +130,7 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
     dialog_style::DialogScaffold::new(DIALOG_ID, initial_size.x)
         .resizable(initial_size, DIALOG_MIN_SIZE)
         .header(&title, &description, Icon::Command)
-        .show(ctx, palette, |ui| {
+        .show(ctx, dialog_palette, |ui| {
             // Keep the footer out of the well so the dialog can shrink to the grip size.
             let body_height = (ui.available_height() - FOOTER_HEIGHT).max(OUTPUT_MIN_HEIGHT);
             ui.allocate_ui_with_layout(
@@ -127,7 +138,7 @@ fn render(ctx: &egui::Context, app: &mut SannyGitApp) -> Option<egui::Vec2> {
                 Layout::top_down(Align::Min),
                 |ui| {
                     ui.set_min_height(body_height);
-                    dialog_style::section(ui, palette.panel, Margin::same(18), |ui| {
+                    dialog_style::section(ui, section_fill, Margin::same(18), |ui| {
                         Frame::new()
                             .fill(palette.header)
                             .stroke((1.0, palette.border))
