@@ -1,4 +1,4 @@
-use super::controls::dialog_style::DialogResponse;
+use super::controls::dialog_style::{DialogFooter, DialogResponse};
 use super::controls::icons::{self, Icon};
 use super::controls::tooltips::TooltipResponse;
 use crate::{
@@ -121,7 +121,8 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
                             });
                     },
                 );
-                super::controls::dialog_style::footer(ui, palette, |ui| {
+                let footer = DialogFooter::new(palette).bottom_left_radius(palette.panel_radius);
+                footer.show(ui, |ui| {
                     let enabled = app.clone_wizard_can_continue();
                     if ui
                         .add_enabled(

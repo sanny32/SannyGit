@@ -445,11 +445,18 @@ fn url_repository_path_and_folder_share_a_row() {
 
 #[test]
 fn clone_wizard_outer_size_stays_fixed_across_steps() {
+    use crate::theme::InterfaceStyle;
+    check_wizard_layout(InterfaceStyle::Classic, 0);
+    check_wizard_layout(InterfaceStyle::Modern, 7);
+}
+
+fn check_wizard_layout(style: crate::theme::InterfaceStyle, inner_radius: u8) {
     for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
         for size in [egui::vec2(1100.0, 700.0), egui::vec2(1536.0, 1024.0)] {
             let ctx = test_context();
-            theme.apply(&ctx);
+            theme.apply_style(&ctx, style);
             let mut app = SannyGitApp::with_theme(theme);
+            app.settings.interface_style = style;
             app.manager.clone_branches = vec!["main".into(), "feature/very-long-name".into()];
             app.manager.clone_options.branch = "main".into();
             app.manager.clone_parent = "D:/repos".into();
@@ -500,6 +507,15 @@ fn clone_wizard_outer_size_stays_fixed_across_steps() {
                 }
                 expected = Some(rect);
                 assert_steps_panel_reaches_page_bottom(&shapes);
+                assert!(
+                    shapes.iter().any(|shape| matches!(
+                        &shape.shape,
+                        egui::Shape::Rect(bar) if bar.rect.width() > 600.0
+                            && (bar.rect.bottom() - rect.bottom()).abs() < 4.0
+                            && bar.corner_radius.sw == inner_radius && bar.corner_radius.se == 7
+                    )),
+                    "unexpected wizard footer corners in {style:?}"
+                );
                 if busy && step == 0 {
                     assert_progress_follows_repository_field(&shapes);
                 }

@@ -76,20 +76,21 @@ pub fn show(ctx: &egui::Context, app: &mut SannyGitApp) {
             if let Err(error) = crate::native_window::finish_first_presentation(ui.ctx()) {
                 app.workspace.error = Some(error.to_string());
             }
+            let palette = app.palette();
             let mut dismiss = false;
             let mut check_updates = false;
             let mut opened = None;
             if class == egui::ViewportClass::EmbeddedWindow {
                 ui.set_width(SIZE.x);
-                (dismiss, check_updates, opened) = contents(ui, app.palette());
+                (dismiss, check_updates, opened) = contents(ui, palette);
             } else {
                 if app.has_error_dialog() {
                     ui.disable();
                 }
                 egui::CentralPanel::default()
-                    .frame(Frame::new().fill(app.palette().panel))
+                    .frame(Frame::new().fill(about_background(palette, palette.panel)))
                     .show(ui, |ui| {
-                        (dismiss, check_updates, opened) = contents(ui, app.palette())
+                        (dismiss, check_updates, opened) = contents(ui, palette)
                     });
                 super::show_errors(ui, app);
             }
@@ -132,11 +133,19 @@ fn close(ctx: &egui::Context, app: &mut SannyGitApp) {
     }
 }
 
+fn about_background(palette: Palette, default: egui::Color32) -> egui::Color32 {
+    if palette.panel_radius == 0 {
+        palette.dialog_body
+    } else {
+        default
+    }
+}
+
 fn contents(ui: &mut Ui, palette: Palette) -> (bool, bool, Option<String>) {
     dialog_style::setup(ui);
     ui.spacing_mut().item_spacing.y = 0.0;
     let opened = Frame::new()
-        .fill(palette.editor)
+        .fill(about_background(palette, palette.editor))
         .inner_margin(Margin::symmetric(24, 16))
         .show(ui, |ui| body(ui, palette))
         .inner;
@@ -341,15 +350,19 @@ mod tests {
                         }
                     }
                     output.textures_delta.clear();
-                    let editor = style.palette(theme).editor;
+                    let palette = style.palette(theme);
+                    let expected_fill = match style {
+                        InterfaceStyle::Classic => palette.dialog_body,
+                        InterfaceStyle::Modern => palette.editor,
+                    };
                     assert!(
                         output.shapes.iter().any(|shape| matches!(
                             &shape.shape,
                             egui::Shape::Rect(rect)
-                                if rect.fill == editor && rect.rect.width() >= SIZE.x - 1.0
+                                if rect.fill == expected_fill && rect.rect.width() >= SIZE.x - 1.0
                                     && rect.rect.height() >= BODY_HEIGHT
                         )),
-                        "About body should use the text field background ({theme:?}, {style:?})"
+                        "Unexpected About body background ({theme:?}, {style:?})"
                     );
                     assert!(wrapped.is_empty(), "Wrapped About detail(s): {wrapped:?}");
                     assert!(tagline, "About tagline missing ({theme:?}, {style:?})");

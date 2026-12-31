@@ -24,7 +24,7 @@ pub(super) fn repository_navigation(ui: &mut Ui, app: &mut SannyGitApp, palette:
         .resizable(false)
         .exact_size(NAV_WIDTH)
         .show_separator_line(false)
-        .frame(Frame::new().fill(palette.header).inner_margin(Margin {
+        .frame(Frame::new().fill(palette.dialog_body).inner_margin(Margin {
             left: 12,
             right: 0,
             top: 12,
@@ -211,7 +211,7 @@ pub(super) fn navigation(ui: &mut Ui, app: &mut SannyGitApp, palette: Palette) {
         .resizable(false)
         .exact_size(NAV_WIDTH)
         .show_separator_line(false)
-        .frame(Frame::new().fill(palette.header).inner_margin(Margin {
+        .frame(Frame::new().fill(palette.dialog_body).inner_margin(Margin {
             left: 12,
             right: 0,
             top: 12,

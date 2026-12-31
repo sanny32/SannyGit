@@ -62,7 +62,10 @@ impl InterfaceStyle {
             palette.selection = Color32::from_rgb(225, 237, 254);
             palette.hover = Color32::from_rgb(235, 242, 253);
         }
-        palette.panel_radius = if self == Self::Modern { 7 } else { 0 };
+        if self == Self::Modern {
+            palette.panel_radius = 7;
+            palette.dialog_body = palette.header;
+        }
         palette
     }
 }

@@ -5,6 +5,10 @@ use super::icons::{self, Icon};
 use crate::theme::Palette;
 use eframe::egui::{self, Button, Frame, Id, Margin, Modal, RichText, Ui};
 
+mod resize;
+pub use resize::reset_resizable_size;
+use resize::{applied_dialog_size, install_resize_handles};
+
 struct ResizableDialog {
     default_size: egui::Vec2,
     min_size: egui::Vec2,
@@ -97,211 +101,6 @@ impl<'a> DialogScaffold<'a> {
         }
         response
     }
-}
-
-#[derive(Clone, Copy)]
-struct ResizeDrag {
-    origin_pos: egui::Pos2,
-    origin_size: egui::Vec2,
-    left: bool,
-    right: bool,
-    top: bool,
-    bottom: bool,
-}
-
-/// Clear stored resize geometry so the next open recomputes from `default_size`.
-pub fn reset_resizable_size(ctx: &egui::Context, id: &'static str) {
-    let id = Id::unique(id);
-    ctx.data_mut(|data| {
-        data.remove::<egui::Vec2>(id.with("dialog_size"));
-        data.remove::<egui::Pos2>(id.with("pinned_pos"));
-        data.remove::<ResizeDrag>(id.with("resize_drag"));
-    });
-}
-
-fn applied_dialog_size(
-    ctx: &egui::Context,
-    id: &'static str,
-    default_size: egui::Vec2,
-    min_size: egui::Vec2,
-) -> egui::Vec2 {
-    let id = Id::unique(id);
-    let size_id = id.with("dialog_size");
-    let drag_id = id.with("resize_drag");
-    let pinned_id = id.with("pinned_pos");
-    let mut size = ctx
-        .data(|data| data.get_temp::<egui::Vec2>(size_id))
-        .unwrap_or(default_size);
-    let bounds = ctx.content_rect();
-    let max_size = ctx
-        .data(|data| data.get_temp::<egui::Pos2>(pinned_id))
-        .map(|pos| (bounds.right_bottom() - pos - egui::vec2(8.0, 8.0)).max(min_size))
-        .unwrap_or_else(|| (bounds.size() - egui::vec2(48.0, 48.0)).max(min_size));
-    if ctx
-        .data(|data| data.get_temp::<egui::Pos2>(pinned_id))
-        .is_none()
-    {
-        let initial = size.clamp(min_size, max_size.max(min_size));
-        let centered = (bounds.center() - initial * 0.5).max(bounds.min + egui::vec2(8.0, 8.0));
-        ctx.data_mut(|data| data.insert_temp(pinned_id, centered));
-    }
-    let (left, right, top, bottom) = dragged_resize_edges(ctx, id);
-    let pointer_down = ctx.input(|input| input.pointer.primary_down());
-    if !pointer_down {
-        ctx.data_mut(|data| data.remove::<ResizeDrag>(drag_id));
-    } else if left || right || top || bottom {
-        let delta = ctx
-            .input(|input| input.pointer.total_drag_delta())
-            .unwrap_or_default();
-        let origin_pos = ctx
-            .data(|data| data.get_temp::<egui::Pos2>(pinned_id))
-            .or_else(|| {
-                ctx.memory(|memory| memory.area_rect(id))
-                    .map(|rect| rect.min)
-            })
-            .unwrap_or(egui::Pos2::ZERO);
-        let drag = ctx.data_mut(|data| {
-            *data.get_temp_mut_or(
-                drag_id,
-                ResizeDrag {
-                    origin_pos,
-                    origin_size: size,
-                    left,
-                    right,
-                    top,
-                    bottom,
-                },
-            )
-        });
-        let mut next = drag.origin_size;
-        let mut pos = drag.origin_pos;
-        if drag.right {
-            next.x += delta.x;
-        }
-        if drag.bottom {
-            next.y += delta.y;
-        }
-        if drag.left {
-            next.x -= delta.x;
-        }
-        if drag.top {
-            next.y -= delta.y;
-        }
-        next = next.clamp(min_size, max_size.max(min_size));
-        if drag.left {
-            pos.x = drag.origin_pos.x + (drag.origin_size.x - next.x);
-        }
-        if drag.top {
-            pos.y = drag.origin_pos.y + (drag.origin_size.y - next.y);
-        }
-        size = next;
-        ctx.data_mut(|data| data.insert_temp(pinned_id, pos));
-    }
-    size = size.clamp(min_size, max_size.max(min_size));
-    ctx.data_mut(|data| data.insert_temp(size_id, size));
-    size
-}
-
-fn dragged_resize_edges(ctx: &egui::Context, id: Id) -> (bool, bool, bool, bool) {
-    let dragged = |salt: &str| {
-        ctx.read_response(id.with(salt))
-            .is_some_and(|response| response.dragged())
-    };
-    let mut left = dragged("resize.left");
-    let mut right = dragged("resize.right");
-    let mut top = dragged("resize.top");
-    let mut bottom = dragged("resize.bottom");
-    if dragged("resize.nw") {
-        left = true;
-        top = true;
-    }
-    if dragged("resize.ne") {
-        right = true;
-        top = true;
-    }
-    if dragged("resize.sw") {
-        left = true;
-        bottom = true;
-    }
-    if dragged("resize.se") {
-        right = true;
-        bottom = true;
-    }
-    (left, right, top, bottom)
-}
-
-fn install_resize_handles(ui: &Ui, id: Id) {
-    let rect = ui.min_rect();
-    let side = 5.0;
-    let corner = 10.0;
-    let handle = |salt: &str, rect: egui::Rect, cursor: egui::CursorIcon| {
-        let response = ui.interact(rect, id.with(salt), egui::Sense::DRAG);
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, "Resize"));
-        if response.hovered() || response.dragged() {
-            ui.ctx().set_cursor_icon(cursor);
-        }
-    };
-    handle(
-        "resize.left",
-        egui::Rect::from_min_max(
-            egui::pos2(rect.left(), rect.top() + corner),
-            egui::pos2(rect.left() + side, rect.bottom() - corner),
-        ),
-        egui::CursorIcon::ResizeHorizontal,
-    );
-    handle(
-        "resize.right",
-        egui::Rect::from_min_max(
-            egui::pos2(rect.right() - side, rect.top() + corner),
-            egui::pos2(rect.right(), rect.bottom() - corner),
-        ),
-        egui::CursorIcon::ResizeHorizontal,
-    );
-    handle(
-        "resize.top",
-        egui::Rect::from_min_max(
-            egui::pos2(rect.left() + corner, rect.top()),
-            egui::pos2(rect.right() - corner, rect.top() + side),
-        ),
-        egui::CursorIcon::ResizeVertical,
-    );
-    handle(
-        "resize.bottom",
-        egui::Rect::from_min_max(
-            egui::pos2(rect.left() + corner, rect.bottom() - side),
-            egui::pos2(rect.right() - corner, rect.bottom()),
-        ),
-        egui::CursorIcon::ResizeVertical,
-    );
-    handle(
-        "resize.nw",
-        egui::Rect::from_min_size(rect.left_top(), egui::Vec2::splat(corner)),
-        egui::CursorIcon::ResizeNwSe,
-    );
-    handle(
-        "resize.ne",
-        egui::Rect::from_min_size(
-            egui::pos2(rect.right() - corner, rect.top()),
-            egui::Vec2::splat(corner),
-        ),
-        egui::CursorIcon::ResizeNeSw,
-    );
-    handle(
-        "resize.sw",
-        egui::Rect::from_min_size(
-            egui::pos2(rect.left(), rect.bottom() - corner),
-            egui::Vec2::splat(corner),
-        ),
-        egui::CursorIcon::ResizeNeSw,
-    );
-    handle(
-        "resize.se",
-        egui::Rect::from_min_size(
-            egui::pos2(rect.right() - corner, rect.bottom() - corner),
-            egui::Vec2::splat(corner),
-        ),
-        egui::CursorIcon::ResizeNwSe,
-    );
 }
 
 /// Apply only one final action after the dialog has released its state borrow.
@@ -412,11 +211,13 @@ pub fn preserve_multiline_enter(response: &egui::Response) {
 
 pub fn frame(ctx: &egui::Context, palette: Palette) -> Frame {
     Frame::window(&ctx.global_style())
-        .fill(palette.header)
+        .fill(palette.dialog_body)
         .stroke((1.0, palette.border))
         .corner_radius(8)
         .inner_margin(1)
 }
+
+const FLAT_BODY: &str = "dialog.flat_body";
 
 pub struct DialogModal(Modal);
 
@@ -457,8 +258,12 @@ fn modal_with_order(
         .flatten();
     let area_rect = ctx.memory(|memory| memory.area_rect(id));
     let bounds = ctx.content_rect();
+    let mut info = egui::UiStackInfo::new(egui::UiKind::Modal);
+    if palette.panel_radius == 0 {
+        info = info.with_tag(FLAT_BODY);
+    }
     let mut area = egui::Area::new(id)
-        .kind(egui::UiKind::Modal)
+        .info(info)
         .sense(egui::Sense::hover())
         .order(order)
         .interactable(true);
@@ -528,18 +333,24 @@ pub fn setup(ui: &mut Ui) {
 
 pub fn section(ui: &mut Ui, fill: egui::Color32, margin: Margin, contents: impl FnOnce(&mut Ui)) {
     let width = ui.available_width();
-    Frame::new()
-        .fill(fill)
-        .corner_radius(7)
-        .inner_margin(margin)
-        .show(ui, |ui| {
-            ui.set_width(width - margin.sum().x);
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                // Section spacing must not inherit the gapless outer dialog layout.
-                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                contents(ui);
-            });
+    // Flat sections expose the continuous dialog background, including gaps between sections.
+    let frame = if ui
+        .stack()
+        .iter()
+        .any(|node| node.tags().contains(FLAT_BODY))
+    {
+        Frame::NONE
+    } else {
+        Frame::new().fill(fill).corner_radius(7)
+    };
+    frame.inner_margin(margin).show(ui, |ui| {
+        ui.set_width(width - margin.sum().x);
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            // Section spacing must not inherit the gapless outer dialog layout.
+            ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+            contents(ui);
         });
+    });
 }
 
 /// Keep action rows compact when the preceding dialog content shrinks.

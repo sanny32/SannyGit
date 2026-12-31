@@ -10,6 +10,7 @@ pub struct DialogFooter {
     fill: Color32,
     border: Option<Color32>,
     margin: Margin,
+    bottom_left_radius: u8,
 }
 
 impl DialogFooter {
@@ -18,7 +19,14 @@ impl DialogFooter {
             fill: palette.dialog_footer,
             border: Some(palette.border),
             margin: Margin::symmetric(14, 10),
+            bottom_left_radius: 7,
         }
+    }
+
+    /// Match the adjoining panel when the footer only spans part of the dialog.
+    pub fn bottom_left_radius(mut self, radius: u8) -> Self {
+        self.bottom_left_radius = radius;
+        self
     }
 
     /// Override the footer background color (defaults to `palette.dialog_footer`).
@@ -73,7 +81,7 @@ impl DialogFooter {
             .corner_radius(CornerRadius {
                 nw: 0,
                 ne: 0,
-                sw: 7,
+                sw: self.bottom_left_radius,
                 se: 7,
             })
             .inner_margin(self.margin)

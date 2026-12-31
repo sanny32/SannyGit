@@ -266,7 +266,7 @@ fn settings_page_panel(
     mut draw: impl FnMut(&mut Ui),
 ) {
     CentralPanel::default()
-        .frame(Frame::new().fill(palette.header).inner_margin(12))
+        .frame(Frame::new().fill(palette.dialog_body).inner_margin(12))
         .show(ui, |ui| {
             let content_height = ui.available_height();
             if page == SettingsPage::Llm && content_height < 350.0 {

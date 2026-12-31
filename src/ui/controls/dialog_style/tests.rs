@@ -789,3 +789,49 @@ fn click_outside_a_dialog_does_not_dismiss_it() {
     )]);
     assert!(dismissed_now);
 }
+
+#[test]
+fn classic_dialog_sections_expose_one_flat_background() {
+    use crate::theme::InterfaceStyle;
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        for style in [InterfaceStyle::Classic, InterfaceStyle::Modern] {
+            let ctx = egui::Context::default();
+            let palette = style.palette(theme);
+            let classic = style == InterfaceStyle::Classic;
+            let background = match (style, theme) {
+                (InterfaceStyle::Classic, ThemeChoice::Light) => palette.panel_alt,
+                (InterfaceStyle::Classic, ThemeChoice::Dark) => palette.panel,
+                (InterfaceStyle::Modern, _) => palette.header,
+            };
+            assert_eq!(frame(&ctx, palette).fill, background);
+            let mut frames = Vec::new();
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                modal(ui.ctx(), palette, "dialog.surface").show(ui.ctx(), |ui| {
+                    frames.clear();
+                    for fill in [palette.header, palette.panel] {
+                        section(ui, fill, Margin::same(18), |ui| {
+                            let section = ui
+                                .stack()
+                                .iter()
+                                .find(|node| node.kind() == Some(egui::UiKind::Frame))
+                                .unwrap();
+                            frames.push((section.frame().fill, section.frame().corner_radius));
+                        });
+                    }
+                });
+            });
+            output.textures_delta.clear();
+            let expected = [palette.header, palette.panel].map(|fill| {
+                (
+                    if classic {
+                        egui::Color32::TRANSPARENT
+                    } else {
+                        fill
+                    },
+                    egui::CornerRadius::same(palette.panel_radius),
+                )
+            });
+            assert_eq!(frames, expected);
+        }
+    }
+}
